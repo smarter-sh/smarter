@@ -9,6 +9,7 @@ from smarter.lib.manifest.parsing import (
     manifest_to_yaml,
     parse_manifest,
     read_manifest_file,
+    yaml_error_summary,
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -72,6 +73,20 @@ class TestParseManifest(SmarterTestBase):
         with self.assertRaises(SAMValidationError) as context:
             parse_manifest("kind: [unclosed")
         self.assertIn("not valid YAML or JSON", str(context.exception))
+
+    def test_invalid_yaml_is_not_quoted(self):
+        """The error says where the YAML is invalid, without the text, which may be a credential."""
+        for value in ("*hunter2", "!hunter2 x", "[hunter2", "'hunter2"):
+            with self.subTest(value=value):
+                with self.assertRaises(SAMValidationError) as context:
+                    parse_manifest(f"spec:\n  value: {value}\n")
+                message = str(context.exception)
+                self.assertIn("line ", message)
+                self.assertNotIn("hunter2", message)
+
+    def test_yaml_error_summary_without_a_position(self):
+        """An error that isn't PyYAML's own has only a type."""
+        self.assertEqual(yaml_error_summary(ValueError("hunter2")), "ValueError")
 
     def test_not_an_object(self):
         """YAML that is not an object, e.g. a list or a plain string, is not a manifest."""

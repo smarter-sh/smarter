@@ -2,16 +2,16 @@ Software Architecture: Classroom Bootcamp
 =========================================
 
 An eight-hour classroom bootcamp on software architecture, taught on a large system that records
-why it is built the way it is: Smarter's thirty-one :doc:`Architecture Decision Records </adr>`,
-on topics from the choice of Django and Kubernetes to caching, task queues and API versioning.
-The course is organized around the principles that working architects share as a vocabulary,
-above all `The Twelve-Factor App <https://12factor.net/>`__, and alongside it infrastructure as
-code, horizontal scalability, zero trust, extensibility and explicit data models. Smarter adopts
-each of these, in code that students can open and read, and :doc:`ADR 004 </adr/004-12-factor>`
-makes the twelve factors binding on every pull request. Students diagram the system, check its
-decisions and principles against the code, argue the alternatives, and write ADRs of their own.
-See :doc:`../course-formats` for the standard bootcamp day, the grading scale and the course
-policies, and :doc:`../software-architecture` for an overview of the subject.
+why it is built the way it is: Smarter's more than fifty :doc:`Architecture Decision Records
+</adr>`, on topics from the choice of Django and Kubernetes to caching, task queues and API
+versioning. The course is organized around the principles that working architects share as a
+vocabulary, above all `The Twelve-Factor App <https://12factor.net/>`__, and alongside it
+infrastructure as code, horizontal scalability, zero trust, extensibility and explicit data models.
+Smarter adopts each of these, in code that students can open and read, and :doc:`ADR 004
+</adr/004-12-factor>` makes the twelve factors binding on every pull request. Students diagram the
+system, check its decisions and principles against the code, argue the alternatives, and write ADRs
+of their own. See :doc:`../course-formats` for the standard bootcamp day, the grading scale and the
+course policies, and :doc:`../software-architecture` for an overview of the subject.
 
 At a Glance
 -----------
@@ -83,8 +83,10 @@ The file references in the lectures are listed in full under `Principles in the 
      - **Lecture 2: Architecture Decision Records.** Why record decisions, Nygard's format, and a
        guided reading of :doc:`ADR 001 on Django </adr/001-django>`,
        :doc:`ADR 004 on the twelve-factor app </adr/004-12-factor>` (an ADR that adopts a whole
-       methodology), :doc:`ADR 005 on manifests </adr/005-manifests>` and
-       :doc:`ADR 024 on the broker model </adr/024-broker-model>`.
+       methodology), :doc:`ADR 005 on manifests </adr/005-manifests>`, :doc:`ADR 024 on the broker
+       model </adr/024-broker-model>` and :doc:`ADR 054 on an application's own storage
+       </adr/054-app-storage>`, whose rejected alternatives and admitted drawbacks show what a
+       complete record contains.
    * - 4
      - 45
      - **Lab 2: Does the code agree?** Each student takes one ADR, finds the code that implements
@@ -135,7 +137,9 @@ The file references in the lectures are listed in full under `Principles in the 
        (:doc:`ADR 030 </adr/030-task-queues>`). Zero trust: every API call authenticated, every
        query filtered by owner, secrets encrypted at rest, network policies between pods,
        server-side request forgery blocked, and the model itself treated as untrusted, with
-       guardrails on its input and output. Where Smarter stops short of full zero trust, and why.
+       guardrails on its input and output. Where to draw the line around the model: :doc:`ADR 039
+       </adr/039-catalogs-and-orders>`, in which an LLM fills a cart and code prices it. Where
+       Smarter stops short of full zero trust, and why.
    * - 9
      - 45
      - **Lab 4: Argue the opposite.** Teams take one ADR or principle and argue for the

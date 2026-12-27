@@ -1,4 +1,16 @@
-"""Serializers for the Smarter Journal api."""
+"""
+The Django REST Framework serializers of journal entries, for the journal's REST API.
+
+A journal entry can be shown in two sizes. Whoever looks for a request needs one line for each, and whoever investigates
+it needs everything that was sent and answered. There is a serializer for each:
+
+- :class:`SAMJournalMiniSerializer` has the fields of a list.
+- :class:`SAMJournalSerializer` adds the request and response documents.
+
+The views in :mod:`smarter.apps.core.journal.api.v1.views` declare them as their ``serializer_class``. The JSON that a
+client receives is built with the Pydantic models of :mod:`smarter.apps.core.journal.contract.models`, which the API's
+OpenAPI document publishes. The two have the same fields, in camelCase, and a test compares them.
+"""
 
 from typing import Union
 
@@ -14,31 +26,31 @@ from .models import SAMJournal
 
 class SAMJournalSerializer(SmarterCamelCaseSerializer):
     """
-    Serializer for the :class:`smarter.apps.core.journal.models.SAMJournal` model: a complete journal entry.
+    A complete journal entry as JSON: who made a request, what was sent, and what was answered.
 
-    The entry's ``request`` and ``response`` documents are included. They hold user content, e.g. prompts
-    and manifests, so this serializer is only used for one entry at a time, by superusers. The request
-    document never holds the caller's cookies or api key: see
-    :class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`. See :class:`SAMJournalMiniSerializer` for lists.
+    :class:`~smarter.apps.core.journal.api.v1.views.SAMJournalView` declares it as its serializer. It is meant for one
+    entry at a time, and for superusers, because the documents contain what people wrote. The caller's cookies and API
+    key are never among them: see :class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`. For a
+    list, use :class:`SAMJournalMiniSerializer`.
 
-    **Fields:**
+    **Fields**
 
-    - ``key`` (string): The entry's primary key, 64 hexadecimal characters.
-    - ``createdAt`` (datetime): When the entry was written.
-    - ``user`` (string): The username of the user who made the request, or null for an anonymous request.
-    - ``thing`` (string): The kind of resource, e.g. Guardrail.
-    - ``command`` (string): The command, e.g. apply.
-    - ``request`` (JSON): The serialized http request.
-    - ``response`` (JSON): The response's JSON body.
-    - ``statusCode`` (integer): The response's http status.
+    - ``key``: the entry's id, 64 hexadecimal characters.
+    - ``createdAt``: when the response was made.
+    - ``user``: the username of the person who made the request, or null for an anonymous request.
+    - ``thing`` and ``command``: the noun and the verb of the request, e.g. ``Guardrail`` and ``apply``.
+    - ``request``: the HTTP request, with its credentials redacted.
+    - ``response``: the JSON body of the response.
+    - ``statusCode``: the HTTP status of the response.
 
-    .. note::
+    All fields are read-only, because Smarter never changes a journal entry.
 
-            All fields are read-only. Smarter never changes a journal entry.
+    **Example**
 
-    **Example usage**::
+    .. code-block:: python
 
         from smarter.apps.core.journal.serializers import SAMJournalSerializer
+
         data = SAMJournalSerializer(journal).data
     """
 
@@ -56,23 +68,29 @@ class SAMJournalSerializer(SmarterCamelCaseSerializer):
 
 class SAMJournalMiniSerializer(SmarterCamelCaseSerializer):
     """
-    Minimal serializer for the :class:`smarter.apps.core.journal.models.SAMJournal` model, without the entry's request and response documents.
+    A journal entry as one line of a list: who made a request, when, what it was, and how it ended.
 
-    It is used to list journal entries, whose documents can be large, and hold user content.
+    :class:`~smarter.apps.core.journal.api.v1.views.SAMJournalListView` declares it as its serializer. The request and
+    response documents are left out, because they can be large, and because a list shouldn't expose what people wrote.
+    Defer them in the query too:
 
-    **Fields:**
+    .. code-block:: python
 
-    - ``key`` (string): The entry's primary key.
-    - ``createdAt`` (datetime): When the entry was written.
-    - ``user`` (string): The username of the user who made the request, or null for an anonymous request.
-    - ``thing`` (string): The kind of resource, e.g. Guardrail.
-    - ``command`` (string): The command, e.g. apply.
-    - ``statusCode`` (integer): The response's http status.
-
-    **Example usage**::
-
+        from smarter.apps.core.journal.models import DOCUMENT_FIELDS, SAMJournal
         from smarter.apps.core.journal.serializers import SAMJournalMiniSerializer
-        data = SAMJournalMiniSerializer(journals, many=True).data
+
+        entries = SAMJournal.objects.select_related("user").defer(*DOCUMENT_FIELDS)
+        data = SAMJournalMiniSerializer(entries, many=True).data
+
+    **Fields**
+
+    - ``key``: the entry's id, with which :class:`SAMJournalSerializer`'s view returns the rest.
+    - ``createdAt``: when the response was made.
+    - ``user``: the username of the person who made the request, or null for an anonymous request.
+    - ``thing`` and ``command``: the noun and the verb of the request, e.g. ``Guardrail`` and ``apply``.
+    - ``statusCode``: the HTTP status of the response.
+
+    All fields are read-only.
     """
 
     # what SlugRelatedField() returns: DRF's RelatedField.__new__ makes a ManyRelatedField when many=True.

@@ -114,6 +114,14 @@ Python paths are under ``smarter/smarter/`` in the ``smarter`` repository.
      - Serving a self-hosted model creates an EKS managed node group of the right GPU or CPU
        nodes, starting at zero, and removes nodes safely.
      - `llmhost/services/nodegroups.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmhost/services/nodegroups.py>`__
+   * - Access to another AWS account
+     - A FileLibraryPlugin reads a customer's S3 bucket by assuming a role in the customer's
+       account, for minutes at a time, with no stored key. The role trusts the platform only with an
+       external id that Smarter generates for each plugin. The page creates the policy and role by
+       hand, step by step, which makes it an exercise in turning a procedure into Terraform.
+       :doc:`/smarter-resources/llmtool/plugin/file-library`, :doc:`ADR 040
+       </adr/040-file-libraries>`.
+     - `providers/aws/remote_storage.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/aws/remote_storage.py>`__
    * - An inventory
      - Every cloud resource that the platform created or found, and whether it still exists.
      - `infrastructure/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/models.py>`__

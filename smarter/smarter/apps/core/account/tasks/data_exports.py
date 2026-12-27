@@ -1,8 +1,12 @@
 """
-Celery tasks for users' data exports: Download My Data in the user menu.
+Celery tasks for data exports, which a user starts with Download My Data in the user menu.
 
-Each is queued by a function of :mod:`smarter.apps.core.account.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10),
-or sent by Celery Beat.
+- :func:`create_data_export` creates one export and emails the user a link to it. It is queued by
+  :func:`~smarter.apps.core.account.tasks.queue.queue_create_data_export`.
+- :func:`delete_expired_data_exports` deletes the zip files whose links have expired. Celery Beat sends it.
+
+The work itself is done in :mod:`smarter.apps.core.account.data_export.export`. No other code may queue these tasks,
+e.g. with ``.delay()`` (ADR-030, rule 10).
 """
 
 from smarter.apps.core.account.const import TASK_NAME_PREFIX
@@ -20,17 +24,17 @@ logger = logging.getSmarterLogger(
 @app.task(name=f"{TASK_NAME_PREFIX}.create_data_export", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def create_data_export(export_id: int) -> str:
     """
-    Top-level Celery task for a user's data export: Download My Data in the user menu.
+    Create a user's data export: a zip file of the manifests of every resource that they own.
 
-    Runs :func:`smarter.apps.core.account.data_export.export.run_data_export`, which writes the manifest of every
-    resource that the user owns, zips them, saves the zip file to private storage, and emails the user a
-    link to it, recording each step in the export's row for the web console. It is not retried: a failure
-    is recorded in the export, and the user can start another.
+    It calls :func:`smarter.apps.core.account.data_export.export.run_data_export`, which writes the manifests, saves the
+    zip file to private storage and emails the user a link to it. Each step is recorded in the export's row, so that the
+    web console can show the progress.
+
+    The task isn't retried. A failure is recorded in the export, and the user can start another.
+    :func:`~smarter.apps.core.account.tasks.queue.queue_create_data_export` queues the task.
 
     :param export_id: The id of the :class:`~smarter.apps.core.account.models.DataExport`.
     :returns: The export's status, e.g. ``succeeded``.
-
-    Queued by :func:`~smarter.apps.core.account.tasks.queue.queue_create_data_export`.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.account.data_export.export import run_data_export
@@ -49,12 +53,13 @@ def create_data_export(export_id: int) -> str:
 )
 def delete_expired_data_exports() -> int:
     """
-    Top-level Celery task for deleting the zip files of data exports whose links have expired.
+    Delete the zip files of data exports whose links have expired.
 
-    Calls :func:`smarter.apps.core.account.data_export.export.delete_expired_data_exports`. Scheduled every six hours via
-    Celery Beat. Private storage deletes them after a day as well, so this catches what that misses.
+    It calls :func:`smarter.apps.core.account.data_export.export.delete_expired_data_exports`. Celery Beat sends the
+    task every six hours. Private storage also deletes the files after a day, so this task removes them sooner and
+    covers any that the storage service misses. It does nothing if private storage isn't ready.
 
-    :returns: How many zip files were deleted.
+    :returns: The number of zip files deleted.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.account.data_export.export import (

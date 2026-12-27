@@ -1,12 +1,23 @@
 """
-Pydantic models of the Secrets' REST api responses (``/api/v1/secrets/``).
+What the REST API returns about a Secret: everything about the credential except the credential.
 
-A Secret's response is its metadata. Its value is never returned.
+A program that manages a platform needs to know that a Provider's API key exists, who owns it and when it expires. It
+has no need for the key. The models in this module are the promise that the API keeps to such programs: the names and
+types of the fields that a response contains, and the absence of any field for the value.
 
-:class:`SecretApiSecret` is a Secret, as :class:`smarter.apps.core.secret.serializers.SecretSerializer`
-returned it before the api was modeled, which clients already read. One value changed: its
-``canDelete`` is computed for the requesting user. The serializer was called without a request, so
-it was always false.
+**What it provides**
+
+- :class:`SecretApiSecret` is a complete Secret, the response of ``/api/v1/secrets/``.
+- :class:`SecretApiSecretRef` is a short form, for the response of another resource that uses the Secret, such as a
+  Provider.
+- :data:`SECRET_API_MODELS` lists the models from which the Smarter API's OpenAPI document is generated.
+
+**Compatibility**
+
+Clients already read these responses, so a field must not be removed or renamed. :class:`SecretApiSecret` has the same
+fields as :class:`smarter.apps.core.secret.serializers.SecretSerializer`, which returned the response before the API
+was modeled. One value changed: ``canDelete`` is computed for the user who makes the request. The serializer was
+called without a request, so it was always false.
 """
 
 from datetime import datetime
@@ -27,7 +38,30 @@ if TYPE_CHECKING:
 
 
 class SecretApiSecret(AccountApiModel):
-    """A Secret's metadata: a :class:`smarter.apps.core.secret.models.Secret`, without its value."""
+    """
+    A credential that Smarter stores, such as an LLM provider's API key or a database password, without its value.
+
+    ``GET /api/v1/secrets/`` returns a list of them, and ``GET /api/v1/secrets/{id}/`` returns one. A client uses it
+    to keep an inventory: which credentials exist, who owns them, which are about to expire, and which are no longer
+    used. No response of the API contains the value.
+
+    **Fields**
+
+    - ``id`` and ``name``: the number that identifies the Secret in the API's URLs, and the name by which manifests
+      refer to it.
+    - ``userProfile``: the owner, i.e. a user and the account to which the Secret belongs.
+    - ``description``, ``version``, ``tags`` and ``annotations``: what the owner wrote about the Secret.
+    - ``sharing``: ``private`` or ``shared``. The administrators of the owner's account may manage a shared Secret.
+      For any other user, a shared Secret is as invisible as a private one.
+    - ``ready``: whether the Secret has a stored value. The value isn't tested, so it may still be one that the other
+      system no longer accepts.
+    - ``expiresAt``: when the credential expires, or null if it has no expiration date.
+    - ``lastAccessed``: when the value was last read, or null. Some of the platform's own reads aren't recorded.
+    - ``canDelete``: whether the user who made the request may delete the Secret now. It is false while another
+      resource uses the Secret.
+    - ``manifestUrl`` and ``detailUrl``: the Secret's manifest page in the web console, and the resource's detail.
+    - ``createdAt`` and ``updatedAt``: when the Secret was created, and when it was last saved.
+    """
 
     id: int = Field(..., description="The row's primary key.")
     created_at: Optional[datetime] = Field(None, description="TimestampedModel.created_at.")
@@ -55,14 +89,11 @@ class SecretApiSecret(AccountApiModel):
     @classmethod
     def from_model(cls, secret: "Secret", user: object = None) -> "SecretApiSecret":
         """
-        The contract's model of a Secret.
+        Build the API's model of a Secret.
 
-        :param secret: The row, whose ``user_profile`` should be fetched with it.
-        :type secret: smarter.apps.core.secret.models.Secret
-        :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
+        :param secret: The Secret, whose ``user_profile`` should be fetched with it.
+        :param user: The user who makes the request, for ``can_delete``. None may delete nothing.
         :returns: The model.
-        :rtype: SecretApiSecret
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.console_pages import resource_detail_url
@@ -91,7 +122,21 @@ class SecretApiSecret(AccountApiModel):
 
 
 class SecretApiSecretRef(AccountApiModel):
-    """A Secret, as another resource refers to it, e.g. a Provider's api key: its name, never its value."""
+    """
+    The credential that another resource uses, by name: for example, the API key of a Provider.
+
+    A Provider needs an API key to call its LLM, and a client that reads the Provider wants to know which one it uses.
+    The response of the Provider contains this reference as ``apiKey``. It identifies the Secret, and says whether
+    there is a problem with it, without revealing the value.
+
+    **Fields**
+
+    - ``id`` and ``name``: which Secret it is. ``GET /api/v1/secrets/{id}/`` returns all of its metadata.
+    - ``ready``: whether the Secret has a stored value.
+    - ``canDelete``: whether the user who made the request may delete the Secret now. It is normally false, because
+      the resource that contains the reference uses the Secret.
+    - ``manifestUrl`` and ``detailUrl``: the Secret's manifest page in the web console, and the resource's detail.
+    """
 
     id: int = Field(..., description="The Secret's primary key.")
     name: str = Field(..., description="The Secret's name.")
@@ -107,14 +152,11 @@ class SecretApiSecretRef(AccountApiModel):
     @classmethod
     def from_model(cls, secret: "Secret", user: object = None) -> "SecretApiSecretRef":
         """
-        The contract's reference to a Secret.
+        Build the API's reference to a Secret.
 
-        :param secret: The row.
-        :type secret: smarter.apps.core.secret.models.Secret
-        :param user: The requesting user, for ``can_delete``.
-        :type user: object
+        :param secret: The Secret.
+        :param user: The user who makes the request, for ``can_delete``. None may delete nothing.
         :returns: The model.
-        :rtype: SecretApiSecretRef
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.console_pages import resource_detail_url
@@ -133,6 +175,6 @@ class SecretApiSecretRef(AccountApiModel):
 
 
 SECRET_API_MODELS = (SecretApiSecret,)
-"""The models whose JSON Schemas the Smarter api's OpenAPI document includes."""
+"""The models whose JSON Schemas are included in the Smarter API's OpenAPI document."""
 
 __all__ = ["SECRET_API_MODELS", "SecretApiSecret", "SecretApiSecretRef"]

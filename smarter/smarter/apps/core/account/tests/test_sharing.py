@@ -1,4 +1,4 @@
-"""Test ``MetaDataWithOwnershipModel.sharing``: who may see each kind of resource that a user owns."""
+"""Test ``MetaDataWithOwnershipModel.sharing``, which decides who may see a resource that a user owns."""
 
 from http import HTTPStatus
 from typing import get_args
@@ -53,7 +53,11 @@ KINDS_NOT_SHARED = {
 
 
 class TestSharingOfEveryKind(TestAccountMixin):
-    """Test that every kind of resource with an owner has a sharing, in its model and its manifest."""
+    """
+    Test that every kind of resource that has an owner has a ``sharing``, in its model and in its manifest.
+
+    The tests go through the installed models and kinds, so a new kind without it fails here.
+    """
 
     def test_models(self):
         owned = [model for model in apps.get_models() if issubclass(model, MetaDataWithOwnershipModel)]
@@ -80,10 +84,14 @@ class TestSharingOfEveryKind(TestAccountMixin):
 
 class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
     """
-    Test who sees and manages a private resource, and a shared one.
+    Test who sees and manages a private resource, and one that is shared with the account.
 
-    The cli api's responses are journaled, and the journal queues each entry as a task. The journal's tasks are
-    patched for the class, so that no worker writes an entry for a user that :meth:`tearDownClass` is deleting.
+    A new resource is private: only its owner and superusers see it. Once shared, the account's users see it and its
+    administrators manage it. The class creates two more users of the test account, the owner and an account admin, and
+    :meth:`guardrail` creates a resource of the owner.
+
+    The cli API's responses are journaled, and the journal queues each entry as a task. The journal's tasks are patched
+    for the class, so that no worker writes an entry for a user whom :meth:`tearDownClass` is deleting.
     """
 
     owner: User
@@ -107,7 +115,7 @@ class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
             super().tearDownClass()
 
     def guardrail(self, **kwargs) -> Guardrail:
-        """A Guardrail of the owner's, deleted after the test."""
+        """Create a Guardrail that the owner owns, and that is deleted after the test."""
         kwargs.setdefault("user_profile", self.owner_profile)
         kwargs.setdefault("name", f"test_sharing_{self.hash_suffix}")
         retval = Guardrail.objects.create(**kwargs)
@@ -148,7 +156,7 @@ class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertEqual(guardrail.sharing, SHARED)
 
     def test_an_empty_sharing_is_private(self):
-        """A row that was written without save() stays hidden."""
+        """A row that was written without ``save()`` has no sharing, and is private."""
         guardrail = self.guardrail(sharing=SHARED)
         Guardrail.objects.filter(pk=guardrail.pk).update(sharing="")
         self.assertFalse(self.readable_by(guardrail, self.non_admin_user))
@@ -185,7 +193,7 @@ class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertFalse(rows.with_read_permission_for(self.non_admin_user).exists())  # type: ignore[attr-defined]
 
     def test_get_visible_or_404(self):
-        """A view answers the same for another user's private resource as for one that doesn't exist."""
+        """The response for another user's private resource is the same as for one that doesn't exist."""
         guardrail = self.guardrail()
         self.assertEqual(get_visible_or_404(Guardrail, self.owner, pk=guardrail.pk), guardrail)
         for user in (self.account_admin, self.non_admin_user, AnonymousUser()):
@@ -209,7 +217,7 @@ class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertTrue(guardrail.is_visible_to(AnonymousUser()))
 
     def test_plugins_of_the_same_name(self):
-        """A user's own plugin wins over a colleague's, whose private plugin is not found."""
+        """A user's own plugin takes precedence over a colleague's, and a colleague's private plugin isn't found."""
         name = f"test_sharing_{self.hash_suffix}"
         colleagues = PluginMeta.objects.create(
             name=name, plugin_class="static", version="1.0.0", user_profile=self.owner_profile
@@ -229,7 +237,7 @@ class TestSharing(TestAccountMixin, TestJournalQueuedTasksMixin):
         self.assertEqual(PluginMeta.find_in_account(self.owner_profile, name), colleagues)
 
     def test_the_cli_api_shows_what_is_shared(self):
-        """Describe and get show a colleague's resource once it is shared, and not before."""
+        """``describe`` and ``get`` return a colleague's resource only after it is shared."""
         name = f"test_sharing_{self.hash_suffix}"
         owned = {"name": name, "user_profile": self.owner_profile}
         vectorstore = VectorstoreMeta.objects.create(**owned)

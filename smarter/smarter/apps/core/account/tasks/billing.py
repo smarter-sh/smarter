@@ -1,9 +1,14 @@
 # pylint: disable=W0613
 """
-Celery tasks that record and aggregate charges, and enforce budgets.
+Celery tasks that record charges, aggregate them and enforce budgets.
 
-Each is queued by a function of :mod:`smarter.apps.core.account.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10),
-or sent by Celery Beat.
+- :func:`create_charge` records what one LLM call or other use of a resource cost. It is queued by
+  :func:`~smarter.apps.core.account.tasks.queue.queue_create_charge`.
+- :func:`aggregate_records` adds the charges up into totals by hour. Celery Beat sends it.
+- :func:`evaluate_budget_constraints` locks the resources whose budget is exceeded, and removes expired locks. Celery
+  Beat sends it.
+
+No other code may queue these tasks, e.g. with ``.delay()`` (ADR-030, rule 10).
 """
 
 from decimal import Decimal
@@ -32,24 +37,30 @@ logger = logging.getSmarterLogger(
 )
 def create_charge(*args, **kwargs):
     """
-    Create a charge record for a user or account.
+    Record a charge against a resource, and calculate its cost if the caller doesn't supply it.
 
-    This task is automatically retried on failure, with backoff and maximum retries configured via Celery settings.
+    :func:`~smarter.apps.core.account.tasks.queue.queue_create_charge` queues the task, once for each resource that a
+    request is charged to. All arguments are keyword arguments.
 
-    :param resource_locator: String. The TimestampedModel.resource_locator of the resource that this charge is associated with.
-    :param charge_type: String, optional. The type of charge (e.g., usage, subscription).
-    :param prompt_tokens: Integer, optional. Number of prompt tokens used.
-    :param completion_tokens: Integer, optional. Number of completion tokens used.
-    :param total_tokens: Integer, optional. Total number of tokens used.
-    :param total_cost: Decimal or str, optional. The cost in USD, if the caller knows it, e.g. of compute.
-    :param provider: String, optional. The LLM provider's name, to price the tokens with LLMPrices unless
-        ``priced_as`` is given.
-    :param priced_as: String, optional. The provider name whose LLMPrices price the tokens, e.g. a vendor's for a
-        Provider without prices of its own (:func:`smarter.apps.backoffice.provider.pricing.priced_provider_name`).
-    :param model: String, optional. The LLM's name, to price the tokens with LLMPrices. The charge keeps it.
-    :param journal_key: String, optional. The key of the journal entry of the request that made the charge.
+    If saving the charge fails, e.g. because a required value is missing, the error is logged and the charge is lost:
+    the task doesn't raise the error, so Celery doesn't retry it. An error in calculating the cost is retried, with a
+    backoff and a maximum number of retries from the settings.
 
-    Queued by :func:`~smarter.apps.core.account.tasks.queue.queue_create_charge`.
+    **Keyword arguments**
+
+    - ``resource_locator``: the record locator of the resource that is charged. Required.
+    - ``charge_type``: the type of the charge, e.g. ``prompt_completion``. Required.
+    - ``prompt_tokens``, ``completion_tokens`` and ``total_tokens``: the numbers of tokens. Required.
+    - ``total_cost``: the cost in US dollars, if the caller knows it, e.g. that of compute. Otherwise it is calculated
+      from the tokens and :class:`~smarter.apps.core.account.models.LLMPrices`.
+    - ``provider``: the LLM provider's name, to price the tokens unless ``priced_as`` is given.
+    - ``priced_as``: the name of the provider whose prices apply, e.g. a vendor's for a Provider without prices of its
+      own (:func:`smarter.apps.backoffice.provider.pricing.priced_provider_name`).
+    - ``model``: the LLM's name, to price the tokens. The charge stores it.
+    - ``journal_key``: the key of the journal entry of the request that caused the charge.
+
+    :param args: Unused.
+    :param kwargs: The values of the charge, listed above.
     """
 
     resource_locator = kwargs.get("resource_locator")
@@ -105,12 +116,11 @@ def create_charge(*args, **kwargs):
 )
 def aggregate_records():
     """
-    Top-level Celery task for aggregating charge records.
+    Add up the charges that aren't aggregated yet into totals by hour.
 
-    This task triggers the aggregation of daily billing records by calling
-    :func:`aggregate_charges`. It is typically scheduled via Celery Beat.
+    It calls :func:`~smarter.apps.core.account.models.charge.aggregate_charges`.
 
-    Celery Beat sends it, by its name (``smarter.workers.celerybeat``).
+    Celery Beat sends the task every hour, by its name (:mod:`smarter.workers.celerybeat`).
     """
 
     logger.info("aggregating the charges")
@@ -127,10 +137,10 @@ def aggregate_records():
 )
 def evaluate_budget_constraints() -> int:
     """
-    Top-level Celery task for enforcing budgets.
+    Remove expired resource locks, and evaluate every budget that is attached to a resource.
 
-    Removes expired resource locks and re-evaluates every budget attached to a resource, so that
-    budgets roll over at the end of their billing period. Scheduled hourly via Celery Beat.
+    Celery Beat sends the task every hour, so that a budget starts again soon after its billing period ends, even if
+    nothing was charged since.
 
     :returns: The number of locked resources.
     """

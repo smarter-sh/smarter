@@ -4,7 +4,7 @@ Prompt Engineering: Four-Week Online Course
 A four-week online course in prompt engineering, for students who need no programming experience.
 Students build, evaluate and brand an AI assistant by editing a YAML manifest. Everything students
 build is a Smarter :doc:`LLMClient </smarter-resources/smarter-llmclient>` manifest, the same YAML
-that runs in production, and they start from the nineteen built-in LLMClients that ship with every
+that runs in production, and they start from the twenty-six built-in LLMClients that ship with every
 installation: the one-line `simple
 <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-simple.yaml>`__
 assistant, and `customer_support
@@ -99,7 +99,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 5
      - **Scoring answers.** Writing a rubric, scoring by hand, and using a second model as a judge.
-       How judges are biased, and how to check them against human scores.
+       How judges are biased, and how to check them against human scores. The last question of
+       ``prompt_coach``'s quiz is graded this way: a rubric in the :doc:`Interview
+       </smarter-resources/smarter-interview>`'s manifest, and a model that applies it.
    * - 2
      - Lecture 6
      - **Settings, models and cost.** ``defaultTemperature``, ``defaultMaxTokens``, ``provider`` and
@@ -141,9 +143,12 @@ The files that the lectures refer to are listed in full under `Smarter in the So
        discussion question asks why a prompt obeyed 99 times in 100 isn't good enough.
    * - 4
      - Lecture 11
-     - **Workflows.** Breaking a job into steps with an
-       :doc:`Orchestrator </smarter-resources/smarter-orchestrator>`, and when one prompt is
-       better than several.
+     - **Workflows and rules.** Breaking a job into steps with an :doc:`Orchestrator
+       </smarter-resources/smarter-orchestrator>`, and when one prompt is better than several. When
+       the steps themselves must never vary, as in a quiz, a booking or an order, they belong in an
+       :doc:`Interview </smarter-resources/smarter-interview>`: Smarter follows them, and the model
+       keeps the conversation. ``prompt_coach`` and ``coffee_bar`` side by side with a system prompt
+       that attempts the same job.
    * - 4
      - Lecture 12
      - **Designing for a real audience.** Interviewing a client, writing a welcome message and
@@ -318,8 +323,10 @@ Capstone A: A Deployed Assistant for a Real Client
 governed application, and hand it over.
 
 Students interview a real client, build an LLMClient with retrieval, at least one tool plugin,
-guardrails and custom styles, evaluate it with their harness, and have the instructor deploy it
-so that the client can try it.
+guardrails and custom styles, evaluate it with their harness, and have the instructor deploy it so
+that the client can try it. If part of the client's job follows fixed steps, such as a booking or a
+sign-up form, it
+belongs in an :doc:`Interview </smarter-resources/smarter-interview>`.
 
 **What students turn in:**
 

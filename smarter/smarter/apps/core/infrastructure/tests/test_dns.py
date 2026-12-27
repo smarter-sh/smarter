@@ -35,7 +35,13 @@ LOAD_BALANCER = ["192.0.2.10"]
 
 
 class TestDNSDataClasses(InfrastructureTestBase):
-    """Test DNSZone, DNSRecord and normalize_name()."""
+    """
+    Test the provider-independent descriptions of a DNS zone and a DNS record.
+
+    Clouds write names differently, e.g. ``Example.COM.`` with capitals and a final dot. The descriptions normalize
+    their names, so that names can be compared. Two records have the same target if they have the same values, in any
+    order, or the same alias.
+    """
 
     def test_names_are_normalized(self):
         self.assertEqual(normalize_name("Example.COM."), "example.com")
@@ -57,14 +63,20 @@ class TestDNSDataClasses(InfrastructureTestBase):
 
 
 class TestDNSZones(InfrastructureTestBase):
-    """Test the zone operations, and their billable resource signals."""
+    """
+    Test how DNS zones are created, found and deleted, and how that is reported.
+
+    A hosted zone costs money each month, so its creation and its deletion each send a signal before and after, and the
+    ledger records them. An existing zone is found instead of created again. An error of the provider is raised as the
+    platform's own exception. The tests use the in-memory provider's DNS service.
+    """
 
     def setUp(self):
         super().setUp()
         self.dns = self.provider.dns
 
     def test_get_or_create_zone(self):
-        """A new zone is billable: it is announced before and after it is created, and recorded in the ledger."""
+        """A new zone sends billable signals before and after its creation, and is recorded in the ledger."""
         events = self.capture(billable_resource_creating, billable_resource_created)
         zone, created = self.dns.get_or_create_zone("example.com")
         self.assertTrue(created)
@@ -100,7 +112,7 @@ class TestDNSZones(InfrastructureTestBase):
             self.dns.get_name_servers("ZNOPE")
 
     def test_delete_zone(self):
-        """Deleting a zone is announced as the destruction of a billable resource, and recorded."""
+        """Deleting a zone sends the billable signals, and the ledger records it as destroyed."""
         zone, _ = self.dns.get_or_create_zone("example.com")
         events = self.capture(billable_resource_destroying, billable_resource_destroyed)
         self.assertTrue(self.dns.delete_zone("example.com"))
@@ -124,7 +136,7 @@ class TestDNSZones(InfrastructureTestBase):
             self.dns.list_records("Z1")
 
     def test_provider_errors_are_translated(self):
-        """A provider's own exception is raised as a DNSServiceError, and announced."""
+        """A provider's own exception is raised as a DNSServiceError, and sends the failure signal."""
         events = self.capture(infrastructure_operation_failed)
         with patch.object(self.dns, "_find_zone", side_effect=RuntimeError("throttled")):
             with self.assertRaises(DNSServiceError) as context:
@@ -135,7 +147,14 @@ class TestDNSZones(InfrastructureTestBase):
 
 
 class TestDNSRecords(InfrastructureTestBase):
-    """Test the record operations."""
+    """
+    Test how DNS records are created, updated and deleted, and how a host gets the platform's address.
+
+    A record takes time to appear in its zone, so the service waits for it, unless its caller allows a single attempt. A
+    new host, e.g. of a deployed LLMClient, gets a copy of the A record that points at the platform's load balancer.
+    ``setUp()`` creates the zone ``example.com`` with such an A record in the in-memory provider. The tests of waiting
+    patch the pause between the attempts, and delay or prevent the record's appearance.
+    """
 
     def setUp(self):
         super().setUp()
@@ -173,7 +192,7 @@ class TestDNSRecords(InfrastructureTestBase):
         self.assertIsNone(record.ttl)
 
     def test_record_names_may_have_underscores(self):
-        """Validation records, e.g. ACME's, have labels that host names may not."""
+        """A record's name may contain labels that a host name may not, e.g. ``_acme-challenge``."""
         record, _ = self.dns.get_or_create_record(self.zone.id, "_acme-challenge.example.com", "TXT", values=["token"])
         self.assertEqual(record.name, "_acme-challenge.example.com")
 
@@ -190,7 +209,7 @@ class TestDNSRecords(InfrastructureTestBase):
         self.assertEqual(sleep.call_count, 2)
 
     def test_one_attempt_never_sleeps(self):
-        """A Celery task looks once, and checks again later itself (ADR-030, rule 2); the next call finds the record."""
+        """With one attempt, as in a Celery task, the service raises a timeout instead of waiting (ADR-030, rule 2)."""
         with (
             patch.object(self.dns, "_upsert_record"),
             patch.object(self.dns, "_sleep") as sleep,
@@ -202,7 +221,7 @@ class TestDNSRecords(InfrastructureTestBase):
         sleep.assert_not_called()
 
     def test_record_appears_after_waiting(self):
-        """A record that takes a moment to appear is waited for."""
+        """The service waits for a record that does not appear immediately."""
         self.dns.record_wait_attempts = 3
         original = self.dns._list_records  # pylint: disable=protected-access
         calls = {"n": 0}
@@ -242,12 +261,12 @@ class TestDNSRecords(InfrastructureTestBase):
         self.assertFalse(created)
 
     def test_get_origin_a_record(self):
-        """Without an origin record, the domain's own A record is the load balancer's."""
+        """Without an origin record, the domain's own A record is used, which points at the load balancer."""
         self.assertEqual(required(self.dns.get_origin_a_record("example.com"), "record").values, LOAD_BALANCER)
         self.assertIsNone(self.dns.get_origin_a_record("other.example.org"))
 
     def test_create_domain_a_record_behind_a_cdn(self):
-        """When a CDN fronts the parent domain, a host copies its origin record, the load balancer's (#1301)."""
+        """If a CDN serves the parent domain, a host copies the origin record, the load balancer's (#1301)."""
         cdn = ["198.51.100.1"]
         self.dns.get_or_create_record(self.zone.id, "example.com", "A", values=cdn)
         self.dns.get_or_create_record(self.zone.id, "origin.example.com", "A", values=LOAD_BALANCER)
@@ -257,10 +276,7 @@ class TestDNSRecords(InfrastructureTestBase):
         self.assertEqual(required(self.dns.get_origin_a_record("example.com"), "record").values, LOAD_BALANCER)
 
     def test_create_domain_a_record_in_another_zone(self):
-        """E.g.
-
-        a custom domain's host gets the platform's A record, in the custom domain's own zone.
-        """
+        """A custom domain's host gets the platform's A record, in the custom domain's own zone."""
         custom = self.dns.add_zone("customer.example.org")
         self.dns.create_domain_a_record("app.customer.example.org", "example.com", zone_id=custom.id)
         record = required(self.dns.get_record(custom.id, "app.customer.example.org", "A"), "record")
@@ -274,9 +290,22 @@ class TestDNSRecords(InfrastructureTestBase):
 
 
 class TestResolveDomain(InfrastructureTestBase):
-    """Test that domains are validated, and that local domains are resolved to their proxy domains."""
+    """
+    Test how a domain is validated, and how a local domain is converted to one that public DNS can contain.
+
+    On a developer's computer the API domain is ``api.localhost:9357``, which cannot exist in public DNS, so it is
+    replaced by a proxy domain, such as ``api.local.example.com``. In every other environment, a domain is used
+    unchanged, local hosts are refused, and so are invalid names. The settings are patched for the environment that each
+    test needs.
+    """
 
     def settings(self, environment) -> MagicMock:
+        """
+        Return fake settings whose platform domain is ``example.com``.
+
+        :param environment: The environment, a member of ``SmarterEnvironments``.
+        :returns: The settings.
+        """
         return MagicMock(
             environment=environment,
             environment_api_domain="api.localhost:9357",
@@ -285,7 +314,7 @@ class TestResolveDomain(InfrastructureTestBase):
         )
 
     def test_local_environment_proxy_domain(self):
-        """Local domains resolve into the zone that LLMClients' default hosts are created in."""
+        """Local domains are resolved to the zone in which the default hosts of LLMClients are created."""
         with patch(f"{DNS_MODULE}.smarter_settings", self.settings(SmarterEnvironments.LOCAL)):
             dns = self.provider.dns
             self.assertEqual(dns.environment_api_domain, "api.local.example.com")
@@ -295,10 +324,10 @@ class TestResolveDomain(InfrastructureTestBase):
 
     def test_local_records_are_deleted_from_the_zone_they_were_created_in(self):
         """
-        Locally, an LLMClient's A record is deleted from the zone that its deploy created it in.
+        Locally, an LLMClient's A record is deleted from the zone in which its deployment created it.
 
-        The deploy creates it in api.local.<root domain>, and the delete looks for the zone of
-        api.localhost:9357. If they differ, every local LLMClient's record leaks.
+        The deployment creates the record in ``api.local.<root domain>``, and the deletion looks for the zone of
+        ``api.localhost:9357``. If the two differ, the records of all local LLMClients remain in DNS.
         """
         with patch(f"{DNS_MODULE}.smarter_settings", self.settings(SmarterEnvironments.LOCAL)):
             dns = self.provider.dns

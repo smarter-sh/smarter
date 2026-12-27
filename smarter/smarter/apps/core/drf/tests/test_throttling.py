@@ -1,4 +1,4 @@
-"""Test the request rate limits of :mod:`smarter.lib.django.throttling`."""
+"""Test the limits on the rate of requests, :mod:`smarter.lib.django.throttling`."""
 
 from unittest.mock import Mock, patch
 
@@ -29,12 +29,28 @@ CLIENT_IP = "192.0.2.17"
 
 
 def rates(anon="2/minute", user="3/minute") -> Mock:
-    """Return a stand-in for smarter_settings with the given throttle rates."""
+    """
+    Return a stand-in for ``smarter_settings`` with these throttle rates.
+
+    :param anon: The rate of anonymous requests, or None for no limit.
+    :param user: The rate of an authenticated user's requests, or None for no limit.
+    :returns: The settings.
+    """
     return Mock(app_api_throttle_rate_anon=anon, app_api_throttle_rate_user=user)
 
 
 class TestThrottling(TestAccountMixin):
-    """Test the throttle classes, and throttle_wait() for plain Django views."""
+    """
+    Test how many requests an anonymous client and an authenticated user may make, and how long they then wait.
+
+    The limits protect the platform from a client that sends too many requests. An anonymous client is counted by its
+    address and an authenticated user by their id, so users who share an address don't use up each other's requests. The
+    rates come from ``smarter_settings``. ``throttle_wait()`` applies them to plain Django views, and returns the
+    seconds to wait, or None.
+
+    The tests patch the settings with :func:`rates`, so that a few requests reach a limit. :meth:`tearDown` deletes the
+    counters from the cache.
+    """
 
     def setUp(self):
         super().setUp()
@@ -57,7 +73,7 @@ class TestThrottling(TestAccountMixin):
         return request
 
     def test_default_throttle_classes(self):
-        """Test that every Django REST Framework view is throttled by the Smarter throttles."""
+        """Test that Django REST Framework's views use the Smarter throttles by default."""
         self.assertEqual(
             settings.REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"],
             [f"{cls.__module__}.{cls.__name__}" for cls in SMARTER_THROTTLE_CLASSES],
@@ -69,7 +85,7 @@ class TestThrottling(TestAccountMixin):
             self.assertEqual(SmarterUserRateThrottle().get_rate(), "3/minute")
 
     def test_anonymous_client_is_throttled_by_ip(self):
-        """Test that an anonymous client gets the anon rate, then a wait of at least a second."""
+        """Test that an anonymous client that exceeds its rate waits between a second and a minute."""
         with patch(f"{MODULE}.smarter_settings", rates()):
             self.assertIsNone(throttle_wait(self.request(), self.view))
             self.assertIsNone(throttle_wait(self.request(), self.view))
@@ -80,7 +96,7 @@ class TestThrottling(TestAccountMixin):
         self.assertLessEqual(wait, 60)
 
     def test_authenticated_user_is_throttled_by_user(self):
-        """Test that an authenticated user gets the user rate, and isn't limited by the anon rate."""
+        """Test that a user is limited by the user rate, and doesn't use up the anonymous rate of their address."""
         with patch(f"{MODULE}.smarter_settings", rates()):
             for _ in range(3):
                 self.assertIsNone(throttle_wait(self.request(user=self.non_admin_user), self.view))
@@ -89,7 +105,7 @@ class TestThrottling(TestAccountMixin):
             self.assertIsNone(throttle_wait(self.request(), self.view))
 
     def test_disabled_throttles(self):
-        """Test that a rate of None never throttles."""
+        """Test that a rate of None sets no limit."""
         with patch(f"{MODULE}.smarter_settings", rates(anon=None, user=None)):
             for _ in range(5):
                 self.assertIsNone(throttle_wait(self.request(), self.view))
@@ -101,18 +117,24 @@ CREDENTIALS_CLIENT_IP = "192.0.2.18"
 
 
 class TestCredentialsThrottle(TestAccountMixin):
-    """Test the per-address limit of sign-ins, sign-ups and password reset requests."""
+    """
+    Test the limit on sign-ins, sign-ups and password reset requests from one address.
+
+    The limit slows an attacker who guesses passwords, so it is a fixed, low rate and doesn't come from the settings.
+    Signing in doesn't reset it, or an attacker with an account of their own could continue without a limit. One test
+    checks the real rate, and the other patches it to two attempts per minute.
+    """
 
     def tearDown(self):
         lazy_cache.delete(f"throttle_credentials_{CREDENTIALS_CLIENT_IP}")
         super().tearDown()
 
     def test_rate_is_strict(self):
-        """The limit is far below the api's general rate."""
+        """The limit is ten attempts per minute."""
         self.assertEqual(CREDENTIALS_THROTTLE_RATE, "10/minute")
 
     def test_throttles_an_address_after_its_limit(self):
-        """An address may make the limit's attempts, and then waits; signing in doesn't reset it."""
+        """An address that has used its attempts must wait, even for a request with a signed-in user."""
         request = RequestFactory().post("/api/web/account/login/", REMOTE_ADDR=CREDENTIALS_CLIENT_IP)
         request.user = self.non_admin_user
         with patch(f"{MODULE}.CREDENTIALS_THROTTLE_RATE", "2/minute"):
@@ -124,7 +146,15 @@ class TestCredentialsThrottle(TestAccountMixin):
 
 
 class TestThrottlesWhileTheCacheIsDown(TestAccountMixin):
-    """Test that every throttle lets its requests through during a Redis outage, rather than raising (issue #1091)."""
+    """
+    Test that every throttle allows requests during a Redis outage, rather than raise an error (#1091).
+
+    The throttles count requests in the cache. If it is unavailable, the platform serves requests without a limit
+    instead of refusing them, sign-ins included. Each such request is logged as a warning, without the client's address.
+
+    The tests replace each throttle's cache with one that fails, and most set limits that the second request would
+    exceed.
+    """
 
     def request(self, user=None):
         request = RequestFactory().post("/api/v1/prompt/", REMOTE_ADDR=CLIENT_IP)
@@ -140,7 +170,7 @@ class TestThrottlesWhileTheCacheIsDown(TestAccountMixin):
                 self.assertIs(throttle_class.allow_request, SmarterCacheFailOpenThrottleMixin.allow_request)
 
     def test_throttle_wait_lets_requests_through(self):
-        """A deployed LLMClient's /config/ is served, anonymous or signed in, with one warning line per throttle."""
+        """Requests are allowed beyond the rate, with a warning that has no traceback and no address."""
         with (
             patch(f"{MODULE}.smarter_settings", rates(anon="1/minute", user="1/minute")),
             patch.object(SmarterAnonRateThrottle, "cache", unreachable_cache()),
@@ -157,7 +187,10 @@ class TestThrottlesWhileTheCacheIsDown(TestAccountMixin):
         self.assertNotIn(CLIENT_IP, output)
 
     def test_credentials_throttle_lets_requests_through(self):
-        """Signing in still works during an outage, without its rate limit, as the maintainers chose."""
+        """Sign-ins are allowed beyond the rate, each with a warning.
+
+        This is a deliberate choice.
+        """
         request = RequestFactory().post("/api/web/account/login/", REMOTE_ADDR=CREDENTIALS_CLIENT_IP)
         request.user = AnonymousUser()
         with (
@@ -171,10 +204,15 @@ class TestThrottlesWhileTheCacheIsDown(TestAccountMixin):
         self.assertIn("/api/web/account/login/", logs.output[0])
 
     def test_a_drf_view_answers_while_the_cache_is_down(self):
-        """A Django REST Framework view, throttled by DEFAULT_THROTTLE_CLASSES, still answers."""
+        """A Django REST Framework view with the default throttles still answers."""
 
         class PingView(APIView):
-            """A view with the default throttles, and no authentication to set up."""
+            """
+            A view with the default throttles that returns ``ok``.
+
+            It has no authentication or permission classes, so the test needs no user, and only a throttle could refuse
+            the request.
+            """
 
             authentication_classes: list = []
             permission_classes: list = []

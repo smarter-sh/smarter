@@ -34,6 +34,11 @@ logged it, e.g. ``smarter.apps.backoffice.llmtool.models.plugin_data_api.PluginD
 sites write only their own text::
 
     logger.error("API request failed: %s", e)
+
+A Django user among a message's arguments is written as ``user <id>``, because a username is personal data. Pass the
+user, never ``user.username``::
+
+    logger.info("called by %s", request.user)  # called by user 42
 """
 
 # The standard library's logging, not smarter.lib.logging: this module is imported while the
@@ -45,6 +50,34 @@ from typing import Any, Callable, Optional
 from django.core.exceptions import SynchronousOnlyOperation
 
 from .utils import formatted_caller_name, prefixed_message
+
+
+def loggable_argument(value: Any) -> Any:
+    """
+    Return what a log entry may show of an argument, which is the id of a user rather than their username.
+
+    A username is often an email address or a person's name, and ``str()`` of a Django user is the username. The log
+    is stored, emailed, and shown to other users in the web console, so it must identify a user without naming them.
+
+    ``request.user`` is loaded from the database when it is first read. If that fails, e.g. in asynchronous code, the
+    argument is replaced as well, because the log would otherwise try to load it again.
+
+    :param value: An argument of a logging call.
+    :returns: ``user <id>`` for a stored user, and any other value as it is.
+    """
+    try:
+        # request.user is a lazy object, whose __class__ is that of the user inside. type() would miss it.
+        value_class = value.__class__
+        if not callable(getattr(value_class, "get_username", None)):
+            return value
+        user_id = value.pk
+    except Exception:  # pylint: disable=broad-except
+        return "unknown user"
+    if user_id is None:
+        # an AnonymousUser, or a user that isn't saved yet.
+        return "anonymous or unsaved user"
+    return f"user {user_id}"
+
 
 CALLER_DEPTH = 2
 """The frames between the caller and :meth:`WaffleSwitchedLoggerWrapper._log`: the public logging method, then the caller."""
@@ -120,6 +153,8 @@ class WaffleSwitchedLoggerWrapper:
         same ``stacklevel``, adjusted for the wrapper's own two frames, so a record's ``funcName``
         and ``lineno`` are the caller's.
 
+        A user among the arguments is written as their id (:func:`loggable_argument`).
+
         :param level: The logging level, e.g. ``logging.INFO``.
         :param msg: The message, with %-style placeholders.
         :param args: The message's arguments.
@@ -139,6 +174,7 @@ class WaffleSwitchedLoggerWrapper:
         except (ValueError, AttributeError):
             # the stack is shallower than stacklevel says. log the message as it is.
             pass
+        args = tuple(loggable_argument(arg) for arg in args)
         self._logger.log(level, msg, *args, stacklevel=stacklevel + CALLER_DEPTH, **kwargs)
 
     def debug(self, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):

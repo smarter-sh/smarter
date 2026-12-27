@@ -1,0 +1,237 @@
+Each module is a 30-minute lecture followed by a lab of about 30 minutes. The course has one
+argument, and the modules are in its order: **every defense fails someday, so security depends on
+what an attacker can reach next**. Each module takes the defense before it as beaten, and asks what
+is left.
+
+Two systems run through the labs. The first is Smarter, from source, on the student's own computer:
+students attack one of its controls, find what stopped them, and read the code that did. The second
+is *the student's project*, an AI application of their own with at least one tool that an LLM can
+call, where they apply what they learned. The results go in a **security dossier**, a ``security/``
+folder in the student's project with three parts:
+
+- ``threat-model.md``: what the application protects, from whom, and where trust changes hands.
+- ``controls.md``: one row per control, with the threat it answers, its layer, whether it is on by
+  default, the test that proves it works, and *what catches the attack if this control fails*.
+- ``attacks/``: automated tests, each of which carries out one attack and asserts that it is
+  stopped. A control without a passing attack test counts as a claim.
+
+The file references are listed in full under `The Modules in the Source Code`_.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 6 47 47
+
+   * - #
+     - Lecture
+     - Lab
+   * - 1
+     - **The attack surface of an AI application.** An ordinary web application acts on code that a
+       programmer wrote. An AI application also acts on text that anyone may have written, because an
+       LLM reads its instructions and its data as one stream. The confused deputy; trust boundaries
+       along one prompt's path, from the browser to a tool and back; the OWASP Top 10 beside the OWASP
+       Top 10 for LLM Applications; blast radius, which is what a stolen credential can do, where, and
+       for how long; and an inventory of controls that also records its gaps.
+       :doc:`ADR 016 </adr/016-security>`.
+     - Follow one prompt with a tool call through a running Smarter, and draw every point where the
+       data crosses into a component that trusts it. Start the dossier's threat model from that
+       drawing. Then take three rows of ADR 016's inventory, which is dated, and check each one
+       against today's code: a security document is a claim until somebody tests it.
+   * - 2
+     - **The pip supply chain.** ``pip install`` runs other people's code with your permissions,
+       before you import anything. How the attacks work: typosquatting, dependency confusion, a
+       maintainer's stolen account, a hijacked build, and code that runs from ``setup.py``, at import,
+       or from a ``.pth`` file. Smarter's answers, and what each one leaves open: exact pins, the
+       sha256 of every file with ``--require-hashes``, a fourteen-day wait for new releases,
+       ``pip-audit`` on every pull request, and an explicit list of first-party packages, so that a
+       look-alike name gets no exemption. What to do when an advisory reaches you and no fix exists.
+       :doc:`/smarter-platform/system-administration/security/supply-chain`.
+     - In a throwaway virtual environment, build a harmless package whose ``setup.py`` writes a marker
+       file, install its source distribution from a local folder, and find the marker. Install again
+       with ``--only-binary :all:``. Lock a wheel with its hash, change one byte, and watch
+       ``--require-hashes`` refuse it. Then run ``pip-audit`` on the student's project, and sort the
+       findings into *reaches us*, *doesn't reach us, because*, and *accepted until*.
+   * - 3
+     - **Common Python attack targets.** The features that turn data into behavior, and their safe
+       forms: ``eval()`` against an ``ast`` allowlist with a limit on the work it may do; ``pickle``
+       against JSON; ``yaml.load()`` against a safe loader; XML entities against ``defusedxml``;
+       archives that climb out of their folder or expand without end; ``shell=True`` against an
+       argument list, or no subprocess at all; and ``import`` itself, which runs a module's code, so
+       that a planted ``json.py`` in the working directory is an attack that ``python3 -I`` stops.
+       Quieter mistakes too: comparing secrets with ``==``, and request data kept on an object that
+       every request shares.
+     - Work through a gallery of eight vulnerable functions, which students write from the lecture:
+       exploit each, fix it, and keep the exploit as a test. Run ``bandit`` on the vulnerable versions,
+       and note which it misses. Then attack a partner's safe evaluator with input that is valid,
+       allowed, and expensive.
+   * - 4
+     - **Secrets in a Python process.** Anything in the process can read ``os.environ``, so the first
+       question is which processes should hold a secret at all. ``SecretStr``, and where it stops
+       helping: ``str()`` on an object that masks only in ``model_dump()``, a YAML error that quotes the
+       line it failed on, a primary key that is itself a digest, and a library's own DEBUG log. Settings
+       that declare which pods may hold them, and the test that fails when one doesn't. Encryption at
+       rest with Fernet, what it protects, and what it can't once the key is in memory.
+       :doc:`ADR 007 </adr/007-settings>`, :doc:`ADR 011 </adr/011-logging>`.
+     - Plant a fake key in the student's project, then hunt for it: in the logs at DEBUG, a traceback,
+       a validation error, ``repr()`` of every object that holds it, the Git history and the image.
+       Turn each place it appears into a test. Compare with the leaks that commit b033e1727 found in
+       Smarter.
+   * - 5
+     - **The request's edge.** Smarter's middleware in order, and why the order matters: cheap refusals
+       run before anything touches the database. Host validation for customer domains; scanners answered
+       with an ordinary 404, so that they learn nothing; CSRF and CORS worked out per chatbot; a Content
+       Security Policy in report-only mode, and why a violation report is sensitive data itself; rate
+       limits shared through Redis, and what they should do when Redis is down. Putting a firewall in
+       front changes what the application may believe about a client's address.
+       :doc:`/smarter-platform/system-administration/security/application`.
+     - Probe the local platform with ``curl``: an unknown host, ``/.env`` until the answer changes, a
+       write without a CSRF token, a page on an origin that isn't allowed. For each, find the middleware
+       that answered. Then work out how one careless throttle locks a whole campus out, and read how
+       commit bfcb0367c solved it.
+   * - 6
+     - **Identity, tenancy and authorization.** API keys stored as digests, with scopes and networks;
+       sign-in answers that don't reveal who has an account; ownership as a rule on every queryset; why
+       a resource you may not see is a 404; the confused deputy again, in names that resolve from the
+       caller's scope; and the end users of an embedded chat, proved by a signed token. The recurring
+       lesson: a general rule that is right for every kind of resource was wrong for Secrets.
+       :doc:`ADR 036 </adr/036-account-hierarchy>`.
+     - Create two accounts on the local platform, and try to read, clone, change and attach one's
+       resources from the other, through the web console and the REST API. Do the same with a Secret.
+       Write the matrix of who may do what as a table-driven test in the student's project, with one
+       deliberately wrong row to prove that the test can fail.
+   * - 7
+     - **The queue as a trust boundary.** Django hands work to Celery through Redis, so a message in Redis is an
+       order, and the worker that obeys it often holds more power than the web server that sent it. The usual
+       attacks: a forged task that borrows a stronger worker's credentials; a ``pickle`` message that runs code
+       as it is read; a planted result, returned before the real one; sessions and other people's payloads read
+       from a shared server; an entry added to the scheduler, which outlives every restart; and a flood that
+       starves honest work. The defenses: a password that is a real secret, a Redis user for each kind of
+       worker, JSON messages, workers that register only their own queue's tasks, ids in messages in place of
+       data, and payloads encrypted with a key that can be claimed once.
+       :doc:`ADR 030 </adr/030-task-queues>`.
+     - On the local platform, use ``redis-cli`` as the default user to see what one stolen URL is worth: list the
+       sessions, read a waiting message, and find the scheduler's entries. Connect again as the tool worker's
+       user, and try the same. Then, in the student's project, push a hand-written message for a task that the
+       web server never queues, watch the worker run it, and close the hole. A project without a queue gains one
+       small task for this lab and the next.
+   * - 8
+     - **Safe asynchronous code.** A task runs later, somewhere else, perhaps twice, and perhaps after the world
+       has changed; attackers look for the gap between a check and its use. Coding patterns, each with the bug
+       that taught it: queue after the transaction commits; pass ids, then read and authorize again in the task;
+       make a repeated task harmless; claim work atomically, with a row lock or ``GETDEL``; retry with backoff
+       and a limit, and never sleep in a worker; time limits, and a separate queue for slow work; request data
+       in the request, never on an object that threads share; nothing slow on the event loop; and a circuit
+       breaker, so that a dead Redis costs milliseconds. When a dependency is down, does each control fail open
+       or closed, and who decided?
+     - Write four tests against the student's project's task: deliver it twice and expect one effect; change the
+       row, or revoke the user's access, between queueing and running; race two threads for one coupon or one
+       approval; and stop Redis during a request. Fix what fails. Then write, for each control that depends on
+       Redis, one line in the dossier that says what happens while Redis is away.
+   * - 9
+     - **Prompt injection and guardrails.** Direct injection from the user, and indirect injection from
+       a web page, a document, a tool's result or a tool's own description. Why the server must own the
+       conversation. Guardrails at five stages; patterns, detectors, moderation and an LLM judge, ordered
+       from cheap to costly; decoding disguises without letting the decoder be the target; the judge as
+       another LLM that can be fooled; failing open or closed; and measuring false positives in monitor
+       mode. :doc:`/smarter-resources/smarter-guardrail`.
+     - Give an LLMClient a fake secret in its system prompt and a keyword guardrail, and get the secret
+       out. Add a detector and a judge, and try again, with ten attacks and ten innocent messages. Record
+       both rates. Then plant an instruction in a tool's result, and find which stage would have seen it.
+   * - 10
+     - **Model output is untrusted.** Whoever steers the LLM writes its output, so everything downstream
+       needs the care you give a stranger's form post. Markdown and HTML in a chat window; links and
+       images as a way to carry data out; SVG drawn by an LLM; formulas in an exported spreadsheet; values
+       written into SQL, where the order of cleaning and escaping decides whether a fix creates the hole;
+       and prices, which a program computes and an LLM only asks for.
+       :doc:`ADR 039 </adr/039-catalogs-and-orders>`.
+     - Write a fake LLM for the student's project that returns whatever the attacker wants: a script tag,
+       an ``onerror`` handler, a ``javascript:`` link, an image whose address carries the last message, a
+       cell that begins with ``=``, and a quote that ends a SQL string. Fix what gets through, and keep the
+       fake LLM's replies as attack tests.
+   * - 11
+     - **Excessive agency and runaway cost.** A steered LLM can do only what its tools allow. Decide as
+       much as possible in advance: fixed queries, fixed destinations, tools offered by allowlist,
+       and a database login that can change rows but never a table. Tell the tool who the user is,
+       never the LLM. Withdraw a tool once untrusted text has arrived. Ask a person, and know whom
+       to ask, since the one chatting is often the one who wants the call. Limits on rounds, depth
+       and calls; Budgets as a defense against denial of wallet, and why spending can overshoot one.
+       :doc:`ADR 046 </adr/046-tool-call-approvals>`, :doc:`ADR 047 </adr/047-actions>`, :doc:`ADR
+       048 </adr/048-agents>`, :doc:`ADR 054 </adr/054-app-storage>`.
+     - Table every tool in the student's project: who chooses the tool, the target, the credential and the
+       arguments. Move one decision from the LLM to the manifest or the code. Add a tool that reads the
+       signed-in user's records, and prove that no prompt makes it return somebody else's. Cap a tool loop,
+       and test the cap with a fake LLM that never stops asking.
+   * - 12
+     - **Tools that reach out, and code you didn't write.** A server that fetches URLs on request can be asked for
+       the ones only it can reach, such as the cloud's instance metadata. One hardened client in place of many
+       careful callers: every resolved address public, each redirect checked afresh, and a connection made to the
+       address that was checked, because checking a name and then connecting to it is a race. Then suppose that
+       the tool's own code is hostile. In the application's process it can read the key to every Secret, so
+       Smarter runs it in a worker with nothing to steal, one that refuses to start if it finds a credential, and
+       gives each Extension's call a process of its own. The hole that remained: the call was sandboxed, and the
+       import was not. :doc:`ADR 038 </adr/038-tool-isolation-and-egress>`.
+     - Attack ``safe_http.fetch()`` from a Python shell in the local container: loopback, the metadata address in
+       decimal and in IPv6 form, a name that resolves to a private address, a credential in the URL. Compare the
+       *names* of the environment variables in ``smarter-api`` and ``smarter-worker-tools``, and list what a thief
+       gains in each. Then move one tool of the student's project into a process or container without the
+       application's credentials, with an attack test that looks for them.
+   * - 13
+     - **MCP in both directions.** As a client, you put a stranger's text in your prompt and hand a stranger's
+       server a credential: allowlists of tools, transports that can't start a command, definitions pinned
+       against a later change, screening of descriptions, and OAuth tokens meant for one server. As a server,
+       other people's agents call you: anonymous reads, staff-only operations, and what "staff" has to mean
+       when customers have staff of their own. :doc:`/smarter-resources/smarter-mcpclient`.
+     - Write a small MCP server for the lab, connect an MCPClient to it, then change one tool's description to
+       carry an instruction, and see what pinning does. Connect with an empty ``allowedTools`` and with a
+       narrow one, and compare what the LLM is offered. Add the server's worst case to the dossier.
+   * - 14
+     - **Containers and Kubernetes.** What an attacker finds after getting a shell. A non-root user, and why
+       read-only modes mean little when the process owns the file; secrets that a build must never bake in; a
+       read-only filesystem without capabilities. Then the cluster: a ServiceAccount, a Role and a Secret for each
+       kind of pod, pods without a token, one worker that may change the cluster, and settings filtered by a list
+       generated from the code, so that a new credential can't reach every pod by default. Rendered charts as
+       something to test. :doc:`ADR 002 </adr/002-docker>`, :doc:`/smarter-framework/smarter-on-kubernetes`.
+     - Get a shell in the local Smarter container and try to change the code it runs. Harden the student's
+       Dockerfile until ``docker run --read-only --cap-drop ALL`` starts it. Then run the Helm chart's own tests of
+       its permissions, which need ``helm`` and no cluster, give the app's Role the right to read Secrets, and
+       watch which test fails.
+   * - 15
+     - **Network policy and egress.** Default deny, then one allowance at a time. Policies select pods by label,
+       and they add up, so one generous policy undoes a strict one. An empty selector that matched every
+       namespace. Letting out only what must leave: a proxy with an allowlist of hosts, why a proxy setting is
+       a request while a network policy is a rule, and moving from report to enforce on evidence. What still
+       gets out, DNS first of all.
+     - On a local ``kind`` cluster with Calico, deploy a web pod, a database pod and an intruder. Apply default
+       deny, then allow only web to database, and prove both from inside the pods. Add a second, broader policy
+       and watch the intruder return. Finish with an audit of the student's project's outbound hosts, as a
+       proposed allowlist.
+   * - 16
+     - **AWS with Terraform.** Private subnets, and one load balancer as the only way in. Roles that a pod
+       borrows for an hour in place of keys that last until somebody finds them, one role for each
+       kind of pod, and why the shared role is removed last. A role in a customer's account, which a
+       file library borrows, and the external id that keeps one customer's plugin from reading
+       another's bucket. The instance metadata service. A web application firewall that only counts
+       at first, with a secret that proves a request came through it. Buckets: which is public on
+       purpose, and why versioning is off where personal data is deleted. What Terraform's state
+       knows. :doc:`/smarter-platform/system-administration/security/infrastructure`.
+     - No AWS account is needed: read ``smarter-infrastructure``. For each kind of pod, write what its stolen
+       credentials could do, from ``iam-irsa.tf``, and rank them by blast radius. Then review the node security
+       groups line by line as an attacker, and defend or strike each rule in writing.
+   * - 17
+     - **The pipeline and the release.** The build server holds the keys to production, and runs code from
+       strangers. GitHub Actions pinned to a commit; workflow permissions, and the personal access token that
+       they don't limit; pull requests from forks; signing an image and its chart, a bill of materials, and
+       provenance. A signature protects whoever checks it. A signed registry of Extensions says who published
+       the code, and nothing about what it does.
+       :doc:`/smarter-platform/system-administration/security/supply-chain`.
+     - Verify a real Smarter release with ``cosign``, then verify it with the wrong key. Find a package in its
+       bill of materials, and look up its advisories. Review the student's project's workflows for unpinned
+       actions, broad permissions and untrusted text inside a ``run:`` block, and fix what turns up.
+   * - 18
+     - **Detect, respond and prove it.** Assume that something got through. What a journal must record, and what
+       it must not; a redaction rule that hid the evidence along with the secrets; keeping logs long enough to
+       answer the question; an AI agent that reads production logs, which are untrusted text, and the walls
+       around it. Making a rule survive the people who wrote it: tests that parse the code, and processes that
+       check their own isolation when they start. Private disclosure, and rotation as a rehearsed step.
+     - Swap dossiers with a partner, and spend 20 minutes attacking the control they trust most. Reconstruct
+       your partner's attack from your own logs alone. Then take the rule your project most depends on people
+       remembering, and write the test that enforces it.

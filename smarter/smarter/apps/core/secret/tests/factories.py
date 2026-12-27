@@ -1,4 +1,4 @@
-"""Dict factories for testing views."""
+"""Factories that create and delete the Secrets of the tests."""
 
 from datetime import datetime
 from typing import Optional
@@ -12,7 +12,11 @@ from smarter.lib.django import waffle
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return True if the ``ACCOUNT_LOGGING`` waffle switch is on, which enables this module's logger.
+
+    :param level: The log level, which is ignored.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING)
 
 
@@ -23,16 +27,16 @@ def secret_factory(
     user_profile: UserProfile, name: str, description: str, value: str, expiration: Optional[datetime] = None
 ) -> Secret:
     """
-    Create a Secret object for testing.
+    Create a Secret, with its value encrypted.
 
-    Args:
-        user_profile (UserProfile): The UserProfile associated with the secret.
-        name (str): The name of the secret.
-        description (str): A description of the secret.
-        value (str): The value of the secret.
+    The caller deletes the Secret, e.g. with :func:`factory_secret_teardown`.
 
-    Returns:
-        Secret: The created Secret object.
+    :param user_profile: The Secret's owner.
+    :param name: The Secret's name, which is converted to snake_case.
+    :param description: The Secret's description.
+    :param value: The plain text value.
+    :param expiration: When the Secret expires, or None if it never does.
+    :returns: The saved Secret.
     """
     encrypted_value = Secret.encrypt(value)
     secret = Secret.objects.create(
@@ -47,6 +51,12 @@ def secret_factory(
 
 
 def factory_secret_teardown(secret: Secret):
+    """
+    Delete a Secret, which may already have been deleted.
+
+    :param secret: The Secret, or None to delete nothing.
+    :raises Exception: If the deletion fails for any other reason, after logging it.
+    """
     try:
         if secret:
             lbl = str(secret)

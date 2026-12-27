@@ -12,7 +12,13 @@ from smarter.apps.core.secret.models import Secret
 
 
 class TestMergeDuplicateUsers(DuplicateUsersMixin):
-    """Test that the command reports a merge with --dry-run, and merges without it."""
+    """
+    Test that the command merges users who share an email address, and only reports them with ``--dry-run``.
+
+    :class:`~smarter.apps.core.account.tests.mixins.DuplicateUsersMixin` allows duplicate addresses during the class.
+    :meth:`setUp` creates two users whose addresses differ only in case, each with a Secret of the same name. The merge
+    itself is tested in ``test_user_merge``.
+    """
 
     def setUp(self):
         super().setUp()

@@ -1,19 +1,39 @@
 """
-Django manage.py initialize_bootstrap_secrets command: create Smarter Secrets from a folder of files (issue #1099).
+The ``initialize_bootstrap_secrets`` command: a new platform receives the credentials that it starts with.
+
+A platform needs some credentials before anybody can sign in to enter them, such as the API keys of its built-in LLM
+providers. The operator puts each one into a file, in a folder that only the installation can read. This command turns
+every file into a Secret of the platform's administrator (issue #1099).
 
 Usage::
 
     python manage.py initialize_bootstrap_secrets [--folder <folder>]
 
-Each file in ``smarter_settings.bootstrap_secrets_dir``, or ``--folder``, becomes the Smarter admin's Secret of the
-same name, holding the file's text: e.g. ``openai_api_key``. ``initialize_platform`` runs it before the commands that
-create the built-in Providers, search plugins and managed vector databases' connections, which then find their keys
-in those Secrets, as every service does. On Kubernetes, the folder is the Kubernetes Secret
-``smarter-bootstrap-secrets``, mounted in the init Job only;
-locally, the repository's ``bootstrap-secrets/``, mounted in ``smarter-api`` only, at the same path.
+**How it works**
 
-A key thus has one source, its Smarter Secret, and never travels as an environment variable. The command needs no
-list of names: whatever the folder holds becomes a Secret. Only names are logged, never a value.
+For example, the folder contains the file ``openai_api_key``, whose text is the key:
+
+1. ``manage.py initialize_platform``, which runs on every deployment, calls this command.
+2. :func:`bootstrap_files` finds the file, and :func:`read_value` reads its text.
+3. :func:`save_secret` creates the Secret ``openai_api_key``, with the text as its encrypted value.
+4. The commands that ``initialize_platform`` calls next, such as ``initialize_providers``, find the key in that
+   Secret, as every service does.
+5. On the next deployment, the command finds the Secret, and saves it only if the text of the file has changed.
+
+**Where the folder is**
+
+It is ``smarter_settings.bootstrap_secrets_dir``, unless ``--folder`` names another. On Kubernetes, the Kubernetes
+Secret ``smarter-bootstrap-secrets`` is mounted there, in the init Job only. Locally, it is the repository's
+``bootstrap-secrets/``, mounted in the ``smarter-api`` container only.
+
+**Rules**
+
+- A key has one source, its Smarter Secret, and never travels as an environment variable.
+- The command has no list of names. Every file in the folder becomes a Secret of the same name.
+- The file wins. If somebody changes the value of such a Secret on the platform, the next deployment restores that of
+  the file.
+- Removing a file doesn't delete its Secret.
+- Only names are logged, never a value.
 """
 
 import os
@@ -30,10 +50,7 @@ from smarter.lib.django.management.base import SmarterCommand
 logger = logging.getSmarterLogger(__name__)
 
 DESCRIPTION = "Created from the platform's bootstrap secrets by manage.py initialize_bootstrap_secrets."
-"""The description of a Secret that the command creates.
-
-An existing Secret keeps its own.
-"""
+"""The description of each Secret that the command creates, which tells a user where the Secret comes from."""
 
 CREATED = "created"
 UPDATED = "updated"
@@ -43,13 +60,15 @@ SKIPPED = "skipped"
 
 def bootstrap_files(folder: str) -> list[str]:
     """
-    Name the files in the folder that are Secrets: every regular file whose name doesn't start with a dot.
+    Return the names of the files in the folder that are Secrets.
 
-    A Kubernetes Secret mounted as a volume also holds ``..data`` and a timestamped folder, which hold the files
-    that the visible names link to. Those are left out.
+    They are the regular files whose name doesn't start with a dot.
+
+    A Kubernetes Secret that is mounted as a volume also contains ``..data`` and a folder named after a timestamp,
+    which hold the files that the visible names link to. They are left out.
 
     :param folder: The folder.
-    :returns: The files' names, sorted. Empty if the folder doesn't exist.
+    :returns: The names of the files, sorted, or an empty list if the folder doesn't exist.
     """
     if not os.path.isdir(folder):
         return []
@@ -66,10 +85,10 @@ def bootstrap_files(folder: str) -> list[str]:
 
 def read_value(path: str) -> Optional[str]:
     """
-    Return a file's text, without its trailing whitespace, or None if it is empty or a placeholder.
+    Return the text of a file, without the whitespace around it.
 
     :param path: The file.
-    :returns: The value, or None.
+    :returns: The value, or None if the file is empty, or contains a placeholder such as ``SET-ME-PLEASE``.
     """
     with open(path, encoding="utf-8") as f:
         text = f.read()
@@ -81,12 +100,16 @@ def read_value(path: str) -> Optional[str]:
 
 def save_secret(name: str, path: str, user_profile: UserProfile) -> str:
     """
-    Create or update one file's Secret.
+    Create or update the Secret of one file.
 
-    :param name: The Secret's name.
-    :param path: The file that holds its value.
+    An existing Secret keeps its description, and is saved only if its value differs.
+
+    :param name: The Secret's name, which is the name of the file.
+    :param path: The file that contains the value.
     :param user_profile: The Secret's owner.
-    :returns: What was done: CREATED, UPDATED, UNCHANGED, or SKIPPED when the file is empty or a placeholder.
+    :returns: What was done: ``CREATED``, ``UPDATED``, ``UNCHANGED``, or ``SKIPPED`` if the file is empty or contains
+        a placeholder.
+    :raises SmarterValueError: If the value of the existing Secret can't be decrypted.
     """
     value = read_value(path)
     if value is None:
@@ -109,7 +132,19 @@ def save_secret(name: str, path: str, user_profile: UserProfile) -> str:
 
 
 class Command(SmarterCommand):
-    """Django manage.py initialize_bootstrap_secrets command, which creates or updates the Smarter admin's Secrets."""
+    """
+    Creates or updates the platform administrator's Secrets, from a folder that contains one file for each.
+
+    ``initialize_platform`` calls it on every deployment. An operator can also run it alone, after changing a file.
+
+    **Parameters**
+
+    - ``--folder``: the folder of files. The default is ``smarter_settings.bootstrap_secrets_dir``.
+
+    The command logs which Secrets it created, updated, left unchanged and skipped, and which failed. A Secret that
+    can't be saved doesn't prevent the others from being saved, and the command still ends successfully. A folder that
+    is empty or missing isn't an error.
+    """
 
     help = "Create or update the Smarter admin's Secrets from a folder of files, one per Secret, named after it."
 
@@ -127,9 +162,13 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Create each file's Secret, update one whose value changed, and leave the rest alone.
+        Create the Secret of each file, update the ones whose value changed, and leave the others alone.
 
-        :param options: The command's options, ``folder``.
+        If a file can't be read or saved, only the type of the error is logged, because its message may contain the
+        value.
+
+        :param args: Positional arguments (unused).
+        :param options: The parsed options: ``folder``.
         """
         self.handle_begin()
         folder = options.get("folder") or smarter_settings.bootstrap_secrets_dir

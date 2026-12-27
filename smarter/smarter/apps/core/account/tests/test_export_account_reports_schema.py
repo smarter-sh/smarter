@@ -1,4 +1,4 @@
-"""Test the ``export_account_reports_schema`` management command, which writes the account reports api's JSON Schema."""
+"""Test the ``export_account_reports_schema`` management command, which writes the account reports API's JSON Schema."""
 
 import io
 import tempfile
@@ -17,10 +17,14 @@ COMMAND_MODULE = "smarter.apps.core.account.management.commands.export_account_r
 
 
 class TestExportAccountReportsSchema(SmarterTestBase):
-    """The ``export_account_reports_schema`` command writes the contract's schema, and prints where."""
+    """
+    Test that the command writes the contract's schema to its file, and prints the file's path.
+
+    The path is patched with a temporary one, so the committed schema isn't changed.
+    """
 
     def test_writes_the_schema(self):
-        """The schema is written to the contract's path, here a temporary one, so the committed file is untouched."""
+        """The file has the schema of the contract's models."""
         committed = SCHEMA_PATH.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "account-reports.schema.json"

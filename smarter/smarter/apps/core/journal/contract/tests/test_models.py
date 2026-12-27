@@ -58,21 +58,32 @@ def error_body(**kwargs) -> SAMJournalApiErrorBody:
 
 
 class TestChoices(SmarterTestBase):
-    """Test that the Literals of a journal entry are the choices of the SAMJournal model."""
+    """
+    Test that the contract's Literals for a journal entry are the things and commands that Smarter records.
+
+    They are written out in the contract, so a member that is added to an enumeration must fail here until the contract
+    has it. The choices of the SAMJournal model aren't sufficient: they lack LLMHost and LLMHostCompute, whose brokers
+    journal their commands nevertheless.
+    """
 
     def test_thing(self):
-        choices = set(field_choices("thing"))
-        self.assertEqual(set(get_args(SAMJournalApiThing)), choices)
-        self.assertEqual(choices, {value for value, _ in SmarterJournalThings.choices()})
+        things = {thing.value for thing in SmarterJournalThings}
+        self.assertEqual(set(get_args(SAMJournalApiThing)), things)
+        self.assertLessEqual(set(field_choices("thing")), things)
 
     def test_command(self):
-        choices = set(field_choices("command"))
-        self.assertEqual(set(get_args(SAMJournalApiCommand)), choices)
-        self.assertEqual(choices, {value for value, _ in SmarterJournalCliCommands.choices()})
+        commands = {command.value for command in SmarterJournalCliCommands}
+        self.assertEqual(set(get_args(SAMJournalApiCommand)), commands)
+        self.assertEqual(set(field_choices("command")), commands)
 
 
 class TestEnvelope(SmarterTestBase):
-    """Test SAMJournalApiEnvelope and SAMJournalApiMetadata."""
+    """
+    Test the envelope that every journaled response has, and its metadata.
+
+    The field names must be the keys that the journal's enumerations define, because the responses are built with those
+    keys and validated with these models. The models are created directly, without a database.
+    """
 
     def test_field_names_are_the_enum_keys(self):
         self.assertEqual(
@@ -107,7 +118,12 @@ class TestEnvelope(SmarterTestBase):
 
 
 class TestErrorResponse(SmarterTestBase):
-    """Test SAMJournalApiErrorBody and SAMJournalApiErrorResponse."""
+    """
+    Test the body of a journaled error response, and how a note is added to its description.
+
+    The stack trace is optional and the description may be null. ``with_note()`` returns a copy, so the error that is
+    logged stays unchanged. The models are created directly, without a database.
+    """
 
     def test_field_names_are_the_enum_keys(self):
         keys = {
@@ -163,7 +179,11 @@ class TestErrorResponse(SmarterTestBase):
 
 
 class TestOrmModel(SmarterTestBase):
-    """Test SAMJournalApiOrmModel."""
+    """
+    Test the contract's model of a journal entry's row, which reads its values from a Django instance.
+
+    The model accepts any thing and command, because stored entries can have former names, and rejects an unknown field.
+    """
 
     def test_from_model(self):
         journal = SAMJournal.objects.create_entry(
@@ -187,19 +207,32 @@ class TestOrmModel(SmarterTestBase):
         row_fields = (columns - set(DOCUMENT_FIELDS)) | {"request", "response"}
         self.assertEqual(set(SAMJournalApiOrmModel.model_fields), row_fields)
 
+    def test_accepts_every_stored_thing_and_command(self):
+        """A blank, a former name and a current one are returned as they are stored."""
+        values = {"key": KEY, "request": {}, "response": {}, "status_code": 200}
+        for thing, command in (("", "version"), ("", ""), ("LLMHost", "describe"), ("AuthToken", "apply")):
+            with self.subTest(thing=thing, command=command):
+                model = SAMJournalApiOrmModel(**values, thing=thing, command=command)
+                self.assertEqual((model.thing, model.command), (thing, command))
+
     def test_forbids_other_values(self):
         values = {"key": KEY, "thing": "Secret", "command": "get", "request": {}, "response": {}, "status_code": 200}
         SAMJournalApiOrmModel(**values)
-        for field, value in (("thing", "NotAThing"), ("command", "not_a_command"), ("key", "short")):
-            with self.subTest(field=field), self.assertRaises(ValidationError):
-                SAMJournalApiOrmModel(**{**values, field: value})
+        with self.assertRaises(ValidationError):
+            SAMJournalApiOrmModel(**{**values, "key": "short"})
         with self.assertRaises(ValidationError):
             # deliberately an unknown field, to test that the model forbids it
             SAMJournalApiOrmModel(**values, extra=True)  # type: ignore[call-arg]
 
 
 class TestSAMJournalRestApiModels(OpenApiResponseMixin, TestAccountMixin):
-    """Test the journal's REST models against the serializers, and the views' responses against the document."""
+    """
+    Test that the journal's REST api returns what its contract and the OpenAPI document describe.
+
+    The models are compared with the serializers' output, and the views' real responses are validated against the
+    document. The class creates two entries, one of the account's admin and one of an anonymous request, because an
+    anonymous entry has no user.
+    """
 
     journal: SAMJournal
     anonymous: SAMJournal
@@ -240,6 +273,25 @@ class TestSAMJournalRestApiModels(OpenApiResponseMixin, TestAccountMixin):
                     SAMJournalApiEntrySummary.from_model(journal).model_dump(mode="json"),
                     json.loads(json.dumps(SAMJournalMiniSerializer(journal).data)),
                 )
+
+    def test_entries_of_every_thing(self):
+        """The list and the detail return entries without a thing, of a hosting resource, and with a former name."""
+        client = APIClient()
+        client.force_login(self.admin_user)
+        for thing, command in (("", "version"), ("", ""), ("LLMHost", "describe"), ("AuthToken", "apply")):
+            with self.subTest(thing=thing, command=command):
+                journal = SAMJournal.objects.create_entry(
+                    user=self.admin_user, thing=thing, command=command, request={}, response={}, status_code=200
+                )
+                self.addCleanup(journal.delete)
+                response = client.get("/api/v1/journal/", {"search": journal.key})
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+                self.assertValidResponse("/journal/", "get", response.json())
+                self.assertEqual(response.json()["objects"][0]["thing"], thing)
+                response = client.get(f"/api/v1/journal/{journal.key}/")
+                self.assertEqual(response.status_code, HTTPStatus.OK, response.content)
+                self.assertValidResponse("/journal/{key}/", "get", response.json())
+                self.assertEqual(response.json()["command"], command)
 
     def test_responses(self):
         client = APIClient()

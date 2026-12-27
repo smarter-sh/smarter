@@ -60,7 +60,12 @@ from .base_classes import END, JUDGE_MODEL, START, Call, ResourceReportsTestBase
 
 
 class ResourceReportsScenario(ResourceReportsTestBase):
-    """The prompts of the module's docstring, recorded once per class."""
+    """
+    Record the prompts that the module's docstring lists, once per class, and read a resource's report of them.
+
+    The report tests in this module inherit from this class. :meth:`usage` returns a resource's report of May 2033 as a
+    given user sees it.
+    """
 
     @classmethod
     def setUpClass(cls):
@@ -93,7 +98,7 @@ class ResourceReportsScenario(ResourceReportsTestBase):
     def usage(
         self, kind: ResourceReportKind, resource: Model, user_profile: Optional[UserProfile] = None, **query
     ) -> ResourceUsageReport:
-        """A resource's report of May 2033, by month unless the query says otherwise, as a user sees it."""
+        """Return a resource's report of May 2033 as a user sees it, by month unless the query says otherwise."""
         fields = {"start": START, "end": END, "granularity": "month", **query}
         retval = build_usage_report(
             kind, resource, user_profile or self.user_profile, ResourceUsageQuery.model_validate(fields)
@@ -102,10 +107,15 @@ class ResourceReportsScenario(ResourceReportsTestBase):
 
 
 class TestLLMClientUsageReport(ResourceReportsScenario):
-    """An LLMClient's usage report: its scopes, filters, periods and breakdowns."""
+    """
+    Test the usage report of an LLMClient: its scopes, filters, periods and breakdowns.
+
+    Every breakdown must add up to the report's totals. The call that was made while the journal was off has no user,
+    key or provider to report, so it appears as each breakdown's unattributed row.
+    """
 
     def test_a_superusers_whole_report(self):
-        """It counts every request, and every call, the unjournaled one too."""
+        """A superuser's report counts every request and every call, including the unjournaled one."""
         report = self.usage(LLMCLIENT_REPORTS, self.llmclient)
         self.assertEqual(report.scope, "all")
         self.assertEqual(report.kind, "llmclient")
@@ -133,7 +143,7 @@ class TestLLMClientUsageReport(ResourceReportsScenario):
         self.assertEqual(by_day[date(2033, 5, 20)].requests, 0)
 
     def test_users_add_up_to_the_totals(self):
-        """The unjournaled call is the (not attributed) user's."""
+        """The unjournaled call is in the unattributed user's row."""
         report = self.usage(LLMCLIENT_REPORTS, self.llmclient)
         users = {user.username: user for user in report.users}
         self.assertEqual(users[self.admin_user.username].calls, 2)
@@ -150,7 +160,7 @@ class TestLLMClientUsageReport(ResourceReportsScenario):
         self.assertEqual(report.users[0].username, UNATTRIBUTED_USERNAME, "the costliest is first")
 
     def test_breakdowns(self):
-        """Keys, accounts, models, providers, sources, tools, commands and statuses."""
+        """The report is broken down by key, account, model, provider, source, tool, command and status."""
         report = self.usage(LLMCLIENT_REPORTS, self.llmclient)
         api_keys = {api_key.key_id: api_key for api_key in report.api_keys}
         self.assertEqual(api_keys[str(self.api_key.key_id)].requests, 2)
@@ -271,10 +281,16 @@ class TestLLMClientUsageReport(ResourceReportsScenario):
 
 
 class TestOtherUsageReports(ResourceReportsScenario):
-    """The reports of an API key, a CustomDomain and the tools."""
+    """
+    Test the usage reports of an API key, a CustomDomain and each kind of tool.
+
+    A resource that only passes usage on reports that of another: a CustomDomain that of its LLMClient, and a
+    Vectorstore that of its Vectorsearches. A tool's report counts the prompts that called it. The prompts are those of
+    :class:`ResourceReportsScenario`.
+    """
 
     def test_an_api_keys_report(self):
-        """Its requests, the cli's included, its LLM calls, and what made them."""
+        """The report has the key's requests, including those of the cli, its LLM calls, and what made them."""
         report = self.usage(API_KEY_REPORTS, self.api_key)
         self.assertEqual(report.resource_id, str(self.api_key.key_id))
         self.assertEqual(report.breakdowns, ["models", "providers", "sources", "tools", "commands", "statuses"])
@@ -297,7 +313,7 @@ class TestOtherUsageReports(ResourceReportsScenario):
         self.assertEqual(CUSTOM_DOMAIN_REPORTS.locators(self.custom_domain), expected)
 
     def test_an_mcpclients_report(self):
-        """A tool's calls, the prompts that made them, and the LLMClient that sent them."""
+        """The report has the tool's calls, the prompts that made them, and the LLMClient that sent the prompts."""
         report = self.usage(MCPCLIENT_REPORTS, self.mcpclient)
         self.assertEqual(report.totals.requests, 2)
         self.assertEqual(report.totals.errors, 1)
@@ -357,10 +373,16 @@ class TestOtherUsageReports(ResourceReportsScenario):
 
 
 class TestHistory(ResourceReportsScenario):
-    """A resource's requests, newest first, a page at a time."""
+    """
+    Test the list of a resource's requests, newest first, one page at a time.
+
+    The list follows the scopes of the report, can be limited to the requests that failed, and continues from a cursor,
+    of which an invalid one is refused. A tool's history is the prompts that called it. The prompts are those of
+    :class:`ResourceReportsScenario`.
+    """
 
     def page(self, kind: ResourceReportKind, resource: Model, user_profile: Optional[UserProfile] = None, **query):
-        """A page of a resource's history."""
+        """Return a page of a resource's history."""
         query_model = ResourceHistoryQuery.model_validate(query)
         retval = build_history_page(kind, resource, user_profile or self.user_profile, query_model)
         return retval
@@ -374,7 +396,7 @@ class TestHistory(ResourceReportsScenario):
         self.assertIsNone(second.next_cursor)
 
     def test_an_entry(self):
-        """A request's caller, key, command, target, model, calls and tokens."""
+        """An entry has the request's caller, key, command, target, model, calls and tokens."""
         page = self.page(LLMCLIENT_REPORTS, self.llmclient, api_key=str(self.api_key.key_id))
         entry = page.entries[1]
         self.assertEqual(entry.created_at.day, 2)
@@ -405,16 +427,21 @@ class TestHistory(ResourceReportsScenario):
 
 
 class TestSummary(ResourceReportsScenario):
-    """The usage of every resource of a kind that the user may read."""
+    """
+    Test the summary of a kind, which lists the usage of every resource of the kind that the user may read.
+
+    A resource that nobody used is listed too, and the summary's totals are those of its rows. The prompts are those of
+    :class:`ResourceReportsScenario`.
+    """
 
     def summary(self, kind: ResourceReportKind, user_profile: Optional[UserProfile] = None):
-        """The kind's summary of May 2033."""
+        """Return a kind's summary of May 2033."""
         query = ResourceSummaryQuery(start=START, end=END)
         retval = build_summary(kind, user_profile or self.user_profile, query)
         return retval
 
     def row(self, kind: ResourceReportKind, resource: Model, user_profile: Optional[UserProfile] = None):
-        """A resource's row of its kind's summary."""
+        """Return a resource's row of its kind's summary."""
         summary = self.summary(kind, user_profile)
         for row in summary.resources:
             if row.resource_id == kind.id_of(resource):
@@ -463,7 +490,12 @@ class TestSummary(ResourceReportsScenario):
 
 
 class TestHelpers(ResourceReportsTestBase):
-    """The helpers that the reports share."""
+    """
+    Test two functions that the reports share: the lookup of a call's sibling charge, and the readable Extensions.
+
+    Several charges are made for one LLM call, one per resource, and a report finds, for instance, the Provider of a
+    call from another resource's charge. The tests use the class's resources, without the scenario's prompts.
+    """
 
     def test_call_sibling_locator_finds_the_same_calls_provider(self):
         """Two calls of one request through two Providers: each charge finds its own call's Provider."""
@@ -482,7 +514,7 @@ class TestHelpers(ResourceReportsTestBase):
         self.assertEqual(found, {12: self.provider.record_locator, 24: self.judge_provider.record_locator})
 
     def test_readable_extensions(self):
-        """A user sees the Extensions available to their account; a superuser, every one."""
+        """A user sees the Extensions that their account may use, and a superuser every one."""
         private = type(self.extension).objects.create(
             slug=f"rpt-p-{self.hash_suffix}"[:32], display_name="Private", all_accounts=False
         )

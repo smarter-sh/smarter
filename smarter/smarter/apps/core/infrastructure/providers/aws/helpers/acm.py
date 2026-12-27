@@ -1,14 +1,15 @@
 """
-The low-level AWS Certificate Manager (ACM) helper.
+The helper for AWS Certificate Manager (ACM), which issues TLS certificates for the domains of the AWS account.
 
-It wraps the boto3 ACM client for
-:class:`~smarter.apps.core.infrastructure.providers.aws.certificates.ACMCertificateService`, which
-implements the platform's certificate service with it. Waiting for validation records, and
-creating them in DNS, are provider-independent, in
-:class:`~smarter.apps.core.infrastructure.services.certificates.CertificateService`.
+:class:`AWSCertificateManager` offers the four requests that the platform makes: find, request, describe and delete a
+certificate. :class:`~smarter.apps.core.infrastructure.providers.aws.certificates.ACMCertificateService` uses it to
+implement the platform's certificate service.
 
-See ``tests/data/acm_certificate_detail.json`` of the infrastructure app for an example of a
-certificate's description.
+The rest of the process, i.e. waiting for ACM to choose the validation records and creating them in DNS, is the same for
+every cloud, and is in :class:`~smarter.apps.core.infrastructure.services.certificates.CertificateService`.
+
+``tests/data/acm_certificate_detail.json`` in the infrastructure app is an example of ACM's description of a
+certificate.
 """
 
 from typing import Optional
@@ -23,14 +24,28 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class AWSCertificateManager(AWSBase):
-    """The AWS Certificate Manager helper: DNS-validated public certificates."""
+    """
+    The certificates of the platform's AWS account, as ACM stores them.
+
+    A certificate that is requested here covers one domain. ACM issues it after it finds a DNS record that proves the
+    control of the domain. ACM later renews a certificate that is in use, provided that the record still exists. ACM
+    identifies a certificate by its ARN.
+
+    :class:`~smarter.apps.core.infrastructure.providers.aws.certificates.ACMCertificateService` creates one instance
+    when it is first used. The methods send one or more requests to ACM, and let the exceptions of boto3 through, except
+    for a certificate that does not exist.
+    """
 
     _client = None
     _client_type: str = "acm"
 
     @property
     def acm(self):
-        """The boto3 ACM client."""
+        """
+        The boto3 client of ACM.
+
+        :raises AWSNotReadyError: If AWS does not accept the credentials.
+        """
         if not self.ready or not self.client:
             raise AWSNotReadyError(f"{self.formatted_class_name} is not ready to interact with AWS ACM.")
         return self.client
@@ -39,8 +54,10 @@ class AWSCertificateManager(AWSBase):
         """
         Return the ARN of a domain's certificate.
 
-        :param domain_name: The certificate's domain.
-        :returns: The ARN, or None if the domain has no certificate.
+        ACM cannot search by domain, so the certificates of the account are listed until one matches.
+
+        :param domain_name: The main domain of the certificate, which must match exactly.
+        :returns: The ARN of the first match, or None if there is none.
         """
         for page in self.acm.get_paginator("list_certificates").paginate():
             for certificate in page["CertificateSummaryList"]:
@@ -50,22 +67,22 @@ class AWSCertificateManager(AWSBase):
 
     def request_certificate(self, domain_name: str) -> str:
         """
-        Request a DNS-validated certificate for a domain, and for nothing else.
+        Request a certificate for one domain, to be validated with DNS.
 
-        The certificate names only ``domain_name``, with no wildcard or other subject
-        alternative names, so ACM validates it with a single DNS record.
+        The certificate has no wildcard and no alternative names, so a single DNS record validates it.
 
-        :param domain_name: The certificate's domain, e.g. ``example.com``.
-        :returns: The certificate's ARN.
+        :param domain_name: The domain, e.g. ``example.com``.
+        :returns: The ARN of the certificate, which is not issued yet.
         """
         response = self.acm.request_certificate(DomainName=domain_name, ValidationMethod="DNS")
         return response["CertificateArn"]
 
     def describe_certificate(self, certificate_arn: str) -> Optional[SmarterDictType]:
         """
-        Return a certificate's description: its ``Certificate``.
+        Return ACM's description of a certificate.
 
-        :returns: The description, or None if the certificate does not exist.
+        :param certificate_arn: The ARN of the certificate.
+        :returns: The ``Certificate`` of the response, or None if the certificate does not exist.
         """
         try:
             return self.acm.describe_certificate(CertificateArn=certificate_arn)["Certificate"]
@@ -73,9 +90,12 @@ class AWSCertificateManager(AWSBase):
             return None
 
     def delete_certificate(self, certificate_arn: str) -> None:
-        """Delete a certificate.
+        """
+        Delete a certificate.
 
-        A certificate that does not exist counts as deleted.
+        Deleting one that does not exist is not an error.
+
+        :param certificate_arn: The ARN of the certificate.
         """
         try:
             self.acm.delete_certificate(CertificateArn=certificate_arn)

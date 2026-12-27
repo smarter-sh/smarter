@@ -1,8 +1,8 @@
 """
-Test :mod:`smarter.apps.core.customdomain.tasks.register_custom_domain`.
+Test that :mod:`smarter.apps.core.customdomain.tasks.register_custom_domain` requests no TLS certificate.
 
-The task is called directly, which runs it synchronously. The infrastructure services are mocked, and the tasks
-it queues are patched, so nothing reaches the cloud or a worker.
+The tests call the task directly, so it runs in this process. The infrastructure services are mocked, and the tasks that
+it queues are recorded, so nothing reaches the cloud or a worker.
 """
 
 from unittest.mock import MagicMock, patch
@@ -20,9 +20,11 @@ MODULE = "smarter.apps.core.customdomain.tasks.register_custom_domain"
 
 
 class TestRegisterCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Registering a custom domain requests no TLS certificate.
+    """
+    Test that registering a custom domain requests no TLS certificate.
 
-    Its other cases are in test_managepy_register_custom_domain.
+    The domain's ClusterIssuer issues a certificate for each host on the domain, so the domain itself needs none. The
+    infrastructure services are a mock. The task's other cases are in ``test_managepy_register_custom_domain``.
     """
 
     infrastructure: MagicMock
@@ -48,7 +50,7 @@ class TestRegisterCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixi
         return register_custom_domain(self.account.pk, self.domain_name)
 
     def test_requests_no_certificate(self):
-        """Each host on the domain gets its own certificate from the domain's ClusterIssuer: none for the domain."""
+        """Registering a domain requests no certificate and creates no validation records."""
         self.register()
         self.infrastructure.certificates.get_or_create_certificate.assert_not_called()
         self.infrastructure.certificates.create_validation_records.assert_not_called()

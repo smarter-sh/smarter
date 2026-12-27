@@ -1,6 +1,18 @@
 Smarter App Builder
 ===================
 
+**Smarter App Builder** designs an AI application with you, in a conversation, and then creates it. It is a page of the web
+console, and it needs no knowledge of programming or of Smarter.
+
+- **What you give it**: a description of what you need, in your own words, and any files that explain it, such as a price
+  list, a screenshot or a spreadsheet.
+- **What you get**: a design document in plain language, the app's
+  :doc:`manifests </smarter-framework/smarter-manifests>`, which Smarter checks as they are saved, and, once you agree, a
+  working assistant with a link to try it.
+- **What it remembers**: your requirements, each decision with its reason, and the questions that are still open.
+
+Nothing is created on the platform until you agree to it.
+
 Overview
 --------
 

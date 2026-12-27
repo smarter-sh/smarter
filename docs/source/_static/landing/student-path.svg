@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" width="1200" height="690" role="img" aria-labelledby="t d">
 <title id="t">From a first class to live production, on the same software</title>
-<desc id="d">A rising line with five stages of a student's work: Laptop sandbox: Build a working AI app in the first class; Class instance: Work with classmates, in a shared account; Developer: Read, change and test the Python and React; Live production: Deploy on Kubernetes, for a real audience; Contributor: A reviewed pull request, for a portfolio. The manifests that students write in class run unchanged in production. For the instructor: 23 course designs, ready to teach; A budget per student, caps the cost of LLMs; An account per class, with a login for everyone; Free and open source, for you and your students.</desc>
+<desc id="d">A rising line with five stages of a student's work: Laptop sandbox: Build a working AI app in the first class; Class instance: Work with classmates, in a shared account; Developer: Read, change and test the Python and React; Live production: Deploy on Kubernetes, for a real audience; Contributor: A reviewed pull request, for a portfolio. The manifests that students write in class run unchanged in production. For the instructor: 24 course designs, ready to teach; A budget per student, caps the cost of LLMs; An account per class, with a login for everyone; Free and open source, for you and your students.</desc>
 <rect width="1200" height="690" fill="#FFFFFF"/>
 <text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">From a first class to live production, on the same software</text>
 <polyline points="125,316 362,269" fill="none" stroke="#F7931E" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
@@ -41,7 +41,7 @@
 <text x="600" y="506" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="21" font-weight="600" fill="#1C2A4A" text-anchor="middle">The manifests that students write in class run unchanged in production</text>
 <rect x="0" y="544" width="1200" height="146" rx="18" fill="#1C2A4A"/>
 <text x="600" y="582" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">For the instructor</text>
-<text x="155" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">23 course designs</text>
+<text x="155" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">24 course designs</text>
 <text x="155" y="654" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">ready to teach</text>
 <text x="452" y="624" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">A budget per student</text>
 <text x="452" y="654" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="19" font-weight="400" fill="#C9D6EE" text-anchor="middle">caps the cost of LLMs</text>

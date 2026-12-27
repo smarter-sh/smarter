@@ -3,7 +3,7 @@
     "schemas": {
       "AccountApiAccount": {
         "additionalProperties": false,
-        "description": "An account, as the owner of a resource: a :class:`smarter.apps.core.account.models.Account`'s number.",
+        "description": "The account to which a resource or a user belongs, identified by its account number.\n\nAn account is a container for people and what they create. It can stand for a company, a functional area such as\nmarketing, a section of a course, or any other organizational unit.\n\nThe api includes it wherever a response refers to an account without describing it, such as in the owner of a\nresource (``AccountApiUserProfile``) and in an account contact (``AccountApiContact``). ``AccountApiAccountDetail``\ndescribes an account in full.\n\n**Fields**\n\n- ``accountNumber``: the number that identifies the account to people and in api requests, e.g. ``1234-5678-9012``.",
         "properties": {
           "accountNumber": {
             "description": "Account.account_number, e.g. 1234-5678-9012.",
@@ -19,7 +19,7 @@
       },
       "AccountApiAccountDetail": {
         "additionalProperties": false,
-        "description": "An account: a :class:`smarter.apps.core.account.models.Account`.",
+        "description": "An account: a container for a group of people, the resources that they create, and what those cost.\n\nAn account can stand for any organizational unit, such as a company, one of its functional areas, e.g. marketing or\nlegal, or one section of a course at a university. Its users are the members of that unit. The LLMClients, plugins,\nSecrets and other resources that they create belong to the account, and are kept separate from those of other\naccounts.\n\n``/api/v1/accounts/``, which only superusers may call, returns it for each account. Other responses refer to an\naccount with an ``AccountApiAccount``, which contains only its number.\n\n**Fields**\n\n- ``id``, ``hashedId`` and ``accountNumber`` all identify the account. The number, e.g. ``1234-5678-9012``, is the\n  one that people use. The ``id`` is used in the paths of the api, and the ``hashedId`` in the web console's urls.\n- ``name``, ``description``, ``version``, ``tags`` and ``annotations``: the metadata that every Smarter resource\n  has.\n- ``companyName``, ``phoneNumber`` and the address fields: the name of the organizational unit, which need not be a\n  company, and its contact details.\n- ``language``, ``timezone`` and ``currency``: the account's preferences.\n- ``isDefaultAccount``: whether it is the platform's default account.\n- ``useSharedResources``: whether the account's users may use resources that other accounts share.\n- ``hasStudents``: whether the account is for a course, whose users are students.\n- ``isActive``: whether the account is in use. The Providers of an inactive account refuse prompts.",
         "properties": {
           "accountNumber": {
             "anyOf": [
@@ -298,7 +298,7 @@
       },
       "AccountApiContact": {
         "additionalProperties": false,
-        "description": "A contact of an account, who receives its notices: a :class:`smarter.apps.core.account.models.AccountContact`.",
+        "description": "A person whom Smarter emails about an account, and which emails they have received.\n\nContacts are often the account's users, but can also be people who never sign in, such as a department's manager or\nthe person who approves its invoices.\n\nThe accounts api, ``/api/v1/accounts/``, which only superusers may call, returns it. A contact is identified by\ntheir email address, and doesn't have to be a user of the platform.\n\nA new contact receives the welcome email. Some days later they may receive an invitation to the Slack workspace, if\nthe platform sends these. A person can unsubscribe from both emails with the link that each contains.\n\n**Fields**\n\n- ``account``: the number of the account.\n- ``firstName``, ``lastName``, ``email`` and ``phone``: who the contact is.\n- ``isPrimary``: whether this is the account's main contact.\n- ``welcomed`` and ``welcomedAt``: whether, and when, the welcome email was sent. A contact who was welcomed before\n  the date was recorded has no ``welcomedAt``.\n- ``slackInvitedAt``: when the Slack invitation was sent, or null.\n- ``unsubscribedAt``: when the person unsubscribed from the welcome and Slack invitation emails, or null.\n- ``isTest``: whether an automated test created the contact.",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountApiAccount",
@@ -438,7 +438,7 @@
       },
       "AccountApiProfile": {
         "additionalProperties": false,
-        "description": "A user's membership of an account: a :class:`smarter.apps.core.account.models.UserProfile`.",
+        "description": "A user's membership of an account, which determines whose resources the user works with, and their role there.\n\nFor example, an instructor who teaches two sections of a course has one account for each section, and so two\nprofiles. The resources that the instructor creates belong to one profile or the other.\n\nThe accounts api, ``/api/v1/accounts/``, which only superusers may call, returns it. In other responses the same\nmembership appears as an ``AccountApiUserProfile``, which contains only what identifies it.\n\n**Fields**\n\n- ``user`` and ``account``: who the member is, and the number of the account.\n- ``isAccountAdmin``: whether the user administers this account, and no other, without access to the Django admin.\n- ``profileImage``: the url of an image that the user uploaded, or null.\n- ``profileImageUrl``: the url of the image that Google or GitHub supplied, or null. If both exist, ``profileImage``\n  takes precedence.\n- ``isTest``: whether an automated test created the profile.\n- ``name``, ``description``, ``version``, ``tags`` and ``annotations``: the metadata that every Smarter resource\n  has.",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountApiAccount",
@@ -592,7 +592,7 @@
       },
       "AccountApiUser": {
         "additionalProperties": false,
-        "description": "A user, as the owner of a resource: a :class:`django.contrib.auth.models.User`'s username and email.",
+        "description": "The username and email address of the user who owns a resource.\n\nIt is the ``user`` part of an ``AccountApiUserProfile``, which the api includes with each resource, so that a client\ncan show who owns it. It contains only what is needed for that. ``AccountApiUserDetail`` describes a user in full.\n\n**Fields**\n\n- ``username``: the name with which the user is identified on the platform. It can be an email address.\n- ``email``: the user's email address, or null.",
         "properties": {
           "email": {
             "anyOf": [
@@ -621,7 +621,7 @@
       },
       "AccountApiUserDetail": {
         "additionalProperties": false,
-        "description": "A user: a :class:`django.contrib.auth.models.User`, without its password and permissions.",
+        "description": "A user of the platform: a person who can sign in to Smarter, such as an employee, a teacher or a student.\n\nA user can belong to several accounts. What a user can do in each of them is described by the ``AccountApiProfile``\nthat they have there. The password is never returned.\n\nThe accounts api, ``/api/v1/accounts/``, which only superusers may call, returns it for each user of an account, and\nas the ``user`` of an ``AccountApiProfile``. Other responses identify a user with an ``AccountApiUser``.\n\n**Fields**\n\n- ``id``: the user's primary key, which the paths of the api use.\n- ``username``, ``firstName``, ``lastName`` and ``email``: who the user is. The names and the email address can be\n  empty.\n- ``isStaff``: whether the user administers all of the accounts that they belong to, and may open the Django admin.\n  To make a user the administrator of one account only, the profile has ``isAccountAdmin``.\n- ``isSuperuser``: whether the user administers the whole platform.",
         "properties": {
           "email": {
             "default": "",
@@ -673,7 +673,7 @@
       },
       "AccountApiUserProfile": {
         "additionalProperties": false,
-        "description": "The owner of a resource: a :class:`smarter.apps.core.account.models.UserProfile`'s user and account.",
+        "description": "The owner of a resource: a user, and the account in which the user owns it.\n\nA person can work in several accounts, for example a consultant with one for each client, or a student with one for\neach course. What they create belongs to them in one of these accounts, so the user alone doesn't identify the\nowner.\n\nEvery resource that a user owns, such as an LLMClient, a plugin or a Secret, is returned by the api with its owner\nin this form.\n\n**Fields**\n\n- ``user``: the user's username and email address.\n- ``account``: the account's number.\n\n``AccountApiProfile`` describes the same membership in full, for administrators.",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/AccountApiAccount"
@@ -961,7 +961,7 @@
       },
       "AppApplyItem": {
         "additionalProperties": false,
-        "description": "The outcome of applying a single manifest.",
+        "description": "The outcome of one manifest that the user asked Smarter to apply: applied, skipped or failed, and why.\n\nThe response to a request to apply manifests contains one ``AppApplyItem`` for each manifest. The page shows them as\na list, so that the user knows which of the app's resources are on the platform.\n\n**Fields**\n\n- ``path``, ``kind`` and ``name``: the manifest's path in the project, and the kind and name of its resource.\n- ``status``: ``applied``, ``skipped`` or ``failed``. A manifest is also ``skipped`` if another one that was\n  selected with it would replace a resource that the app didn't create. ``message`` is then empty, and the message\n  of the other manifest explains the conflict.\n- ``message``: why the manifest was skipped or failed.\n- ``url``: the workbench page on which the user can try the resource, if it is an LLMClient. It is empty for every\n  other kind.",
         "properties": {
           "kind": {
             "title": "Kind",
@@ -1008,7 +1008,7 @@
       },
       "AppApplyRequest": {
         "additionalProperties": false,
-        "description": "The request body for applying a selection of the app's manifests.",
+        "description": "The body of a request to apply manifests: the paths of those that the user selected.\n\nApplying a manifest creates or updates its resource on the platform, as the project's owner. The order of the paths\ndoesn't matter, because Smarter applies the manifests in the order of their dependencies. A path that the project no\nlonger has is ignored.\n\nIf any of the manifests would replace a resource that the app didn't create, Smarter applies none of them. The\nresponse is an ``AppApplyResult``.",
         "properties": {
           "manifests": {
             "description": "The paths of the manifests that the person agreed to apply, in any order.",
@@ -1029,7 +1029,7 @@
       },
       "AppApplyResult": {
         "additionalProperties": false,
-        "description": "The response to a request to apply manifests.",
+        "description": "The response to a request to apply manifests, with the outcome of each manifest.\n\nThe status of the response is ``200`` even if manifests failed, so a client must check the ``status`` of each item\nin ``results``. The items are in the order in which Smarter applied the manifests. ``results`` is empty if the\nproject has none of the requested manifests.",
         "properties": {
           "results": {
             "description": "In the order in which they were applied.",
@@ -1048,7 +1048,7 @@
       },
       "AppBuilderApiChat": {
         "additionalProperties": false,
-        "description": "The project's conversation, which a client continues with the chat API.",
+        "description": "The project's conversation with App Builder, which a client continues through the chat API.\n\nEvery project has one conversation, which is a chat session of App Builder's own LLMClient. A client sends the\nuser's prompts to ``api_path`` with ``session_key``, exactly as it does for any other LLMClient. The session is\ncreated when the project is first opened.\n\nApp Builder also writes without a prompt from the user, for example to report that its team has finished. A client\ncompares ``history_key`` with the value that it had before, and reads the conversation again if it has changed.\n``is_reporting`` is true while App Builder writes such a message.",
         "properties": {
           "apiPath": {
             "description": "The path of the chat API of App Builder's LLMClient, e.g. /api/v1/llm-clients/rMTAwx/. Append config/ or prompt/ to it, and authenticate with the same API key.",
@@ -1082,7 +1082,7 @@
       },
       "AppBuilderApiFolder": {
         "additionalProperties": false,
-        "description": "The folder on the user's computer that smarter app connect connects to the project.",
+        "description": "The folder on the user's computer that ``smarter app connect`` keeps synchronized with the project.\n\nWhile the command runs, a change in the folder reaches the project within seconds, and a change in the project\nreaches the folder. A client that works in the folder, such as an extension of an editor, uses the\n``AppBuilderApiFolder`` to find out whether that is the case.\n\n**Fields**\n\n- ``is_connected``: whether the command is running now.\n- ``name``: the name of the folder that was connected last, which remains after it is disconnected.\n- ``computer``: the name of the computer, or empty while no folder is connected.\n- ``conflicts``: the paths of the files that changed on both sides. Smarter changes neither version until the user\n  has told App Builder which one to keep.",
         "properties": {
           "computer": {
             "description": "The name of the computer, or empty while no folder is connected.",
@@ -1118,7 +1118,7 @@
       },
       "AppBuilderApiManifest": {
         "additionalProperties": false,
-        "description": "A manifest of the app, with its status relative to the resource on the platform.",
+        "description": "A manifest of the app, and how it compares with the resource on the platform.\n\nA manifest declares one resource, such as an LLMClient or a Database. The resource changes only when the user\napplies the manifest, so ``state`` tells a client which manifests to offer for applying. The text is not included:\nread the file at ``path``.\n\n**Fields**\n\n- ``id``: the id of the manifest's file, which is the ``file_id`` of an event about the manifest.\n- ``kind`` and ``name``: the SAM kind and the name of the resource.\n- ``state``: ``new``, ``modified``, ``applied`` or ``deleted``. A ``deleted`` manifest is listed only while its\n  resource is still on the platform.\n- ``error``: why the last attempt to apply the manifest failed. It is empty if it succeeded, or if the manifest has\n  changed since.",
         "properties": {
           "error": {
             "description": "Why the last attempt to apply it failed, or empty.",
@@ -1169,7 +1169,7 @@
       },
       "AppBuilderApiProject": {
         "additionalProperties": false,
-        "description": "An App Builder project.",
+        "description": "A project: one app that a user builds with App Builder.\n\nThe API returns an ``AppBuilderApiProject`` for each project in the list, and when a client creates or renames one.\n``AppBuilderApiProjectDetail`` also contains it. A project is private to its owner, so a client sees only the\nprojects of the user whose API key it sends.\n\n**Fields**\n\n- ``id``: the hashed id, which every other URL of the API contains.\n- ``status``: how far the app is: ``designing``, ``new``, ``modified`` or ``applied``. It is ``modified`` as soon as\n  anything in the app differs from the platform, also if only some of its manifests were applied.\n- ``worked_on_at``: the time by which the list is sorted, latest first. Unlike ``updated_at``, it takes the messages\n  of the conversation into account.\n- ``console_path``: the project's page in the web console, relative to the platform's address. Open it for the user,\n  or show it as a link.",
         "properties": {
           "consolePath": {
             "description": "The path of the project's page in the platform's web console.",
@@ -1234,7 +1234,7 @@
       },
       "AppBuilderApiProjectDetail": {
         "additionalProperties": false,
-        "description": "An App Builder project, with the state of its conversation, files, Secrets, folder and team.",
+        "description": "One project with everything that a client needs to show it: the conversation, the files and the state of the app.\n\nA client requests it when the user opens the project, and again after an event reports a change. The first request\nfor a new project also creates its chat session. The texts of the files are not included, and are read one at a\ntime.\n\n**Fields**\n\n- ``design_path``: the path of the design document. ``files`` contains it once Smarter has generated the project's\n  repository.\n- ``files``: every file of the repository. A manifest that was deleted remains in the list while its resource is\n  still on the platform.\n- ``manifests``: the manifests among those files, with their state and the last error.\n- ``secrets``: the passwords and keys that the app needs, and whether the user has saved each of them. Never a\n  value.\n- ``team``: the last run of the team that builds the app in the background, or null if there was none.",
         "properties": {
           "chat": {
             "$ref": "#/components/schemas/AppBuilderApiChat"
@@ -1389,7 +1389,7 @@
       },
       "AppFileContent": {
         "additionalProperties": false,
-        "description": "A file in the app's repository, including its contents.",
+        "description": "The text of one file of the app's repository, as the project has it now.\n\n``path`` repeats the path of the request. ``content`` is the whole text of the file. If a folder on the user's\ncomputer is connected to the project, the folder may contain a more recent version that has not been synchronized\nyet.",
         "properties": {
           "content": {
             "title": "Content",
@@ -1409,7 +1409,7 @@
       },
       "AppFileItem": {
         "additionalProperties": false,
-        "description": "A file in the app's repository, as it appears in the page's file tree.",
+        "description": "A file of the app's repository, as an entry in the page's file tree.\n\nAn ``AppFileItem`` contains the path but not the text, because the list includes every file of the project. The page\nrequests the text when the user opens the file, and receives an ``AppFileContent``.\n\n**Fields**\n\n- ``id``: the file's id, which is the ``file_id`` of an ``AppEvent`` about the file.\n- ``path``: the path from the root of the repository. The page builds the folders of the tree from the paths.\n- ``state``: for a manifest, how it compares with its resource on the platform, with the values of\n  ``AppManifestItem``. It is null for any other file. A deleted manifest remains in the list while its resource is\n  still on the platform.",
         "properties": {
           "id": {
             "description": "Its id, which an AppEvent names.",
@@ -1450,7 +1450,7 @@
       },
       "AppProjectNameRequest": {
         "additionalProperties": false,
-        "description": "The request body for creating or renaming a project.",
+        "description": "The body of a request to create or to rename a project.\n\n``name`` is the app's name, of at most 100 characters. It may be empty when a project is created: the project then\ngets a default name, and App Builder chooses a better one once it knows what the app does. A request to rename a\nproject requires a name.",
         "properties": {
           "name": {
             "default": "",
@@ -1465,7 +1465,7 @@
       },
       "AppSecretItem": {
         "additionalProperties": false,
-        "description": "A Secret that the app requires.\n\nThe value of the Secret is never included.",
+        "description": "A Secret that the app requires, such as the password of a database, and whether the user has saved its value.\n\nApp Builder requests a Secret by its name during the conversation, and the app's manifests refer to it by the same\nname. The page shows a form for each Secret that is not saved yet. No response ever contains the value.\n\n**Fields**\n\n- ``name``: the name of the Secret, such as ``clinic_db_password``.\n- ``description``: what the Secret is for, and where the user finds the value.\n- ``is_saved``: whether the user has a Secret of this name. It is also true if they created the Secret elsewhere,\n  before App Builder requested it.",
         "properties": {
           "description": {
             "description": "What it is for, and where the person finds it.",
@@ -1492,7 +1492,7 @@
       },
       "AppSecretRequest": {
         "additionalProperties": false,
-        "description": "The request body for saving the value of a Secret.",
+        "description": "The body of a request to save the value of a Secret that App Builder requested.\n\nSmarter encrypts the value, and saves it in a Secret that the user owns. If the user already has a Secret of this\nname, the new value replaces the old one. The value is never logged, returned or sent to an LLM.\n\n**Fields**\n\n- ``name``: the name of an ``AppSecretItem``. The response is ``404`` for a Secret that App Builder didn't request.\n- ``secret``: the value. Smarter removes whitespace around it, which is easily copied along with a key, and rejects\n  a value that is only whitespace.",
         "properties": {
           "name": {
             "maxLength": 50,
@@ -1518,7 +1518,7 @@
       },
       "AppTeamRun": {
         "additionalProperties": false,
-        "description": "The most recent run of App Builder's team, which works in the background.",
+        "description": "The most recent run of App Builder's team, a group of LLMClients that build the app in the background.\n\nApp Builder starts a run when the user agrees to have the team build all of the app, or a large change to it. The\nrun continues while the user talks with App Builder or closes the page. A project has at most one unfinished run at\na time.\n\n**Fields**\n\n- ``status``: ``pending`` until a worker begins, then ``running``. It is ``waiting`` while the team waits for the\n  user's answer to ``question``. The other values are final: ``succeeded``, ``failed``, ``cancelled`` and\n  ``max_iterations_exceeded``.\n- ``steps``: the plan. It is empty until the planner has written it.\n- ``question``: what the team needs to know from the user. The user answers in the chat, and App Builder passes the\n  answer on.\n- ``error``: why the run failed, or empty.\n- ``started_at`` and ``completed_at``: null until the run has started or ended.\n\nA run that was cancelled or that failed leaves the files that the team had already written in the project.",
         "properties": {
           "completedAt": {
             "anyOf": [
@@ -1594,7 +1594,7 @@
       },
       "AppTeamStep": {
         "additionalProperties": false,
-        "description": "A step in the team's plan.",
+        "description": "One step in the plan of App Builder's team: a piece of work that one member of the team does.\n\nThe planner divides the team's objective into steps. The page lists them in the order of the plan, as the ``steps``\nof an ``AppTeamRun``, so that the user can follow the progress. The text that a member writes in a step is not\nincluded.\n\n**Fields**\n\n- ``key``: identifies the step within its plan.\n- ``member``: the member that does the step, such as ``writer`` or ``researcher``.\n- ``status``: ``planned``, ``running``, ``succeeded``, ``failed`` or ``cancelled``.\n- ``seconds``: how long the step took. It is null until the step has finished.",
         "properties": {
           "key": {
             "description": "The step's own name in the plan.",
@@ -3018,7 +3018,7 @@
       },
       "ConnectRequest": {
         "additionalProperties": false,
-        "description": "A request to connect a folder to a project.",
+        "description": "The first request of ``smarter app connect``, which connects a folder to a project.\n\nThe platform answers with a ``ConnectResponse``. If the project is already connected to a folder, this one takes its\nplace, and the next request from the other folder is rejected with the code ``replaced``.\n\n**Fields**\n\n- ``contract_version``: the version of this contract that the CLI implements. If the platform's version differs, the\n  request is rejected with the code ``update_cli``.\n- ``client_version``: the release of the CLI, for information only.\n- ``folder_id``: a random id that the CLI creates once and stores in the folder. It lets the platform recognize a\n  folder that was connected before, even if the user has renamed it.\n- ``folder_name``: the folder's own name, without the path that leads to it.\n- ``computer``: the name of the computer, which the web console displays.",
         "properties": {
           "clientVersion": {
             "description": "The cli's own version.",
@@ -3071,7 +3071,7 @@
       },
       "ConnectResponse": {
         "additionalProperties": false,
-        "description": "Confirmation that the folder is connected, replacing any previous connection of the project.",
+        "description": "Confirmation that the folder is connected, with the id that every later request must contain.\n\n**Fields**\n\n- ``connection_id``: identifies this connection. It changes each time a folder is connected, so that the platform\n  can reject the requests of a connection that was replaced.\n- ``project_name``: the app's name, which the CLI can show to the user.\n- ``files``: the number of files in the project, which the first synchronization compares with the folder.\n- ``is_new_folder``: true if this folder is not the one that was connected last. The platform then treats a file\n  that is missing in the folder as one to write there, not as one that the user deleted.",
         "properties": {
           "connectionId": {
             "title": "Connectionid",
@@ -3103,7 +3103,7 @@
       },
       "ConnectedRequest": {
         "additionalProperties": false,
-        "description": "Base class of the requests of a connected CLI, which also identify the connection.",
+        "description": "A request from a CLI that is connected, which identifies the connection as well as the project.\n\nThe CLI sends it as it is to ask for the next operation, and to disconnect. ``SyncRequest`` and ``ResultRequest``\nadd their own fields.\n\n``connection_id`` comes from the ``ConnectResponse``. A connection expires if the CLI sends no request for 75\nseconds. The platform then rejects the request with the code ``expired``, and with ``replaced`` if another folder\nwas connected in the meantime.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -3326,7 +3326,7 @@
       },
       "DataExportOverviewResponse": {
         "additionalProperties": false,
-        "description": "What the Download My Data dialog tells the user before they start: where the link goes, and the limits.",
+        "description": "What a user needs to know before they start a data export: where the link is sent, and the limits.\n\nThe api returns it for the user who sent the request. The web console's Download My Data dialog displays it when the\nuser opens the dialog. If ``latest`` is still in progress, the dialog can show its progress instead of offering a\nnew export.\n\n**Fields**\n\n- ``email``: the address to which the download link is sent. It is empty if the user has no email address, and an\n  export can't be started then.\n- ``linkHours``: how many hours the link works after it is sent.\n- ``exportsPerDay``: how many exports a user may start in 24 hours.\n- ``exportsLeftToday``: how many of them the user may still start now. The 24 hours are counted back from the\n  current time, not from midnight.\n- ``latest``: the user's most recent export, whatever its status, or null if there is none.",
         "properties": {
           "email": {
             "default": "",
@@ -3375,7 +3375,7 @@
       },
       "DataExportStatusResponse": {
         "additionalProperties": false,
-        "description": "A data export's progress, as the web console's Download My Data dialog reads it.",
+        "description": "The progress and result of one data export, which contains the manifests of every resource that a user owns.\n\nThe api returns it when an export is started, and for each later request for that export. An export runs in the\nbackground, so a client requests it repeatedly until ``status`` is ``succeeded`` or ``failed``. The response doesn't\ncontain the download link, because the link is emailed to the user.\n\n**Fields**\n\n- ``id``: identifies the export in later requests.\n- ``status``: ``queued``, ``running``, ``succeeded`` or ``failed``.\n- ``step``: what the export is doing. The steps are, in order: ``queued``, ``inventory`` (finding the user's\n  resources), ``manifests`` (writing the manifests), ``archive`` (creating the zip file), ``upload`` (saving it to\n  private storage), ``email`` (sending the link) and ``done``. If the export fails, ``step`` is the step that\n  failed.\n- ``resourceCount``: how many resources the user owns. It is 0 until the ``inventory`` step is complete.\n- ``manifestCount`` and ``failedCount``: how many manifests have been written, and how many resources have none. A\n  resource without a manifest doesn't make the export fail. The zip file's README lists it.\n- ``sizeBytes``: the size of the zip file, or 0 until it exists.\n- ``email``: the address to which the link is sent.\n- ``createdAt``: when the export was started.\n- ``expiresAt``: when the link stops working, or null until the file has been saved.\n- ``error``: the reason why the export failed, or an empty string. The user can start another export.",
         "properties": {
           "createdAt": {
             "description": "When the export was started, in ISO 8601.",
@@ -4560,7 +4560,7 @@
       },
       "FileToDelete": {
         "additionalProperties": false,
-        "description": "A file that the CLI must delete from the folder.",
+        "description": "A file that the CLI must delete from the folder, because it was deleted from the project.\n\nThe CLI deletes the file at ``path`` only if it still has the digest in ``expected_digest``, so that a change that\nthe user makes in the meantime isn't lost.",
         "properties": {
           "expectedDigest": {
             "description": "Delete it only if the file has this digest.",
@@ -4581,7 +4581,7 @@
       },
       "FileToWrite": {
         "additionalProperties": false,
-        "description": "A file that the CLI must write to the folder.",
+        "description": "A file that the CLI must create or replace in the folder, because the project has a newer version.\n\nThe user may change the file while the response is on its way. The CLI therefore writes ``content`` only if the file\nin the folder still has the digest in ``expected_digest``. If ``expected_digest`` is empty, the file must not exist\nyet. Otherwise, the CLI leaves the file alone, and the next ``SyncRequest`` reports the user's change.",
         "properties": {
           "content": {
             "maxLength": 60000,
@@ -4610,7 +4610,7 @@
       },
       "FolderAccepted": {
         "additionalProperties": false,
-        "description": "An acknowledgement of a request that returns no data.",
+        "description": "Confirmation that the platform has processed a request for which it has nothing to return.\n\nIt is the answer to a ``ResultRequest``, and to the request that disconnects the folder. ``accepted`` is always\ntrue: a request that is rejected gets a ``FolderError`` instead.",
         "properties": {
           "accepted": {
             "const": true,
@@ -4624,7 +4624,7 @@
       },
       "FolderError": {
         "additionalProperties": false,
-        "description": "The response to a request that was rejected.",
+        "description": "The answer to a request that the platform rejected, with a reason for the user and a code for the CLI.\n\n``error`` is a sentence that the CLI can show to the user. ``code`` tells the CLI what to do, and the HTTP status\ndepends on it:\n\n- ``invalid`` (400): the request doesn't conform to this contract. ``error`` names the fields, and not their values.\n- ``not_found`` (404): the user has no such project. The answer is the same if the project belongs to somebody else.\n- ``expired`` (409): the CLI sent no request for too long. It can connect the folder again.\n- ``replaced`` (409): another folder was connected to the project, so this one must stop.\n- ``update_cli`` (426): the CLI implements another version of this contract than the platform. The user must update\n  it.",
         "properties": {
           "code": {
             "description": "invalid: the request is wrong. not_found: the person has no such project. expired: this folder was gone for too long: connect it again. replaced: another folder was connected since. update_cli: the cli is too old.",
@@ -4652,7 +4652,7 @@
       },
       "FolderFile": {
         "additionalProperties": false,
-        "description": "A file and its text.",
+        "description": "A file's path and its whole text, as the CLI and the platform send files to each other.\n\nIn a ``SyncRequest``, a ``FolderFile`` is a file whose text the platform asked for. ``FileToWrite`` extends it for\nthe other direction. ``path`` is relative to the folder and uses forward slashes. ``content`` is text: a file that\nis too long, or that isn't text, is not synchronized.",
         "properties": {
           "content": {
             "maxLength": 60000,
@@ -4675,7 +4675,7 @@
       },
       "GitChange": {
         "additionalProperties": false,
-        "description": "A file that differs from the last commit.",
+        "description": "A file in the connected folder that differs from the last commit.\n\nThe CLI reads the changes from ``git status``, and sends them in the ``git`` field of each ``SyncRequest``. The web\nconsole lists them beside its Commit button. ``path`` is the file's path in the folder. ``code`` is git's own status\nfor the file, such as ``M`` for a modified file or ``??`` for one that git doesn't track.",
         "properties": {
           "code": {
             "description": "git's own two letters for it, e.g. M, A, D or ??.",
@@ -4698,7 +4698,7 @@
       },
       "GitState": {
         "additionalProperties": false,
-        "description": "The state of the folder's git repository.",
+        "description": "The state of the git repository in the connected folder, as the CLI last reported it.\n\nThe CLI sends a ``GitState`` with each ``SyncRequest``. The platform cannot access the repository itself, so it\nrelies on the last report to tell the user and App Builder what is left to commit, push or pull. Every field has a\ndefault, which stands for a folder without a repository.\n\n**Fields**\n\n- ``branch``: the current branch, or empty.\n- ``remote``: the URL of the remote repository. The CLI removes any credentials from it. It is empty if there is no\n  remote.\n- ``ahead`` and ``behind``: the number of commits that are not pushed, and not pulled.\n- ``has_commits``: whether the repository has any commits.\n- ``changes``: the files that differ from the last commit.",
         "properties": {
           "ahead": {
             "default": 0,
@@ -8329,7 +8329,7 @@
       },
       "ListViewPagination": {
         "additionalProperties": false,
-        "description": "The description of one page of a list api's resources, as :func:`paginate_listview` returns it.\n\nIts JSON is camelCase, e.g. ``pageSize``.",
+        "description": "Describes one page of a list: where the page is in the whole list, and how the list was narrowed and sorted.\n\nA client shows a long list one page at a time. This object, which accompanies the page in the response, is what the\nclient needs to draw the page numbers, the search box and the column headers, and to request the next page. It is\nthe ``pagination`` of the Smarter Journal's REST API, and of the lists of the web console.\n\nEvery value is what the server actually applied. If a request names a filter or a column that the list doesn't have,\nthe server ignores it, and the field here is empty.\n\n**Fields**\n\n- ``page``, ``pageSize`` and ``numPages``: the number of this page, from 1, how many resources a page holds, and how\n  many pages there are.\n- ``count``: how many resources match, on all the pages together.\n- ``search``: the text that was searched for.\n- ``ordering`` and ``sortFields``: the column that sorts the list, with a minus sign for descending order, and the\n  columns that can sort it.\n- ``filter`` and ``filters``: the named filter that was applied, and the filters that the list offers.\n- ``tags`` and ``annotations``: the tags and annotation requirements that every listed resource meets.\n- ``annotationError``: why the annotation selector is invalid. In that case it wasn't applied, and the list isn't\n  narrowed by it.\n\nFor example, the second page of a list of 61 resources, sorted by name in descending order::\n\n    {\n        \"page\": 2, \"pageSize\": 25, \"numPages\": 3, \"count\": 61,\n        \"search\": \"\", \"ordering\": \"-name\", \"sortFields\": [\"createdAt\", \"name\"],\n        \"filter\": \"\", \"filters\": [], \"tags\": [], \"annotations\": [], \"annotationError\": \"\"\n    }",
         "properties": {
           "annotationError": {
             "default": "",
@@ -9655,7 +9655,7 @@
       },
       "NextResponse": {
         "additionalProperties": false,
-        "description": "The next operation, or null if there is none yet, in which case the CLI polls again.",
+        "description": "The next operation for the CLI to perform, or null if App Builder needs nothing at the moment.\n\nThe CLI asks for the next operation with a ``ConnectedRequest``. The platform delays its answer until there is an\noperation, for up to 24 seconds. If ``operation`` is null, the CLI sends the request again at once, which also keeps\nthe connection from expiring.",
         "properties": {
           "operation": {
             "anyOf": [
@@ -9676,7 +9676,7 @@
       },
       "Operation": {
         "additionalProperties": false,
-        "description": "An operation for the CLI to perform in the folder.",
+        "description": "Something that App Builder needs done in the folder: read, write or delete a file, or run a command.\n\nThe platform cannot reach the user's computer, so the CLI receives the ``Operation`` in a ``NextResponse``, performs\nit, and sends the outcome in a ``ResultRequest``. The CLI evaluates the permission rules on the user's computer\nbefore it does anything, and its decision is final.\n\n**Fields**\n\n- ``id``: identifies the operation, and is the ``operation_id`` of the result.\n- ``kind``: ``read``, ``write``, ``delete`` or ``bash``. It determines which other fields apply: ``path`` for the\n  first three, ``content`` for ``write``, and ``command`` for ``bash``.\n- ``expected_digest``: protects the user's changes to a file. If the file in the folder has another digest, the CLI\n  changes nothing, and the status of the result is ``changed``. An empty string means that the file must not exist,\n  and null that the CLI doesn't check.\n- ``is_approved``: whether the user has already approved the operation. If the rules require approval and it is\n  false, the status of the result is ``ask``.\n- ``is_always``: whether the user approved it for good. The CLI then adds a rule that allows exactly this command.\n- ``timeout_seconds``: how long a command may run before the CLI stops it.",
         "properties": {
           "command": {
             "default": "",
@@ -9752,7 +9752,7 @@
       },
       "OperationResult": {
         "additionalProperties": false,
-        "description": "The outcome of an operation.",
+        "description": "The outcome of an operation that the CLI performed, or refused to perform.\n\nApp Builder's LLM reads the result, and decides what to do next.\n\n**Fields**\n\n- ``status``: ``done`` if the operation was performed. ``ask`` or ``denied`` if the permission rules prevented it,\n  ``refused`` if the CLI never performs such an operation, ``changed`` if the file is not as App Builder last read\n  it, ``timeout`` if the command took too long, and ``failed`` for any other error.\n- ``message``: the reason, for every status except ``done``.\n- ``content``: the file's text, for ``read``, or the file's current text if the status is ``changed``.\n- ``exit_code`` and ``output``: the command's exit code, and what it printed. A command that ran and failed has the\n  status ``done`` and an exit code other than 0.",
         "properties": {
           "content": {
             "anyOf": [
@@ -10379,7 +10379,7 @@
         "type": "string"
       },
       "PermissionRules": {
-        "description": "The ``permissions`` object of the settings file.\n\nClaude Code defines further settings, which App Builder ignores.",
+        "description": "The rules that say what App Builder may do with the app's files, and in the user's folder, without asking the user.\n\nThe rules are the ``allow``, ``ask`` and ``deny`` lists in the ``permissions`` object of\n``.claude/settings.local.json``, a file that Claude Code reads too. App Builder ignores the other settings that\nClaude Code defines for the object. While a folder is connected, the CLI also sends the rules on the user's computer\nwith each ``SyncRequest``.\n\nEach rule names a tool and a pattern, such as ``Edit(skills/**)`` for files or ``Bash(git status*)`` for commands.\n\n- ``allow``: what App Builder may do without asking.\n- ``ask``: what needs the user's approval each time. So does anything that no rule matches.\n- ``deny``: what App Builder may never do, even with the user's approval.\n\nIf several rules match, ``deny`` takes precedence over ``ask``, and ``ask`` over ``allow``.",
         "properties": {
           "allow": {
             "items": {
@@ -16013,7 +16013,7 @@
       },
       "ResultRequest": {
         "additionalProperties": false,
-        "description": "A request that submits the result of an operation.",
+        "description": "The request with which the CLI returns the result of an operation.\n\n``operation_id`` is the ``id`` of the ``Operation``, by which the platform finds the App Builder tool that waits for\nthe ``result``. The CLI should send it as soon as the operation has ended, because App Builder stops waiting a few\nseconds after the operation's own time limit. The platform answers with a ``FolderAccepted``.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -16060,7 +16060,11 @@
         "type": "object"
       },
       "SAMAccount": {
-        "description": "Smarter API Manifest - Account.",
+        "description": "The manifest of an account: a group of users who belong together, whatever the group is in the real world.\n\nAn account can stand for a company, a department, a class section, a research lab, or a client of a consultancy.\nUsers belong to it, own resources in it, and share budgets and reports within it. Accounts form a tree, for example\nwith a university above its departments, so a manifest for each of them describes the whole organization.\n\n``smarter apply`` creates or changes the account that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing one. Only a superuser may do either. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Account\n    metadata:\n      name: biology_101\n      description: Biology 101, Section 2\n      version: 1.0.0\n    spec:\n      config:\n        companyName: Biology 101, Section 2\n        parent: \"1234-5678-9012\"\n        hasStudents: true\n\n**Fields**\n\n- ``metadata``: the account's name and, optionally, its number.\n- ``spec``: its contact details, its place in the tree, and what it shares.\n- ``status``: what Smarter reports about it, such as when it was created. It is read-only, and ignored in a manifest\n  that is applied.\n\nThe users of the account are not in its manifest: each has a User manifest, which lists the accounts to which the\nperson belongs. A manifest can't delete an account, because the kind has no ``delete`` command.",
+        "externalDocs": {
+          "description": "The documentation of Account.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16104,7 +16108,7 @@
         "type": "object"
       },
       "SAMAccountMetadata": {
-        "description": "Smarter API Account Manifest - Metadata class.",
+        "description": "The ``metadata`` of an Account manifest: the account's name and, optionally, its number.\n\n``name`` identifies the account to every command, such as ``smarter describe account acme``. Other manifests refer\nto the account by its number instead, for example in a User's ``spec.accounts``.\n\nSet ``accountNumber`` when an organization applies the same manifests to several platforms, so that its accounts\nhave the same numbers on each of them. The number takes effect only when the manifest creates the account. If it\ndiffers from the number of the existing account, or belongs to another account, the manifest is refused.",
         "properties": {
           "accountNumber": {
             "anyOf": [
@@ -16194,7 +16198,7 @@
         "type": "object"
       },
       "SAMAccountSpec": {
-        "description": "Smarter API Account Manifest Account.spec.",
+        "description": "The ``spec`` of an Account manifest, which contains only ``config``, the account's settings.\n\nAn account's users are not part of its manifest. Each user has a User manifest, whose ``spec.accounts`` lists the\naccounts to which the user belongs.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMAccountSpecConfig",
@@ -16208,7 +16212,7 @@
         "type": "object"
       },
       "SAMAccountSpecConfig": {
-        "description": "Smarter API Account Manifest Account.spec.config.",
+        "description": "The settings of an account: its contact details, its place in the tree of accounts, and what it shares.\n\nOnly ``companyName`` is required, which is the name of whatever the account stands for, such as ``Acme Corp`` or\n``Biology 101, Section 2``. ``apply`` copies every setting onto the account, so a value that the manifest omits is\nreplaced by its default.\n\n**Contact details**: the name, address and telephone number, and the ``country``, ``language``, ``timezone`` and\n``currency`` that the account uses. The last four must be valid ISO 3166, BCP 47, IANA and ISO 4217 values.\n\n**The tree of accounts**\n\n- ``parent``: the number of the account above this one, such as a department's company. Without it, the account is\n  directly under the Smarter account, which is the root of the tree.\n- ``shareScope``: the number of this account, or of one above it. Every account from there down may read this\n  account's resources. Without it, the account shares nothing.\n- ``useSharedResources``: whether this account, and every account under it, may use what accounts elsewhere in the\n  tree share. The Smarter account's resources are always available.\n\n**Courses**: ``hasStudents`` marks the account of a course, whose users are students. A student has at most one\nactive API key in the account, and receives it by email when an administrator adds them with ``manage.py\ncreate_user``.",
         "properties": {
           "address1": {
             "anyOf": [
@@ -16363,7 +16367,7 @@
         "type": "object"
       },
       "SAMAccountStatus": {
-        "description": "Smarter API Account Manifest - Status class.",
+        "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the account's own number.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
         "properties": {
           "adminAccount": {
             "description": "Account.status.adminAccount: The designated Smarter admin user for this Account. Read only.",
@@ -16415,6 +16419,10 @@
       },
       "SAMApiConnection": {
         "description": "Smarter API Connection Manifest - ApiConnection Model.",
+        "externalDocs": {
+          "description": "The documentation of ApiConnection.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-connection.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16490,6 +16498,10 @@
       },
       "SAMApiPlugin": {
         "description": "Smarter API Manifest - ApiPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of ApiPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/api.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16580,7 +16592,11 @@
         "type": "object"
       },
       "SAMBudget": {
-        "description": "Smarter API Manifest - Budget.",
+        "description": "The manifest of a budget: how much may be spent, over what time, and by whom.\n\nA budget might be an allowance of $10 a month for each student of a course, a limit of $10,000 for a client's\nproject, or a rate limit of 50,000 tokens an hour for an application. It is a policy, not a pot of money: each\nperson or resource to which it applies has the whole limit to itself.\n\n``smarter apply`` creates or changes the budget that a manifest describes, which only a superuser may do. ``smarter\ndescribe`` returns its manifest, with what has been spent so far. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Budget\n    metadata:\n      name: biology_101_allowance\n      description: Each student may spend $10 a month.\n      version: 1.0.0\n    spec:\n      config:\n        unit: cost\n        period: month\n        periodicLimit: 10.00\n        action: block\n      resources:\n        - kind: User\n          name: student1\n\n**Fields**\n\n- ``metadata``: the budget's name, which is unique on the platform, and what the budget is for.\n- ``spec``: the limits, in ``config``, and the people and resources to which they apply, in ``resources``.\n- ``status``: what each of the resources has spent, and whether the budget blocks it now. It is read-only, and\n  ignored in a manifest that is applied.\n\nA user who isn't a superuser can describe only a budget that applies to them, or to something whose budgets they may\nsee.",
+        "externalDocs": {
+          "description": "The documentation of Budget.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-budget.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -16624,7 +16640,7 @@
         "type": "object"
       },
       "SAMBudgetMetadata": {
-        "description": "Smarter API Budget Manifest - Metadata class.",
+        "description": "The ``metadata`` of a Budget manifest: the budget's name, description, version, tags and annotations.\n\nA budget has no owner, so its ``name`` is unique on the whole platform, not only within an account. Applying a\nmanifest with the name of an existing budget changes that budget. Annotations appear in ``get`` and ``describe``,\nand ``get`` can filter by them.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -16701,7 +16717,7 @@
         "type": "object"
       },
       "SAMBudgetSpec": {
-        "description": "Smarter API Budget Manifest Budget.spec.",
+        "description": "The ``spec`` of a Budget manifest: the limits in ``config``, and the resources to which they apply.\n\n``resources`` is the complete list. ``apply`` attaches the budget to each resource in it, and detaches the budget\nfrom every other, which also unblocks those resources. A budget without resources is valid, and limits nothing until\nsome are added.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMBudgetSpecConfig",
@@ -16724,7 +16740,7 @@
         "type": "object"
       },
       "SAMBudgetSpecConfig": {
-        "description": "Smarter API Budget Manifest Budget.spec.config: the budget's limits.",
+        "description": "The terms of a budget: how much may be spent, in what time, and what happens when a limit is reached.\n\nAn allowance of $10 a month has a limit per billing period (``periodicLimit``). A project with a fixed price has a\nlimit in total (``absoluteLimit``). A budget can have both, for example $10 a month and no more than $100\naltogether. The limits apply separately to each resource in ``spec.resources``, and a limit of 0 means that there is\nnone.\n\n**Fields**\n\n- ``unit``: ``cost`` for limits in USD, or ``tokens`` for limits in LLM tokens.\n- ``period``: the billing period, ``hour``, ``day``, ``week`` or ``month``. Weeks begin on Monday.\n- ``duration``: the number of billing periods, counted from when the budget is attached, after which it no longer\n  applies.\n- ``action``: ``block`` refuses further charges to the resource at a limit, and ``warn`` only reports it.\n- ``warningThreshold``: the percentage of a limit at which Smarter sends a warning, once per billing period.\n- ``message``: the text that a person reads when the budget blocks their request. Without one, they read a\n  description of the limit that was reached.",
         "properties": {
           "absoluteLimit": {
             "anyOf": [
@@ -16820,7 +16836,7 @@
         "type": "object"
       },
       "SAMBudgetSpecResource": {
-        "description": "Smarter API Budget Manifest Budget.spec.resources[]: a resource that the budget is enforced on.\n\nEither kind and name, with an optional accountNumber, or a recordLocator.",
+        "description": "One entry of a Budget manifest's ``spec.resources``: a resource on which the budget is enforced.\n\nAn entry identifies the resource in one of two ways, never both:\n\n- **By kind and name**, with an optional ``accountNumber``, which defaults to the account of whoever applies the\n  manifest. The ``name`` of an Account is its account number, and that of a User is the username.\n- **By** ``recordLocator``, such as ``llmclient-rc2x``, which identifies any resource.\n\nA User entry limits what the person spends in that one account. ``apply`` fails if the resource does not exist.",
         "properties": {
           "accountNumber": {
             "anyOf": [
@@ -16841,8 +16857,16 @@
                 "enum": [
                   "Account",
                   "User",
+                  "SmarterAuthToken",
                   "ApiConnection",
                   "SqlConnection",
+                  "Plugin",
+                  "ApiPlugin",
+                  "SkillPlugin",
+                  "SqlPlugin",
+                  "WebsearchPlugin",
+                  "ImageSearchPlugin",
+                  "FileLibraryPlugin",
                   "LLMClient",
                   "LLMHost",
                   "LLMHostCompute",
@@ -16851,14 +16875,7 @@
                   "Provider",
                   "Proxy",
                   "Vectorsearch",
-                  "ApiPlugin",
-                  "SkillPlugin",
-                  "SqlPlugin",
-                  "StaticPlugin",
-                  "WebsearchPlugin",
-                  "ImageSearchPlugin",
-                  "FileLibraryPlugin",
-                  "SmarterAuthToken"
+                  "StaticPlugin"
                 ],
                 "type": "string"
               },
@@ -16901,7 +16918,7 @@
         "type": "object"
       },
       "SAMBudgetStatus": {
-        "description": "Smarter API Budget Manifest - Status class.\n\nRead only.",
+        "description": "The ``status`` of a Budget manifest: the budget compared with the actual spending of each of its resources.\n\n``describe`` returns it for an existing budget, and ``apply`` ignores it. ``resources`` contains only the resources\nwhose budgets the user may see, so two users can receive different lists for the same budget. A superuser receives\nall of them.",
         "properties": {
           "created": {
             "description": "The date in which this resource was created. Read only.",
@@ -16954,7 +16971,7 @@
         "type": "object"
       },
       "SAMBudgetStatusResource": {
-        "description": "The budget versus the actual spending of one of the budget's resources.\n\nRead only.",
+        "description": "What one resource has spent against a budget, and whether the budget blocks it now.\n\n``describe`` returns one for each resource to which the budget is attached and that the user may see. The amounts\nare in the budget's ``unit``, USD or tokens, and are measured when the command runs.\n\n**Fields**\n\n- ``startDate``: when the budget was attached. Earlier spending does not count.\n- ``periodicActual`` and ``periodicPercent``: the spending in the current billing period, and its percentage of\n  ``periodicLimit``. The percentage is null if there is no such limit.\n- ``absoluteActual`` and ``absolutePercent``: the same for all spending since ``startDate``, against\n  ``absoluteLimit``.\n- ``expiresAt``: when the budget ceases to apply, or null if it has no ``duration``.\n- ``isLocked`` and ``lockReason``: whether the budget refuses further charges to the resource, and which limit was\n  reached.",
         "properties": {
           "absoluteActual": {
             "anyOf": [
@@ -17068,6 +17085,10 @@
       },
       "SAMCatalog": {
         "description": "Smarter API Manifest - Catalog.",
+        "externalDocs": {
+          "description": "The documentation of Catalog.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-catalog.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -17874,7 +17895,11 @@
         "type": "object"
       },
       "SAMCustomDomain": {
-        "description": "Smarter API Manifest - CustomDomain.",
+        "description": "A CustomDomain manifest: an internet domain of an organization's own, on which Smarter serves its applications.\n\nAn LLMClient that is deployed on Smarter has an address on the platform's domain by default. With a custom domain,\nthe people who use the application see the organization's own name instead. For example, a company registers\n``example.com``, and its customers chat with the LLMClient ``support`` at ``support.example.com``. A university\nregisters ``ai.example.edu``, and its developers call an LLM provider through the Proxy ``openai`` at\n``openai.ai.example.edu``.\n\nThe organization already owns the domain, and keeps it at its registrar. The manifest only tells Smarter which\ndomain it is. The applications on it are resources of their own: one LLMClient, and any number of Proxies. An\nLLMClient is attached to the domain with the REST API, ``POST /api/v1/llm-clients/<id>/customdomains/<id>``, and a\nProxy names it in the ``spec.customDomain`` of its own manifest.\n\n**From manifest to use**\n\n1. ``smarter apply`` creates or updates the custom domain. Nothing changes in DNS yet.\n2. ``smarter deploy`` registers the domain, which creates its DNS zone.\n3. The organization delegates the domain to Smarter, by adding the NS records in ``status.verificationMessage`` to\n   the domain's DNS settings. This also proves that it controls the domain.\n4. Smarter detects the delegation, and ``status.verificationStatus`` becomes ``Verified``. The LLMClient, if it is\n   deployed, and the Proxies that use the domain are then served on it.\n\n``smarter describe`` returns the manifest with its current ``status`` at every step.\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: CustomDomain\n    metadata:\n      name: example_com\n      description: The domain of our support assistant.\n      version: 1.0.0\n    spec:\n      config:\n        domainName: example.com\n\n**Fields**\n\n- ``metadata``: the name and description of the resource.\n- ``spec``: the domain name, and who may see the resource.\n- ``status``: the state of the domain, such as whether it is verified. Smarter sets it, and ``smarter apply``\n  ignores it.",
+        "externalDocs": {
+          "description": "The documentation of CustomDomain.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-custom-domain.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -17918,7 +17943,7 @@
         "type": "object"
       },
       "SAMCustomDomainMetadata": {
-        "description": "Smarter API CustomDomain Manifest - Metadata class.",
+        "description": "The metadata of a CustomDomain manifest: how people and other manifests refer to the custom domain.\n\nA custom domain has two names. The domain name, such as ``example.com``, is part of the addresses that visitors\nuse, and belongs to ``spec.config.domainName``. The resource name in the metadata, such as ``example_com``, is\nwhat the owner uses within Smarter: in ``smarter describe``, in the web console's list, and in the\n``spec.customDomain`` of a Proxy that is served on the domain.\n\nIt is the ``metadata`` section of the manifest that ``smarter apply`` sends, and that ``smarter describe``\nreturns.\n\n**Fields**\n\n- ``name``: the name of the resource, in snake_case, which is unique among the owner's custom domains.\n- ``description``, ``version``, ``tags`` and ``annotations``: descriptive information, which has no effect on how\n  the domain is served.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -17995,7 +18020,7 @@
         "type": "object"
       },
       "SAMCustomDomainSpec": {
-        "description": "Smarter API CustomDomain Manifest - CustomDomain.spec.",
+        "description": "The specification of a custom domain: which domain it is, and who in the account may see it.\n\nIt is the part of a CustomDomain manifest that the owner writes, whereas Smarter writes the ``status``. The\nspecification doesn't list the applications on the domain. Each LLMClient or Proxy refers to the custom domain,\nand ``status.dependencies`` lists the ones that do.\n\n**Fields**\n\n- ``config``: the domain name.\n- ``sharing``: ``private``, the default, or ``shared``. Only the owner sees a private custom domain. The members\n  of the owner's account also see a shared one, and can use it for their own Proxies, for example when an\n  administrator registers one domain for a whole department.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMCustomDomainSpecConfig",
@@ -18026,7 +18051,7 @@
         "type": "object"
       },
       "SAMCustomDomainSpecConfig": {
-        "description": "Smarter API CustomDomain Manifest - CustomDomain.spec.config.",
+        "description": "The configuration of a custom domain: the domain that the organization delegates to Smarter.\n\nIt can be a root domain, or a subdomain that is set aside for Smarter. If the organization delegates a subdomain,\nsuch as ``ai.example.edu``, its website and email on ``example.edu`` are not affected. If it delegates the root\ndomain, Smarter's zone answers for all of the domain's DNS, including the records of any website and email that\nalready use it.\n\nIt is the ``spec.config`` section of a CustomDomain manifest.\n\n**Fields**\n\n- ``domainName``: the domain, e.g. ``llmclients.example.com``. It is converted to lower case, and a trailing dot\n  is removed. It must be a valid host name. Once ``smarter deploy`` has registered the domain, it cannot be\n  changed: create another CustomDomain instead.",
         "properties": {
           "domainName": {
             "description": "CustomDomain.spec.config.domainName[str]. Required. The domain name, e.g. 'llmclients.example.com'. It cannot be changed once the domain has been registered.",
@@ -18041,7 +18066,7 @@
         "type": "object"
       },
       "SAMCustomDomainStatus": {
-        "description": "Smarter API CustomDomain Manifest - Status class.\n\nRead only. Besides ownership, it reports the domain's AWS Route53 hosted zone, whether\nthe domain is verified, and its DNS records. The LLMClient that uses it is reported in\n``dependencies``.",
+        "description": "The current state of a custom domain: whether applications can be served on it, and what is missing if not.\n\nAn organization that registers a domain must wait for a change to DNS, which can take a day to take effect. The\nstatus answers the questions that arise in the meantime: which NS records to add, whether Smarter has seen them,\nand which applications use the domain.\n\n``smarter describe`` returns it as the ``status`` of the manifest. It is read-only: a ``status`` in a manifest\nthat a client applies is ignored.\n\n**Fields**\n\n- ``verificationStatus``: ``Not Verified`` until ``smarter deploy`` registers the domain, ``Verifying`` while\n  Smarter waits for the delegation, then ``Verified`` or ``Failed``. LLMClients and Proxies are served on the\n  domain only while it is ``Verified``.\n- ``verificationMessage``: the step that is incomplete, e.g. the NS records that the owner must add to the DNS\n  settings of the root domain. It is empty once the domain is verified.\n- ``verifiedAt``: the time of the last successful verification. It is empty unless the domain is verified.\n- ``awsHostedZoneId``: the id of the domain's DNS zone, an AWS Route53 hosted zone. It is empty until ``smarter\n  deploy`` registers the domain.\n- ``dnsRecords``: the DNS records that Smarter created in the zone, each as ``<name> <ttl> <type> <value>``.\n- ``dependencies``: the LLMClient and the Proxies that use the domain. The domain cannot be deleted while there\n  are any.\n- ``accountNumber`` and ``username``: the account and the user name of the user who requested the description.\n- ``recordLocator``, ``created`` and ``modified``: the identifier of the resource, and the times at which it was\n  created and last changed.",
         "properties": {
           "accountNumber": {
             "description": "CustomDomain.status.accountNumber: The account owner of this CustomDomain. Read only.",
@@ -18153,6 +18178,10 @@
       },
       "SAMDatabase": {
         "description": "Smarter API Manifest - Database.",
+        "externalDocs": {
+          "description": "The documentation of Database.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-database.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -18616,7 +18645,7 @@
         "type": "object"
       },
       "SAMDependency": {
-        "description": "A resource that depends on the resource that a manifest describes.",
+        "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
         "properties": {
           "kind": {
             "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
@@ -18638,6 +18667,10 @@
       },
       "SAMFileLibraryPlugin": {
         "description": "Smarter API Manifest - FileLibraryPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of FileLibraryPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/file-library.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -18858,6 +18891,10 @@
       },
       "SAMFileStore": {
         "description": "Smarter API Manifest - FileStore.",
+        "externalDocs": {
+          "description": "The documentation of FileStore.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-file-store.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -19181,6 +19218,10 @@
       },
       "SAMGuardrail": {
         "description": "Smarter API Manifest - Guardrail.",
+        "externalDocs": {
+          "description": "The documentation of Guardrail.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-guardrail.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -19737,6 +19778,10 @@
       },
       "SAMImageSearchPlugin": {
         "description": "Smarter API Manifest - ImageSearchPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of ImageSearchPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/image-search.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -19821,6 +19866,10 @@
       },
       "SAMInterview": {
         "description": "Smarter API Manifest - Interview.",
+        "externalDocs": {
+          "description": "The documentation of Interview.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-interview.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -20712,36 +20761,43 @@
       },
       "SAMJournalApiEntry": {
         "additionalProperties": false,
-        "description": "A journal entry, as the journal's REST api returns it by its key: with its request and response documents.\n\nIt is the output of :class:`smarter.apps.core.journal.serializers.SAMJournalSerializer`, in camelCase.\nThe request document holds the request's url, an allowlist of its headers, and its body, with its\ncredentials redacted: never the caller's cookies or api key. See\n:class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`.",
+        "description": "The complete record of one request: who made it, exactly what was sent, and exactly what was answered.\n\n``GET /api/v1/journal/<key>/`` returns it, to superusers only. It has the fields of ``SAMJournalApiEntrySummary``,\nand the two documents:\n\n- ``request``: the HTTP request, with its URL, its method, some of its headers and its body. Passwords, tokens and\n  other credentials in the body are replaced with asterisks, and the headers never include the caller's cookies or\n  API key. A body that is larger than 1 MB is replaced with its size.\n- ``response``: the JSON body of the response.\n\nThe documents contain what people wrote, and what an LLM answered. Handle them as private data.",
         "properties": {
           "command": {
-            "description": "SAMJournal.command.",
-            "enum": [
-              "apply",
-              "prompt",
-              "chat_config",
-              "delete",
-              "deploy",
-              "describe",
-              "get",
-              "journal",
-              "logs",
-              "example_manifest",
-              "status",
-              "json_schema",
-              "version",
-              "undeploy",
-              "validate",
-              "whoami",
-              "resources",
-              "documents",
-              "passthrough",
-              "approve",
-              "reject",
-              "feedback"
+            "anyOf": [
+              {
+                "enum": [
+                  "apply",
+                  "prompt",
+                  "chat_config",
+                  "delete",
+                  "deploy",
+                  "describe",
+                  "get",
+                  "journal",
+                  "logs",
+                  "example_manifest",
+                  "status",
+                  "json_schema",
+                  "version",
+                  "undeploy",
+                  "validate",
+                  "whoami",
+                  "resources",
+                  "documents",
+                  "passthrough",
+                  "approve",
+                  "reject",
+                  "feedback"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
             ],
-            "title": "Command",
-            "type": "string"
+            "description": "SAMJournal.command. Blank if the response named no command.",
+            "title": "Command"
           },
           "createdAt": {
             "anyOf": [
@@ -20779,40 +20835,49 @@
             "type": "integer"
           },
           "thing": {
-            "description": "SAMJournal.thing.",
-            "enum": [
-              "Account",
-              "ApiConnection",
-              "ApiPlugin",
-              "SmarterAuthToken",
-              "Budget",
-              "Catalog",
-              "CustomDomain",
-              "Database",
-              "FileLibraryPlugin",
-              "FileStore",
-              "Guardrail",
-              "ImageSearchPlugin",
-              "Interview",
-              "LLMClient",
-              "MCPClient",
-              "Orchestrator",
-              "Prompt",
-              "ChatConfig",
-              "Proxy",
-              "Provider",
-              "Secret",
-              "SkillPlugin",
-              "SqlConnection",
-              "SqlPlugin",
-              "Plugin",
-              "User",
-              "Vectorsearch",
-              "Vectorstore",
-              "WebsearchPlugin"
+            "anyOf": [
+              {
+                "enum": [
+                  "Account",
+                  "ApiConnection",
+                  "ApiPlugin",
+                  "SmarterAuthToken",
+                  "Budget",
+                  "Catalog",
+                  "CustomDomain",
+                  "Database",
+                  "FileLibraryPlugin",
+                  "FileStore",
+                  "Guardrail",
+                  "ImageSearchPlugin",
+                  "Interview",
+                  "LLMClient",
+                  "LLMHost",
+                  "LLMHostCompute",
+                  "MCPClient",
+                  "Orchestrator",
+                  "Prompt",
+                  "ChatConfig",
+                  "Proxy",
+                  "Provider",
+                  "Secret",
+                  "SkillPlugin",
+                  "SqlConnection",
+                  "SqlPlugin",
+                  "Plugin",
+                  "User",
+                  "Vectorsearch",
+                  "Vectorstore",
+                  "WebsearchPlugin"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
             ],
-            "title": "Thing",
-            "type": "string"
+            "description": "SAMJournal.thing. Blank if the request concerned no kind of resource.",
+            "title": "Thing"
           },
           "user": {
             "anyOf": [
@@ -20841,36 +20906,43 @@
       },
       "SAMJournalApiEntrySummary": {
         "additionalProperties": false,
-        "description": "A journal entry, as the journal's list returns it: without its request and response documents.\n\nIt is the output of :class:`smarter.apps.core.journal.serializers.SAMJournalMiniSerializer`, in\ncamelCase. Unlike :class:`SAMJournalApiOrmModel`, its ``user`` is the username.",
+        "description": "One line of the journal's list: who made a request, when, what it was, and how it ended.\n\n``GET /api/v1/journal/`` returns a page of these. They omit the request and the response, which can be large. To\nread them, request the entry by its ``key``, at ``/api/v1/journal/<key>/``, which returns a ``SAMJournalApiEntry``.\n\n**Fields**, whose names are in camelCase in the JSON:\n\n- ``key``: the entry's id.\n- ``createdAt``: when the response was made.\n- ``user``: the username of the person who made the request, or whose API key did. It is null for an anonymous\n  request.\n- ``command`` and ``thing``: the verb and the noun of the request, e.g. ``apply`` and ``Guardrail``.\n- ``statusCode``: the HTTP status of the response. 400 or more means that the request failed.",
         "properties": {
           "command": {
-            "description": "SAMJournal.command.",
-            "enum": [
-              "apply",
-              "prompt",
-              "chat_config",
-              "delete",
-              "deploy",
-              "describe",
-              "get",
-              "journal",
-              "logs",
-              "example_manifest",
-              "status",
-              "json_schema",
-              "version",
-              "undeploy",
-              "validate",
-              "whoami",
-              "resources",
-              "documents",
-              "passthrough",
-              "approve",
-              "reject",
-              "feedback"
+            "anyOf": [
+              {
+                "enum": [
+                  "apply",
+                  "prompt",
+                  "chat_config",
+                  "delete",
+                  "deploy",
+                  "describe",
+                  "get",
+                  "journal",
+                  "logs",
+                  "example_manifest",
+                  "status",
+                  "json_schema",
+                  "version",
+                  "undeploy",
+                  "validate",
+                  "whoami",
+                  "resources",
+                  "documents",
+                  "passthrough",
+                  "approve",
+                  "reject",
+                  "feedback"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
             ],
-            "title": "Command",
-            "type": "string"
+            "description": "SAMJournal.command. Blank if the response named no command.",
+            "title": "Command"
           },
           "createdAt": {
             "anyOf": [
@@ -20900,40 +20972,49 @@
             "type": "integer"
           },
           "thing": {
-            "description": "SAMJournal.thing.",
-            "enum": [
-              "Account",
-              "ApiConnection",
-              "ApiPlugin",
-              "SmarterAuthToken",
-              "Budget",
-              "Catalog",
-              "CustomDomain",
-              "Database",
-              "FileLibraryPlugin",
-              "FileStore",
-              "Guardrail",
-              "ImageSearchPlugin",
-              "Interview",
-              "LLMClient",
-              "MCPClient",
-              "Orchestrator",
-              "Prompt",
-              "ChatConfig",
-              "Proxy",
-              "Provider",
-              "Secret",
-              "SkillPlugin",
-              "SqlConnection",
-              "SqlPlugin",
-              "Plugin",
-              "User",
-              "Vectorsearch",
-              "Vectorstore",
-              "WebsearchPlugin"
+            "anyOf": [
+              {
+                "enum": [
+                  "Account",
+                  "ApiConnection",
+                  "ApiPlugin",
+                  "SmarterAuthToken",
+                  "Budget",
+                  "Catalog",
+                  "CustomDomain",
+                  "Database",
+                  "FileLibraryPlugin",
+                  "FileStore",
+                  "Guardrail",
+                  "ImageSearchPlugin",
+                  "Interview",
+                  "LLMClient",
+                  "LLMHost",
+                  "LLMHostCompute",
+                  "MCPClient",
+                  "Orchestrator",
+                  "Prompt",
+                  "ChatConfig",
+                  "Proxy",
+                  "Provider",
+                  "Secret",
+                  "SkillPlugin",
+                  "SqlConnection",
+                  "SqlPlugin",
+                  "Plugin",
+                  "User",
+                  "Vectorsearch",
+                  "Vectorstore",
+                  "WebsearchPlugin"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
             ],
-            "title": "Thing",
-            "type": "string"
+            "description": "SAMJournal.thing. Blank if the request concerned no kind of resource.",
+            "title": "Thing"
           },
           "user": {
             "anyOf": [
@@ -20960,7 +21041,7 @@
       },
       "SAMJournalApiEnvelope": {
         "additionalProperties": true,
-        "description": "The fields that every journaled response adds beside the view's own data.",
+        "description": "The two fields that Smarter adds to a journaled response: the version of the API, and what the response is about.\n\nThe rest of the response depends on the command. For example, the response to ``smarter describe`` has the\nresource's manifest in ``data``, beside::\n\n    {\"api\": \"smarter.sh/v1\", \"metadata\": {\"command\": \"describe\", \"thing\": \"Guardrail\", \"key\": \"4f1c...e9a2\"}}\n\nA client can read these two fields without knowing which command was sent. A response whose body is a JSON list has\nneither, because a list can't contain them.\n\n**Fields**\n\n- ``api``: the version of the API, e.g. ``smarter.sh/v1``.\n- ``metadata``: the command, the kind of resource, and the key of the record in the Smarter Journal.",
         "properties": {
           "api": {
             "default": "smarter.sh/v1",
@@ -20981,7 +21062,7 @@
       },
       "SAMJournalApiErrorBody": {
         "additionalProperties": true,
-        "description": "The ``error`` of a journaled error response: the same shape for every error of the cli and the other journaled apis.\n\nThe field names are the values of :class:`smarter.apps.core.journal.enum.SmarterJournalApiResponseErrorKeys`.",
+        "description": "Why a request failed: the ``error`` of a journaled response.\n\nEvery error of the command-line API, and of the other APIs that are journaled, has this form, so one function of a\nclient can display all of them. Show ``description`` to the user, and decide with ``status`` whether to send the\nrequest again.\n\n**Fields**\n\n- ``errorClass``: the type of the error, e.g. ``SAMBrokerNotFoundError``.\n- ``description``: an explanation for a person, or null.\n- ``status``: the HTTP status of the response, e.g. 404.\n- ``args``: what the error was about, normally the URL of the request, e.g.\n  ``url=https://example.com/api/v1/cli/apply/``.\n- ``cause``: the error that led to this one, with its type, or ``Python Exception`` if there was none.\n- ``context``, ``thing`` and ``command``: what the request was for. ``context`` combines the other two in one text,\n  e.g. ``thing=Guardrail, command=describe``.\n- ``stacktrace``: where in Smarter's code the error happened, which helps when reporting a bug. It is absent from\n  the responses that a web browser may receive.",
         "properties": {
           "args": {
             "$ref": "#/components/schemas/JsonValue",
@@ -21058,7 +21139,7 @@
       },
       "SAMJournalApiErrorResponse": {
         "additionalProperties": true,
-        "description": "The body of a journaled error response.\n\n:class:`SAMJournalApiEnvelope`'s ``api`` and ``metadata`` are added beside ``error``.",
+        "description": "The body of a journaled response to a request that failed.\n\nA client recognizes a failure by the ``error`` key, or by the HTTP status of the response, which is the same as\n``error.status``. The response also has the ``api`` and ``metadata`` of every journaled response\n(``SAMJournalApiEnvelope``). An administrator can find the failed request with ``metadata.key``.\n\n**Fields**\n\n- ``error``: what went wrong.",
         "properties": {
           "error": {
             "$ref": "#/components/schemas/SAMJournalApiErrorBody"
@@ -21072,7 +21153,7 @@
       },
       "SAMJournalApiMetadata": {
         "additionalProperties": true,
-        "description": "The ``metadata`` of a journaled response: its command and thing, and, when the journal is enabled, the key of its journal entry.\n\n``command`` and ``thing`` are the strings of the values that the view passed, which may be\n``\"None\"`` when it passed none, so they are not limited to the journal's choices.",
+        "description": "What a journaled response is about, and where its record is: the ``metadata`` of the response.\n\nFor example, the response to ``smarter describe guardrail no_medical_advice`` contains::\n\n    {\"command\": \"describe\", \"thing\": \"Guardrail\", \"key\": \"4f1c...e9a2\"}\n\nKeep the ``key``. An administrator can find the exact request and response with it, at ``/api/v1/journal/<key>/``.\nThe record is saved shortly after the response is sent, so it may take a moment to appear.\n\n**Fields**\n\n- ``command``: what was done, e.g. ``apply`` or ``prompt``.\n- ``thing``: the kind of resource, e.g. ``Guardrail``.\n- ``key``: 64 hexadecimal characters. It is absent while the platform's journal is off, or if the request could not\n  be recorded.\n\n``command`` and ``thing`` can be the text ``None``, for a response that concerns no command or no kind of resource,\nsuch as that of ``smarter version``.",
         "properties": {
           "command": {
             "description": "The journal's command, e.g. apply.",
@@ -21108,7 +21189,7 @@
       },
       "SAMJournalApiPage": {
         "additionalProperties": false,
-        "description": "One page of the journal's entries, newest first unless sorted, and a description of the page.",
+        "description": "One page of the journal's list of requests, and what a client needs to request the others.\n\n``GET /api/v1/journal/`` returns it. Without parameters, it is the first page, with the 25 newest entries.\n\n**Fields**\n\n- ``objects``: the entries of the page, without their documents. The newest is first, unless the request chose\n  another order.\n- ``pagination``: the number of the page, the number of pages and entries in total, the search and the order that\n  were applied, and the columns by which the list can be sorted.",
         "properties": {
           "objects": {
             "description": "The page's entries.",
@@ -21168,6 +21249,10 @@
       },
       "SAMLLMClient": {
         "description": "Smarter API Manifest - LLMClient.",
+        "externalDocs": {
+          "description": "The documentation of LLMClient.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-llmclient.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -23288,6 +23373,10 @@
       },
       "SAMLLMHost": {
         "description": "Smarter API Manifest - LLMHost.",
+        "externalDocs": {
+          "description": "The documentation of LLMHost.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-llmhost.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -23332,6 +23421,10 @@
       },
       "SAMLLMHostCompute": {
         "description": "Smarter API Manifest - LLMHostCompute.",
+        "externalDocs": {
+          "description": "The documentation of LLMHostCompute.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-llmhost.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -24810,6 +24903,10 @@
       },
       "SAMMCPClient": {
         "description": "Smarter API Manifest - MCPClient.",
+        "externalDocs": {
+          "description": "The documentation of MCPClient.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-mcpclient.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -25493,6 +25590,10 @@
       },
       "SAMOrchestrator": {
         "description": "Smarter API Manifest - Orchestrator.",
+        "externalDocs": {
+          "description": "The documentation of Orchestrator.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-orchestrator.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -26062,6 +26163,10 @@
       },
       "SAMPrompt": {
         "description": "Smarter API Manifest - Prompt.",
+        "externalDocs": {
+          "description": "The documentation of Prompt.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-prompt.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -26300,6 +26405,10 @@
       },
       "SAMProvider": {
         "description": "A Provider manifest: its metadata, its spec and its read-only status.",
+        "externalDocs": {
+          "description": "The documentation of Provider.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-provider.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -26773,6 +26882,10 @@
       },
       "SAMProxy": {
         "description": "Smarter API Manifest - Proxy.",
+        "externalDocs": {
+          "description": "The documentation of Proxy.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-proxy.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27144,7 +27257,11 @@
         "type": "object"
       },
       "SAMSecret": {
-        "description": "Smarter API Manifest - Secret.",
+        "description": "A Secret manifest: a password, an API key or another credential that Smarter is to keep.\n\nAI applications use other systems, and those systems ask who is calling. A Secret is the answer to that question,\nkept in one safe place. It might be the API key of an organization's account with OpenAI, the password of its\nsales database, or the access token of its CRM system.\n\nOther manifests refer to the Secret by its name and never contain the value, so they can be shared, and kept in a\nGit repository. When the credential changes, only the Secret is updated, and every resource that refers to it uses\nthe new value.\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Secret\n    metadata:\n      name: sales_db_password\n      description: The read-only user of the sales database.\n      version: 1.0.0\n    spec:\n      config:\n        value: <the password>\n        expiration_date: 2030-12-31\n\n**Keep this manifest private**\n\nIt is the one manifest that contains the credential in plain text. Smarter encrypts the value before it stores it,\nbut can't protect the file. Don't commit the file to a repository. Delete it, or remove the value, after ``smarter\napply``.\n\n**Fields**\n\n- ``metadata``: the name and the description of the Secret.\n- ``spec``: the credential, when it expires, and whether the administrators of the account may manage it.\n\n``smarter describe`` returns the manifest with a status section, which says when the Secret was created, changed and\nlast read. ``smarter apply`` ignores that section.",
+        "externalDocs": {
+          "description": "The documentation of Secret.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-secret.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27188,7 +27305,7 @@
         "type": "object"
       },
       "SAMSecretMetadata": {
-        "description": "Smarter API Secret Manifest - Metadata class.",
+        "description": "The metadata of a Secret manifest: the name and the description of a stored credential.\n\nThe name is what makes a Secret usable. A Provider, a Connection or a Proxy that needs the credential contains the\nname in its own manifest, and Smarter finds the value when it is needed. Choose a name that says what the\ncredential is for, such as ``openai_api_key`` or ``sales_db_password``.\n\nNone of these fields is encrypted, and lists, API responses and logs contain them. Don't write any part of the\ncredential in them.\n\n**Fields**\n\n- ``name``: the name of the Secret, in snake_case, which is unique among the owner's Secrets. Applying a manifest\n  with another name creates another Secret.\n- ``description``, ``version``, ``tags`` and ``annotations``: information for people and integrations, which has\n  no effect on how the credential is used.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -27265,7 +27382,7 @@
         "type": "object"
       },
       "SAMSecretSpec": {
-        "description": "Smarter API Secret Manifest Secret.spec.",
+        "description": "The specification of a Secret: the credential, and who besides its owner may manage it.\n\nIt is the part of the manifest that the owner writes, whereas Smarter writes the ``status``.\n\n**Fields**\n\n- ``config``: the credential and its expiration date.\n- ``sharing``: ``private``, the default, or ``shared``. A private Secret can be read by its owner, and by\n  superusers. A shared one may also be managed by the administrators of the owner's account, who can refer to it\n  in their own resources.\n\nSharing a Secret is narrower than sharing any other resource. The other members of the account, who aren't\nadministrators, still can't read it or give it to a resource that sends it to an address of their choice.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMSecretSpecConfig",
@@ -27296,7 +27413,7 @@
         "type": "object"
       },
       "SAMSecretSpecConfig": {
-        "description": "Smarter API Secret Manifest Secret.spec.config.",
+        "description": "The credential that a Secret keeps, and the date on which it expires.\n\nIt is the ``spec.config`` section of a Secret manifest. The value can be any text that another system accepts as\nproof of identity: a password, an API key, an access token, or the whole JSON key of a cloud service account.\n\n**Fields**\n\n- ``value``: the credential, in plain text. Smarter encrypts it before it stores it. In every response, it is\n  masked: ``smarter describe`` returns asterisks and the last four characters, which is enough to recognize a key.\n  A value of fewer than eight characters is masked entirely.\n- ``expiration_date``: when the credential expires, as a date or a time. A time without a time zone is in UTC.\n  Smarter doesn't delete an expired Secret, or obtain a new credential. A Proxy refuses to use an expired one. If\n  the field is omitted for an existing Secret, the stored date is kept.\n\nTo change a credential, apply the manifest again with the new value. To change something else, e.g. the\ndescription, the output of ``smarter describe`` can be applied with its masked value, which keeps the credential.",
         "properties": {
           "expiration_date": {
             "anyOf": [
@@ -27325,7 +27442,7 @@
         "type": "object"
       },
       "SAMSecretStatus": {
-        "description": "Smarter API Secret Manifest - Status class (read-only, like Kubernetes status attributes).",
+        "description": "What Smarter reports about a stored credential: its owner, its history, and what depends on it.\n\n``smarter describe`` returns it as the ``status`` of the manifest. It helps to decide whether a credential is\nstill needed, and whether it can be deleted. It is read-only: a ``status`` in a manifest that a client applies is\nignored.\n\n**Fields**\n\n- ``accountNumber`` and ``username``: the account and the user name of the Secret's owner.\n- ``last_accessed``: when the value was last read, or null if it never was. Describing the Secret reads the value,\n  and therefore changes the time. Some of the platform's own reads aren't recorded.\n- ``created`` and ``modified``: when the Secret was created, and when it was last saved.\n- ``dependencies``: the resources that use the Secret, such as a Provider or a SqlConnection. The Secret can't be\n  deleted with ``smarter delete`` while there are any.\n- ``recordLocator``: the Secret's identifier across Smarter's reports and logs.",
         "properties": {
           "accountNumber": {
             "description": "Secret.status.account_number: The account owner of this Secret. Read only.",
@@ -27397,6 +27514,10 @@
       },
       "SAMSkillPlugin": {
         "description": "Smarter API Manifest - Skill Connection Model.",
+        "externalDocs": {
+          "description": "The documentation of SkillPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/skill.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27481,7 +27602,11 @@
         "type": "object"
       },
       "SAMSmarterAuthToken": {
-        "description": "Smarter API Manifest - SmarterAuthToken.",
+        "description": "The manifest of an API key, with which a program calls Smarter as the user who owns the key.\n\n``smarter apply`` creates or changes the key that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing key. For example, the following key works only from the network of a company's web servers:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: SmarterAuthToken\n    metadata:\n      name: website_chat\n      description: The chat window of www.example.com\n      version: 1.0.0\n    spec:\n      config:\n        username: jdoe\n        isActive: true\n        allowedNetworks:\n          - 203.0.113.0/24\n\n**The token is not in the manifest**\n\nThe token is the secret that the program sends. Neither ``smarter apply`` nor ``smarter describe`` returns it, and\nSmarter can't show it later. To get a key whose token you can use, issue it in the web console, which displays the\ntoken once. You can then manage the key with a manifest of the same name.\n\n**Fields**\n\n- ``metadata``: the key's name, and what it is for.\n- ``spec``: the key's owner, whether it is active, and from where it may be used.\n- ``status``: when the key was created, changed and last used. It is read-only, and absent from a manifest that is\n  applied.",
+        "externalDocs": {
+          "description": "The documentation of SmarterAuthToken.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27525,7 +27650,7 @@
         "type": "object"
       },
       "SAMSmarterAuthTokenMetadata": {
-        "description": "Smarter API SmarterAuthToken Manifest - Metadata class.",
+        "description": "The ``metadata`` of an API key's manifest: its name, and what the key is for.\n\nA good name says which program has the key, such as ``website_chat`` or ``nightly_backup``, because the token itself\ncan't be shown again. Together with the owner's username, the name identifies the key: applying a manifest with a\nname that the owner already uses changes that key, and applying one with a new name creates another.\n\n**Fields**\n\n- ``name``: in snake case.\n- ``description``: what the key is for.\n- ``version``: the author's own version of the manifest, e.g. ``1.0.0``.\n- ``tags`` and ``annotations``: for organizing keys, for example by team or client.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -27602,7 +27727,7 @@
         "type": "object"
       },
       "SAMSmarterAuthTokenSpec": {
-        "description": "Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.",
+        "description": "The ``spec`` of an API key's manifest: how the author wants the key to be set up.\n\nIt has one section, ``config``, with the key's owner, whether the key is active, and the networks from which it may\nbe used. ``smarter apply`` changes the key to match it, and ``smarter describe`` returns the key's current settings\nin the same form.\n\nA key can't be shared, so its spec has no ``sharing`` field. Everyone who needs access to Smarter has a key of their\nown.",
         "properties": {
           "config": {
             "$ref": "#/components/schemas/SAMSmarterAuthTokenSpecConfig",
@@ -27616,7 +27741,7 @@
         "type": "object"
       },
       "SAMSmarterAuthTokenSpecConfig": {
-        "description": "Smarter API SmarterAuthToken Manifest SmarterAuthToken.spec.config.",
+        "description": "The settings of an API key: who owns it, whether it works, and from which networks.\n\nThe key acts as its owner, with the owner's permissions. Users can manage their own keys, and an account's\nadministrator can also manage those of the account's other users.\n\n**Fields**\n\n- ``username``: the owner's Smarter username.\n- ``isActive``: whether requests with the key are accepted. The default is false, so a manifest that omits it\n  creates a key that doesn't work yet, or turns an existing one off. In an account for students, activating a key\n  deletes the student's other keys in that account.\n- ``allowedNetworks``: the networks from which the key may be used, such as ``203.0.113.0/24``. A single address is\n  accepted, and becomes a network of one address. If the list is empty or omitted, the key may be used from\n  anywhere.",
         "properties": {
           "allowedNetworks": {
             "description": "SmarterAuthToken.spec.configuration.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.",
@@ -27651,7 +27776,7 @@
         "type": "object"
       },
       "SAMSmarterAuthTokenStatus": {
-        "description": "Smarter API SmarterAuthToken Manifest - Status class.",
+        "description": "What Smarter reports about an API key: when it was created, changed and last used.\n\n``smarter describe`` returns it in the manifest of the key. It is read-only: a status in a manifest that is applied\nis ignored.\n\n**Fields**\n\n- ``lastUsedAt``: when the key last authenticated a request, to within a minute, or null if it never did. A key that\n  wasn't used for months can probably be deleted.\n- ``recordLocator``: identifies the key in Smarter's reports, budgets and journal. It contains the key's public id,\n  not its token.\n- ``created`` and ``modified``: when the key was created, and when it last changed.\n- ``dependencies``: the LLMClients that list the key, which must be changed or deleted before the key can be.",
         "properties": {
           "created": {
             "description": "The date in which this resource was created. Read only.",
@@ -27711,6 +27836,10 @@
       },
       "SAMSqlConnection": {
         "description": "Smarter API Manifest - SqlConnection Model.",
+        "externalDocs": {
+          "description": "The documentation of SqlConnection.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-connection.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27786,6 +27915,10 @@
       },
       "SAMSqlPlugin": {
         "description": "Smarter API Manifest - Sql Connection Model.",
+        "externalDocs": {
+          "description": "The documentation of SqlPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/sql.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27877,6 +28010,10 @@
       },
       "SAMStaticPlugin": {
         "description": "Smarter API Manifest - Plugin.",
+        "externalDocs": {
+          "description": "The documentation of Plugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/static.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -27969,7 +28106,11 @@
         "type": "object"
       },
       "SAMUser": {
-        "description": "Smarter API Manifest - User.",
+        "description": "The manifest of a user: a person who can sign in to Smarter, and the accounts to which they belong.\n\nA person has one user on a platform, however many groups they belong to. An instructor who teaches two class\nsections has one User manifest, which lists the accounts of both sections.\n\n``smarter apply`` creates or changes the user that a manifest describes, which only a superuser may do, and\n``smarter describe`` returns the manifest of an existing user. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: User\n    metadata:\n      name: maria\n      username: maria\n      description: Teaches Biology 101\n      version: 1.0.0\n    spec:\n      config:\n        firstName: Maria\n        lastName: Example\n        email: maria@example.com\n        isActive: true\n      accounts:\n        - accountNumber: \"1234-5678-9012\"\n          isAccountAdmin: true\n\n**Fields**\n\n- ``metadata``: the username, and a description of the person's role.\n- ``spec``: the person's name, email address and permissions, in ``config``, and the accounts to which they belong,\n  in ``accounts``.\n- ``status``: what Smarter reports about the user, such as when they joined. It is read-only, and ignored in a\n  manifest that is applied.\n\nA manifest never contains a password. ``spec.config.passwordSecret`` can name a Secret that contains one.",
+        "externalDocs": {
+          "description": "The documentation of User.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-account.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -28013,7 +28154,7 @@
         "type": "object"
       },
       "SAMUserAccountMembership": {
-        "description": "Smarter API User Manifest User.spec.accounts[]: the user's membership of one account.",
+        "description": "One entry of a User manifest's ``spec.accounts``: the person's membership of one account.\n\nA person can belong to several accounts, and have a different role in each. For example, an instructor administers\nthe accounts of the two class sections that she teaches, and is an ordinary member of the evening course in which\nshe is a student. Her manifest then has three entries.\n\n``apply`` creates each membership that is missing, and updates the others. Removing an entry from the manifest does\nnot end the membership, because that would delete every resource that the person owns in the account. An account may\nbe listed only once.",
         "properties": {
           "accountNumber": {
             "description": "User.spec.accounts.accountNumber[str]. The number of an account that the User belongs to.",
@@ -28034,7 +28175,7 @@
         "type": "object"
       },
       "SAMUserMetadata": {
-        "description": "Smarter API User Manifest - Metadata class.",
+        "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in, and ``apply`` gives it to a user that it creates. Every\ncommand finds an existing user by ``name``, so give ``name`` and ``username`` the same value. A username never\nchanges: applying a manifest to an existing user leaves it as it is.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -28117,7 +28258,7 @@
         "type": "object"
       },
       "SAMUserSpec": {
-        "description": "Smarter API User Manifest User.spec.",
+        "description": "The ``spec`` of a User manifest: who the person is, and to which accounts they belong.\n\n``config`` is required, and describes the person. ``accounts`` is optional: without it, the user becomes a member of\nthe account of whoever applies the manifest.\n\n``describe`` includes ``accounts`` only for a superuser, so that the administrators of one account cannot see to\nwhich others a user belongs.",
         "properties": {
           "accounts": {
             "anyOf": [
@@ -28147,7 +28288,7 @@
         "type": "object"
       },
       "SAMUserSpecConfig": {
-        "description": "Smarter API User Manifest User.spec.config.",
+        "description": "The ``spec.config`` of a User manifest: the person's name, email address, status and password.\n\n``apply`` copies these values onto the user, so a value that the manifest omits is replaced by its default.\n\n- ``isActive``: whether the user may sign in. The ``deploy`` and ``undeploy`` commands set the same value.\n- ``isStaff``: whether the user has access to the Django admin site, and administers every account to which they\n  belong. To give someone authority over one account only, use ``isAccountAdmin`` in ``spec.accounts``.\n- ``passwordSecret``: the name of a Secret whose value becomes the user's password each time the manifest is\n  applied. Omit it to leave the password unchanged. ``describe`` always returns null, and never shows which Secret\n  was used.",
         "properties": {
           "email": {
             "description": "User.spec.configuration.email[str]. The email address of the User.",
@@ -28220,7 +28361,7 @@
         "type": "object"
       },
       "SAMUserStatus": {
-        "description": "Smarter API User Manifest - Status class.",
+        "description": "The ``status`` of a User manifest: facts about the user that a manifest cannot set.\n\n``describe`` returns it for an existing user, and ``apply`` ignores it.\n\n**Fields**\n\n- ``account_number``: the number of an account to which the user belongs. A user may belong to several, all of which\n  a superuser sees in ``spec.accounts``.\n- ``username``: the username of the user that the manifest describes.\n- ``created``: the date and time at which the user joined the platform.\n- ``modified``: the user's last sign-in, or the same as ``created`` if they have never signed in.",
         "properties": {
           "account_number": {
             "description": "User.status.account_number: The account owner of this User. Read only.",
@@ -28278,6 +28419,10 @@
       },
       "SAMVectorsearch": {
         "description": "Smarter API Manifest - Vectorsearch.",
+        "externalDocs": {
+          "description": "The documentation of Vectorsearch.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorsearch.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -28591,6 +28736,10 @@
       },
       "SAMVectorstore": {
         "description": "Smarter API Manifest - Vectorstore.",
+        "externalDocs": {
+          "description": "The documentation of Vectorstore.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-vectorstore.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -29331,6 +29480,10 @@
       },
       "SAMWebsearchPlugin": {
         "description": "Smarter API Manifest - WebsearchPlugin Model.",
+        "externalDocs": {
+          "description": "The documentation of WebsearchPlugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/websearch.html"
+        },
         "properties": {
           "apiVersion": {
             "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
@@ -29416,7 +29569,7 @@
       },
       "SecretApiSecret": {
         "additionalProperties": false,
-        "description": "A Secret's metadata: a :class:`smarter.apps.core.secret.models.Secret`, without its value.",
+        "description": "A credential that Smarter stores, such as an LLM provider's API key or a database password, without its value.\n\n``GET /api/v1/secrets/`` returns a list of them, and ``GET /api/v1/secrets/{id}/`` returns one. A client uses it\nto keep an inventory: which credentials exist, who owns them, which are about to expire, and which are no longer\nused. No response of the API contains the value.\n\n**Fields**\n\n- ``id`` and ``name``: the number that identifies the Secret in the API's URLs, and the name by which manifests\n  refer to it.\n- ``userProfile``: the owner, i.e. a user and the account to which the Secret belongs.\n- ``description``, ``version``, ``tags`` and ``annotations``: what the owner wrote about the Secret.\n- ``sharing``: ``private`` or ``shared``. The administrators of the owner's account may manage a shared Secret.\n  For any other user, a shared Secret is as invisible as a private one.\n- ``ready``: whether the Secret has a stored value. The value isn't tested, so it may still be one that the other\n  system no longer accepts.\n- ``expiresAt``: when the credential expires, or null if it has no expiration date.\n- ``lastAccessed``: when the value was last read, or null. Some of the platform's own reads aren't recorded.\n- ``canDelete``: whether the user who made the request may delete the Secret now. It is false while another\n  resource uses the Secret.\n- ``manifestUrl`` and ``detailUrl``: the Secret's manifest page in the web console, and the resource's detail.\n- ``createdAt`` and ``updatedAt``: when the Secret was created, and when it was last saved.",
         "properties": {
           "annotations": {
             "anyOf": [
@@ -29597,7 +29750,7 @@
       },
       "SecretApiSecretRef": {
         "additionalProperties": false,
-        "description": "A Secret, as another resource refers to it, e.g. a Provider's api key: its name, never its value.",
+        "description": "The credential that another resource uses, by name: for example, the API key of a Provider.\n\nA Provider needs an API key to call its LLM, and a client that reads the Provider wants to know which one it uses.\nThe response of the Provider contains this reference as ``apiKey``. It identifies the Secret, and says whether\nthere is a problem with it, without revealing the value.\n\n**Fields**\n\n- ``id`` and ``name``: which Secret it is. ``GET /api/v1/secrets/{id}/`` returns all of its metadata.\n- ``ready``: whether the Secret has a stored value.\n- ``canDelete``: whether the user who made the request may delete the Secret now. It is normally false, because\n  the resource that contains the reference uses the Secret.\n- ``manifestUrl`` and ``detailUrl``: the Secret's manifest page in the web console, and the resource's detail.",
         "properties": {
           "canDelete": {
             "description": "Whether the requesting user may delete the Secret now.",
@@ -29852,7 +30005,7 @@
       },
       "SyncRequest": {
         "additionalProperties": false,
-        "description": "The current state of the folder.",
+        "description": "A report of what is in the folder, with which the CLI and the platform find out what has changed.\n\nThe CLI sends a ``SyncRequest`` when something in the folder changes, and otherwise about every 20 seconds. It\ncontains the digest of each file rather than the text, so most reports are small. The platform compares the digests\nwith the project, and answers with a ``SyncResponse``, which may ask for the text of some files. The CLI sends those\nin ``contents`` of its next ``SyncRequest``.\n\n**Fields**\n\n- ``files``: the SHA-256 digest of each file, by its path. A file that the project has and that is missing here\n  counts as deleted by the user.\n- ``skipped``: the files that neither side may change, so that the platform doesn't mistake them for deleted ones.\n- ``contents``: the texts that the previous response asked for. The platform ignores a text that no longer matches\n  its digest in ``files``.\n- ``rules``: the permission rules on the user's computer, from which the platform determines whether App Builder\n  must ask the user before it runs a command.\n- ``git``: the state of the folder's git repository.",
         "properties": {
           "connectionId": {
             "pattern": "^[0-9a-f]{32}$",
@@ -29910,7 +30063,7 @@
       },
       "SyncResponse": {
         "additionalProperties": false,
-        "description": "The changes that the CLI must make to the folder, and the files that it must send.",
+        "description": "What the CLI must do so that the folder and the project have the same files.\n\nAll of the lists are empty if the two are already identical, as they usually are.\n\n**Fields**\n\n- ``write`` and ``delete``: the files that changed in the project, which the CLI writes to the folder or deletes\n  from it.\n- ``send``: the paths of files that changed in the folder. The CLI sends their texts in the ``contents`` of its next\n  ``SyncRequest``.\n- ``conflicts``: the paths of files that changed on both sides. The CLI must leave these alone. App Builder asks the\n  user which version to keep, and resolves the conflict with an ``Operation``.",
         "properties": {
           "conflicts": {
             "description": "The paths of the files that changed on both sides, which App Builder asks the person about.",
@@ -29974,7 +30127,7 @@
       },
       "TokenUsagePoint": {
         "additionalProperties": false,
-        "description": "The tokens and cost of one period of the Token Usage chart.",
+        "description": "One point of a token usage report: the tokens that were used in one hour, day or month, and what they cost.\n\nA ``TokenUsageSeries`` contains one for each period of the range that the client chose. A period in which nothing\nwas charged still has a point, whose numbers are all zero, so that a client can draw the points without filling\ngaps.\n\n**Fields**\n\n- ``period_start``: when the period begins. It ends where the next point begins. The last point covers the current\n  period, which is incomplete.\n- ``records``: the number of charges in the period. This can differ from the number of prompts, because one prompt\n  can cause several LLM calls.\n- ``prompt_tokens`` and ``completion_tokens``: the tokens sent to the LLMs, and the tokens they generated.\n- ``total_tokens``: all tokens charged in the period.\n- ``total_cost``: the price of the tokens in US dollars. A model for which the platform has no price costs nothing.",
         "properties": {
           "completion_tokens": {
             "description": "The tokens of the completions.",
@@ -30021,7 +30174,7 @@
       },
       "TokenUsageSeries": {
         "additionalProperties": false,
-        "description": "The Token Usage chart's points for one window, oldest first.",
+        "description": "A user's token usage over a range of time, such as the last 24 hours, as one point per hour, day or month.\n\n``GET /api/v1/accounts/usage/`` returns it for the user who sent the request, and the Token Usage chart on the web\nconsole's dashboard draws it. It counts what was charged to that user, not to the whole account. The response is\ncached for five minutes, so very recent requests can be missing.\n\n**Fields**\n\n- ``periodicity``: the range that the client requested: ``12_hours``, ``24_hours``, ``7_days``, ``1_month`` or\n  ``1_year``.\n- ``period``: the length of time that each point covers: ``hour``, ``day`` or ``month``. It follows from\n  ``periodicity``. For example, ``7_days`` has one point per ``day``.\n- ``points``: the points, oldest first. The number depends only on ``periodicity``, e.g. 24 for ``24_hours``,\n  because periods without usage are included.",
         "properties": {
           "period": {
             "description": "The period of each point.",

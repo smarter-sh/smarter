@@ -1,13 +1,30 @@
 """
-Cached lookups of accounts, users and user profiles, and the commonly used objects of the Smarter account.
+Cached lookups of accounts, users and user profiles, and the Smarter account's own objects.
 
-Like each app's ``caching`` module (e.g. :mod:`smarter.apps.frontoffice.llmclient.caching`), this holds the account app's
-cached reads, through ``@cache_results``:
+Nearly every request needs the user, their account and their profile, often several times. These functions read each one
+from the cache, and query the database only when it isn't there. Like each app's ``caching`` module (e.g.
+:mod:`smarter.apps.frontoffice.llmclient.caching`), this one caches with ``@cache_results``.
 
-- :data:`smarter_cached_objects`, the Smarter account, its admin and the platform admin, lazily loaded.
-- ``get_cached_*`` functions: the default account, a user's account, a user by id or by username, a user's
-  avatar url, and an account's admin user, which :func:`get_cached_admin_user_for_account` creates if the
-  account has none.
+**What it provides**
+
+- **The Smarter account's objects**: :data:`smarter_cached_objects` holds the Smarter account, its admin's profile and
+  the platform admin, each loaded when it is first used.
+- **Accounts**: :func:`get_cached_default_account` returns the account that a new user joins, and
+  :func:`get_cached_account_for_user` the account that a user acts in.
+- **Users**: :func:`get_cached_user_for_user_id` and :func:`get_cached_user_for_username`.
+- **Profile images**: :func:`get_cached_avatar_url`.
+- **An account's administrator**: :func:`get_cached_admin_user_for_account`, which creates a user if the account has no
+  administrator.
+
+**Rules**
+
+- A lookup that finds nothing raises the model's ``DoesNotExist``. It never returns None.
+- After a change, call the function with ``invalidate=True``: it clears the cached value, and then reads the new one.
+  :mod:`~smarter.apps.core.account.receivers` does this when a User is saved.
+- Pass ``user``, ``user_id`` and ``username`` by keyword, because ``invalidate`` is the first parameter of most of
+  these functions.
+- The profile that a user chose in the web console's user menu takes precedence, for the length of the request. See
+  :mod:`smarter.apps.core.account.session.profile_selection`.
 """
 
 from typing import Optional, Union
@@ -21,6 +38,7 @@ from typing_extensions import deprecated
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.exceptions import SmarterConfigurationError
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -41,18 +59,20 @@ logger = logging.getSmarterLogger(
 # pylint: disable=W0613
 class SmarterCachedObjects:
     """
-    Lazy instantiations of cached objects for the smarter account.
+    The Smarter account and its administrators, loaded once per process and then reused.
 
-    This is a
-    much-simplified means of caching commonly used objects without having to
-    actually decorate every function that fetches them.
+    The platform acts on behalf of the Smarter account in many places, for example to find the built-in resources that
+    every account shares. This class spares each of them a query. Its one instance is :data:`smarter_cached_objects`,
+    which is created when this module is imported. Use that instance, rather than creating another.
 
-    :raises SmarterConfigurationError: If the smarter account or admin user cannot be found.
+    Creating the instance reads nothing. Each property reads its object from the database when it is first used, so that
+    the module can be imported before the platform has a Smarter account.
 
-    .. note::
+    - :attr:`smarter_account`: the Smarter account.
+    - :attr:`smarter_admin_user_profile` and :attr:`smarter_admin`: a superuser's profile in that account, and its user.
+    - :attr:`admin_user`: the platform admin, whose username is ``smarter_settings.platform_admin_username``.
 
-           This class uses lazy loading to fetch and cache the smarter account
-           and admin user only when accessed.
+    The admin objects are kept in the process, and refreshed from the database when a cache entry expires.
     """
 
     _smarter_admin_user_profile: Optional[UserProfile] = None
@@ -64,10 +84,10 @@ class SmarterCachedObjects:
     @property
     def smarter_account(self) -> Account:
         """
-        Retrieve the smarter account instance.
+        Return the Smarter account, the one whose number is ``SMARTER_ACCOUNT_NUMBER``.
 
-        :returns: Account instance representing the smarter account.
-        :raises SmarterConfigurationError: If the smarter account cannot be found.
+        :returns: The Smarter account.
+        :raises Account.DoesNotExist: If this platform has no Smarter account yet.
         """
         retval = Account.get_cached_object(account_number=SMARTER_ACCOUNT_NUMBER)
         if not retval:
@@ -79,24 +99,23 @@ class SmarterCachedObjects:
     @property
     def smarter_admin(self) -> User:
         """
-        Retrieve the smarter admin user instance.
+        Return the user of :attr:`smarter_admin_user_profile`.
 
-        :returns: User instance representing the smarter admin.
-        :raises SmarterConfigurationError: If the smarter admin user cannot be found.
+        :returns: A superuser of the Smarter account.
         """
         return self.smarter_admin_user_profile.user
 
     @property
     def smarter_admin_user_profile(self) -> UserProfile:
         """
-        Retrieve the UserProfile instance for the smarter admin user.
+        Return the profile of the first superuser in the Smarter account.
 
-        Lazy loads and caches the UserProfile on first access.
-        Subsequent accesses will return the cached UserProfile, with a
-        periodic refresh from the database to ensure data consistency.
+        The profile is loaded on first access and then kept. Later accesses refresh it from the database whenever the
+        cache entry that marks it as current has expired. If the profile was deleted in the meantime, it is looked up
+        again on the next access.
 
-        :returns: UserProfile instance for the smarter admin user.
-        :raises SmarterConfigurationError: If the UserProfile cannot be found.
+        :returns: The profile, or None if the Smarter account has no superuser.
+        :raises Account.DoesNotExist: If this platform has no Smarter account yet.
         """
 
         @cache_results(cache_key=self.base_cache_key + ".smarter_admin_user_profile")
@@ -132,15 +151,13 @@ class SmarterCachedObjects:
     @property
     def admin_user(self) -> User:
         """
-        Retrieve the admin user instance for the smarter account.
+        Return the platform admin: the superuser named by ``smarter_settings.platform_admin_username``.
 
-        Lazy
-        loads and caches the user on first access. Subsequent accesses
-        will return the cached user, with a periodic refresh from the
-        database to ensure data consistency.
+        The user is loaded on first access and then kept. Later accesses refresh it from the database whenever the cache
+        entry that marks it as current has expired.
 
-        :returns: User instance representing the admin user.
-        :raises SmarterConfigurationError: If the admin user cannot be found.
+        :returns: The platform admin.
+        :raises SmarterConfigurationError: If there is no superuser with that username.
         """
 
         @cache_results(cache_key=self.base_cache_key + ".admin_user")
@@ -170,36 +187,18 @@ class SmarterCachedObjects:
 
 
 smarter_cached_objects = SmarterCachedObjects()
-"""
-Smarter_cached_objects = SmarterCachedObjects().
-
-An instance of `SmarterCachedObjects` for accessing commonly used cached objects.
-Functions as a singleton for the project.
-"""
+"""The one instance of :class:`SmarterCachedObjects`, through which every app reaches the Smarter account."""
 
 
 def get_cached_default_account(invalidate: bool = False) -> Account:
     """
-    Retrieve the default account instance, using caching for performance.
+    Return the default account, the one whose ``is_default_account`` is True.
 
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :returns: The default Account instance.
+    A user who signs up in the web console joins this account.
 
-    .. important::
-
-           The default account is determined by the ``is_default_account=True`` flag in the database.
-
-    .. warning::
-
-           If no default account exists, an exception may be raised.
-
-    **Example usage**::
-
-        # Get the default account
-        default_account = get_cached_default_account()
-
-        # Invalidate cache before fetching
-        default_account = get_cached_default_account(invalidate=True)
+    :param invalidate: True to clear the cached account first.
+    :returns: The default account.
+    :raises SmarterConfigurationError: If no account, or more than one, is marked as the default.
     """
 
     @cache_results(cache_key="smarter.apps.core.account.caching.get_cached_default_account")
@@ -226,12 +225,12 @@ def get_cached_default_account(invalidate: bool = False) -> Account:
 @cache_results()
 def _get_cached_account_for_user_id(user_id: int, class_name: str = UserProfile.__name__) -> Account:
     """
-    Return the account of a user's profile in the default account, else of their first profile.
+    Return the account of a user's profile in the default account, or else of their first profile.
 
-    :func:`get_cached_account_for_user` caches it, for a user who chose no profile in the web console.
+    :func:`get_cached_account_for_user` calls it for a user who chose no profile in the web console.
 
     :param user_id: The user's primary key.
-    :param class_name: Part of the cache key, the model whose rows the result depends on.
+    :param class_name: Part of the cache key: the name of the model whose rows the result depends on.
     :returns: The account.
     :raises Account.DoesNotExist: If the user has no profile.
     """
@@ -264,29 +263,24 @@ def get_cached_account_for_user(
     invalidate: Optional[bool] = False, user: Optional[Union[User, AnonymousUser]] = None
 ) -> Account:
     """
-    Locate the Account associated with a given user, using caching for performance.
+    Return the account that a user acts in.
 
-    The account is that of the UserProfile that the user chose in the web console's user menu, for
-    this request (see :meth:`UserProfile.get_selected_object()
-    <smarter.apps.core.account.models.UserProfile.get_selected_object>`), else the default account, if the
-    user belongs to it, else the account of the user's first profile.
+    The first of these that applies is returned:
 
-    :param user: User instance. The user whose account should be located. Any other user, such as an
-        AnonymousUser, has no account.
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :returns: Account instance if found, otherwise None.
+    1. The Smarter account, for the platform admin.
+    2. The account of the profile that the user chose in the web console's user menu, for this request. See
+       :meth:`UserProfile.get_selected_object() <smarter.apps.core.account.models.UserProfile.get_selected_object>`.
+    3. The default account, if the user belongs to it.
+    4. The account of the user's first profile.
 
-    .. warning::
-              If no account is found for the user, None is returned and a warning is logged.
-    .. tip::
-              Use ``invalidate=True`` after updating user or account data to ensure cache consistency.
+    :param invalidate: True to clear the cached account first, e.g. after the user's profiles changed.
+    :param user: The user. Any other value, such as an AnonymousUser, has no account.
+    :returns: The account.
+    :raises Account.DoesNotExist: If ``user`` is not a saved User, or has no profile.
 
     **Example usage**::
 
-        # Locate account for a user
-        account = get_cached_account_for_user(user)
-        # Invalidate cache before fetching
-        account = get_cached_account_for_user(user, invalidate=True)
+        account = get_cached_account_for_user(user=user)
     """
     if not isinstance(user, User):
         logger.warning("invalid user type: %s", type(user))
@@ -314,32 +308,21 @@ def get_cached_account_for_user(
 
 def get_cached_user_for_user_id(invalidate: Optional[bool] = False, user_id: Optional[int] = None) -> User:
     """
-    Retrieve a User instance by its primary key, using caching for performance.
+    Return the user with a primary key.
 
-    :param user_id: Integer. The primary key of the user to retrieve.
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :returns: User instance if found, otherwise None.
-
-    .. warning::
-
-           If no user exists for the given ID, None is returned and an error is logged.
-
-    .. tip::
-
-           Use ``invalidate=True`` after updating user data to ensure cache consistency.
+    :param invalidate: True to clear the cached user first, e.g. after the user was saved.
+    :param user_id: The user's primary key.
+    :returns: The user.
+    :raises User.DoesNotExist: If there is no such user, or ``user_id`` is None. It is also logged as an error.
 
     **Example usage**::
 
-        # Retrieve user by ID
         user = get_cached_user_for_user_id(user_id=123)
-
-        # Invalidate cache before fetching
-        user = get_cached_user_for_user_id(user_id=123, invalidate=True)
     """
 
     @cache_results()
     def _get_user(user_id: int, class_name: str = User.__name__) -> User:
-        """In-memory cache for user objects."""
+        """Return the user with a primary key, from the cache or the database."""
         try:
             user = User.objects.get(id=user_id)
             logger.debug("retrieving and caching user %s", user)
@@ -360,24 +343,15 @@ def get_cached_user_for_user_id(invalidate: Optional[bool] = False, user_id: Opt
 
 def get_cached_avatar_url(user_id: int, invalidate: Optional[bool] = False) -> str:
     """
-    Return the url of the image that represents a user in the web console, using caching for performance.
+    Return the URL of the image that represents a user in the web console.
 
-    The url is :attr:`UserProfile.avatar_url`: the image the user uploaded, else the
-    one the oauth provider supplied, else the default profile image. A user with no
-    UserProfile gets the default profile image. The UserProfile is the one that the
-    user chose in the web console's user menu, for this request, else their newest.
+    The URL is :attr:`UserProfile.avatar_url <smarter.apps.core.account.models.UserProfile.avatar_url>`: the image that
+    the user uploaded, or else the one that the oauth provider supplied, or else the default profile image. The profile
+    is the one that the user chose in the web console's user menu, for this request, or else their newest.
 
-    :param user_id: Integer. The primary key of the user.
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :returns: The image's url.
-
-    .. tip::
-
-           Use ``invalidate=True`` after changing a user's profile image, so that the console shows it at once.
-
-    **Example usage**::
-
-        url = get_cached_avatar_url(user_id=request.user.id)
+    :param user_id: The user's primary key.
+    :param invalidate: True to clear the cached URL first, so that the console shows a changed image at once.
+    :returns: The image's URL. A user without a profile gets the default profile image.
     """
 
     @cache_results()
@@ -400,42 +374,33 @@ def get_cached_avatar_url(user_id: int, invalidate: Optional[bool] = False) -> s
 
 def get_cached_user_for_username(invalidate: Optional[bool] = False, username: Optional[str] = None) -> User:
     """
-    Retrieve a User instance by its username, using caching for performance.
+    Return the user with a username.
 
-    :param username: String. The username of the user to retrieve.
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :returns: User instance if found, otherwise None.
-
-    .. warning::
-
-           If no user exists for the given username, a User.DoesNotExist exception is raised and an error is logged.
-
-    .. tip::
-
-           Use ``invalidate=True`` after updating user data to ensure cache consistency.
+    :param invalidate: True to clear the cached user first, e.g. after the user was saved.
+    :param username: The username. For ``smarter_settings.platform_admin_username``, the result is
+        :attr:`SmarterCachedObjects.admin_user`.
+    :returns: The user.
+    :raises User.DoesNotExist: If there is no such user, or ``username`` is None.
+    :raises SmarterConfigurationError: If ``username`` is the platform admin's, and there is no such superuser.
 
     **Example usage**::
 
-        # Retrieve user by username
-        user = get_cached_user_for_username("johndoe")
-
-        # Invalidate cache before fetching
-        user = get_cached_user_for_username("johndoe", invalidate=True)
+        user = get_cached_user_for_username(username="johndoe")
     """
 
     @cache_results()
     def _in_memory_user_by_username(username: str, class_name: str = User.__name__) -> User:
-        """In-memory cache for user objects by username."""
+        """Return the user with a username, from the cache or the database."""
         try:
             user = User.objects.get(username=username)
             logger.debug("retrieving and caching user %s", user)
             return user  # type: ignore[return-value]
         except User.DoesNotExist as e:
-            logger.debug("user with username %s does not exist", username)
+            logger.debug("user with username %s does not exist", mask_email(username))
             raise e
 
     if username is None:
-        logger.debug("user with username %s does not exist", username)
+        logger.debug("user with username %s does not exist", mask_email(username))
         raise User.DoesNotExist()
 
     if invalidate:
@@ -448,15 +413,19 @@ def get_cached_user_for_username(invalidate: Optional[bool] = False, username: O
 
 
 ACCOUNT_ADMIN_USERNAME_SUFFIX = "-admin"
-"""The username of the admin user that :func:`get_cached_admin_user_for_account` creates is its account number plus this."""
+"""
+The end of the username that :func:`get_cached_admin_user_for_account` gives the administrator that it creates.
+
+The username is the account number followed by this suffix.
+"""
 
 
 def account_admin_username(account_number: str) -> str:
     """
-    The username of the admin user that :func:`get_cached_admin_user_for_account` creates for an account.
+    Return the username of the admin user that :func:`get_cached_admin_user_for_account` creates for an account.
 
     :param account_number: The account's number, e.g. ``1234-5678-9012``.
-    :returns: e.g. ``1234-5678-9012-admin``.
+    :returns: The username, e.g. ``1234-5678-9012-admin``.
     """
     retval = f"{account_number}{ACCOUNT_ADMIN_USERNAME_SUFFIX}"
     return retval
@@ -464,31 +433,20 @@ def account_admin_username(account_number: str) -> str:
 
 def get_cached_admin_user_for_account(account: Account, invalidate: Optional[bool] = False) -> User:
     """
-    Retrieve the admin user for a given account, creating one if necessary.
+    Return an account's administrator, and create one if the account has none.
 
-    :param account: Account instance. The account for which to retrieve the admin user.
-    :param invalidate: Boolean, optional. If True, invalidates the cache before fetching.
-    :returns: User instance representing the account admin.
+    The administrator is the user of the account's oldest profile whose user is staff or a superuser, or that has
+    ``is_account_admin``.
 
-    .. important::
+    **Side effects:** for an account without an administrator, it creates a user named by
+    :func:`account_admin_username`, without a password, and their profile. The user administers this account only, and
+    is neither staff nor a superuser. The profile is a test profile if every other profile of the account is one.
 
-           If no admin user exists for the account, a new staff user and UserProfile will be created automatically.
-
-    .. warning::
-
-           If the account is missing or misconfigured, an exception is raised.
-
-    .. tip::
-
-           Use ``invalidate=True`` after updating admin user data to ensure cache consistency.
-
-    **Example usage**::
-
-        # Retrieve the admin user for an account
-        admin_user = get_cached_admin_user_for_account(account=account)
-
-        # Invalidate cache before fetching
-        admin_user = get_cached_admin_user_for_account(invalidate=True, account=account)
+    :param account: The account.
+    :param invalidate: True to clear the cached administrator first.
+    :returns: The administrator.
+    :raises User.DoesNotExist: If ``account`` is not an Account.
+    :raises Account.DoesNotExist: If the account is not in the database.
     """
     if not isinstance(account, Account):
         raise User.DoesNotExist("Invalid account provided")
@@ -550,21 +508,12 @@ def get_cached_admin_user_for_account(account: Account, invalidate: Optional[boo
 )
 def get_cached_smarter_admin_user_profile() -> UserProfile:
     """
-    Retrieve the admin UserProfile for the smarter account, using caching for performance.
+    Return the profile of the Smarter account's admin.
 
-    :returns: UserProfile instance for the smarter admin user.
+    Deprecated. Use :attr:`smarter_cached_objects.smarter_admin_user_profile
+    <SmarterCachedObjects.smarter_admin_user_profile>`, which this function returns.
 
-    .. note::
-
-           The smarter admin user is typically a superuser or staff user associated with the platform's main account.
-
-    **Example usage**::
-
-        # Retrieve the smarter admin user profile
-        admin_profile = get_cached_smarter_admin_user_profile()
-
-        # Invalidate cache before fetching
-        admin_profile = get_cached_smarter_admin_user_profile(invalidate=True)
+    :returns: The profile, or None if the Smarter account has no superuser.
     """
     return smarter_cached_objects.smarter_admin_user_profile
 

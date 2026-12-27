@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test API end points."""
+"""Test the REST API's routes of an account's contacts and users."""
 
 from functools import partial
 from http import HTTPStatus
@@ -26,12 +26,18 @@ logger = logging.getSmarterLogger(
 
 
 class TestUrls(TestAccountMixin):
-    """Test Account API end points."""
+    """
+    Test reading and deleting account contacts, and listing users, with the REST API.
+
+    Only a superuser may read or delete a contact. Deleting one also deletes the signed-in user's own contact in the
+    account; if they have none, nothing is deleted. A refused delete is a 400 and any other failure a 500. :meth:`setUp`
+    signs in the admin user as a superuser.
+    """
 
     namespace = ":".join([api_namespace, v1_namespace, account_namespace])
 
     def setUp(self):
-        """Set up test fixtures."""
+        """Sign in the admin user as a superuser."""
         super().setUp()
         self.client = Client()
         self.admin_user.is_superuser = True
@@ -48,7 +54,7 @@ class TestUrls(TestAccountMixin):
         super().tearDown()
 
     def test_account_list_view(self):
-        """Test that we can see the account view and that it matches the account data."""
+        """A superuser gets the list of account contacts."""
         reverse_name = ":".join([self.namespace, AccountAPINamespaces.account_contact_list_view])
         response = self.client.get(reverse(reverse_name))  # type: ignore
         self.assertEqual(response.status_code, HTTPStatus.OK)
@@ -57,7 +63,7 @@ class TestUrls(TestAccountMixin):
         self.assertIsNotNone(json_data)
 
     def test_account_contact_view(self):
-        """Test that we can see an account from inside the list view and that it matches the account data."""
+        """A superuser gets one account contact."""
 
         some_contact = AccountContact.objects.first()
         reverse_name = ":".join([self.namespace, AccountAPINamespaces.account_contact_view])
@@ -110,7 +116,7 @@ class TestUrls(TestAccountMixin):
             contact.delete()
 
     def test_account_contact_delete_reports_errors(self):
-        """Test that a refused delete is a bad request, and any other failure an internal error; both contacts are kept."""
+        """A refused delete is a 400 and any other failure a 500, and both contacts are kept."""
         contact = AccountContact.objects.create(
             account=self.account,
             email=f"errors-{self.hash_suffix}@example.com",
@@ -158,7 +164,7 @@ class TestUrls(TestAccountMixin):
             factory_account_teardown(user=user, account=account, user_profile=user_profile)
 
     def test_account_users_view(self):
-        """Test that we can see users associated with an account and that one of these matches the account data."""
+        """A superuser gets the list of users."""
 
         reverse_name = ":".join([self.namespace, AccountAPINamespaces.user_list_view])
         response = self.client.get(reverse(reverse_name))  # type: ignore
@@ -175,7 +181,7 @@ class TestUrls(TestAccountMixin):
                 break
 
     def test_account_users_index_view(self):
-        """Test that we can see an account from inside the list view and that it matches the account data."""
+        """A superuser gets one user."""
 
         reverse_name = ":".join([self.namespace, AccountAPINamespaces.user_view])
         response = self.client.get(reverse(reverse_name, args=[str(self.admin_user.id)]))  # type: ignore

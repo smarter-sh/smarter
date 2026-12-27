@@ -1,7 +1,7 @@
 """
-Test the Users page's api: :mod:`smarter.apps.core.account.api.web.user_editor`.
+Test the Users page's API, :mod:`smarter.apps.core.account.api.web.user_editor`.
 
-No email is sent: the account contact's welcome email is patched.
+No email is sent, because the account contact's welcome email is patched.
 """
 
 from http import HTTPStatus
@@ -22,7 +22,14 @@ PASSWORD = "Corr3ct-horse-battery"
 
 
 class TestUserEditor(TestUserEditorBase):
-    """A staff user of two accounts, and a superuser, open and change users."""
+    """
+    Test who may find, open and change a user on the Users page, and which changes are refused.
+
+    Staff change the ordinary users of their own accounts; other users are read-only to them, or not found. Staff can't
+    change their own role or whether they are active, and the platform always keeps an active superuser. The users come
+    from :class:`~smarter.apps.core.account.api.web.tests.base_classes.TestUserEditorBase`, which signs in the staff
+    user. :meth:`assert_refused` checks that a change was refused and nothing was saved.
+    """
 
     def assert_refused(self, user: User, message: str, **changes):
         """A change is refused with a message, and nothing is saved."""
@@ -32,7 +39,7 @@ class TestUserEditor(TestUserEditorBase):
         self.assertEqual(User.objects.filter(pk=user.pk).values().get(), before)
 
     def find(self, text: str) -> list[int]:
-        """The ids of the users that the page suggests for some text."""
+        """Return the ids of the users that the page suggests for some text."""
         response = self.client.post(self.find_url, data=json.dumps({"text": text}), content_type="application/json")
         self.assertEqual(response.status_code, HTTPStatus.OK)
         return [user["id"] for user in json.loads(response.content)["users"]]
@@ -44,7 +51,7 @@ class TestUserEditor(TestUserEditorBase):
         assert_console_page(self, url)
 
     def test_find(self):
-        """Staff find the users of their accounts, by any part of their names and addresses, and nobody else."""
+        """Staff find the users of their accounts, by any part of their names and addresses, and no other users."""
         self.assertEqual(self.find_url, "/api/web/account/find-users/")
         members = [self.ada.pk, self.alan.pk, self.grace.pk, self.staff_user.pk]
         self.assertEqual(self.find(self.prefix), members)
@@ -85,10 +92,7 @@ class TestUserEditor(TestUserEditorBase):
         self.assert_refused(self.staff_user, "You can't change some", isActive=False)
 
     def test_who_staff_may_change(self):
-        """Staff change an ordinary user of their accounts only.
-
-        Others are read-only, or not found.
-        """
+        """Staff change only an ordinary user of their accounts; other users are read-only, or not found."""
         detail = self.get(self.ada)
         self.assertEqual(detail["lockedFields"], ["username"])
         self.assertFalse(detail["canMakeSuperuser"])
@@ -109,7 +113,7 @@ class TestUserEditor(TestUserEditorBase):
         self.post(other, HTTPStatus.NOT_FOUND)
 
     def test_change_a_person(self):
-        """A new address and name reach the user's contacts in each account, and nobody is welcomed again."""
+        """A new address and name are saved to the user's contacts in each account, without another welcome email."""
         email = f"{self.prefix}_countess@example.com"
         detail = self.save(self.ada, email=f" {email} ", lastName="Lovelace")
         self.assertEqual(detail["user"]["email"], email)
@@ -120,10 +124,7 @@ class TestUserEditor(TestUserEditorBase):
         self.send_welcome_email.assert_not_called()
 
     def test_a_contact_that_has_the_new_address(self):
-        """An account may know the new address already.
-
-        Then the old contact keeps its own, and gets the name.
-        """
+        """If the account has a contact with the new address, the old contact keeps its own and gets the name."""
         email = f"{self.prefix}_known@example.com"
         AccountContact.objects.create(account=self.account, email=email, first_name="Known", last_name="Contact")
         self.save(self.ada, email=email, firstName="Augusta")
@@ -174,7 +175,7 @@ class TestUserEditor(TestUserEditorBase):
         self.assertFalse(self.ada.is_superuser or self.ada.is_staff)
 
     def test_a_superuser_changes_themselves(self):
-        """Only their username is locked, and the platform keeps an active superuser."""
+        """A superuser may change all but their own username, and the platform keeps an active superuser."""
         boss = self.create("boss", "Barbara", [self.account], is_staff=True, is_superuser=True)
         self.client.force_login(boss)
         detail = self.save(boss, isAccountAdmin=True)
@@ -209,7 +210,7 @@ class TestUserEditor(TestUserEditorBase):
         self.assertEqual(self.get()["id"], self.staff_user.pk)
 
     def test_place_in_an_account(self):
-        """The language, Account admin and Test user are about the one account."""
+        """The language, Account admin and Test user settings apply to one account."""
         self.save(self.ada, account=self.second_account, language="es", isAccountAdmin=True, isTest=True)
         profile = UserProfile.objects.get(user=self.ada, account=self.second_account)
         self.assertEqual((profile.language, profile.is_account_admin, profile.is_test), ("es", True, True))
@@ -224,7 +225,7 @@ class TestUserEditor(TestUserEditorBase):
         save.assert_not_called()
 
     def test_a_user_without_an_account(self):
-        """A superuser changes a user who has no account, except what is about one."""
+        """A superuser may change a user who has no account, except for the settings that apply to an account."""
         single = self.create("single", "Solo", [])
         self.client.force_login(self.admin_user)
         detail = self.save(single, firstName="Alone")
@@ -233,7 +234,7 @@ class TestUserEditor(TestUserEditorBase):
         self.assertEqual(single.first_name, "Alone")
 
     def test_choose_profile(self):
-        """The first profile is shown if the one that the console acts as isn't among those that may be."""
+        """The first profile is shown if the console's current profile isn't one that the user may see."""
         profiles = user_editor.visible_profiles(self.grace, self.staff_user)
         self.assertEqual(user_editor.choose_profile(profiles, self.grace, ""), profiles[0])
         with patch.object(UserProfile, "get_cached_object", side_effect=UserProfile.DoesNotExist):

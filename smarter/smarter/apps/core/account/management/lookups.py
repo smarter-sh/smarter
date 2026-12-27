@@ -1,10 +1,14 @@
 """
-Lookups for the account app's management commands.
+Lookups: how the account app's management commands find the account or user that an operator names on the command line.
 
-Each function finds one Account, User or UserProfile from a command's options, and raises a
-:class:`~django.core.management.base.CommandError` with a message that tells the operator what to
-do when there is none, or more than one. Django prints a ``CommandError`` as one line, without a
-stack trace, and exits with status 1.
+An operator identifies an account by its number or its company name, and a user by a username or an email address. Each
+function of this module finds the one row that matches the command's options. If no row matches, or more than one does,
+it raises a :class:`~django.core.management.base.CommandError` whose message tells the operator what to do. Django
+prints a ``CommandError`` as a single line, without a stack trace, and exits with status 1.
+
+For example, ``manage.py add_account_contact --company_name "Example Inc" --username jdoe`` calls
+``get_account(company_name="Example Inc")`` and ``get_user("jdoe")``. If two accounts are named Example Inc,
+:func:`get_account` tells the operator to use ``--account_number`` instead.
 """
 
 from typing import Optional
@@ -16,12 +20,12 @@ from smarter.apps.core.account.models import Account, User, UserProfile
 
 def get_account(account_number: Optional[str] = None, company_name: Optional[str] = None) -> Account:
     """
-    Return the account with the account number, or else the company name.
+    Return the account with an account number, or otherwise with a company name.
 
-    :param account_number: the account number, e.g. ``3141-5926-5359``.
-    :param company_name: the account's company name.
-    :returns: the account.
-    :raises CommandError: if neither is given, or no account, or more than one, matches.
+    :param account_number: The account number, such as ``3141-5926-5359``. If it is given, ``company_name`` is ignored.
+    :param company_name: The account's company name.
+    :returns: The account.
+    :raises CommandError: If neither is given, or if no account, or more than one, matches.
     """
     if account_number:
         lookup, description = {"account_number": account_number}, f"account number {account_number}"
@@ -39,11 +43,11 @@ def get_account(account_number: Optional[str] = None, company_name: Optional[str
 
 def get_user(username: str) -> User:
     """
-    Return the user with the username.
+    Return the user with a username.
 
-    :param username: the username.
-    :returns: the user.
-    :raises CommandError: if there is no such user.
+    :param username: The username.
+    :returns: The user.
+    :raises CommandError: If the user does not exist.
     """
     try:
         return User.objects.get(username=username)
@@ -53,13 +57,14 @@ def get_user(username: str) -> User:
 
 def get_user_profile(description: str, account: Optional[Account] = None, **lookup) -> UserProfile:
     """
-    Return the one user profile that matches ``lookup``, in ``account`` if one is given.
+    Return the user profile that matches a query.
 
-    :param description: how the user was identified, for the error message, e.g. ``username jdoe``.
-    :param account: the account to look in. Default: any account.
-    :param lookup: the ``UserProfile`` query, e.g. ``user__email="jdoe@example.com"``.
-    :returns: the user profile.
-    :raises CommandError: if no user profile, or more than one, matches.
+    :param description: How the operator identified the user, for the error message, such as ``username jdoe``.
+    :param account: The account to search, or None for all accounts.
+    :param lookup: The query on :class:`~smarter.apps.core.account.models.UserProfile`, such as
+        ``user__email="jdoe@example.com"``.
+    :returns: The user profile.
+    :raises CommandError: If no user profile, or more than one, matches.
     """
     if account is not None:
         lookup["account"] = account

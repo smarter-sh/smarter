@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SmarterAuthToken."""
+"""Test creating API keys for users of an account, SmarterAuthToken."""
 
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.common.exceptions import SmarterBusinessRuleViolationError
@@ -11,10 +11,15 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSmarterAuthToken(TestAccountMixin):
-    """Test SmarterAuthToken."""
+    """
+    Test that an API key is created for an admin and for an ordinary user, each with their own profile.
+
+    Without a user profile, a key of an ordinary user is refused. The authentication with a key is tested in the drf
+    app.
+    """
 
     def test_create_auth_token(self):
-        """Test create auth token."""
+        """Creating a key for an admin returns the key's value."""
 
         token_record, token_key = SmarterAuthToken.objects.create(  # type: ignore[call-arg]
             user_profile=self.user_profile,
@@ -30,7 +35,7 @@ class TestSmarterAuthToken(TestAccountMixin):
         token_record.delete()
 
     def test_create_auth_token_non_admin_user(self):
-        """A user who administers nothing may have a key, which needs their own profile."""
+        """An ordinary user may have a key, which must name their own profile."""
         name = "testToken" + self.hash_suffix
         with self.assertRaises(SmarterBusinessRuleViolationError):
             SmarterAuthToken.objects.create(name=name, user=self.non_admin_user)

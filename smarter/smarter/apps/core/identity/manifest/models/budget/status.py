@@ -1,4 +1,15 @@
-"""Smarter API Manifest - Budget.status."""
+"""
+The ``status`` section of a Budget manifest: the limits compared with what has actually been spent.
+
+The rest of the manifest states what may be spent. A few weeks later, an administrator wants to know who is close to the
+limit, and a student wants to know why their prompt was refused. ``smarter describe`` answers both with this section. It
+has one :class:`SAMBudgetStatusResource` for each person or resource to which the budget applies, and lists only those
+that the user who asks may see.
+
+The amounts are not stored in the budget.
+:meth:`~smarter.apps.core.identity.manifest.brokers.budget.SAMBudgetBroker.status_for` adds up the charges each time
+that the command runs. The section is read-only, and Smarter ignores it in a manifest that is applied.
+"""
 
 import datetime
 import os
@@ -19,9 +30,22 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMBudgetStatusResource(SmarterBasePydanticModel):
-    """The budget versus the actual spending of one of the budget's resources.
+    """
+    What one resource has spent against a budget, and whether the budget blocks it now.
 
-    Read only.
+    ``describe`` returns one for each resource to which the budget is attached and that the user may see. The amounts
+    are in the budget's ``unit``, USD or tokens, and are measured when the command runs.
+
+    **Fields**
+
+    - ``startDate``: when the budget was attached. Earlier spending does not count.
+    - ``periodicActual`` and ``periodicPercent``: the spending in the current billing period, and its percentage of
+      ``periodicLimit``. The percentage is null if there is no such limit.
+    - ``absoluteActual`` and ``absolutePercent``: the same for all spending since ``startDate``, against
+      ``absoluteLimit``.
+    - ``expiresAt``: when the budget ceases to apply, or null if it has no ``duration``.
+    - ``isLocked`` and ``lockReason``: whether the budget refuses further charges to the resource, and which limit was
+      reached.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".resources"
@@ -47,9 +71,12 @@ class SAMBudgetStatusResource(SmarterBasePydanticModel):
 
 
 class SAMBudgetStatus(AbstractSAMStatusBase):
-    """Smarter API Budget Manifest - Status class.
+    """
+    The ``status`` of a Budget manifest: the budget compared with the actual spending of each of its resources.
 
-    Read only.
+    ``describe`` returns it for an existing budget, and ``apply`` ignores it. ``resources`` contains only the resources
+    whose budgets the user may see, so two users can receive different lists for the same budget. A superuser receives
+    all of them.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

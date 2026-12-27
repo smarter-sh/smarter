@@ -11,14 +11,20 @@ DASHBOARD_CONSOLE_PAGES = "smarter.apps.backoffice.console.console_pages"
 
 
 class TestRegistry(SmarterTestBase):
-    """Test :func:`services.provide`, :func:`services.get` and :func:`services.missing_services`."""
+    """
+    Test how an app registers the function that provides a platform service, and how a core app gets it.
+
+    The registry lets the core apps call other apps without importing them. Only a known service can be provided, and by
+    one app; providing the same function again changes nothing. A test that changes the registry patches it with
+    ``patch.dict``, so the platform's own providers are restored.
+    """
 
     def test_every_service_is_provided(self):
         """Every service has a provider once Django's apps are ready."""
         self.assertEqual(services.missing_services(), [])
 
     def test_get_imports_the_provided_function(self):
-        """Get() returns the function at the dotted path that an app provided."""
+        """``get()`` returns the function at the dotted path that an app provided."""
         function = services.get(services.RESOLVE_SECRET)
         self.assertEqual(function.__module__, "smarter.apps.core.secret.utils")
         self.assertEqual(function.__name__, "resolve_secret")
@@ -55,9 +61,15 @@ class TestRegistry(SmarterTestBase):
 
 
 class TestAccessors(SmarterTestBase):
-    """Test that each accessor calls the function that provides its service, with its arguments, and returns its result.
+    """
+    Test that a core app can call each platform service as an ordinary function, and gets the right result.
 
-    Each function is patched where it is defined, which works because the accessor looks it up on every call.
+    A core app calls ``services.delete_with_broker()``, for example, and the function that does the work belongs to
+    another app. Each test replaces one of those functions with a mock, calls the service, and checks that the mock
+    received the arguments and that its result was returned.
+
+    The mock is patched where the function is defined, not in :mod:`smarter.apps.core.platform.services`. That works
+    because a service looks its function up on every call.
     """
 
     def test_resource_detail_url(self):

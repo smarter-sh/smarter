@@ -1,7 +1,21 @@
 """
-The Celery task that builds the archive with which a user exports an app from Smarter.
+Building the archive: the Celery task that exports an app from Smarter.
 
-The archive's contents are private to the user, so only ids are logged.
+Dumping an app's databases may take several minutes, which is too long for a web request. When the user requests an
+archive, the web console's API queues :func:`build_app_deboard_pack`. The task calls
+:func:`~smarter.apps.frontoffice.appbuilder.deboard.archive.build_pack`, which builds the archive, and saves the
+progress in Redis at the start of each step, so that the page can display it.
+
+**When the task fails**
+
+The task records the failure, and does not retry. The user can request a new archive. If the user can correct the
+problem, for example a Secret that they deleted, the page displays the reason. For any other exception, the page
+displays only that the archive failed, and the log contains the exception.
+
+**Privacy**
+
+The archive's contents are private to the user. The task identifies the project and the archive by their ids, and the
+signal of a failure contains only the class name of the exception.
 """
 
 from smarter.apps.backoffice.storage.exceptions import AppStorageRefusedError

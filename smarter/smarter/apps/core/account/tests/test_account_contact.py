@@ -1,6 +1,7 @@
-"""Test the AccountContact model's welcome and Slack invitation emails, in each language of settings.LANGUAGES.
+"""
+Test the AccountContact model's welcome and Slack invitation emails, in each language of settings.LANGUAGES.
 
-The email is never sent: the infrastructure email service is patched.
+No email is sent, because the infrastructure email service is patched.
 """
 
 from datetime import timedelta
@@ -55,7 +56,14 @@ GREETINGS = {
 
 
 class TestAccountContactWelcomeEmail(TestAccountMixin):
-    """Test that the welcome email is rendered in the language it is sent in."""
+    """
+    Test the language of the welcome email.
+
+    A contact who is a user of the account gets the email in the user's preferred language, and any other contact in
+    English, unless ``save()`` or ``send_welcome_email()`` names a language. The language that is active in the process
+    has no effect, and an unknown one is refused. :meth:`setUp` patches the infrastructure email service, whose last
+    call :meth:`sent` returns.
+    """
 
     def setUp(self):
         super().setUp()
@@ -135,7 +143,14 @@ class TestAccountContactWelcomeEmail(TestAccountMixin):
 
 
 class TestAccountContactEmails(TestAccountMixin):
-    """Test welcomed_at, the Slack invitation email, and unsubscribing."""
+    """
+    Test what sending an email to a contact records, and that an unsubscribed address is sent nothing.
+
+    The welcome email sets ``welcomed_at`` and the Slack invitation ``slack_invited_at``, only if the email was sent.
+    The invitation and an opt-out apply to an address, so they are recorded on its contacts of every account, and a
+    contact that is added later inherits the opt-out. Every email has an unsubscribe link and headers. :meth:`contact`
+    creates a contact who was already welcomed, and the email service is patched.
+    """
 
     def setUp(self):
         super().setUp()
@@ -266,7 +281,13 @@ class TestAccountContactEmails(TestAccountMixin):
 
 
 class TestDueSlackInvitations(TestAccountMixin):
-    """Test which contacts are due the Slack invitation, and the hourly sender."""
+    """
+    Test which contacts are due the Slack invitation email, and the function that sends it to them.
+
+    An address is sent one email, however many contacts it has. The sender claims an address before it sends the email,
+    so that two runs at the same time don't both send it, and releases it if the email fails. The contacts are welcomed
+    long enough ago to be due unless a test says otherwise, and the email service is patched to succeed.
+    """
 
     def setUp(self):
         super().setUp()

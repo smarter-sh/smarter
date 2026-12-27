@@ -1,4 +1,13 @@
-"""Constants of the Smarter Journal api contract."""
+"""
+The constants of the journal's API contract: where its JSON Schema is, and what a journal key looks like.
+
+A client that receives a key in a response, and later asks for the entry, can check the key against
+:data:`JOURNAL_KEY_PATTERN` first. The contract's models validate each key with it, and the API's OpenAPI document
+publishes it.
+
+:data:`SCHEMA_PATH` is the committed file that ``manage.py export_journal_contract_schema`` writes, and that a test
+compares with the models. ``HERE`` is the folder that contains it.
+"""
 
 import os
 

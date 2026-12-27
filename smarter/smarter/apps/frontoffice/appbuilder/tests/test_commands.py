@@ -1,4 +1,4 @@
-"""Test App Builder's management commands, and the manifests of the resources that it is made of."""
+"""Test App Builder's management commands, and the manifests of App Builder's own resources."""
 
 import tempfile
 from pathlib import Path
@@ -30,7 +30,17 @@ SEARCH_SECRET_NAME = "brave_search_api_key"
 
 
 class TestAppBuilderCommands(CommandTestBase):
-    """Test initialize_app_builder and export_app_builder_schema."""
+    """
+    Test ``initialize_app_builder`` and ``export_app_builder_schema``.
+
+    The first command is run for real, as the Smarter admin, with the manifests of App Builder's own resources. The
+    tests prove that it can be run twice, that App Builder and every member of its team get the model that the operator
+    chose, and that no member has a tool that needs the user's approval.
+
+    App Builder must work with or without the Brave Search key, so two tests apply the manifests with and without the
+    Secret. They apply the manifests again afterwards, so that the platform is left as it was. The schema is written to
+    a temporary folder, and not over the committed file.
+    """
 
     def test_initialize_app_builder(self):
         """The manifests apply, twice, as the Smarter admin's, with the LLM that the operator chose."""

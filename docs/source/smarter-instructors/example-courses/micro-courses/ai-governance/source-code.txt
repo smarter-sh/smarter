@@ -35,6 +35,14 @@ Controls on Every Message
        enforcement.
      - `guardrail/services/pipeline.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/services/pipeline.py>`__,
        `guardrail/services/strategies/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/guardrail/services/strategies>`__
+   * - Conversations with fixed rules
+     - An Interview declares its questions, the rules between them, the right answers and the
+       outcomes. Smarter follows them, so two people who pick the same answers get the same result.
+       The model grades free text against a written rubric, and may fill in a step, but never a
+       scored one. :doc:`/smarter-resources/smarter-interview`.
+     - `support-triage.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/support-triage.yaml>`__,
+       `llmclient-launch-checklist.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/llmclient-launch-checklist.yaml>`__,
+       `interview/engine/rules.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/engine/rules.py>`__
    * - A governed application
      - The ``customer_support`` LLMClient: a support agent with guardrails for abuse, self-harm,
        prompt injection and jailbreaks. ``research_analyst`` adds output guardrails for invented
@@ -71,12 +79,18 @@ Money and Access
    * - Ownership
      - Every resource belongs to an account and a user, and every query is filtered by them, so
        one department cannot see another's applications.
-     - `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+     - `account/models/metadata_with_ownership/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
    * - Secrets
      - Provider keys, database passwords and tokens are encrypted at rest, and referred to by
        name, so a manifest, a prompt or a model never contains them.
        :doc:`/smarter-resources/smarter-secret`.
      - `secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__
+   * - Retention by design
+     - A Database or a FileStore for an application's own data must state its lifecycle: deleted
+       after a period without use, deleted on a date, or kept forever. There is no default. The
+       owner is told 30 and 7 days before a deletion, and a final backup is kept for 30 days.
+       :doc:`/smarter-resources/smarter-database`, :doc:`ADR 054 </adr/054-app-storage>`.
+     - `storage/lifecycle.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/lifecycle.py>`__
    * - Keeping data in the network
      - Open models served on the organization's own cluster, so prompts never leave it.
        :doc:`/smarter-resources/smarter-llmhost`.
@@ -107,3 +121,9 @@ Audit and Accountability
        rest), with its request, its response and its user.
        :doc:`/smarter-platform/system-administration/costs-and-auditing/smarter-journal`.
      - `apps/core/journal/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/journal/models.py>`__
+   * - Attestations
+     - An attestation Interview keeps each statement as it was shown, the full name that the person
+       typed, the Interview's version and the time. Only a signed-in person can sign, and the record
+       is never changed.
+     - `acceptable-ai-use-attestation.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/acceptable-ai-use-attestation.yaml>`__,
+       `interview/modes/attestations.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/modes/attestations.py>`__

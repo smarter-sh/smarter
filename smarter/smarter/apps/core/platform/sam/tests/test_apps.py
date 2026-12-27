@@ -44,7 +44,13 @@ def disabled(*settings: str) -> Settings:
 
 
 class TestSamApps(SmarterTestBase):
-    """Test the table of SAM apps, and the lookups by kind."""
+    """
+    Test the table of SAM apps: which app owns each kind, and the setting that enables it.
+
+    Every kind is either a core kind, which is always enabled, or belongs to exactly one app, whose flag is a setting
+    that defaults to true. Looking up a disabled kind raises an error that names the environment variable to set.
+    :func:`disabled` returns a copy of the settings with some flags off.
+    """
 
     def test_every_kind_has_one_owner(self):
         """Test that every SAM kind is either a core kind or the kind of exactly one SAM app."""
@@ -128,7 +134,12 @@ class TestSamApps(SmarterTestBase):
 
 
 class TestSamAppUrlpatterns(SmarterTestBase):
-    """Test that the url patterns follow the apps' flags."""
+    """
+    Test that only the enabled SAM apps' urls are mounted, and that a disabled app is logged.
+
+    The message explains how to enable the app, and names the module that mounts the urls. The tests pass settings with
+    some flags off, because the platform's real url patterns are built at import.
+    """
 
     def test_all_enabled(self):
         patterns = sam_app_urlpatterns(smarter_settings, APPS_URLS, "test urls")
@@ -147,7 +158,7 @@ class TestSamAppUrlpatterns(SmarterTestBase):
         self.assertIn("SMARTER_APP_GUARDRAIL_ENABLE=true", output)
 
     def test_logs_are_named_after_the_caller(self):
-        """Test that each READY line names the module that mounts the urls, not this helper."""
+        """Each READY line names the module that mounts the urls, not this helper."""
         with self.assertLogs("smarter.apps.core.platform.sam.apps", level="DEBUG") as logs:
             sam_app_urlpatterns(smarter_settings, APPS_URLS, "test urls")
         ready = [

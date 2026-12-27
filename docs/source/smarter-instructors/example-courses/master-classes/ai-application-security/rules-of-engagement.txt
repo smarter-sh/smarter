@@ -1,0 +1,15 @@
+Students in this course attack software, so the limits come first. Read these aloud on the first day,
+and have each student agree to them in writing.
+
+- **Attack only what is yours, on your own computer:** the local Smarter containers, the lab's own
+  clusters and packages, and the student's project. A partner's project is in scope only with that
+  partner's written permission, for the lab or the capstone, and nothing else is.
+- **Public systems are out of scope.** That includes smarter.sh and every platform, website, registry and
+  repository that the Smarter project or anyone else runs. Reading public source code is always in scope.
+- **Use fake secrets and invented people.** Every key that a lab plants or steals is a made-up value, and lab
+  packages are installed from a local folder, never published to PyPI.
+- **Keep real credentials out of the lab.** Run the local Smarter without AWS or Kubernetes credentials, with
+  an LLM provider's key that has a low spending limit.
+- **Report privately what you find in Smarter.** Follow `SECURITY.md
+  <https://github.com/smarter-sh/smarter/blob/main/SECURITY.md>`__, and leave the finding out of public
+  issues, pull requests, slides and shared dossiers until it is fixed.

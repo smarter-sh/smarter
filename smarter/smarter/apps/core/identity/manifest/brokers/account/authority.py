@@ -1,4 +1,24 @@
-"""How the Account broker applies an account's number, which only a superuser may choose."""
+"""
+Account numbers: the rules by which a manifest may give an account its number.
+
+An account number, such as ``1234-5678-9012``, is how manifests refer to an account: a student's manifest lists the
+number of the course, and a course's manifest the number of its department. Usually, Smarter chooses a random number for
+a new account. That doesn't work for an organization that applies the same manifests to two platforms, because the
+student's manifest would be right on only one of them. An Account manifest may therefore specify the number.
+
+**How it works**
+
+For example, a superuser applies a manifest with the number ``1234-5678-9012``.
+:meth:`AccountBrokerAuthority.apply_account_number`, which ``apply()`` calls before it saves the account, decides what
+happens:
+
+- If the account is new, it gets the number, unless another account already has it. In that case, the manifest is
+  refused.
+- If the account exists and has this number, nothing changes.
+- If the account exists and has another number, the manifest is refused.
+
+A number is permanent, because any number of other manifests may already refer to it.
+"""
 
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
@@ -12,20 +32,25 @@ from .conversion import (
 
 
 class AccountBrokerAuthority(AccountBrokerConversion):
-    """Applying an account's number, which only a superuser may choose."""
+    """
+    The part of the Account broker that assigns an account its number.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.account.conversion.AccountBrokerConversion`, whose
+    ``manifest`` contains the requested number. It does not check who the user is: only superusers reach it, because
+    ``apply()`` rejects everyone else first.
+    """
 
     def apply_account_number(self, brokered_account: Account, command: SmarterJournalCliCommands) -> None:
         """
-        Give a new account the number that the manifest's ``metadata.accountNumber`` names, if it names one.
+        Give a new account the number in the manifest's ``metadata.accountNumber``, if there is one.
 
-        An organization's manifests refer to its accounts by number, e.g. a User manifest's ``spec.accounts`` or a
-        repository's ``owners.yaml``, so its accounts must have the same numbers on every platform that applies them.
-        Only a superuser applies an Account manifest. An account's number never changes, so a manifest whose number
-        differs from an existing account's is refused, as is a number that another account already has.
+        The number of an existing account never changes, so for an existing account this method only checks that the
+        manifest agrees. The account is modified, but not saved.
 
-        :param brokered_account: The account, saved or new.
-        :param command: The command, for the error.
-        :raises SAMAccountBrokerError: if the number belongs to another account, or differs from the account's own.
+        :param brokered_account: The account, which is new if it has no primary key.
+        :param command: The command that is being processed, which the error reports.
+        :raises SAMAccountBrokerError: If the number belongs to another account, or differs from the existing account's
+            own.
         """
         manifest = self.manifest
         if manifest is None or not manifest.metadata.accountNumber:

@@ -1,4 +1,4 @@
-"""Test smarter.apps.core.account.migrations.utils.user_merge: merging the users that share an email address."""
+"""Test merging the users that share an email address, :mod:`smarter.apps.core.account.migrations.utils.user_merge`."""
 
 from datetime import timedelta
 from unittest import mock
@@ -35,7 +35,15 @@ MODULE = "smarter.apps.core.account.migrations.utils.user_merge"
 
 
 class TestUserMerge(DuplicateUsersMixin):
-    """Test that the users who share an email address are merged into the one who signed in last."""
+    """
+    Test that users who share an email address are merged into the one who signed in last.
+
+    Addresses are compared without regard to case and trailing spaces, and blank ones are never duplicates. The survivor
+    gets the other users' profiles and resources, and keeps a password that works. A dry run changes nothing. The
+    migration then creates a unique index on the address, which fails while duplicates remain and can be tried again.
+    :class:`~smarter.apps.core.account.tests.mixins.DuplicateUsersMixin` drops that index during the class and creates
+    the users.
+    """
 
     apps: Apps
 
@@ -50,7 +58,7 @@ class TestUserMerge(DuplicateUsersMixin):
         self.now = timezone.now()
 
     def group_of(self, user: User) -> list:
-        """Return the ids of the group of duplicates that includes the user, survivor first."""
+        """Return the ids of the group of duplicates that includes the user, with the survivor first."""
         for group in find_duplicate_users(self.apps):
             ids = [member.pk for member in group]
             if user.pk in ids:
@@ -72,7 +80,12 @@ class TestUserMerge(DuplicateUsersMixin):
         """A migration that the database recorded for an app that is no longer installed is left out."""
 
         class LoaderWithUninstalledApp(MigrationLoader):
-            """A loader whose database also recorded a migration of an app that isn't installed."""
+            """
+            Load the migrations as if the database had recorded one of an app that isn't installed.
+
+            :meth:`build_graph` adds ``an_uninstalled_app.0001_initial`` to the applied migrations. The test patches
+            this class in place of Django's MigrationLoader.
+            """
 
             def build_graph(self):
                 super().build_graph()

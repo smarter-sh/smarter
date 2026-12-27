@@ -33,18 +33,22 @@ a tool takes, from the developer's ``pyproject.toml`` to the LLM's tool call:
 - **Testable without the platform.** ``call_tool()`` and ``tool_context()`` run a tool as the
   platform does, without a database or an LLM: `testing.py
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/extension/testing.py>`__.
+- **Tools that Smarter calls itself.** An :doc:`Interview </smarter-resources/smarter-interview>`
+  names a tool to check an answer, to quote an order's taxes and fees, or to submit the result.
+  Smarter calls it as the conversation reaches that step, so its result is a contract with code as
+  well as text for an LLM.
 
 Smarter also keeps the simpler alternative beside it. A
-:doc:`Plugin </smarter-resources/smarter-llmtool>` is a YAML manifest that configures one of six
+:doc:`Plugin </smarter-resources/smarter-llmtool>` is a YAML manifest that configures one of seven
 built-in tool patterns, with no code at all, so students learn when *not* to write an Extension.
 
 **What the course covers.** How LLMs call tools, and the three ways to give a Smarter LLMClient
 tools: Plugins, Extensions and MCP servers; the anatomy of an Extension and its
 ``pyproject.toml``; the tool protocol, with Pydantic arguments and results; designing results and
-error messages for an LLM to read; settings, secrets, waffle switches and SAM resources;
-testing tools without the platform; how the platform loads code at run time; packaging,
-versioning and releasing with CI; the signed registry, trust badges and the security of running
-other people's code; and operating Extensions in the web console.
+error messages for an LLM to read, and results that an Interview acts on; settings, secrets, waffle
+switches and SAM resources; testing tools without the platform; how the platform loads code at run
+time; packaging, versioning and releasing with CI; the signed registry, trust badges and the
+security of running other people's code; and operating Extensions in the web console.
 
 **Look at.**
 
@@ -63,8 +67,8 @@ Each course plan lists every file that it uses under *Smarter in the Source Code
 
 **Read.** :doc:`/smarter-framework/extensibility`, :doc:`/smarter-framework/smarter-extensions`,
 :doc:`/smarter-framework/extensions/developer-guide`, :doc:`/smarter-platform/system-administration/llm-providers-and-extensions/extensions`,
-:doc:`/smarter-resources/llmtool/how-tools-work`, `Smarter's OpenAPI Contract: One Extensibility
-Model for Python, Go, React and VS Code
+:doc:`/smarter-resources/llmtool/how-tools-work`, :doc:`/smarter-resources/smarter-interview`,
+`Smarter's OpenAPI Contract: One Extensibility Model for Python, Go, React and VS Code
 <https://blog.smarter.sh/2026/09/05/smarter-openapi-contract/>`__, `How to Build a Smarter Extension
 in Python With Cookiecutter
 <https://blog.smarter.sh/2026/11/01/smarter-extension-cookiecutter-how-to/>`__.

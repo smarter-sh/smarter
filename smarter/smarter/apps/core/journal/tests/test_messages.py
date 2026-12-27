@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.journal.messages`: what a person reads about how a request ended."""
+"""Test the message and the error that the journal extracts from a response, for a person to read."""
 
 from pydantic import JsonValue
 
@@ -11,12 +11,16 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 def proxy_response(body: JsonValue) -> JsonValue:
-    """A Proxy's journaled response, whose body is the provider's."""
+    """Return a Proxy's journaled response, whose body is the provider's."""
     return {"status": 400, "elapsed": 0.2, "contentType": "application/json", "usage": None, "body": body}
 
 
 class TestJournalMessage(SmarterTestBase):
-    """The message of a response."""
+    """
+    Test the text that summarizes a journaled response: its message, or its error.
+
+    The responses are plain dicts, in the shapes that the journal stores, so no entry is saved.
+    """
 
     def test_the_message_or_the_error(self):
         self.assertEqual(journal_message({"message": "applied"}), "applied")
@@ -28,7 +32,13 @@ class TestJournalMessage(SmarterTestBase):
 
 
 class TestJournalFailure(SmarterTestBase):
-    """Why a request failed, from every shape of response that the journal has."""
+    """
+    Test the class and message of the error in every shape of response that the journal stores.
+
+    An error can come from Smarter's own api, from a Proxy, or from a provider, and each provider formats it
+    differently. A stack trace is never returned, and a long message is shortened. :meth:`assert_failure` checks the
+    result for one response document.
+    """
 
     def assert_failure(self, response: JsonValue, error_class: str, message: str) -> None:
         """Assert the class and the message of a response's error."""

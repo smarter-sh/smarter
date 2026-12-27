@@ -38,6 +38,13 @@ Applications to Take Apart
        a project of their own, managed with git and GitHub.
        :doc:`/smarter-framework/smarter-manifests/stackademy`.
      - `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__
+   * - ``stackademy_enrollment``
+     - An application that takes an order: an Interview with a cart, a promo code that a tool
+       checks, a quote that adds the sales tax, and a tool that records the enrollment. It can email
+       the registrar, and ask another LLMClient for advice. Nothing is charged, so a class can
+       enroll as often as it likes.
+     - `stackademy-enrollment.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-enrollment.yaml>`__,
+       `interviews/stackademy-enrollment.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/interviews/stackademy-enrollment.yaml>`__
 
 Knowledge and Data
 ~~~~~~~~~~~~~~~~~~
@@ -113,12 +120,54 @@ Action and Orchestration
        the server, and every endpoint must resolve to a public address.
      - `mcpclient/connection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/mcpclient/connection.py>`__
    * - Orchestration
-     - An Orchestrator coordinates several LLMClients with one of six strategies (sequential,
-       parallel, supervisor, router, voting and debate), gives each a role (planner, executor,
+     - An Orchestrator coordinates several LLMClients with one of five strategies (sequential,
+       parallel, supervisor, router and semantic router), gives each a role (planner, executor,
        critic, router, summarizer or tool caller), and records every run and step.
        :doc:`/smarter-resources/smarter-orchestrator`.
      - `orchestrator/enum.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/orchestrator/enum.py>`__,
        `orchestrator/models/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/orchestrator/models>`__
+
+Conversations With Rules, and the Application's Own Data
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 45 35
+
+   * - Topic
+     - What Smarter does
+     - Where to look
+   * - Interviews
+     - A structured conversation that an LLMClient holds before the open chat: a survey, quiz,
+       order, booking, application, triage, attestation, poll or checklist. The manifest declares
+       the steps, the rules between them and the right answers, and Smarter follows them. The model
+       grades free text against a rubric, and fills in a step that depends on earlier answers.
+       :doc:`/smarter-resources/smarter-interview`.
+     - `stackademy: interviews/ <https://github.com/smarter-sh/stackademy/tree/main/src/frontoffice/interviews>`__,
+       `example-manifests/interviews/ <https://github.com/smarter-sh/example-manifests/tree/main/smarter/interviews>`__,
+       `interview/engine/rules.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/interview/engine/rules.py>`__
+   * - Catalogs
+     - What a business sells: categories, items, options and exact prices. During an order the model
+       fills the cart through tools, and Smarter checks and prices every line, and prices the cart
+       again at checkout. :doc:`/smarter-resources/smarter-catalog`, :doc:`ADR 039
+       </adr/039-catalogs-and-orders>`.
+     - `stackademy-courses.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/catalogs/stackademy-courses.yaml>`__,
+       `catalog/cart/pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__
+   * - A database for one application
+     - Applying a Database manifest creates a MariaDB database with a size limit, nightly backups
+       and a required end date. It has two logins: the owner's, which may do anything in it, and the
+       application's, which may read and change rows. SQL Plugins reach it through a Connection of
+       the same name. :doc:`/smarter-resources/smarter-database`, :doc:`ADR 054
+       </adr/054-app-storage>`.
+     - `backoffice/storage/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/storage>`__
+   * - Files
+     - A FileLibraryPlugin finds a file and links to it, by a rule such as the newest or the most
+       opened, in an S3 bucket, a cloud drive, or a FileStore, which is a private folder for the
+       files that an application makes itself. The platform's own files, Stackademy's among them,
+       need an installation with an S3 bucket.
+       :doc:`/smarter-resources/llmtool/plugin/file-library`,
+       :doc:`/smarter-resources/smarter-file-store`.
+     - `stackademy-course-files.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/files/stackademy-course-files.yaml>`__
 
 Production
 ~~~~~~~~~~

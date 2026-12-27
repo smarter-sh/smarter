@@ -1,5 +1,32 @@
 # pylint: disable=unused-argument
-"""Django signal receivers for account app."""
+"""
+The signal receivers of the Account app: what follows automatically when an account, a user or a charge changes.
+
+Django connects the receivers when the app is loaded. Most of them write a log entry, so that an operator can
+reconstruct what happened. Several others keep the platform consistent, whichever code made the change: a view, a
+management command or the Django admin.
+
+**What the receivers do besides logging**
+
+- **Users**: :func:`user_logged_in_receiver` creates the UserProfile of a user who has none, which is how a web console
+  sign-up joins the default account.
+- **Caches**: :func:`user_post_save`, :func:`user_profile_post_save` and :func:`user_profile_post_delete` replace the
+  cached copies of users and profiles, which every permission check reads.
+- **Accounts**: :func:`account_post_delete` deletes the admin user that was created for a deleted account.
+- **Budgets**: :func:`new_charge_created_receiver`, :func:`budget_post_save` and :func:`resource_constraint_post_save`
+  compare spending with the budgets at once, and :func:`resource_lock_changed` clears the cached lock of a resource.
+- **List views**: the last statement of the module clears the console's cached lists when a profile, an account or a tag
+  changes.
+
+For example, when a student's prompt completes, a Celery task creates a Charge, which sends ``new_charge_created``.
+:func:`new_charge_created_receiver` evaluates the student's budget. If the charge reached the limit, the budget creates
+a ResourceLock, :func:`resource_lock_changed` clears the cached answer, and the student's next prompt is refused.
+
+**Privacy**
+
+A user is logged by id, never by username, which is often a person's name. An account is logged without its contact
+details (``ACCOUNT_CONTACT_FIELDS``).
+"""
 
 from django.contrib.auth.signals import user_logged_in
 from django.db.models.signals import post_delete, post_save
@@ -53,9 +80,11 @@ logger = logging.getSmarterLogger(
 @receiver(new_user_created)
 def new_user_created_receiver(sender, user_profile: UserProfile, **kwargs):
     """
-    Signal receiver for new_user_created signal.
+    Log that a UserProfile was created.
 
-    - log the creation of a new user profile.
+    :param sender: The UserProfile model.
+    :param user_profile: The new profile.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info(
         "New user created: %s, id: %s",
@@ -67,10 +96,13 @@ def new_user_created_receiver(sender, user_profile: UserProfile, **kwargs):
 @receiver(new_charge_created)
 def new_charge_created_receiver(sender, charge: Charge, **kwargs):
     """
-    Signal receiver for new_charge_created signal.
+    Log a new charge, and evaluate the budgets that are attached to the charged resource.
 
-    - log the creation of a new charge.
-    - evaluate the budgets attached to the charged resource.
+    The evaluation can lock the resource, and send ``budget_warning`` or ``budget_exceeded``.
+
+    :param sender: The Charge model.
+    :param charge: The new charge.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.debug(
         "New charge created: %s, id: %s",
@@ -83,9 +115,12 @@ def new_charge_created_receiver(sender, charge: Charge, **kwargs):
 @receiver(cache_invalidate)
 def cache_invalidate_receiver(sender, **kwargs):
     """
-    Signal receiver for cache_invalidate signal.
+    Log that a cache invalidation was requested.
 
-    - log the cache invalidation event.
+    It clears nothing itself. The senders have already cleared the cached objects that they know of.
+
+    :param sender: The class that sent the signal.
+    :param kwargs: Additional signal arguments, e.g. ``user_profile``, which are ignored.
     """
     logger.debug(
         "Cache invalidation triggered.",
@@ -95,9 +130,12 @@ def cache_invalidate_receiver(sender, **kwargs):
 @receiver(charge_authorized)
 def charge_authorized_receiver(sender, record_locator: str, charge: str, **kwargs):
     """
-    Signal receiver for charge_authorized signal.
+    Log that a charge to a resource was authorized.
 
-    - log the authorization of a charge.
+    :param sender: The function :func:`~smarter.apps.core.account.models.budget.charge_authorization`.
+    :param record_locator: The record locator of the resource.
+    :param charge: The ``on_behalf_of`` of the authorization: the name of what is about to spend on the resource.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.debug(
         "Charge authorized: record_locator: %s, charge: %s",
@@ -109,9 +147,12 @@ def charge_authorized_receiver(sender, record_locator: str, charge: str, **kwarg
 @receiver(charge_declined)
 def charge_declined_receiver(sender, record_locator: str, charge: str, **kwargs):
     """
-    Signal receiver for charge_declined signal.
+    Log, as an error, that a budget's lock refused a charge to a resource.
 
-    - log the decline of a charge.
+    :param sender: The function :func:`~smarter.apps.core.account.models.budget.charge_authorization`.
+    :param record_locator: The record locator of the locked resource.
+    :param charge: The ``on_behalf_of`` of the authorization: the name of what was about to spend on the resource.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.error(
         "Charge declined: record_locator: %s, charge: %s",
@@ -123,14 +164,18 @@ def charge_declined_receiver(sender, record_locator: str, charge: str, **kwargs)
 @receiver(user_logged_in)
 def user_logged_in_receiver(sender, request, user: User, **kwargs):
     """
-    Signal receiver for user login.
+    Log a login, and create a UserProfile for a user who has none.
 
-    - verify that a UserProfile record exists for the user.
-      if not, create one with the default account, and the request's language, which the
-      web console chose from the language cookie or the browser's Accept-Language header.
-      This is how a console sign-up gets its UserProfile.
+    The new profile is in the default account, and has the request's language, which the web console chose from the
+    language cookie or the browser's Accept-Language header. This is how a console sign-up gets its UserProfile.
 
     The user is logged by id, never by username, which is often a person's name.
+
+    :param sender: The class of the user.
+    :param request: The request, or None.
+    :param user: The user who logged in.
+    :param kwargs: Additional signal arguments, which are ignored.
+    :raises SmarterConfigurationError: If a profile is needed, and there is no default account.
     """
     # SmarterTokenAuthenticationMiddleware logs the user in on every api request that carries a token,
     # so those logins are logged at DEBUG. A sign-in to the web console is logged at INFO.
@@ -154,13 +199,19 @@ def user_logged_in_receiver(sender, request, user: User, **kwargs):
 @receiver(post_save, sender=User)
 def user_post_save(sender: User, instance: User, created, **kwargs):
     """
-    Signal receiver for created/saved of User model.
+    Log the save of a User, and replace the cached copies of the user and of their UserProfiles.
 
-    Invalidates the user's cached resources, except when the save only updated
-    ``last_login``. Django saves ``last_login`` on each login, and
+    Nothing is replaced when the save only updated ``last_login``. Django saves ``last_login`` on each login, and
     SmarterTokenAuthenticationMiddleware logs the user in on every api request,
     so invalidating then would empty the user's caches on every request.
     The user is logged by id, never by username.
+
+    It sends ``cache_invalidate`` for each of the user's profiles.
+
+    :param sender: The User model.
+    :param instance: The saved User.
+    :param created: Whether it was created. A new user has no profiles yet, so only the user is cached.
+    :param kwargs: Additional signal arguments, of which ``update_fields`` is read.
     """
     update_fields = kwargs.get("update_fields")
     last_login_only = update_fields is not None and set(update_fields) == {"last_login"}
@@ -195,6 +246,7 @@ def user_post_delete(sender: User, instance: User, **kwargs):
 
     :param sender: The User model.
     :param instance: The deleted User.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info(
         "User post_delete: user_id=%s",
@@ -274,10 +326,10 @@ ACCOUNT_CONTACT_FIELDS = (
     "postal_code",
 )
 """
-The Account fields that are personal data, and are never logged.
+The Account fields that are personal data, which are never logged.
 
-``company_name`` is often a
-person's name. Log an Account by its ``account_number``, not ``str(account)``, which includes it.
+``company_name`` is one of them, because it is often a person's name. In a log message, identify an Account by its
+``account_number``.
 """
 
 
@@ -306,11 +358,13 @@ def account_post_delete(sender: type[Account], instance: Account, **kwargs):
     """
     Log the deletion of an Account, and delete the admin user that was created for it.
 
-    That user, ``<account number>-admin``, exists only for its account, and is a superuser. Its profile goes with
-    the account, but without this the user would stay, a superuser that belongs to nothing.
+    That user, ``<account number>-admin``, exists only for its account. Its profile is deleted with the account, but the
+    user itself would otherwise remain, and belong to no account. See
+    :func:`~smarter.apps.core.account.membership.members.delete_created_admin_user`.
 
     :param sender: The Account model.
     :param instance: The deleted Account.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info(
         "Account post_delete: %s, id: %s",
@@ -340,9 +394,15 @@ def charge_post_save(sender: Charge, instance: Charge, created, **kwargs):
 
 @receiver(post_save, sender=Budget)
 def budget_post_save(sender: Budget, instance: Budget, created, **kwargs):
-    """Signal receiver for created/saved of Budget model.
+    """
+    Evaluate a saved Budget for each resource that it is attached to, so that changed limits apply at once.
 
-    Changed limits apply at once.
+    The evaluation can lock or unlock the resources, and send the budget signals.
+
+    :param sender: The Budget model.
+    :param instance: The saved Budget.
+    :param created: Whether it was created.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     for constraint in instance.constraints.filter(is_active=True):  # type: ignore[attr-defined]
         constraint.evaluate()
@@ -350,9 +410,15 @@ def budget_post_save(sender: Budget, instance: Budget, created, **kwargs):
 
 @receiver(post_save, sender=ResourceConstraint)
 def resource_constraint_post_save(sender: ResourceConstraint, instance: ResourceConstraint, created, **kwargs):
-    """Signal receiver for created/saved of ResourceConstraint model.
+    """
+    Evaluate a saved ResourceConstraint, so that a budget applies as soon as it is attached.
 
-    A budget applies as soon as it is attached.
+    The evaluation can lock or unlock the resource, and send the budget signals.
+
+    :param sender: The ResourceConstraint model.
+    :param instance: The saved ResourceConstraint.
+    :param created: Whether it was created.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     instance.evaluate()
 
@@ -360,9 +426,14 @@ def resource_constraint_post_save(sender: ResourceConstraint, instance: Resource
 @receiver(post_save, sender=ResourceLock)
 @receiver(post_delete, sender=ResourceLock)
 def resource_lock_changed(sender: ResourceLock, instance: ResourceLock, **kwargs):
-    """Signal receiver for saved/deleted of ResourceLock model.
+    """
+    Clear the cached lock of a resource whose ResourceLock was saved or deleted.
 
-    charge_authorization() sees the change at once.
+    The next :func:`~smarter.apps.core.account.models.budget.charge_authorization` therefore sees the change at once.
+
+    :param sender: The ResourceLock model.
+    :param instance: The ResourceLock.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     get_resource_lock_message.invalidate(instance.resource_locator)
 
@@ -370,12 +441,13 @@ def resource_lock_changed(sender: ResourceLock, instance: ResourceLock, **kwargs
 @receiver(budget_warning)
 def budget_warning_receiver(sender, resource_constraint: ResourceConstraint, actual, limit, **kwargs):
     """
-    Log a warning that a resource has spent the warning threshold of its budget.
+    Log a warning that a resource's spending reached the warning threshold of its budget.
 
     :param sender: The sender of ``budget_warning``.
     :param resource_constraint: The resource's constraint.
-    :param actual: The amount spent.
-    :param limit: The budget's limit.
+    :param actual: The amount spent, in the budget's unit.
+    :param limit: The limit whose threshold was reached.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning(
         "Budget warning: %s has spent %s of its limit of %s.",
@@ -388,12 +460,13 @@ def budget_warning_receiver(sender, resource_constraint: ResourceConstraint, act
 @receiver(budget_exceeded)
 def budget_exceeded_receiver(sender, resource_constraint: ResourceConstraint, lock, reason: str, **kwargs):
     """
-    Log a warning that a resource has exceeded its budget.
+    Log a warning that a resource's spending reached a limit of its budget.
 
     :param sender: The sender of ``budget_exceeded``.
     :param resource_constraint: The resource's constraint.
     :param lock: The ResourceLock, or None when the budget only warns.
-    :param reason: Why the budget is exceeded.
+    :param reason: Which limit was reached.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.warning(
         "Budget exceeded: %s %s %s",

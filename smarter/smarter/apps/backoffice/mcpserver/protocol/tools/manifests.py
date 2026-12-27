@@ -28,6 +28,7 @@ from smarter.apps.backoffice.mcpserver.services.repositories import (
     ProjectRepository,
     get_repository,
 )
+from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.const import VERSION
 from smarter.lib import json
 from smarter.lib.manifest.parsing import manifest_to_yaml
@@ -59,8 +60,9 @@ class GetManifestSchemaTool(PublicTool):
     **Reads:** the committed JSON Schemas and example manifests of
     :mod:`smarter.apps.backoffice.api.v1.contract.sam`, from the platform's own files.
 
-    **Result:** Markdown. Without a kind, the list of kinds. With one, the kind's description,
-    its example manifest in YAML, a link to its full JSON Schema on GitHub, and one line per
+    **Result:** Markdown. Without a kind, the list of kinds, each with what it is for and a link to its documentation.
+    With one, the kind's description, its example manifest in YAML, links to its documentation and to its full JSON
+    Schema on GitHub, and one line per
     field, as many as fit in :data:`~smarter.apps.backoffice.mcpserver.protocol.tools.public.MAX_READ_CHARACTERS`.
 
     **Side effects:** none. The result is cached like every read-only tool's (see
@@ -73,7 +75,7 @@ class GetManifestSchemaTool(PublicTool):
         "Return a Smarter resource kind's example manifest, in YAML, and every field that its manifest may "
         "have: its path, type, whether it is required, its default and its description, from the JSON "
         "Schema that this platform validates manifests with. Use it before writing, fixing or explaining a "
-        "manifest, rather than guessing its fields. Omit kind to list the kinds."
+        "manifest, rather than guessing its fields. Omit kind to list the kinds, and what each is for."
     )
     arguments_model = GetManifestSchemaArguments
     uses_repository = False
@@ -106,7 +108,7 @@ class GetManifestSchemaTool(PublicTool):
         header = (
             f"# {kind} manifest\n\n{schema_description} The example and fields are this platform's, "
             f"version {version}. Apply a manifest with `smarter apply -f <file>.yaml`.\n"
-            f"Full JSON Schema: {schema_url}\n\n## Example\n\n```yaml\n{example}\n```\n\n## Fields\n\n"
+            f"Documentation: {SAMKinds(kind).docs_url}\n\nFull JSON Schema: {schema_url}\n\n## Example\n\n```yaml\n{example}\n```\n\n## Fields\n\n"
             "The read-only status, which the platform writes, is left out. `[]` is an item of a list, and "
             "`<key>` a key of a map.\n"
         )
@@ -132,12 +134,17 @@ class GetManifestSchemaTool(PublicTool):
         Return the list of resource kinds, for a call without a kind.
 
         :param kinds: The kinds, from :func:`~smarter.apps.backoffice.mcpserver.services.manifests.manifest_kinds`.
-        :returns: Markdown: a heading, a sentence that says how to use the tool, and one bullet per kind.
+        :returns: Markdown: a heading, how to use the tool, and one bullet per kind, with what the kind is for and the
+            url of its documentation, both from :class:`~smarter_types.kinds.SAMKinds`.
         """
-        bullets = [f"- {kind}" for kind in kinds]
+        bullets = []
+        for kind in kinds:
+            member = SAMKinds(kind)
+            bullets.append(f"- {kind}: {member.summary} {member.docs_url}")
         intro = (
             "# Smarter resource kinds\n\nEach kind's manifest is a YAML file with apiVersion, kind, metadata "
-            "and spec. Call get_manifest_schema with one of these kinds for its example and fields:\n\n"
+            "and spec. Call get_manifest_schema with one of these kinds for its example and fields. Each kind's "
+            "documentation is at its url:\n\n"
         )
         result = intro + "\n".join(bullets)
         return result

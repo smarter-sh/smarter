@@ -1,4 +1,16 @@
-"""The User broker's state, and the User that it brokers, with the user's profile and account contact."""
+"""
+The first part of the User broker: which user a command is about.
+
+Two people are involved in every command: the one who sends it, and the one whom it is about. When an administrator
+describes Maria, the broker must not confuse the administrator's permissions with hers. The names keep the two apart:
+
+- ``user`` and ``user_profile``, which every broker inherits, belong to the person who sent the command.
+- ``brokered_user`` and ``brokered_user_profile`` belong to Maria.
+
+:class:`UserBrokerIdentity` finds Maria's user by her username, and her profile in the account of whoever sent the
+command. It also tells the abstract broker which Django model, Pydantic model and serializer belong to the kind
+``User``. The other modules of the broker build on it.
+"""
 
 from typing import Optional, Type
 
@@ -19,7 +31,16 @@ from .common import (
 
 
 class UserBrokerIdentity(AbstractBroker[User, User]):
-    """Its state, and the User that it brokers: the user, the user's profile and account contact."""
+    """
+    The part of the User broker that finds the user and their profile, and names the classes that represent one.
+
+    It extends :class:`~smarter.apps.core.manifest.broker.AbstractBroker` directly, and is the base of the broker's
+    other parts. ``deployable`` is True, so the command line offers ``deploy`` and ``undeploy`` for users, which
+    activate and deactivate one.
+
+    Start with :attr:`brokered_user`, which looks up the user by username. :attr:`brokered_user_profile` depends on it,
+    and is None until ``brokered_user`` has been read or set. Each is kept for the rest of the request.
+    """
 
     _manifest: Optional[SAMUser] = None
     _pydantic_model: Type[SAMUser] = SAMUser
@@ -42,30 +63,10 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     @property
     def brokered_user(self) -> Optional[User]:
         """
-        In order to disambiguate between the AccountMixin.user.
+        The user that the manifest describes, or None if they do not exist yet or the broker has no name.
 
-        (the authenticated user making the request) and the User
-        resource being brokered, we use the term "brokered_user".
-
-        Retrieve the `User` model instance associated with the current broker.
-
-        :returns: A `User` instance if found, otherwise `None`.
-
-        .. note::
-
-           - This property returns `None` if the user is not set.
-           - If no matching `User` exists for the broker's username, `None` is returned.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-            user = broker.brokered_user
-            if user:
-                print(user.first_name, user.last_name, user.email)
-
-        See Also:
-              - :class:`smarter.apps.core.account.models.User`
+        It is not the same as ``user``, the authenticated user who made the request. The user is looked up by the
+        broker's name, which is compared with the username, and kept once found.
         """
         if self._brokered_user:
             return self._brokered_user
@@ -90,17 +91,9 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     @brokered_user.setter
     def brokered_user(self, value: Optional[User]) -> None:
         """
-        Set the `User` model instance for the current broker.
+        Set the user that the broker manages, for example to a new one that ``apply()`` is about to save.
 
-        :param value: A `User` instance to associate with the broker.
-
-          Example usage:
-
-          .. code-block:: python
-              broker.brokered_user = user_instance
-
-          See Also:
-              - :class:`smarter.apps.core.account.models.User`
+        :param value: The user, or None.
         """
         self._brokered_user = value
         logger.debug(
@@ -111,31 +104,13 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     @property
     def brokered_user_profile(self) -> Optional[UserProfile]:
         """
-        The UserProfile associated with the brokered user.
+        The profile of the user that the manifest describes, in the account of whoever made the request.
 
-        This disambiguates
-        between the AccountMixin.user_profile (the profile of the authenticated
-        user making the request) and the UserProfile resource being brokered.
+        It is not the same as ``user_profile``, the profile of the user who made the request. If the user does not
+        belong to that account, a superuser receives the user's oldest profile in any account instead, and anyone else
+        receives None.
 
-        Retrieve the `UserProfile` model instance associated with the current brokered user.
-
-        :returns: A `UserProfile` instance if found, otherwise `None`.
-
-        .. note::
-
-           - This property returns `None` if the brokered user is not set.
-           - If no matching `UserProfile` exists for the brokered user and account, `None` is returned.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-              profile = broker.brokered_user_profile
-                if profile:
-                    print(profile.name, profile.description)
-
-        See Also:
-              - :class:`smarter.apps.core.account.models.UserProfile`
+        It is also None until :attr:`brokered_user` has been read or set.
         """
         if self._brokered_user_profile:
             return self._brokered_user_profile
@@ -168,19 +143,9 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     @brokered_user_profile.setter
     def brokered_user_profile(self, value: UserProfile) -> None:
         """
-        Set the `UserProfile` model instance for the current brokered user.
+        Set the profile of the user that the broker manages, and with it :attr:`brokered_user`.
 
-        :param value: A `UserProfile` instance to associate with the brokered user.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-              broker.brokered_user_profile = profile_instance
-
-        See Also:
-
-           - :class:`smarter.apps.core.account.models.UserProfile`
+        :param value: The profile, whose ``user`` becomes the brokered user.
         """
         self._brokered_user_profile = value
         logger.debug(
@@ -196,28 +161,10 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     @property
     def account_contact(self) -> Optional[AccountContact]:
         """
-        Retrieve the `AccountContact` associated with the current authenticated user and account.
+        The account contact with the brokered user's email address, or None if there is none.
 
-        :returns: An `AccountContact` instance if found, otherwise `None`.
-
-        .. note::
-
-           - This property returns `None` if the user is not set or not authenticated.
-           - If no matching `AccountContact` exists for the user's email and account, `None` is returned.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           contact = broker.account_contact
-           if contact:
-               print(contact.first_name, contact.last_name, contact.email)
-
-        See Also:
-
-           - :class:`smarter.apps.core.account.models.AccountContact`
-           - :class:`smarter.apps.core.account.models.User`
-           - :class:`smarter.apps.core.account.models.Account`
+        An ``AccountContact`` is a person to whom Smarter sends an account's emails. The contact is looked up in the
+        account of whoever made the request, and kept once found.
         """
         if self._account_contact:
             return self._account_contact
@@ -233,43 +180,12 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
 
     @property
     def username(self) -> Optional[str]:
-        """
-        Return the username of the current user, if available.
-
-        :returns: The username as a string, or `None` if the user is not set.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           username = broker.username
-           if username:
-               print(f"Current user: {username}")
-
-        See Also:
-
-           - :class:`smarter.apps.core.account.models.User`
-        """
+        """The username of the user that the manifest describes, or None if they do not exist yet."""
         return self.brokered_user.username if self.brokered_user else None
 
     @property
     def SerializerClass(self) -> Type[UserSerializer]:
-        """
-        Return the serializer class associated with the Smarter API User.
-
-        :returns: The `UserSerializer` class.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           serializer_cls = broker.SerializerClass
-           serializer = serializer_cls(instance=user_instance)
-
-        .. seealso::
-
-           - :class:`smarter.apps.core.account.serializers.UserSerializer`
-        """
+        """The serializer of the rows that ``get`` returns, ``UserSerializer``."""
         return UserSerializer
 
     ###########################################################################
@@ -289,45 +205,19 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
 
     @property
     def formatted_class_name(self) -> str:
-        """
-        Return a formatted class name string for logging and diagnostics.
-
-        :returns: A string representing the fully qualified class name, including the parent class.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           logger.info(broker.formatted_class_name)
-        """
+        """The name of the broker's class and the id of the instance, formatted for log messages."""
         parent_class = super().formatted_class_name
         this_class = f".{type(self).__name__}[{id(self)}]"
         return f"{parent_class}{self.formatted_text(this_class)}"
 
     @property
     def kind(self) -> str:
-        """
-        Return the manifest kind string for the Smarter API User.
-
-        :returns: The manifest kind as a string (e.g., ``"User"``).
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           if broker.kind == "User":
-               print("This broker handles User manifests.")
-        """
+        """The SAM kind that the broker handles, ``User``."""
         return MANIFEST_KIND
 
     @property
     def name(self) -> Optional[str]:
-        """
-        Get the name of the Smarter API Account.
-
-        :returns: The name of the Smarter API Account, or None if not set.
-        :rtype: Optional[str]
-        """
+        """The user's name, or None if neither the manifest, the request nor a known user supplies one."""
         retval = super().name
         if retval:
             return retval
@@ -339,34 +229,17 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     ORMMetaModelClass = User
-    """The Django ORM model that holds the resource's name and owner: :class:`User`."""
+    """The Django model that holds the name of a user, :class:`User` itself.
+
+    A user has no owner.
+    """
 
     @property
     def ORMModelClass(self) -> Type[User]:
-        """
-        Return the model class associated with the Smarter API User.
-
-        :returns: The `User` model class.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           model_cls = broker.ORMModelClass
-           user_instance = model_cls.objects.get(username="example_user")
-
-        .. seealso::
-
-           - :class:`smarter.apps.core.account.models.User`
-        """
+        """The Django model of a user, ``User``."""
         return User
 
     @property
     def SAMModelClass(self) -> Type[SAMUser]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMUser]
-        """
+        """The Pydantic model of a User manifest, ``SAMUser``."""
         return SAMUser

@@ -9,10 +9,12 @@ from http import HTTPStatus
 from django.test import Client
 from django.urls import reverse
 
+from smarter.apps.backoffice.connection.models import ApiConnection
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
+from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.core.secret.api.web.urls import SecretApiWebReverseNames
 from smarter.apps.core.secret.caching import (
     invalidate_all_cached_secrets_for_user_profile,
@@ -26,7 +28,13 @@ from smarter.tests.resource_views import (
 
 
 class TestSecretViews(ResourceViewsTestMixin, TestAccountMixin):
-    """Test the Secret dashboard views."""
+    """
+    Test the Secret pages of the web console, and the api that lists, clones, renames and deletes Secrets.
+
+    :class:`~smarter.tests.resource_views.ResourceViewsTestMixin` provides the client and the checks that every kind of
+    resource shares; :meth:`create_resource` gives it a Secret to work on. The class adds the rule that the manifest
+    page's api never returns a Secret's value.
+    """
 
     model = Secret
     reverse_names = SecretReverseNames
@@ -65,16 +73,61 @@ class TestSecretViews(ResourceViewsTestMixin, TestAccountMixin):
     def test_rename(self):
         super().test_rename()
 
+    def connection_that_uses(self, secret: Secret, user_profile: UserProfile, suffix: str) -> ApiConnection:
+        """Create an ApiConnection whose API key is a Secret, and delete it after the test."""
+        connection = ApiConnection.objects.create(
+            name=f"{secret.name}_{suffix}",
+            user_profile=user_profile,
+            kind=SAMKinds.API_CONNECTION.value,
+            base_url="https://api.example.com",
+            api_key=secret,
+        )
+        self.addCleanup(ApiConnection.objects.filter(pk=connection.pk).delete)
+        return connection
+
+    def test_delete_a_secret_in_use(self):
+        """A Secret that a connection uses isn't deleted, and neither is the connection, which would cascade."""
+        secret = self.throwaway("in_use")
+        assert isinstance(secret, Secret)
+        connection = self.connection_that_uses(secret, self.user_profile, "connection")
+        url = self.web_id_url("delete", secret.pk)
+        data = self.post(url, status=HTTPStatus.BAD_REQUEST)
+        self.assertIn(f"ApiConnection {connection.name}", data["error"])
+        self.assertTrue(Secret.objects.filter(pk=secret.pk).exists())
+        self.assertTrue(ApiConnection.objects.filter(pk=connection.pk).exists())
+
+        # once nothing uses the Secret, it can be deleted.
+        connection.delete()
+        self.post(url)
+        self.assertFalse(Secret.objects.filter(pk=secret.pk).exists())
+
+    def test_delete_a_secret_in_use_by_another_account(self):
+        """The refusal gives a user the number of another account's resources, not their names."""
+        name = f"{self.resource_name_prefix}_other_account_{self.hash_suffix}"
+        secret = Secret.objects.create(
+            name=name, user_profile=self.non_admin_user_profile, encrypted_value=Secret.encrypt("test-secret-value")
+        )
+        self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
+        connection = self.connection_that_uses(secret, smarter_cached_objects.smarter_admin_user_profile, "other")
+        self.client.force_login(self.non_admin_user)
+        data = self.post(self.web_id_url("delete", secret.pk), status=HTTPStatus.BAD_REQUEST)
+        self.assertIn("1 in other accounts", data["error"])
+        self.assertNotIn(connection.name, data["error"])
+        self.assertTrue(Secret.objects.filter(pk=secret.pk).exists())
+
 
 class TestSecretViewsRefusePlatformSecrets(TestAccountMixin):
     """
-    Test that a user outside the platform account can't clone, or read from the resource api, a platform Secret.
+    Test that a user can't clone or open a Secret that they may not manage, such as one of the platform's.
 
-    The platform account owns the provider api key Secrets. Its other resources are readable by
-    every account, but a Secret holds a credential, so the clone api and the resource api, from which
-    the manifest page loads a Secret, must
-    treat a platform Secret, and any other account's, as missing. A clone would otherwise put
-    the platform's api key into the user's own account, where describe returns its value.
+    The platform's account owns the API keys of the built-in Providers. If a user could clone one, they would have a
+    copy in their own account, and could give it to a resource that sends it to their own server. The clone API, and
+    the resource API from which the manifest page loads a Secret, must therefore answer ``404``, as for a Secret that
+    doesn't exist.
+
+    ``setUpClass`` creates a Secret of the platform, a shared one of the test account's administrator, and a staff
+    user. The tests request both Secrets as a regular user, the staff user and a superuser. The last two may clone the
+    account's Secret, and only the superuser the platform's.
     """
 
     platform_value: str

@@ -84,7 +84,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Lecture 2: Instructions versus controls.** A rule in a system prompt is a request that a
        model may ignore; a :doc:`Guardrail </smarter-resources/smarter-guardrail>` is checked by
        software on every message. Live demonstration of prompt injection against a system prompt,
-       then against a guardrail.
+       then against a guardrail. The same holds for a procedure: an :doc:`Interview
+       </smarter-resources/smarter-interview>`, such as ``help_desk``'s triage, asks everyone the
+       same questions and applies the same rules.
    * - 4
      - 45
      - **Lab 2: Try to get around it.** Teams attack an assistant that has a rule only in its
@@ -113,15 +115,20 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 7
      - 45
      - **Lab 3: From policy to manifest.** Write a one-page acceptable use policy for a fictional
-       organization, then implement what you can as guardrail and budget manifests, and mark what
-       you cannot. Produces Assignment 3.
+       organization, then implement what you can as guardrail and budget manifests, turn what
+       depends on people into an attestation that they sign (start from
+       `acceptable_ai_use_attestation
+       <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/acceptable-ai-use-attestation.yaml>`__),
+       and mark what neither can cover. Produces Assignment 3.
    * - 8
      - 45
      - **Lecture 5: Audit and accountability.** The :doc:`journal
        </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` and :doc:`Prompt </smarter-resources/smarter-prompt>`
        records: who asked what, which model answered, which tools ran and which guardrails
        intervened, with each guardrail event's severity, rationale and review status. What a
-       regulator, an auditor or a court would ask for. Privacy of the audit trail itself.
+       regulator, an auditor or a court would ask for. An attestation as evidence of who accepted
+       which version of a policy, and a :doc:`Database </smarter-resources/smarter-database>`'s
+       required end date as a retention decision. Privacy of the audit trail itself.
    * - 9
      - 45
      - **Lab 4: Audit an answer.** Pick one answer from the journal, and reconstruct the chain of
@@ -215,10 +222,11 @@ Assignment 3: Policy to Controls
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Students write a one-page acceptable use policy for AI in a fictional organization, and implement
-as much of it as possible by adapting built-in guardrail and budget manifests.
+as much of it as possible by adapting built-in guardrail and budget manifests. The clauses that only
+a person can keep go into an attestation Interview.
 
 **Turn in:** the policy, the manifests, and a table that maps each policy clause to a control or
-explains why it cannot be enforced in software.
+to a statement that people sign, or explains why neither works.
 
 .. list-table::
    :header-rows: 1
@@ -266,6 +274,7 @@ and map both to the NIST AI RMF.
   incident response.
 - The guardrail and budget manifests, and a short demonstration (screenshots or video) of each
   control working.
+- The attestation Interview by which staff accept the policy, and one signed record.
 - A table mapping each control to an AI RMF function and category.
 
 **How it is graded (100 points):**

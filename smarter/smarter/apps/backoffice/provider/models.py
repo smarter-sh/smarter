@@ -42,7 +42,7 @@ from smarter.common.exceptions import (
     SmarterConfigurationError,
     SmarterValueError,
 )
-from smarter.common.utils import rfc1034_compliant_str
+from smarter.common.utils import mask_email, rfc1034_compliant_str
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.models import TimestampedModel
@@ -911,7 +911,10 @@ def get_cached_active_provider_for_user(provider_name: str, username: str) -> Op
         return None
     provider = Provider.objects.filter(is_active=True, name=provider_name).with_read_permission_for(user).first()  # type: ignore[attr-defined]
     logger.debug(
-        "Fetched and cached provider %s for provider_name: %s, username: %s", provider, provider_name, username
+        "Fetched and cached provider %s for provider_name: %s, username: %s",
+        provider,
+        provider_name,
+        mask_email(username),
     )
     return provider
 

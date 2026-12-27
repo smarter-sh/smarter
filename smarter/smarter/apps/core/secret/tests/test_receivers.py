@@ -26,7 +26,12 @@ REDACTED_BY_THE_LOG_COLLECTOR = re.compile(r"(?i)(?:^|[^a-z])secret[\"']?\s*[:=]
 
 
 class TestSecretReceivers(ReceiversTestMixin, SmarterTestBase):
-    """Call each receiver of the secret app with mock arguments."""
+    """
+    Test that every signal receiver of the secret app runs without an error.
+
+    :class:`~smarter.lib.unittest.receivers.ReceiversTestMixin` finds the receivers and calls each with mock arguments.
+    :class:`TestSecretLogging` tests what they log.
+    """
 
     receivers_module = receivers
     # these serialize the Secret model instance that the SecretTransformer holds.
@@ -34,7 +39,13 @@ class TestSecretReceivers(ReceiversTestMixin, SmarterTestBase):
 
 
 class TestSecretLogging(TestAccountMixin):
-    """Test that no receiver logs a Secret's encrypted value, which the platform's key decrypts."""
+    """
+    Test that the receivers log each change of a Secret once, and never its encrypted value.
+
+    The ciphertext must not be logged, because the platform's key decrypts it. The tests also fix the level of each
+    message, and its wording, because the log collector redacts text that follows ``Secret:``. Each test uses a real
+    Secret and reads what the patched logger received.
+    """
 
     def setUp(self):
         super().setUp()

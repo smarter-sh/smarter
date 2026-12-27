@@ -161,7 +161,7 @@ Assignment 1: A Typed, Secret-Safe LLM Call
 Students finish the Module 5 classifier as a Django service function that returns a Pydantic
 model, with the API key in a ``SecretStr`` setting, and the SDK's errors turned into clear
 messages. A paragraph compares their key handling with Smarter's ``settings.py`` and
-``secret/models.py``, and says what commit 990cab95b would have caught in their own code.
+``secret/models.py``, and says what commit b5e0a8bbf would have caught in their own code.
 
 **Turn in:** the pull request, with tests that use a fake client, and the paragraph.
 

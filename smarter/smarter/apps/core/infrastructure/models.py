@@ -1,13 +1,19 @@
 """
-Models of the infrastructure app.
+The database model of the infrastructure app: the ledger of the platform's cloud resources.
 
-:class:`InfrastructureResource` is the ledger of the platform's cloud resources: DNS zones and
-records, TLS certificates, and billable Kubernetes resources that the platform creates, and the
-Kubernetes cluster that it runs on, i.e. the cluster, its add-ons, node groups, nodes, volumes,
-load balancers, ingresses and cert-manager certificates, which the inventory discovers, see
-:mod:`smarter.apps.core.infrastructure.services.inventory`. The receivers of the infrastructure
-signals keep it, see :mod:`smarter.apps.core.infrastructure.receivers`, so that what the platform has
-provisioned, and what it costs, can be audited without asking each cloud.
+An operator needs to know what the platform has provisioned, and what the cloud bills for, without querying each cloud.
+:class:`InfrastructureResource` is the answer: one row for each resource, which remains after the resource is destroyed.
+
+**What the ledger contains**
+
+- **Resources that the platform creates**: DNS zones and records, TLS certificates, and the billable resources of a
+  Kubernetes manifest. The infrastructure services send a signal for each.
+- **Resources that exist without the platform's involvement**: the Kubernetes cluster itself, its add-ons, node groups
+  and nodes, and the volumes, load balancers, ingresses and cert-manager certificates of the environment's namespace.
+  :mod:`smarter.apps.core.infrastructure.services.inventory` discovers them.
+
+In both cases, :mod:`smarter.apps.core.infrastructure.receivers` writes the row, by calling
+:meth:`InfrastructureResource.record_created` or :meth:`InfrastructureResource.record_destroyed`.
 """
 
 from typing import Optional
@@ -19,10 +25,46 @@ from smarter.lib.django.models import TimestampedModel
 
 
 class InfrastructureResource(TimestampedModel):
-    """A cloud resource that the platform created or discovered, and whether it still exists."""
+    """
+    One thing that the platform rents from a cloud provider, such as a DNS zone or a server.
+
+    Smarter creates real infrastructure while people use it. Registering a custom domain creates a DNS zone, and
+    running a self-hosted LLM creates servers. The provider bills for much of it until somebody deletes it, whether or
+    not it is used. This model is the platform's inventory of it, as an organization keeps a register of the equipment
+    that it leases. It answers an operator's questions:
+
+    - What is Smarter running at our cloud provider now, and which of it are we paying for?
+    - Which DNS zone was created for ``example.com``, and when?
+    - Was the server that we needed for last term's course really deleted?
+
+    The row is a record, and not a control: changing or deleting it does nothing to the real resource. Superusers read
+    the rows in the web console's Infrastructure Resource list and in the Django admin, neither of which can change
+    one. The receivers of the infrastructure signals create and update them, with :meth:`record_created` and
+    :meth:`record_destroyed`.
+
+    At most one active row is expected for each combination of ``provider``, ``resource_type`` and ``resource_name``,
+    because :meth:`record_created` updates the active row if there is one. A resource that is destroyed and created
+    again gets a second row, so the ledger keeps the history of the first. The database does not enforce the rule with a
+    constraint.
+
+    **Fields**
+
+    - ``provider`` and ``service``: the provider and the infrastructure service that reported the resource, e.g. ``aws``
+      and ``dns``.
+    - ``resource_type`` and ``resource_name``: what the resource is, e.g. ``dns.zone`` and ``example.com``.
+    - ``resource_id``: the provider's id, e.g. an ARN, or empty if the provider has not assigned one.
+    - ``billable``: whether the provider bills for the resource itself. A node group is not billable, but its nodes are.
+    - ``status`` and ``destroyed_at``: whether the resource exists, and the time at which its destruction was recorded.
+    """
 
     class Status(models.TextChoices):
-        """Whether the resource exists."""
+        """
+        Whether the resource exists, according to the last signal about it.
+
+        - ``active``: the resource was created or discovered, and has not been reported as gone.
+        - ``destroyed``: a service destroyed the resource, or the inventory found that it no longer exists. The status
+          is final: if the resource is created again, it gets a new row.
+        """
 
         ACTIVE = "active", "Active"
         DESTROYED = "destroyed", "Destroyed"
@@ -62,9 +104,19 @@ class InfrastructureResource(TimestampedModel):
         billable: bool = False,
     ) -> "InfrastructureResource":
         """
-        Record that a resource was created, or updated.
+        Record that a resource was created, updated or discovered.
 
-        A resource that is already active is updated, rather than recorded twice.
+        If the ledger already has an active row for the resource, the row is updated, so that the resource is not
+        recorded twice.
+
+        :param provider: The provider's name, e.g. ``aws``.
+        :param service: The infrastructure service's name, e.g. ``dns``. It is stored only in a new row.
+        :param resource_type: The resource's type, e.g. ``dns.zone``.
+        :param resource_name: The resource's name, e.g. ``example.com``.
+        :param resource_id: The provider's id of the resource, or None if it has none. None keeps the id of an existing
+            row.
+        :param billable: Whether the provider bills for the resource.
+        :returns: The new or updated row.
         """
         resource = cls.objects.filter(
             provider=provider, resource_type=resource_type, resource_name=resource_name, status=cls.Status.ACTIVE
@@ -95,10 +147,18 @@ class InfrastructureResource(TimestampedModel):
         billable: bool = False,
     ) -> "InfrastructureResource":
         """
-        Record that a resource was destroyed.
+        Record that a resource was destroyed, or no longer exists.
 
-        A resource that the ledger does not know, e.g. one created before it existed, is
-        recorded as destroyed.
+        A resource that has no active row, e.g. because it was created before the ledger existed, gets a new row whose
+        status is already ``destroyed``.
+
+        :param provider: The provider's name, e.g. ``aws``.
+        :param service: The infrastructure service's name. It is stored only in a new row.
+        :param resource_type: The resource's type, e.g. ``dns.zone``.
+        :param resource_name: The resource's name, e.g. ``example.com``.
+        :param resource_id: The provider's id of the resource, or None. It is stored only in a new row.
+        :param billable: Whether the provider bills for the resource. It is stored only in a new row.
+        :returns: The new or updated row.
         """
         now = timezone.now()
         resource = cls.objects.filter(

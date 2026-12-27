@@ -1,21 +1,35 @@
 """
-The remote storage service of AWS: an operator's own S3 bucket, read through a role in the operator's account.
+The files that another organization keeps in its own AWS account, and permits Smarter to read.
+
+A university, for example, keeps its course slides in an S3 bucket, and wants its chatbot to find them. It should not
+have to copy them to Smarter, or give Smarter a password. AWS has a mechanism for this. The university creates an IAM
+role that may read the bucket, and declares that the platform's AWS account may *assume* the role. Smarter then asks AWS
+for temporary credentials of that role whenever it needs the files.
 
 :class:`S3RemoteStorageService` implements the primitives of
-:class:`~smarter.apps.core.infrastructure.services.remote_storage.RemoteStorageService`. For each bucket it asks AWS STS
-for the temporary credentials of the operator's role (``AssumeRole``), passing the external id that Smarter generated
-for the plugin, which the role's trust policy requires. That keeps another Smarter user who learns the role's ARN from
-reading the bucket with it: the "confused deputy" problem, which AWS's external id exists to solve.
+:class:`~smarter.apps.core.infrastructure.services.remote_storage.RemoteStorageService` in this way.
 
-The role's credentials last 15 minutes, the least that AWS allows, and are kept until a minute before they expire, so
-that a busy plugin assumes its role about once every 14 minutes rather than on every call. A download url is signed
-with them, so it works only while they do: :data:`MAX_DOWNLOAD_URL_SECONDS` is 15 minutes for that reason.
+**How it works**
 
-A bucket without a role is the platform's own, read with the platform's own credentials, which its pods' IAM role
-already gives it.
+1. The FileLibraryPlugin asks for the files of the bucket ``acme-training``, with the role
+   ``arn:aws:iam::123456789012:role/smarter-file-library`` and an external id.
+2. The service calls ``AssumeRole`` of AWS's Security Token Service (STS), and receives credentials that work for 15
+   minutes. It keeps them until one minute before they expire, so that a busy plugin does not repeat the request.
+3. It lists the bucket with these credentials.
+4. When a person opens a file, the service signs a URL with the same credentials, and the person's browser downloads the
+   file directly from S3.
 
-A bucket behind a CloudFront distribution is downloaded through the distribution instead, with a url that the
-operator's private key signs, locally: CloudFront checks the signature with the public key that the operator gave it.
+**Rules**
+
+- **The external id is required.** Smarter generates one for each plugin, and the organization's role demands it.
+  Otherwise, another user of Smarter who learned the ARN of the role could create a plugin that reads the bucket. AWS
+  calls this the "confused deputy" problem.
+- **A URL can stop working before its lifetime ends**, because it is valid only as long as the credentials that signed
+  it. This is why :data:`~smarter.apps.core.infrastructure.services.remote_storage.MAX_DOWNLOAD_URL_SECONDS` is 15
+  minutes.
+- **A bucket without a role is the platform's own**, and is read with the platform's own credentials.
+- **A bucket behind CloudFront**, Amazon's content delivery network, is downloaded through CloudFront. The URL is then
+  signed locally, with a private key that the organization gave to Smarter.
 """
 
 import threading
@@ -53,7 +67,18 @@ CREDENTIALS_MARGIN = timedelta(minutes=1)
 
 @dataclass
 class AssumedRole:
-    """An S3 client with the temporary credentials of an operator's role, and when they expire."""
+    """
+    Temporary permission to read one organization's bucket: an S3 client, and the time at which its credentials expire.
+
+    :meth:`S3RemoteStorageService.client` creates one when it assumes the role of a bucket, and keeps it to use again.
+    It is replaced one minute (:data:`CREDENTIALS_MARGIN`) before it expires.
+
+    **Fields**
+
+    - ``client``: a boto3 client of S3 that acts as the organization's role, and has no other permissions than that
+      role.
+    - ``expires_at``: the time at which AWS stops accepting its credentials, in UTC, 15 minutes after they were issued.
+    """
 
     client: Any
     expires_at: datetime
@@ -61,10 +86,22 @@ class AssumedRole:
 
 class S3RemoteStorageService(RemoteStorageService):
     """
-    AWS S3 buckets in operators' own accounts, read through roles that trust the platform's own role.
+    Smarter's access to the S3 buckets of other organizations.
 
-    :param provider: The AWS provider, whose credentials assume the operators' roles.
-    :param sts_client: An STS client, e.g. one that a test stubs, or None for one of the provider's session.
+    Each bucket is read through a role in the AWS account of the organization that owns it, so the organization decides
+    what Smarter can read, and can withdraw the permission at any time.
+
+    :class:`~smarter.apps.core.infrastructure.providers.aws.provider.AWSProvider` creates one instance, which serves
+    every FileLibraryPlugin that reads a bucket. The operations, such as :meth:`list_files` and :meth:`download_url`,
+    are inherited. This class implements only the primitives that they call.
+
+    It keeps the temporary credentials of each :class:`RemoteBucket` separately. Two plugins that read the same bucket
+    with different external ids therefore never share them. A lock protects the credentials, because several requests
+    can use the service at the same time.
+
+    :param provider: The AWS provider, whose credentials are used to assume the roles.
+    :param sts_client: The boto3 client of STS, e.g. a stub in a test, or None to create one from the provider's
+        session. A service with a given client is always ready.
     """
 
     def __init__(self, provider: "AWSProvider", sts_client: Optional[Any] = None, **kwargs):
@@ -77,14 +114,22 @@ class S3RemoteStorageService(RemoteStorageService):
 
     @property
     def ready(self) -> bool:
-        """Whether the AWS provider is ready, i.e. authenticated with AWS."""
+        """
+        Whether AWS accepts the platform's credentials, or an STS client already exists.
+
+        Whether an organization's role trusts the platform is known only when its bucket is read.
+        """
         if self._sts_client is not None:
             return True
         return self.provider.ready
 
     @property
     def sts_client(self) -> Any:
-        """The STS client of the provider's session, created when it is first used."""
+        """
+        The boto3 client of AWS's Security Token Service, created when it is first used.
+
+        :raises RemoteStorageServiceError: If AWS is not configured.
+        """
         if self._sts_client is None:
             session = self.provider.session
             if session is None:
@@ -96,11 +141,11 @@ class S3RemoteStorageService(RemoteStorageService):
     @staticmethod
     def s3_client_of(credentials: dict[str, Any], region: Optional[str]) -> Any:
         """
-        Return an S3 client with a role's temporary credentials, which signs with Signature Version 4.
+        Create an S3 client with the temporary credentials of a role.
 
         :param credentials: The ``Credentials`` of an ``AssumeRole`` response.
-        :param region: The bucket's region.
-        :returns: The client.
+        :param region: The region of the bucket.
+        :returns: The client, which signs with Signature Version 4.
         """
         session = boto3.Session(
             aws_access_key_id=credentials["AccessKeyId"],
@@ -113,10 +158,11 @@ class S3RemoteStorageService(RemoteStorageService):
 
     def own_client(self, region: Optional[str]) -> Any:
         """
-        Return an S3 client with the platform's own credentials, for its own bucket, which signs with Signature Version 4.
+        Return an S3 client with the platform's own credentials, for a bucket of the platform.
 
-        :param region: The bucket's region, or None for the region of the platform's AWS session.
-        :returns: The client, made once per region.
+        :param region: The region of the bucket, or None for that of the platform's session.
+        :returns: The client, which signs with Signature Version 4. One is created for each region, and kept.
+        :raises RemoteStorageServiceError: If AWS is not configured.
         """
         with self._roles_lock:
             client = self._own_clients.get(region)
@@ -132,12 +178,10 @@ class S3RemoteStorageService(RemoteStorageService):
 
     def client(self, bucket: RemoteBucket) -> Any:
         """
-        Return an S3 client with the credentials of the bucket's role, assuming the role when they are near expiry.
+        Return an S3 client that may read a bucket, and assume the bucket's role if necessary.
 
-        A bucket without a role is the platform's own: its client has the platform's own credentials.
-
-        :param bucket: The bucket, and its role.
-        :returns: The client.
+        :param bucket: The bucket. If it has no role, the client has the platform's own credentials.
+        :returns: The client. Its credentials remain valid for at least one more minute.
         """
         if bucket.role_arn is None:
             return self.own_client(bucket.region)
@@ -159,6 +203,17 @@ class S3RemoteStorageService(RemoteStorageService):
             return client
 
     def _list_files(self, bucket: RemoteBucket, prefix: str, limit: int) -> list[RemoteFile]:
+        """
+        Return the files of a bucket whose keys begin with a prefix.
+
+        A key that ends with a slash is omitted. It is an empty object that the S3 console creates to represent a
+        folder.
+
+        :param bucket: The bucket.
+        :param prefix: The prefix, or empty for every file.
+        :param limit: The maximum number of files.
+        :returns: The files, ordered by key.
+        """
         client = self.client(bucket)
         paginator = client.get_paginator("list_objects_v2")
         pages = paginator.paginate(Bucket=bucket.name, Prefix=prefix)
@@ -178,6 +233,19 @@ class S3RemoteStorageService(RemoteStorageService):
     def _download_url(
         self, bucket: RemoteBucket, key: str, expires_in: int, filename: Optional[str], inline: bool
     ) -> str:
+        """
+        Return a URL that downloads a file directly from S3.
+
+        :param bucket: The bucket.
+        :param key: The key of the file. S3 is not asked whether it exists.
+        :param expires_in: The lifetime of the URL, in seconds. The URL can stop working earlier, when the role's
+            credentials expire.
+        :param filename: The name under which the browser saves the file, or None to let the browser decide. Double
+            quotes are removed from it.
+        :param inline: True to let the browser show the file instead of saving it. It has no effect without a
+            ``filename``.
+        :returns: The URL.
+        """
         params = {"Bucket": bucket.name, "Key": key}
         if filename:
             disposition = "inline" if inline else "attachment"
@@ -189,6 +257,18 @@ class S3RemoteStorageService(RemoteStorageService):
         return str(url)
 
     def _cdn_url(self, cdn: RemoteCdn, key: str, expires_in: int) -> str:
+        """
+        Return a CloudFront URL of a file, signed with the organization's private key.
+
+        The signature is computed locally, as RSA with SHA-1, which CloudFront requires. CloudFront verifies it with the
+        public key that the organization registered.
+
+        :param cdn: The CloudFront distribution, and the key pair.
+        :param key: The key of the file.
+        :param expires_in: The lifetime of the URL, in seconds.
+        :returns: The URL.
+        :raises RemoteStorageServiceError: If the private key is not an RSA key.
+        """
         pem = cdn.private_key.get_secret_value().encode("utf-8")
         private_key = serialization.load_pem_private_key(pem, password=None)
         if not isinstance(private_key, rsa.RSAPrivateKey):

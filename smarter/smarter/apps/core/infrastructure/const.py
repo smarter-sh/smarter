@@ -1,4 +1,13 @@
-"""Constants for the infrastructure app."""
+"""
+The constants of the infrastructure app: the names that its services, signals and ledger share.
+
+The enumerations define the values that identify a cloud provider, an infrastructure service, the status of a
+certificate and the type of a Kubernetes resource. Those values are stored in the ledger and written to the logs, so a
+changed value no longer matches the existing rows.
+
+The module also defines the app's URL namespace, the Kubernetes kinds that are billed for, the default TTL of a DNS
+record, and the prefix of the names of the app's Celery tasks.
+"""
 
 import os
 
@@ -16,11 +25,16 @@ class CloudProviders(str, SmarterEnumAbstract):
     """
     The cloud providers that Smarter's infrastructure services can run on.
 
-    ``smarter_settings.platform_cloud_provider`` selects one. Only AWS is implemented: the others are
-    reserved, so that a new provider is a new package in
-    :mod:`smarter.apps.core.infrastructure.providers`, registered with
-    :func:`~smarter.apps.core.infrastructure.providers.register_provider`, rather than a change
-    to the platform.
+    ``smarter_settings.platform_cloud_provider`` contains one of the values, and
+    :func:`~smarter.apps.core.infrastructure.providers.get_provider` returns the provider that is registered under it.
+
+    - ``aws``: Amazon Web Services, the default, and the only cloud that is implemented.
+    - ``memory``: a provider that keeps everything in memory, for tests and local development without a cloud account.
+    - ``azure``, ``gcp`` and ``digitalocean``: reserved. Selecting one raises
+      :class:`~smarter.apps.core.infrastructure.exceptions.InfrastructureConfigurationError`.
+
+    A new provider is a new package in :mod:`smarter.apps.core.infrastructure.providers`, registered with
+    :func:`~smarter.apps.core.infrastructure.providers.register_provider`. The platform itself does not change.
     """
 
     AWS = "aws"
@@ -32,7 +46,14 @@ class CloudProviders(str, SmarterEnumAbstract):
 
 
 class InfrastructureServiceNames(str, SmarterEnumAbstract):
-    """The names of the infrastructure services, as they appear in signals and logs."""
+    """
+    The names that identify the infrastructure services in signals, logs and the ledger.
+
+    Each service class sets one of them as its ``service_name``, and every signal that the service sends has it as the
+    ``service`` argument. In a log message it follows the provider's name, e.g. ``[aws.dns]``. All but ``provider``, the
+    cloud provider itself, are also the names of the properties of
+    :data:`~smarter.apps.core.infrastructure.services.infrastructure`.
+    """
 
     PROVIDER = "provider"
     DNS = "dns"
@@ -49,7 +70,13 @@ class CertificateStatus(str, SmarterEnumAbstract):
     """
     The status of a TLS certificate, in any provider's certificate service.
 
-    The names are those of AWS Certificate Manager, which other providers map to.
+    The names are those of AWS Certificate Manager. A provider that uses other names must translate them.
+
+    - ``PENDING_VALIDATION``: the certificate was requested, and the provider is waiting for the DNS records that prove
+      control of the domain.
+    - ``ISSUED``: the domain is validated, and the certificate can be used.
+    - ``VALIDATION_TIMED_OUT`` and ``FAILED``: the certificate was not issued, and must be requested again.
+    - ``INACTIVE``, ``EXPIRED`` and ``REVOKED``: the certificate can no longer be used.
     """
 
     PENDING_VALIDATION = "PENDING_VALIDATION"
@@ -63,12 +90,13 @@ class CertificateStatus(str, SmarterEnumAbstract):
 
 class KubernetesResourceTypes(str, SmarterEnumAbstract):
     """
-    The resource types of the Kubernetes cluster that the inventory discovers.
+    The resource types of the Kubernetes cluster that the inventory discovers, as the ledger records them.
 
-    See :mod:`smarter.apps.core.infrastructure.services.inventory`. The cluster, its add-ons and its
-    node groups are the cloud provider's, and the others are the cluster's own. Besides the
-    cluster, its add-ons, node groups and nodes, only the resources of the environment's
-    namespace, ``smarter_settings.environment_namespace``, are discovered.
+    :mod:`smarter.apps.core.infrastructure.services.inventory` reads the resources from two sources. The cloud provider
+    describes the cluster, its add-ons and its node groups. The Kubernetes API lists the others.
+
+    The cluster is shared by several environments. Apart from the cluster, its add-ons, node groups and nodes, only the
+    resources of the environment's own namespace, ``smarter_settings.environment_namespace``, are therefore discovered.
     """
 
     CLUSTER = "kubernetes.cluster"
@@ -102,7 +130,11 @@ volumeClaimTemplates, which provisions volumes, are billable too. See
 """
 
 DEFAULT_DNS_RECORD_TTL = 600
-"""Seconds."""
+"""
+The time for which a resolver may cache a DNS record that the platform creates, in seconds.
+
+A changed record can therefore take ten minutes to reach everybody. A caller can give another value.
+"""
 
 TASK_NAME_PREFIX = "smarter.apps.infrastructure.tasks"
 """

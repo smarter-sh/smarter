@@ -71,6 +71,48 @@ def log_smtp_configuration(settings: Mapping[str, object]) -> None:
     logger.warning("SMTP server not configured", stacklevel=3)
 
 
+def log_container_diagnostics() -> None:
+    """
+    Log the container's uptime, its CPU and memory limits, and its Debian version.
+
+    Linux keeps them in files, such as ``/proc/uptime``, that other operating systems don't have. When the settings are
+    loaded directly on a developer's Mac, for example to build the documentation, one DEBUG entry says that they are
+    skipped. On Linux the files are expected, so a missing one is a warning, in the local Docker stack too: this is why
+    the check is of the operating system, and not of ``smarter_settings.environment_is_local``.
+
+    Called by :func:`log_settings_diagnostics`, its log entries are named after the environment's module, as that
+    function's are.
+    """
+    if sys.platform != "linux":
+        logger.debug(
+            "Running on %s, not Linux. Skipping the container uptime, resource limits and Debian version.",
+            sys.platform,
+            stacklevel=3,
+        )
+        return
+
+    try:
+        with open("/proc/uptime", encoding="utf-8") as f:
+            uptime_seconds = float(f.readline().split()[0])
+            uptime_str = time.strftime("%H:%M:%S", time.gmtime(uptime_seconds))
+            logger.debug("Container uptime: %s", uptime_str, stacklevel=3)
+    except FileNotFoundError:
+        logger.warning("Container uptime not available", stacklevel=3)
+    except OSError as e:
+        logger.error("Error reading container uptime: %s", e, stacklevel=3)
+
+    log_resource_limits(logger)
+
+    try:
+        with open("/etc/debian_version", encoding="utf-8") as f:
+            debian_version = f.read().strip()
+        logger.debug("Debian v%s %s", debian_version, os.uname().version, stacklevel=3)
+    except FileNotFoundError:
+        logger.warning("Debian version file not found", stacklevel=3)
+    except OSError as e:
+        logger.error("Error reading Debian version: %s", e, stacklevel=3)
+
+
 def log_settings_diagnostics(settings: Mapping[str, object]) -> None:
     """
     Log the platform's diagnostics, and the settings that every environment shares, outside of manage.py.
@@ -89,27 +131,7 @@ def log_settings_diagnostics(settings: Mapping[str, object]) -> None:
     logger.debug("=" * 80, stacklevel=2)
     logger.debug("Django settings module: %s", os.environ.get("DJANGO_SETTINGS_MODULE"), stacklevel=2)
 
-    try:
-        with open("/proc/uptime", encoding="utf-8") as f:
-            uptime_seconds = float(f.readline().split()[0])
-            uptime_str = time.strftime("%H:%M:%S", time.gmtime(uptime_seconds))
-            logger.debug("Container uptime: %s", uptime_str, stacklevel=2)
-    except FileNotFoundError:
-        logger.warning("Container uptime not available", stacklevel=2)
-    except OSError as e:
-        logger.error("Error reading container uptime: %s", e, stacklevel=2)
-
-    log_resource_limits(logger)
-
-    try:
-        debian_version = "not found"
-        with open("/etc/debian_version", encoding="utf-8") as f:
-            debian_version = f.read().strip()
-        logger.debug("Debian v%s %s", debian_version, os.uname().version, stacklevel=2)
-    except FileNotFoundError:
-        logger.error("Debian version file not found", stacklevel=2)
-    except OSError as e:
-        logger.error("Error reading Debian version: %s", e, stacklevel=2)
+    log_container_diagnostics()
 
     logger.debug("Python v%s", sys.version, stacklevel=2)
     from django import get_version

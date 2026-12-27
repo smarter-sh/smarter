@@ -1,30 +1,25 @@
 """
-Django management command to send a welcome email to an account user.
+The ``send_welcome_email`` command: sends, or sends again, the welcome email to a user or contact of an account.
 
-This module defines the ``send_welcome_email`` management command for the Smarter platform.
-It allows administrators to send the HTML welcome email to a user
-recorded in the AccountContact table, based on various identifying inputs.
+Smarter sends the welcome email automatically when an :class:`~smarter.apps.core.account.models.AccountContact` is first
+saved. An operator uses this command if somebody didn't receive the email, or needs it in another language. If the
+account has no contact with the address yet, the command adds one, which sends the email.
 
-Features
---------
-- Sends an HTML welcome email to a target user of an account.
-- User can be located via username, email, account number, or company name.
-- Will create the AccountContact record if it does not already exist.
+**Command line**
 
-Command-line Options
----------------------
-- ``--account_number``: The Smarter account number to which the user belongs.
-- ``--company_name``: The company name to which the user belongs.
-- ``--username``: The username of the user.
-- ``--email``: The email address of the user.
-- ``--language``: The language of the email, one of ``settings.LANGUAGES``, e.g. ``es``.
-  Defaults to the user's preferred language (``UserProfile.language``), or English for a contact
-  who isn't a user.
+::
 
-Typical Usage
--------------
-Used by administrators via ``manage.py send_welcome_email`` to send or re-send
-the welcome email to new or existing users for onboarding or support purposes.
+    python manage.py send_welcome_email [--username=<username>] [--email=<email>]
+        [--account_number=<number> | --company_name=<name>] [--language=<code>]
+
+- ``--username``: the username of a user. Their email address is used if ``--email`` is omitted.
+- ``--email``: the email address. Without an account, it must be the address of a user.
+- ``--account_number`` or ``--company_name``: the account. It is required for an address that isn't a user's, and for a
+  user who belongs to several accounts and is identified by the email address.
+- ``--language``: the language of the email, one of the codes of ``settings.LANGUAGES``, such as ``es``. The default is
+  the user's preferred language (``UserProfile.language``), or English for a contact who isn't a user.
+
+An address that has unsubscribed isn't sent the email.
 """
 
 from typing import Optional
@@ -43,10 +38,20 @@ from smarter.lib.django.management.base import SmarterCommand
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Send the html welcome email to a user in the AccountContact table."""
+    """
+    Implements ``manage.py send_welcome_email``, which sends the welcome email on demand.
+
+    :meth:`handle` determines the account and the email address from the options, and then either sends the email to the
+    existing contact, or saves a new contact, which sends the email itself. The email is therefore sent only once in
+    both cases.
+    """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Define the command's options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--account_number", type=str, help="The Smarter account number to which the user belongs")
         parser.add_argument("--company_name", type=str, help="The company name to which the user belongs")
         parser.add_argument("--username", type=str, help="The username")
@@ -60,12 +65,13 @@ class Command(SmarterCommand):
 
     def get_user_profile(self, description: str, **lookup) -> UserProfile:
         """
-        Return the one user profile that matches ``lookup``.
+        Return the user profile that matches a query.
 
-        :param description: how the user was identified, for the error message, e.g. ``username jdoe``.
-        :param lookup: the ``UserProfile`` query, e.g. ``user__email="jdoe@example.com"``.
-        :returns: the user profile.
-        :raises CommandError: if no user profile, or more than one, matches.
+        :param description: How the operator identified the user, for the error message, such as ``username jdoe``.
+        :param lookup: The query on :class:`~smarter.apps.core.account.models.UserProfile`, such as
+            ``user__email="jdoe@example.com"``.
+        :returns: The user profile.
+        :raises CommandError: If no user profile, or more than one, matches.
         """
         try:
             return UserProfile.objects.get(**lookup)
@@ -81,7 +87,13 @@ class Command(SmarterCommand):
             ) from e
 
     def handle(self, *args, **options):
-        """Send the welcome email."""
+        """
+        Send the welcome email.
+
+        :param args: Unused.
+        :param options: The parsed command-line options.
+        :raises CommandError: If the options don't identify an account and an email address.
+        """
         self.handle_begin()
 
         account_number = options["account_number"]

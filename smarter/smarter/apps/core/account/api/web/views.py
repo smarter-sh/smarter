@@ -1,13 +1,43 @@
 """
-The console's account api, ``/api/web/account/``: signing in and out, signing up and activating an account,.
+The web console's sign-in api: signing in and out, signing up, activating an account and resetting a password.
 
-and resetting a password.
+These endpoints, under ``/api/web/account/``, are what the console's sign-in pages call. They replace the forms of the
+pages that Django used to render, as JSON for the single-page console (ADR-035). A visitor who isn't signed in must be
+able to call them, so they are the only views of the account app's web api that need no session.
 
-These replace what the server-rendered sign-in pages' forms did, as JSON for the single-page console
-(ADR-035). Every POST needs the CSRF token, which ``GET /api/web/session/`` sets. Signing in, signing up and
-asking for an activation or password reset link are limited per IP address by
-:class:`~smarter.lib.django.throttling.SmarterCredentialsRateThrottle`. The bodies and responses are the models
-of :mod:`smarter.apps.core.account.api.web.contract`.
+**What it provides**
+
+- :class:`SignInApiView` and :class:`SignOutApiView`: start and end a session.
+- :class:`SignUpApiView`: create an inactive user, and email them an activation link.
+- :class:`ActivateApiView` and :class:`ActivationResendApiView`: activate the user of such a link, and email a new
+  one.
+- :class:`PasswordResetRequestApiView` and :class:`PasswordResetApiView`: email a password reset link, and set the new
+  password of its user.
+
+The other modules of :mod:`smarter.apps.core.account.api.web` use :func:`errors_response` for their own error
+responses.
+
+**How it works**
+
+For example, a new user signs up:
+
+1. The console posts the email address and password to ``register/``. :class:`SignUpApiView` validates them, creates
+   an inactive user, and emails a link, ``/account/activate/<uidb64>/<token>/``.
+2. The user follows the link, which opens a page of the console. The page posts the link's two parts to
+   ``activate/<uidb64>/<token>/``.
+3. :class:`ActivateApiView` activates the user and signs them in. The response is the console's new session, a
+   :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, so the console needs no further request.
+
+The bodies and the other responses are the models of :mod:`smarter.apps.core.account.api.web.contract`.
+
+**Security**
+
+- Every POST request needs the CSRF token, which ``GET /api/web/session/`` sets.
+- Signing in, signing up, and requesting an activation or a password reset link share one rate limit per IP address,
+  :class:`~smarter.lib.django.throttling.SmarterCredentialsRateThrottle`.
+- Signing in, and requesting a link, give the same answer for an unknown email address as for a known one, so they
+  don't reveal which addresses have accounts. Signing up does reveal it, because an address can belong to only one
+  user.
 
 These endpoints are part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -64,7 +94,12 @@ RequestModel = TypeVar("RequestModel", bound=ConsoleSessionModel)
 
 
 class InvalidRequestError(Exception):
-    """A request whose body isn't the JSON that its endpoint takes."""
+    """
+    The body of a request isn't JSON, or doesn't match the endpoint's model.
+
+    :meth:`AccountApiView.read_body` raises it. Each view catches it, and answers ``400`` with a general message. The
+    exception's own message may quote the body, which may contain a password, so it is neither returned nor logged.
+    """
 
 
 def errors_response(
@@ -73,11 +108,12 @@ def errors_response(
     status: HTTPStatus = HTTPStatus.BAD_REQUEST,
 ) -> JsonResponse:
     """
-    The response to a refused request.
+    Return the response to a request that was refused.
 
-    :param detail: Why, for the whole form.
-    :param field_errors: The messages of each refused field, by its camelCase name.
-    :param status: The http status.
+    :param detail: The reason, for the form as a whole, in the user's language.
+    :param field_errors: The messages of each refused field, by the field's camelCase name, or None if no field is to
+        blame.
+    :param status: The HTTP status.
     :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountErrors`, as JSON.
     """
     errors = AccountErrors(detail=detail, field_errors=field_errors or {})
@@ -86,9 +122,9 @@ def errors_response(
 
 def message_response(detail: str) -> JsonResponse:
     """
-    The response to a request that succeeded, with a message for the user.
+    Return the response to a request that succeeded, with a message for the user.
 
-    :param detail: What happened.
+    :param detail: The message, in the user's language.
     :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`, as JSON.
     """
     return JsonResponse(AccountMessage(detail=detail).to_json(), status=HTTPStatus.OK)
@@ -96,7 +132,7 @@ def message_response(detail: str) -> JsonResponse:
 
 def session_response(request: HttpRequest) -> JsonResponse:
     """
-    The console's session after signing in, out or up.
+    Return the console's session, after the user signed in or out.
 
     :param request: The request, whose session changed.
     :returns: The new :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`, as JSON.
@@ -108,9 +144,9 @@ def session_response(request: HttpRequest) -> JsonResponse:
 
 def unknown_error_response() -> JsonResponse:
     """
-    The response to a request that failed on the server, e.g. an email that couldn't be rendered.
+    Return the response to a request that failed on the server, such as one whose email could not be rendered.
 
-    :returns: 500, with a message for the user.
+    :returns: A ``500`` response, with a general message for the user.
     """
     return errors_response(
         _("An unknown error occurred. Please try again later."),
@@ -120,20 +156,21 @@ def unknown_error_response() -> JsonResponse:
 
 def link_error_response(error: EmailLinkError) -> JsonResponse:
     """
-    The response to an emailed link that can't be used.
+    Return the response for an emailed link that can't be used.
 
-    :param error: Why.
-    :returns: 404, 403 or 400, with the reason.
+    :param error: The error, whose message is the reason and whose ``status`` is the HTTP status.
+    :returns: A ``404`` response for an unknown user, ``403`` for an expired link, or ``400`` for a malformed or used
+        one.
     """
     return errors_response(str(error), status=error.status)
 
 
 def throttled_response(wait: int) -> JsonResponse:
     """
-    The response to a request over the credentials rate limit.
+    Return the response to a request that exceeds the credentials rate limit.
 
-    :param wait: The seconds to wait before retrying.
-    :returns: A 429 response, with a ``Retry-After`` header.
+    :param wait: The number of seconds to wait before retrying.
+    :returns: A ``429`` response, whose ``Retry-After`` header is ``wait``.
     """
     response = errors_response(
         _("Too many attempts. Try again in a minute."),
@@ -145,10 +182,10 @@ def throttled_response(wait: int) -> JsonResponse:
 
 def email_errors(email: str) -> list[str]:
     """
-    The messages of an email address that isn't valid.
+    Validate the format of an email address.
 
     :param email: The email address.
-    :returns: Django's messages, translated; empty when it is valid.
+    :returns: Django's messages, in the user's language. Empty if the address is valid.
     """
     try:
         validate_email(email)
@@ -159,11 +196,11 @@ def email_errors(email: str) -> list[str]:
 
 def password_errors(password: str, user: User) -> list[str]:
     """
-    The messages of a password that Django's password validators refuse.
+    Validate a password with Django's password validators.
 
     :param password: The password.
-    :param user: Its user, so that a password like their email address is refused.
-    :returns: The validators' messages, translated; empty when it is accepted.
+    :param user: The user whose password it is, so that one that resembles their email address is refused.
+    :returns: The validators' messages, in the user's language. Empty if the password is accepted.
     """
     try:
         validate_password(password, user=user)
@@ -174,18 +211,27 @@ def password_errors(password: str, user: User) -> list[str]:
 
 @method_decorator(never_cache, name="dispatch")
 class AccountApiView(SmarterView):
-    """The base class of the account api's views: JSON bodies, and the credentials rate limit."""
+    """
+    The base class of the sign-in api's views, which parses JSON bodies and applies the credentials rate limit.
+
+    Unlike the other views of the account app's web api, it doesn't require a signed-in user. Its responses are never
+    cached. A view accepts only ``POST``, unless it sets ``http_method_names``.
+
+    A subclass whose request contains a password, or causes an email to be sent, starts by calling
+    :meth:`throttle_credentials`, and returns its response if there is one. It then parses the body with
+    :meth:`read_body`.
+    """
 
     http_method_names = ["post"]
 
     def read_body(self, request: HttpRequest, model: type[RequestModel]) -> RequestModel:
         """
-        The request's body, as the endpoint's model.
+        Parse the request's JSON body into the endpoint's model.
 
-        :param request: The request, whose body is JSON.
+        :param request: The request.
         :param model: The endpoint's request model.
-        :returns: The body.
-        :raises InvalidRequestError: when the body isn't JSON, or isn't the model.
+        :returns: The body, as an instance of ``model``.
+        :raises InvalidRequestError: If the body isn't JSON, or doesn't match the model.
         """
         try:
             data = json.loads(request.body or b"{}")
@@ -195,10 +241,10 @@ class AccountApiView(SmarterView):
 
     def throttle_credentials(self, request: HttpRequest) -> Optional[JsonResponse]:
         """
-        Check the request against the credentials rate limit.
+        Count the request against the credentials rate limit of its IP address.
 
         :param request: The request.
-        :returns: A 429 response if the address has made too many attempts, otherwise None.
+        :returns: A ``429`` response if the address has made too many attempts; otherwise None.
         """
         wait = credentials_throttle_wait(request, self)
         if wait is None:
@@ -207,18 +253,25 @@ class AccountApiView(SmarterView):
 
 
 class SignInApiView(AccountApiView):
-    """``POST /api/web/account/login/``: sign in with an email address and password."""
+    """
+    Sign in with an email address and a password: ``POST /api/web/account/login/``.
+
+    The response to a successful request is the console's new session. An unknown address and a wrong password both
+    get the same ``400`` response, so that it doesn't reveal which addresses have accounts. Only someone who enters
+    the right password learns that an account hasn't been activated yet (``403``). The credentials rate limit applies.
+    """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Sign in, and answer with the new session.
+        Sign the user in, and return the new session.
 
-        An unknown address and a wrong password get the same answer, so that it doesn't reveal which
-        addresses have accounts.
-
-        :param request: The request, whose body is a :class:`~smarter.apps.core.account.api.web.contract.SignInRequest`.
-        :returns: The new session; 400 with :class:`~smarter.apps.core.account.api.web.contract.AccountErrors`;
-            403 for the right password of an account that isn't activated yet; or 429.
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.core.account.api.web.contract.SignInRequest`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The new :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`; ``400``, with an
+            :class:`~smarter.apps.core.account.api.web.contract.AccountErrors`, for an invalid body or credentials
+            that don't match; ``403`` for the right password of an account that isn't activated yet; or ``429``.
         """
         throttled = self.throttle_credentials(request)
         if throttled is not None:
@@ -240,14 +293,21 @@ class SignInApiView(AccountApiView):
 
 
 class SignOutApiView(AccountApiView):
-    """``POST /api/web/account/logout/``: sign out."""
+    """
+    Sign out: ``POST /api/web/account/logout/``.
+
+    It ends the browser's Django session. The response is the session of an anonymous visitor, with which the console
+    shows its sign-in page. The request needs no body, and succeeds even if nobody is signed in.
+    """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Sign out, and answer with the visitor's session.
+        Sign the user out, and return an anonymous visitor's session.
 
         :param request: The request.
-        :returns: The session of a visitor who isn't signed in.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The new :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`.
         """
         logout(request)
         return session_response(request)
@@ -255,19 +315,24 @@ class SignOutApiView(AccountApiView):
 
 class SignUpApiView(AccountApiView):
     """
-    ``POST /api/web/account/register/``: create an inactive user, and email them an activation link.
+    Sign up: ``POST /api/web/account/register/`` creates an inactive user, and emails them an activation link.
 
-    It answers 404 while the ``ENABLE_ACCOUNT_REGISTRATION`` switch is off, as the sign-up page does.
+    The user can sign in only after following the link, which proves that the email address is theirs: see
+    :class:`ActivateApiView`. An operator turns self-service registration on with the ``ENABLE_ACCOUNT_REGISTRATION``
+    switch. While the switch is off, the view answers ``404``. The credentials rate limit applies.
     """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Create the user, and email them a link to activate their account.
+        Create the user, and email them a link that activates their account.
 
-        :param request: The request, whose body is a :class:`~smarter.apps.core.account.api.web.contract.SignUpRequest`.
-        :returns: 200 with an :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`; 400 with the
-            email's and password's errors; 404 while sign-up is switched off; 429; or 500 if the email
-            can't be rendered.
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.core.account.api.web.contract.SignUpRequest`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`; ``400``, with the errors of
+            the email address and the password; ``404`` while registration is closed; ``429``; or ``500`` if the email
+            can't be rendered, in which case the inactive user exists, and can request a new link.
         """
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_ACCOUNT_REGISTRATION):
             return errors_response(_("Registration is closed."), status=HTTPStatus.NOT_FOUND)
@@ -293,10 +358,11 @@ class SignUpApiView(AccountApiView):
 
     def _field_errors(self, body: SignUpRequest) -> dict[str, list[str]]:
         """
-        Check the sign-up request's email address and password.
+        Validate the email address and password of a sign-up request.
 
-        :param body: The sign-up request.
-        :returns: The errors of each invalid field, by field name (``email``, ``password``); empty if both are valid.
+        :param body: The request's body.
+        :returns: The messages of each invalid field, by field name (``email``, ``password``). Empty if both are
+            valid.
         """
         field_errors: dict[str, list[str]] = {}
         invalid_email = email_errors(body.email)
@@ -314,20 +380,25 @@ class SignUpApiView(AccountApiView):
 
 class ActivateApiView(AccountApiView):
     """
-    ``POST /api/web/account/activate/<uidb64>/<token>/``: activate an account with its emailed link, and sign in.
+    Activate an account with its emailed link: ``POST /api/web/account/activate/<uidb64>/<token>/``.
 
-    The console serves the emailed link, ``/account/activate/<uidb64>/<token>/``, and calls this with its
-    two parts. It isn't rate limited: the token is the credential, and a guess can't be checked faster than
-    the password reset link's.
+    The emailed link, ``/account/activate/<uidb64>/<token>/``, opens a page of the console, which calls this endpoint
+    with the link's two parts. The user is signed in as well, which makes the link's token invalid, so the link works
+    only once.
+
+    The credentials rate limit doesn't apply, because the token is itself the credential. The same is true of
+    :class:`PasswordResetApiView`.
     """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Activate the link's user, sign them in, and answer with the new session.
+        Activate the link's user, sign them in, and return the new session.
 
-        :param request: The request.
-        :param kwargs: ``uidb64`` and ``token``.
-        :returns: The new session, or 404, 403 or 400 for a link that can't be used.
+        :param request: The request, which needs no body.
+        :param args: Unused.
+        :param kwargs: The ``uidb64`` and ``token`` of the link.
+        :returns: The new :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`; or ``404``,
+            ``403`` or ``400`` for a link that can't be used: see :func:`link_error_response`.
         """
         try:
             activate(request, kwargs["uidb64"], kwargs["token"])
@@ -337,18 +408,25 @@ class ActivateApiView(AccountApiView):
 
 
 class ActivationResendApiView(AccountApiView):
-    """``POST /api/web/account/activation-resend/``: email a new activation link."""
+    """
+    Email a new activation link: ``POST /api/web/account/activation-resend/``.
+
+    It is for a user who signed up, and lost the email or let its link expire. Only an inactive user who signed up
+    with a password can activate by email. One whom social sign-in created, or whom an administrator deactivated,
+    must wait for an administrator. The response is the same whether or not an email was sent, so that it doesn't
+    reveal which addresses have accounts. The credentials rate limit applies.
+    """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Email a new link to the address's inactive user, if they may activate by email.
-
-        The answer is the same either way.
+        Email a new link to the user who has the address, if they may activate their account by email.
 
         :param request: The request, whose body is an
             :class:`~smarter.apps.core.account.api.web.contract.ActivationResendRequest`.
-        :returns: 200 with an :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`; 400 for an
-            invalid address; 429; or 500 if the email can't be rendered.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`, the same whether or not an
+            email was sent; ``400`` for an invalid address; ``429``; or ``500`` if the email can't be rendered.
         """
         throttled = self.throttle_credentials(request)
         if throttled is not None:
@@ -372,16 +450,24 @@ class ActivationResendApiView(AccountApiView):
 
 
 class PasswordResetRequestApiView(AccountApiView):
-    """``POST /api/web/account/password-reset-request/``: email a password reset link."""
+    """
+    Email a password reset link: ``POST /api/web/account/password-reset-request/``.
+
+    It is for a user who has forgotten their password, and is the first of two steps: :class:`PasswordResetApiView`
+    sets the new password. The response is the same whether or not a user has the address, so that it doesn't reveal
+    which addresses have accounts. The credentials rate limit applies.
+    """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Email a link to the user who has the address, if any, and answer the same either way.
+        Email a password reset link to the user who has the address, if there is one.
 
         :param request: The request, whose body is a
             :class:`~smarter.apps.core.account.api.web.contract.PasswordResetRequest`.
-        :returns: 200 with an :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`; 400 for an
-            invalid address; 429; or 500 if the email can't be rendered.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`, the same whether or not an
+            email was sent; ``400`` for an invalid address; ``429``; or ``500`` if the email can't be rendered.
         """
         throttled = self.throttle_credentials(request)
         if throttled is not None:
@@ -406,21 +492,27 @@ class PasswordResetRequestApiView(AccountApiView):
 
 class PasswordResetApiView(AccountApiView):
     """
-    ``/api/web/account/password-reset/<uidb64>/<token>/``: check an emailed link, and set a new password.
+    Check a password reset link, and set the new password: ``/api/web/account/password-reset/<uidb64>/<token>/``.
 
-    The console serves the emailed link, ``/password-reset-link/<uidb64>/<token>/``, and calls this with
-    its two parts.
+    The emailed link, ``/password-reset-link/<uidb64>/<token>/``, opens a page of the console, which calls this
+    endpoint with the link's two parts. ``GET`` checks the link before the page asks for a password, and ``POST`` sets
+    the password. The new password makes the link's token invalid, so the link works only once. The user isn't signed
+    in, and must do so with the new password.
     """
 
     http_method_names = ["get", "post"]
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Check that the link can be used, before the console asks for the new password.
+        Check that the link can be used.
+
+        Nothing is changed.
 
         :param request: The request.
-        :param kwargs: ``uidb64`` and ``token``.
-        :returns: 200, or 404, 403 or 400 for a link that can't be used.
+        :param args: Unused.
+        :param kwargs: The ``uidb64`` and ``token`` of the link.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`; or ``404``, ``403`` or
+            ``400`` for a link that can't be used: see :func:`link_error_response`.
         """
         try:
             user_from_reset_link(kwargs["uidb64"], kwargs["token"])
@@ -430,12 +522,15 @@ class PasswordResetApiView(AccountApiView):
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Set the link's user's new password.
+        Set the new password of the link's user.
 
         :param request: The request, whose body is a
             :class:`~smarter.apps.core.account.api.web.contract.NewPasswordRequest`.
-        :param kwargs: ``uidb64`` and ``token``.
-        :returns: 200; 400 with the passwords' errors; or 404, 403 or 400 for a link that can't be used.
+        :param args: Unused.
+        :param kwargs: The ``uidb64`` and ``token`` of the link.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AccountMessage`; ``400`` if the two passwords
+            differ or Django's validators refuse the password; or ``404``, ``403`` or ``400`` for a link that can't be
+            used.
         """
         try:
             user = user_from_reset_link(kwargs["uidb64"], kwargs["token"])

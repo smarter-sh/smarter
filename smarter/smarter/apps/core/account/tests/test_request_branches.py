@@ -1,11 +1,11 @@
 """
-Test the defensive and fallback branches of :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin`.
+Test SmarterRequestMixin with requests that are incomplete or malformed.
 
-test_request_url_probes.py reads every property for a table of well-formed urls.
-These tests cover what a well-formed url never reaches: a url that names a
-different account than the caller's, Bearer tokens, session keys in the query
-string, unreadable request bodies, and properties whose inputs (parsed_url,
-url, url_path_parts) are missing or malformed.
+``test_request_url_probes`` reads every property of
+:class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin` for a table of well-formed urls. These tests cover
+what a well-formed url never reaches: a url that names another account than the caller's, Bearer tokens, session keys in
+the query string, request bodies that can't be read, and properties whose inputs (``parsed_url``, ``url``,
+``url_path_parts``) are missing or malformed.
 """
 
 import inspect
@@ -42,7 +42,14 @@ def uncached(name: str) -> Callable[[SmarterRequestMixin], object]:
 
 
 class TestSmarterRequestBranches(TestAccountMixin):
-    """Exercise SmarterRequestMixin's error and fallback branches."""
+    """
+    Test that SmarterRequestMixin returns an empty value, rather than fail, for an unusual request.
+
+    Without a request or a parsed url, each classification is False and each part of the url is None. An error is raised
+    only for a url that can't be built, and for a new request of a different user. :meth:`request` builds a request for
+    a url, :meth:`srm` a mixin with it, and :meth:`named_url` the url of a deployed LLMClient. Many tests patch one of
+    the mixin's properties to produce a value that no request has.
+    """
 
     def setUp(self):
         super().setUp()
@@ -116,7 +123,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
             srm.smarter_request = self.request("http://localhost:9357/dashboard/", user=self.non_admin_user)
 
     def test_no_request(self):
-        """Every request-derived property returns its empty value when there's no request."""
+        """Without a request, every property that is read from it returns its empty value."""
         srm = SmarterRequestMixin(None)
         self.assertIsNone(srm.url)
         self.assertEqual(srm.params.dict(), {})
@@ -178,7 +185,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
         self.assertEqual(srm.data, {"cached": True})
 
     def test_unreadable_body(self):
-        """A body that's already been consumed, or isn't text, parses to nothing."""
+        """A body that was already consumed, or isn't text, is parsed to nothing."""
         srm = self.srm("http://localhost:9357/api/v1/cli/apply/")
         with patch.object(HttpRequest, "body", new_callable=PropertyMock, side_effect=RawPostDataException()):
             self.assertFalse(srm.data)
@@ -255,6 +262,12 @@ class TestSmarterRequestBranches(TestAccountMixin):
         """A subclass's cached properties are found along with the mixin's, and each class is inspected once."""
 
         class Child(SmarterRequestMixin):
+            """
+            Subclass SmarterRequestMixin with a cached property of its own.
+
+            The test expects ``child_value`` among the names of the class's cached properties.
+            """
+
             @cached_property
             def child_value(self):
                 return 1
@@ -267,7 +280,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
         self.assertIs(cached_property_names(Child), names)
 
     def test_new_request_clears_cached_properties(self):
-        """Setting a new request forgets what was cached for the previous one."""
+        """Setting a new request clears the values that were cached for the previous one."""
         srm = self.srm("http://localhost:9357/admin/")
         self.assertFalse(srm.qualified_request)
         srm.smarter_request = self.request("http://localhost:9357/dashboard/")
@@ -285,7 +298,7 @@ class TestSmarterRequestBranches(TestAccountMixin):
             self.assertEqual(srm.path, "/")
 
     def test_malformed_url_path_parts(self):
-        """Is_config, is_dashboard and is_workbench are False for missing or empty path parts."""
+        """``is_config``, ``is_dashboard`` and ``is_workbench`` are False if the path's parts are missing or empty."""
         srm = self.srm("http://localhost:9357/dashboard/")
         with patch.object(SmarterRequestMixin, "is_llmclient", new_callable=PropertyMock, return_value=True):
             missing_parts: tuple[Optional[list[str]], ...] = (None, [])

@@ -1,4 +1,15 @@
-"""Smarter API Manifest - Account.metadata."""
+"""
+The ``metadata`` section of an Account manifest: the account's name, and its number.
+
+An account has two identifiers, for two purposes. People use its name, for example in ``smarter describe account
+biology_101``. Other manifests use its number, for example the manifest of a student who belongs to the account. Every
+kind has a name. The number is particular to accounts, so :class:`SAMAccountMetadata` adds the field ``accountNumber``
+to the fields that all kinds share.
+
+The number is optional. An organization with several platforms, such as one for testing and one for production, sets it,
+so that the same User manifests work on both. :mod:`smarter.apps.core.identity.manifest.brokers.account.authority`
+enforces its rules when the manifest is applied.
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -14,7 +25,16 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMAccountMetadata(AbstractSAMMetadataBase):
-    """Smarter API Account Manifest - Metadata class."""
+    """
+    The ``metadata`` of an Account manifest: the account's name and, optionally, its number.
+
+    ``name`` identifies the account to every command, such as ``smarter describe account acme``. Other manifests refer
+    to the account by its number instead, for example in a User's ``spec.accounts``.
+
+    Set ``accountNumber`` when an organization applies the same manifests to several platforms, so that its accounts
+    have the same numbers on each of them. The number takes effect only when the manifest creates the account. If it
+    differs from the number of the existing account, or belongs to another account, the manifest is refused.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

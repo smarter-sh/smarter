@@ -1,9 +1,9 @@
 """
-Smarter API Manifest - Budget.spec.
+The ``spec`` section of a Budget manifest: the limits, and the people and resources to which they apply.
 
-A Budget is a set of spending limits. It is enforced on each of the resources in its
-``spec.resources``: when a resource's spending reaches a limit, further charges to it are
-refused, e.g. a prompt is answered with the budget's message instead of calling the LLM.
+Whoever writes a budget answers four questions. How much may be spent, in dollars or in tokens? In what time? What
+happens at the limit? And whose spending is it? For example, this budget gives a student and an LLMClient $10 a month,
+and $100 in total:
 
 .. code-block:: yaml
 
@@ -25,8 +25,21 @@ refused, e.g. a prompt is answered with the budget's message instead of calling 
           accountNumber: "3141-5926-5359"   # optional. Defaults to your own account.
         - recordLocator: provider-rc2x       # any resource, by its record locator
 
-Spending is counted from when the budget is attached to a resource. Cost is priced with
-LLMPrices, in USD per million tokens, and LLMHostCompute nodes with their price per hour.
+**How the limits apply**
+
+1. The budget is attached to each of the resources when the manifest is applied, and counts only what they spend from
+   then on.
+2. Each has the limits to itself. The student may spend $10 a month, and so may the LLMClient.
+3. When the student has spent $8, which is 80 percent, a warning is sent.
+4. At $10, Smarter refuses further charges to the student. Their next prompt in the workbench is answered with the
+   ``message``, without calling the LLM.
+5. On the first day of the next month, the student can continue.
+
+Cost is calculated from the LLMs' prices per million tokens (LLMPrices), and for the servers of a self-hosted LLM
+(LLMHostCompute) from their price per hour.
+
+:class:`SAMBudgetSpecConfig` defines the limits, :class:`SAMBudgetSpecResource` one entry of the list, and
+:class:`SAMBudgetSpec` the section as a whole.
 """
 
 import os
@@ -34,6 +47,7 @@ from decimal import Decimal
 from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, model_validator
+from smarter_types import SAMKinds
 
 from smarter.apps.core.manifest.models import (
     AbstractSAMSpecBase,
@@ -51,36 +65,44 @@ from .const import (
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
-RESOURCE_KINDS = (
-    "Account",
-    "User",
-    "ApiConnection",
-    "SqlConnection",
-    "LLMClient",
-    "LLMHost",
-    "LLMHostCompute",
-    "MCPClient",
-    "Orchestrator",
-    "Provider",
-    "Proxy",
-    "Vectorsearch",
-    "ApiPlugin",
-    "SkillPlugin",
-    "SqlPlugin",
-    "StaticPlugin",
-    "WebsearchPlugin",
-    "ImageSearchPlugin",
-    "FileLibraryPlugin",
-    "SmarterAuthToken",
-)
-"""The kinds of resource that a budget can be attached to by kind and name.
+OLD_STATIC_PLUGIN_KIND = "StaticPlugin"
+"""
+An older spelling of the kind ``Plugin``, which a budget's manifest may still use for a static plugin.
 
-A SmarterAuthToken is an API key.
+At first, budgets accepted only this one, although the kind of a static plugin is ``Plugin``.
+"""
+
+RESOURCE_KINDS = (
+    *(kind.value for kind in SAMKinds.BUDGET.references["resources.name"]),
+    OLD_STATIC_PLUGIN_KIND,
+)
+"""
+The kinds of resource that a manifest can name by kind and name, instead of by record locator.
+
+They are the kinds to which ``smarter_types`` says that a Budget may refer. ``SmarterAuthToken`` is an API key.
 """
 
 
 class SAMBudgetSpecConfig(SmarterBasePydanticModel):
-    """Smarter API Budget Manifest Budget.spec.config: the budget's limits."""
+    """
+    The terms of a budget: how much may be spent, in what time, and what happens when a limit is reached.
+
+    An allowance of $10 a month has a limit per billing period (``periodicLimit``). A project with a fixed price has a
+    limit in total (``absoluteLimit``). A budget can have both, for example $10 a month and no more than $100
+    altogether. The limits apply separately to each resource in ``spec.resources``, and a limit of 0 means that there is
+    none.
+
+    **Fields**
+
+    - ``unit``: ``cost`` for limits in USD, or ``tokens`` for limits in LLM tokens.
+    - ``period``: the billing period, ``hour``, ``day``, ``week`` or ``month``. Weeks begin on Monday.
+    - ``duration``: the number of billing periods, counted from when the budget is attached, after which it no longer
+      applies.
+    - ``action``: ``block`` refuses further charges to the resource at a limit, and ``warn`` only reports it.
+    - ``warningThreshold``: the percentage of a limit at which Smarter sends a warning, once per billing period.
+    - ``message``: the text that a person reads when the budget blocks their request. Without one, they read a
+      description of the limit that was reached.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".config"
 
@@ -135,9 +157,15 @@ class SAMBudgetSpecConfig(SmarterBasePydanticModel):
 
 class SAMBudgetSpecResource(SmarterBasePydanticModel):
     """
-    Smarter API Budget Manifest Budget.spec.resources[]: a resource that the budget is enforced on.
+    One entry of a Budget manifest's ``spec.resources``: a resource on which the budget is enforced.
 
-    Either kind and name, with an optional accountNumber, or a recordLocator.
+    An entry identifies the resource in one of two ways, never both:
+
+    - **By kind and name**, with an optional ``accountNumber``, which defaults to the account of whoever applies the
+      manifest. The ``name`` of an Account is its account number, and that of a User is the username.
+    - **By** ``recordLocator``, such as ``llmclient-rc2x``, which identifies any resource.
+
+    A User entry limits what the person spends in that one account. ``apply`` fails if the resource does not exist.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".resources"
@@ -160,7 +188,12 @@ class SAMBudgetSpecResource(SmarterBasePydanticModel):
 
     @model_validator(mode="after")
     def validate_identity(self) -> "SAMBudgetSpecResource":
-        """Either a kind and a name, or a recordLocator."""
+        """
+        Check that the entry has either a kind and a name, or a record locator.
+
+        :returns: The entry, unchanged.
+        :raises SAMValidationError: If the entry has both, or neither.
+        """
         if self.recordLocator:
             if self.kind or self.name:
                 raise SAMValidationError("resources: give either kind and name, or recordLocator, not both.")
@@ -170,7 +203,13 @@ class SAMBudgetSpecResource(SmarterBasePydanticModel):
 
 
 class SAMBudgetSpec(AbstractSAMSpecBase):
-    """Smarter API Budget Manifest Budget.spec."""
+    """
+    The ``spec`` of a Budget manifest: the limits in ``config``, and the resources to which they apply.
+
+    ``resources`` is the complete list. ``apply`` attaches the budget to each resource in it, and detaches the budget
+    from every other, which also unblocks those resources. A budget without resources is valid, and limits nothing until
+    some are added.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

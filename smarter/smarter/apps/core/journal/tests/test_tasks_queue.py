@@ -22,7 +22,13 @@ QUEUED_TASKS = {
 
 
 class TestJournalQueue(TestJournalQueuedTasksMixin, QueueConventionTests):
-    """Every journal task is queued by queue.py, and nothing else; Celery Beat sends prune_journal_entries."""
+    """
+    Test that ``queue.py`` is the only module that queues a journal task, after the transaction commits.
+
+    The checks of the convention come from :class:`~smarter.lib.unittest.queued_tasks.QueueConventionTests`.
+    ``prune_journal_entries`` is the exception: Celery Beat sends it. The class also tests that
+    :class:`~smarter.apps.core.journal.tests.base_classes.TestJournalQueuedTasksMixin` patches every queued task.
+    """
 
     queue_module = queue
     tasks_package = tasks

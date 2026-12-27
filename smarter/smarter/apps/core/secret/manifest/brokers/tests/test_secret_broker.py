@@ -30,20 +30,16 @@ logger = logging.getSmarterLogger(__name__)
 
 class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
     """
-    Test the Smarter SAMSecretBroker.
+    Test SAMSecretBroker's initialization, properties and commands, with real requests and Secrets.
 
-    TestSAMBrokerBaseClass provides common setup for SAM broker tests,
-    including SmarterDictType and HttpRequest properties.
+    The broker is initialized from the manifest ``data/secret.yaml`` and authenticated with the API key that
+    :class:`~smarter.apps.core.manifest.tests.test_broker_base.TestSAMBrokerBaseClass` creates. The tests cover the
+    commands that a Secret supports, those that it refuses as not implemented, and two security rules: ``get()`` never
+    returns a value, and ``apply()`` never overwrites the platform's Secret of the same name. Nothing is patched.
     """
 
     def setUp(self):
-        """
-        Test-level setup.
-
-        Before we delve into the actual unit tests, we need to
-        ensure that our test environment is properly configured and that we
-        can initialize the precursors for testing the SAMSecretBroker.
-        """
+        """Configure the base class with the broker's class and the test manifest."""
         super().setUp()
         self._broker_class = SAMSecretBroker
         self._here = os.path.abspath(os.path.dirname(__file__))
@@ -56,7 +52,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready."""
+        """Return True if the base class is ready, after asserting the types of the manifest and the request."""
         if not super().ready:
             return False
 
@@ -69,7 +65,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
 
     @property
     def SAMBrokerClass(self) -> type[SAMSecretBroker]:
-        """Return the SAMSecretBroker class definition for this test."""
+        """Return the class of the broker under test."""
         return SAMSecretBroker
 
     @property
@@ -77,7 +73,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         return super().broker  # type: ignore[return-value]
 
     def test_setup(self):
-        """Verify that setup initialized the broker correctly."""
+        """The fixtures are ready, and a broker is created from them."""
         self.assertTrue(self.ready)
         self.assertIsNotNone(self.non_admin_user_profile, "Non-admin user profile not initialized in base class setup.")
         self.assertIsInstance(self.manifest_data, dict)
@@ -91,15 +87,15 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         logger.debug("SAMSecretBroker initialized successfully for testing.")
 
     def test_ready(self):
-        """Test that the test setup is ready."""
+        """The manifest, request and broker of the test are ready."""
         self.assertTrue(self.ready)
 
     def test_is_valid(self):
-        """Test that the is_valid property returns True."""
+        """A broker with a valid manifest is valid."""
         self.assertTrue(self.broker.is_valid)
 
     def test_sam_broker_initialization(self):
-        """Test that the SAMSecretBroker initializes correctly."""
+        """The test manifest's sections are accepted by the SAMSecret model and its nested models."""
         # Verify that our SAM manifest is capable of initializing the SAM Model.
         manifest_metadata = self.manifest_data["metadata"]
         assert manifest_metadata is not None
@@ -118,7 +114,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         )
 
     def test_broker_initialization(self):
-        """Test that the broker initializes with required properties."""
+        """A new broker has the Secret kind and ORM model."""
         broker: SAMSecretBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMSecretBroker)
         self.assertEqual(broker.kind, "Secret")
@@ -126,41 +122,41 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertEqual(broker.ORMModelClass.__name__, "Secret")
 
     def test_initialization_from_class(self):
-        """Test initialization of SAMSecretBroker from class."""
+        """A broker created from a request and a manifest dict is ready."""
         self.assertIsInstance(self.manifest_data, dict)
         broker: SAMSecretBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMSecretBroker)
         self.assertTrue(broker.ready)
 
     def test_to_json(self):
-        """Test to_json method returns JSON serializable output."""
+        """``to_json()`` returns a dict that serializes to JSON."""
         d = json.loads(json.dumps(self.broker.to_json()))
         self.assertIsInstance(d, dict)
 
     def test_manifest_initialization(self):
-        """Test that the manifest property can initialize the broker and model."""
+        """A broker is created from another broker's manifest model."""
         broker = self.SAMBrokerClass(self.request, self.broker.manifest)
         self.assertIsInstance(broker, SAMSecretBroker)
 
     def test_manifest_model_initialization(self):
-        """Test that the manifest property can initialize a SAMSecret model."""
+        """The manifest model is rebuilt from its own dump."""
         manifest = self.broker.manifest
         assert manifest is not None
         sam_secret = SAMSecret(**manifest.model_dump())
         self.assertIsInstance(sam_secret, SAMSecret)
 
     def test_formatted_class_name(self):
-        """Test formatted_class_name returns a string containing SAMSecretBroker."""
+        """The formatted class name includes SAMSecretBroker."""
         name = self.broker.formatted_class_name
         self.assertIsInstance(name, str)
         self.assertIn("SAMSecretBroker", name)
 
     def test_kind_property(self):
-        """Test kind property returns 'Secret'."""
+        """The broker's kind is Secret."""
         self.assertEqual(self.broker.kind, "Secret")
 
     def test_manifest_property(self):
-        """Test manifest property returns a SAMSecret or None if not ready."""
+        """Reading the manifest doesn't raise."""
         try:
             _ = self.broker.manifest
         # pylint: disable=broad-except
@@ -168,24 +164,19 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
             self.fail(f"manifest property raised: {e}")
 
     def test_manifest_to_django_orm(self):
-        """Test manifest_to_django_orm returns a dict."""
+        """The manifest is converted to a dict of ORM fields."""
         if self.broker.manifest:
             orm_dict = self.broker.manifest_to_django_orm()
             self.assertIsInstance(orm_dict, dict)
 
     def test_django_orm_to_manifest_dict(self):
-        """Test django_orm_to_manifest_dict returns a dict or raises if manifest is not set."""
+        """The ORM instance is converted to a manifest dict."""
         if self.broker.manifest:
             manifest_dict = self.broker.django_orm_to_manifest_dict()
             self.assertIsInstance(manifest_dict, dict)
 
     def test_example_manifest(self):
-        """
-        Test example_manifest method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``example_manifest()`` returns a complete manifest in a journaled response."""
         response = self.broker.example_manifest(self.request)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -193,12 +184,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertTrue(is_valid_response)
 
     def test_get(self):
-        """
-        Test get method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``get()`` returns the titles and items of the user's Secrets in a journaled response."""
         response = self.broker.get(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -206,7 +192,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertTrue(is_valid_response)
 
     def test_get_never_returns_the_secret_value(self):
-        """Test that get() returns neither the secret's value nor its ciphertext, in its items or its titles (#1159)."""
+        """``get()`` returns neither the Secret's value nor its ciphertext, in its items or its titles (#1159)."""
         secret = secret_factory(
             user_profile=self.user_profile,
             name=f"get_secret_{self.hash_suffix}",
@@ -240,12 +226,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertNotIn(encrypted_value, response_text)
 
     def test_apply(self):
-        """
-        Test apply method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``apply()`` saves the manifest's metadata, tags, annotations, value and expiration date on the Secret."""
         response = self.broker.apply(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -285,7 +266,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertEqual(manifest.spec.config.expiration_date, secret.expires_at)
 
     def test_apply_does_not_overwrite_platform_secret(self):
-        """Test that apply() creates the user's own Secret when the Smarter platform admin already owns a Secret of the same name, leaving the platform's untouched."""
+        """``apply()`` creates the user's own Secret, and doesn't change the platform admin's of the same name."""
         manifest = self.broker.manifest
         assert manifest is not None
         name = manifest.metadata.name
@@ -309,12 +290,7 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertEqual(platform_secret.get_secret(update_last_accessed=False), "platform-value")
 
     def test_describe(self):
-        """
-        Stub: test describe method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``describe()`` returns an applied Secret in a journaled response."""
         response = self.broker.apply(self.request, **self.kwargs)
 
         manifest = self.broker.manifest
@@ -327,45 +303,35 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         self.assertTrue(is_valid_response)
 
     def test_delete(self):
-        """Stub: test delete method."""
+        """A placeholder without assertions: ``delete()`` is not tested here."""
 
     def test_deploy(self):
-        """
-        Test deploy method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """A Secret can't be deployed: ``deploy()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
-        """
-        Test undeploy method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """A Secret can't be undeployed: ``undeploy()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
-        """Test prompt method raises not implemented."""
+        """A Secret can't be prompted: ``prompt()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_secret_not_found(self):
-        """Test delete method raises not found for missing secret."""
+        """A placeholder without assertions: deleting a missing Secret is not tested here."""
 
     def test_describe_secret_not_found(self):
-        """Test describe method raises not found for missing secret."""
+        """``describe()`` raises SAMBrokerNotFoundError for a name that no Secret has."""
         # the broker's user is immutable, so ask for a secret that does not exist instead.
         kwargs = {**self.kwargs, "name": f"nonexistent_secret_{self.hash_suffix}"}
         with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.describe(self.request, **kwargs)
 
     def test_logs_returns_ok(self):
-        """Stub: test logs method returns ok response."""
+        """A Secret has no logs: ``logs()`` is not implemented."""
 
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.logs(self.request, **self.kwargs)

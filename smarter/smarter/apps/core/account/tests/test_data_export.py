@@ -1,11 +1,10 @@
 """
-Test Download My Data: running an export, its api models, the DataExport model, and its Celery tasks.
+Test Download My Data: running an export, its API models, the DataExport model, and its Celery tasks.
 
-They are :mod:`smarter.apps.core.account.data_export.export`, :mod:`smarter.apps.core.account.data_export.contract`
-and :class:`~smarter.apps.core.account.models.DataExport`.
+They are in :mod:`smarter.apps.core.account.data_export.export` and
+:mod:`smarter.apps.core.account.data_export.contract`, and :class:`~smarter.apps.core.account.models.DataExport`.
 
-Every test runs against an in-memory provider, whose storage keeps the zip files in memory, and an
-in-memory email service, so nothing reaches S3 or sends real email.
+The storage and the email service are in memory, so nothing reaches S3 and no email is sent.
 """
 
 import io
@@ -46,7 +45,14 @@ SECRET_VALUE = "sk-data-export-test-value-1234567890"
 
 
 class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
-    """Export a user's manifests, zip them, save them to private storage, and email the link."""
+    """
+    Test that an export zips a user's manifests, saves the file to private storage and emails a link to it.
+
+    A Secret's value is never exported, and a resource without a manifest is named in the README. An export that can't
+    be saved or emailed fails and reports why. A user runs one export at a time and a few per day, and the files of
+    expired links are deleted. The class creates a Secret for the non-admin user. :meth:`setUp` configures an in-memory
+    provider and email service, :meth:`new_export` creates an export, and :meth:`archive` opens its zip file.
+    """
 
     secret_name: str
     secret: Secret
@@ -159,7 +165,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertGreaterEqual(len(counts), 2)
 
     def test_storage_failure(self):
-        """An export that can't be saved fails, says why, sends data_export_failed, and sends no email."""
+        """An export that can't be saved fails with a reason, sends ``data_export_failed``, and emails nothing."""
         self.provider.storage.fail = "the bucket is gone"
         with patch.object(data_export, "data_export_failed") as data_export_failed:
             export = data_export.run_data_export(self.new_export().pk)
@@ -179,7 +185,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertTrue(export.error)
 
     def test_finished_export_is_not_run_again(self):
-        """An export that already finished is left as it is."""
+        """An export that already finished isn't changed."""
         export = self.new_export()
         DataExport.objects.filter(pk=export.pk).update(status=DataExportStatus.FAILED, error="earlier")
         again = data_export.run_data_export(export.pk)
@@ -195,7 +201,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
     # starting an export
     # --------------------------------------------------------------------------
     def test_start_queues_the_task_once(self):
-        """Starting an export queues its task, and sends data_export_started; starting again while it runs returns the same export."""
+        """Starting an export queues its task and sends ``data_export_started``; a second start returns the same one."""
         with patch("smarter.apps.core.account.tasks.queue.data_export_started") as data_export_started:
             export, started = queue_create_data_export(self.user)
             again, started_again = queue_create_data_export(self.user)
@@ -206,7 +212,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.account_tasks["create_data_export"].delay.assert_called_once_with(export.pk)
 
     def test_start_after_a_stale_export(self):
-        """An export that was abandoned doesn't keep the user from starting another."""
+        """An abandoned export doesn't prevent the user from starting another."""
         stale = self.new_export()
         long_ago = timezone.now() - timedelta(hours=1)
         DataExport.objects.filter(pk=stale.pk).update(created_at=long_ago)
@@ -238,7 +244,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
             queue_create_data_export(user)
 
     def test_overview(self):
-        """The overview names the address, the link's lifetime, the limit, and the latest export."""
+        """The overview has the email address, the link's lifetime, the limit, and the latest export."""
         overview = data_export_contract.DataExportOverviewResponse.for_user(self.user)
         self.assertEqual(overview.email, self.user.email)
         self.assertEqual(overview.link_hours, 1)
@@ -276,7 +282,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertIsNone(export.link_expires_in())
 
     def test_delete_expired_keeps_going_after_a_failure(self):
-        """A file that can't be deleted is tried again next time."""
+        """A file that can't be deleted is tried again in the next run."""
         export = data_export.run_data_export(self.new_export().pk)
         DataExport.objects.filter(pk=export.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
         self.provider.storage.fail = "no"
@@ -308,7 +314,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
             self.assertEqual(data_export.owned_resources(self.user), [])
 
     def test_redact_secret(self):
-        """Only a Secret's spec.config.value is replaced, and a malformed manifest is left alone."""
+        """Only a Secret's ``spec.config.value`` is replaced, and a malformed manifest is unchanged."""
         manifest = {"spec": {"config": {"value": "x", "description": "kept"}}}
         self.assertEqual(
             data_export.redact_secret(manifest)["spec"]["config"],
@@ -328,6 +334,12 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         )
 
         class Unnamed:
+            """
+            Stand in for a resource whose name has no character that a file name can contain.
+
+            The path of its manifest must then use the name ``unnamed``, and must not leave the zip file's folder.
+            """
+
             name = "../../"
             pk = 7
 
@@ -335,7 +347,7 @@ class TestDataExport(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertEqual(data_export.manifest_path(unnamed, taken), "1234/Secret/unnamed.yaml")
 
     def test_model(self):
-        """An export's state, as the dialog and the admin read it."""
+        """The DataExport model has the state that the dialog and the admin show."""
         export = self.new_export()
         self.assertIn(f"user_id={self.user.pk}", str(export))
         self.assertNotIn(self.user.username, str(export))

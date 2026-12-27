@@ -1,25 +1,32 @@
 """
-Download My Data: a zip file of the manifest of every resource that a user owns, emailed to them.
+Creates a data export: a zip file of the manifests of every resource that a user owns, with a link sent by email.
 
-The user menu's Download My Data starts an export with
-:func:`smarter.apps.core.account.tasks.queue.queue_create_data_export`, which queues the Celery task
-:func:`smarter.apps.core.account.tasks.data_exports.create_data_export`. The task calls
-:func:`run_data_export`, which takes these steps, and records each one in the export's
-:class:`~smarter.apps.core.account.models.DataExport`, from which the web console shows its progress:
+A user can take their data out of Smarter, or recreate it on another platform, because every resource can be written as
+a manifest. Download My Data in the user menu starts an export with
+:func:`smarter.apps.core.account.tasks.queue.queue_create_data_export`. A Celery task then calls
+:func:`run_data_export`.
 
-1. **inventory**: the resources that the user owns, in every account that they belong to, from every list
-   of the web console (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`).
-2. **manifests**: each resource's manifest, as ``smarter describe`` returns it, one YAML file per resource,
-   at ``<account number>/<kind>/<name>.yaml``. A Secret's value is redacted, because the zip file is
-   shared by a link in an email.
-3. **archive**: the manifests, and a README, zipped into one file.
-4. **upload**: the zip file, saved to the environment's private storage
+**How it works**
+
+:func:`run_data_export` records each of these steps in the export's
+:class:`~smarter.apps.core.account.models.DataExport`, from which the web console shows the progress:
+
+1. **inventory**: find the resources that the user owns, in every account that they belong to, from every list of the
+   web console (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`).
+2. **manifests**: write the manifest of each resource, as ``smarter describe`` returns it, to ``<account
+   number>/<kind>/<name>.yaml``.
+3. **archive**: put the manifests and a README into one zip file.
+4. **upload**: save the zip file to the environment's private storage
    (:data:`~smarter.apps.core.infrastructure.services.infrastructure` ``.storage``).
-5. **email**: a link to the zip file, which expires after :data:`DATA_EXPORT_LINK_SECONDS`, emailed to the user.
+5. **email**: send the user a link to the zip file, which expires after :data:`DATA_EXPORT_LINK_SECONDS`.
 
-Private storage deletes the zip file a day after it was saved, and
-:func:`delete_expired_data_exports`, which Celery Beat runs, deletes any that are left once their links
-have expired.
+**Rules**
+
+- The value of a Secret is redacted, because anybody who has the link can download the file.
+- A resource without a manifest doesn't stop the export. The README lists it.
+- Any other failure ends the export, and is recorded in it instead of raised.
+- The zip file is temporary. :func:`delete_expired_data_exports` deletes it once the link has expired, and private
+  storage deletes any file after a day.
 """
 
 import io
@@ -57,62 +64,83 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 DATA_EXPORT_LINK_SECONDS = 60 * 60
 """
-How long the emailed link to a data export works: one hour.
+How long the emailed link to a data export works, in seconds: one hour.
 
-No longer: a presigned url stops working when the credentials that signed it expire, and the worker's
-are its IAM role's temporary ones, which last an hour (issue #1102). The storage service signs with
-freshly fetched credentials, so the link works for the whole hour.
+It can't be longer. A presigned url stops working when the credentials that signed it expire, and the worker's are the
+temporary credentials of its IAM role, which last an hour (issue #1102). The storage service signs with newly fetched
+credentials, so that the link works for the whole hour.
 """
 
 DATA_EXPORTS_PER_DAY = 5
-"""The most data exports that a user may start in 24 hours."""
+"""The number of data exports that a user may start in 24 hours.
+
+Further ones are refused.
+"""
 
 STORAGE_PREFIX = "data-exports"
-"""The folder of private storage that holds the zip files."""
+"""The folder of private storage that contains the zip files, each at ``<user id>/<export id>/<name>.zip``."""
 
 EMAIL_TEMPLATE_PATH = "account/email/data-export.html"
-"""The template of the email that links to the zip file."""
+"""The path of the Django template from which the email with the download link is rendered."""
 
 SECRET_KIND = "Secret"
-"""The kind whose value is redacted from its manifest."""
+"""The SAM kind whose manifests are changed by :func:`redact_secret` before they are exported."""
 
 REDACTED_SECRET_VALUE = "<redacted: set the value again before you apply this manifest>"
-"""What replaces a Secret's value in its manifest."""
+"""The text that replaces a Secret's value in its exported manifest, and reminds the user to set the value again."""
 
 MANIFEST_PROGRESS_INTERVAL = 10
-"""How many manifests are written between the updates of an export's ``manifest_count``."""
+"""The number of manifests after which an export's counts are saved again, so that the web console can show progress."""
 
 
 class DataExportStartRefusedError(Exception):
-    """A user may not start a data export now, e.g. because they started too many today."""
+    """
+    Raised when a user may not start a data export now.
+
+    :func:`smarter.apps.core.account.tasks.queue.queue_create_data_export` raises it if the user has no email address to
+    which the link could be sent, or has already started :data:`DATA_EXPORTS_PER_DAY` exports in the last 24 hours. The
+    message is translated and explains the reason to the user. The web console's api and the REST api return it with
+    HTTP 429.
+    """
 
 
 @dataclass
 class ExportResource:
-    """A resource that a data export includes."""
+    """
+    A resource whose manifest is to be written to a file: the row, its SAM kind, and the account in which it is filed.
+
+    :func:`owned_resources` creates one for each resource of a data export, and :func:`manifest_file` converts it to an
+    :class:`ExportFile`. The Django admin's action that exports selected resources as manifests uses the same two
+    classes. :meth:`for_instance` is the usual way to create one, because it finds the account number of the resource's
+    owner.
+    """
 
     kind: str
     """The resource's SAM kind, e.g. ``Guardrail``."""
 
     instance: models.Model
-    """The resource's Django ORM instance."""
+    """The resource's Django model instance."""
 
     account_number: str
-    """The account number of the resource's owner, e.g. ``3141-5926-5359``, its folder in the zip file."""
+    """
+    The account number of the resource's owner, e.g. ``3141-5926-5359``.
+
+    It is the resource's folder in the zip file.
+    """
 
     @property
     def name(self) -> str:
-        """The resource's name."""
+        """Return the resource's name, or an empty string if it has none."""
         return str(getattr(self.instance, "name", "") or "")
 
     @classmethod
     def for_instance(cls, kind: str, instance: models.Model) -> "ExportResource":
         """
-        Return the export resource of a resource, in the folder of its owner's account.
+        Return the ``ExportResource`` of a row, filed under the account of its owner.
 
         :param kind: The resource's SAM kind, e.g. ``Guardrail``.
-        :param instance: The resource's Django ORM instance.
-        :returns: The export resource. A resource that has no owner is in the folder ``account``.
+        :param instance: The resource's Django model instance.
+        :returns: The ``ExportResource``. If the resource has no owner, its folder is ``account``.
         """
         user_profile = getattr(instance, "user_profile", None)
         account = getattr(user_profile, "account", None)
@@ -124,13 +152,18 @@ class ExportResource:
 
 @dataclass
 class ExportFile:
-    """A file of the zip file."""
+    """
+    A text file that is ready to be added to a zip file: its path and its content.
+
+    :func:`manifest_file` creates one for each manifest, and :func:`run_data_export` creates one for the README.
+    :func:`zip_files` writes them to the archive. The files exist only in memory.
+    """
 
     path: str
-    """Its path, e.g. ``3141-5926-5359/Guardrail/pii_redaction.yaml``."""
+    """The file's path within the zip file's top folder, e.g. ``3141-5926-5359/Guardrail/pii_redaction.yaml``."""
 
     content: str
-    """Its text."""
+    """The file's text, which is YAML for a manifest and Markdown for the README."""
 
 
 # ------------------------------------------------------------------------------
@@ -162,7 +195,7 @@ def exports_started_today(user: User) -> int:
 # ------------------------------------------------------------------------------
 def update_export(export: DataExport, **fields) -> None:
     """
-    Save some of an export's fields, so that the web console sees its progress.
+    Save some of the fields of an export, so that the web console can show its progress.
 
     :param export: The export.
     :param fields: The fields' new values, e.g. ``step=DataExportStep.ARCHIVE``.
@@ -176,13 +209,14 @@ def update_export(export: DataExport, **fields) -> None:
 
 def owned_resources(user: User) -> list[ExportResource]:
     """
-    Return every resource that the user owns, in every account that they belong to.
+    Return every resource that a user owns, in every account that they belong to.
 
-    The resources are found in every list of the web console, with each list's own queryset, so that the
-    export holds what the user's lists show them as theirs. A resource that two lists show is included once.
+    The resources come from every list of the web console, with each list's own queryset, so the export contains what
+    the lists show as the user's own. A resource that appears in two lists is included once. One without a SAM kind is
+    left out, and a warning is logged.
 
     :param user: The user.
-    :returns: The resources, by list, the most recently updated first.
+    :returns: The resources, grouped by list, in the order of each list.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.platform.sam.kinds import kind_of_instance
@@ -210,7 +244,7 @@ def owned_resources(user: User) -> list[ExportResource]:
 
 def redact_secret(data: SmarterDictType) -> SmarterDictType:
     """
-    Replace a Secret manifest's value with :data:`REDACTED_SECRET_VALUE`.
+    Replace the value in a Secret's manifest with :data:`REDACTED_SECRET_VALUE`.
 
     :param data: A Secret's manifest.
     :returns: The same manifest, changed in place.
@@ -228,13 +262,13 @@ def redact_secret(data: SmarterDictType) -> SmarterDictType:
 
 def manifest_path(resource: ExportResource, taken: set[str]) -> str:
     """
-    Return a resource's path in the zip file, ``<account number>/<kind>/<name>.yaml``.
+    Return the path of a resource's manifest in the zip file, ``<account number>/<kind>/<name>.yaml``.
 
-    Two resources of one kind and account may have names that differ only in characters that a file name
-    can't hold, so a path that is taken gets the resource's id.
+    The names of two resources can differ only in characters that a file name can't contain. If the path is already
+    taken, the resource's id is added to it.
 
     :param resource: The resource.
-    :param taken: The paths of the resources so far, to which the path is added.
+    :param taken: The paths used so far, to which this path is added.
     :returns: The path.
     """
     file_name = slugify(resource.name).replace("-", "_") or "unnamed"
@@ -247,12 +281,13 @@ def manifest_path(resource: ExportResource, taken: set[str]) -> str:
 
 def manifest_file(resource: ExportResource, reader: User, taken: set[str]) -> tuple[Optional[ExportFile], str]:
     """
-    Return a resource's manifest as a YAML file, as ``smarter describe`` prints it, with a Secret's value redacted.
+    Return a resource's manifest as a YAML file, as ``smarter describe`` prints it, with the value of a Secret redacted.
 
     :param resource: The resource.
-    :param reader: The user who exports it, for a resource that has no owner.
-    :param taken: The paths of the files so far, to which the file's path is added.
-    :returns: The file, and an empty string, or None and a line that says which resource has no manifest, and why.
+    :param reader: The user who exports it, as whom a resource without an owner is read.
+    :param taken: The paths used so far, to which the file's path is added.
+    :returns: The file and an empty string; or, if the resource has no manifest, None and a line that names the resource
+        and the reason.
     """
     # the dashboard builds a resource's manifest: see smarter.apps.core.platform.services.
     data, error = services.manifest_data(resource.kind, resource.instance, reader=reader)
@@ -268,11 +303,11 @@ def manifest_file(resource: ExportResource, reader: User, taken: set[str]) -> tu
 
 def write_manifests(export: DataExport, resources: list[ExportResource]) -> tuple[list[ExportFile], list[str]]:
     """
-    Return each resource's manifest as a YAML file, and the resources that have none.
+    Return the manifests of the resources as YAML files, and a line for each resource that has none.
 
-    :param export: The export, whose ``manifest_count`` is updated as the manifests are written.
+    :param export: The export, whose counts are updated as the manifests are written.
     :param resources: The resources.
-    :returns: The files, and a line for each resource that has no manifest, saying why.
+    :returns: The files, and the lines that name each resource without a manifest and the reason.
     """
     files: list[ExportFile] = []
     failures: list[str] = []
@@ -292,11 +327,11 @@ def write_manifests(export: DataExport, resources: list[ExportResource]) -> tupl
 
 def readme(export: DataExport, files: list[ExportFile], failures: list[str]) -> str:
     """
-    Return the README of the zip file: what it holds, and how to use it.
+    Return the README of the zip file, which explains its content and how to use it.
 
     :param export: The export.
     :param files: The manifests.
-    :param failures: The resources that have no manifest, and why.
+    :param failures: The lines that name each resource without a manifest and the reason.
     :returns: The README's text, in Markdown.
     """
     lines = [
@@ -333,11 +368,11 @@ def readme(export: DataExport, files: list[ExportFile], failures: list[str]) -> 
 
 def zip_files(files: list[ExportFile], folder: str) -> bytes:
     """
-    Return files zipped into one archive, under one folder.
+    Return the content of a zip file that contains the given files in one top folder.
 
     :param files: The files.
-    :param folder: The folder that holds them in the archive, e.g. ``smarter-data-admin-20261108``.
-    :returns: The zip file's contents.
+    :param folder: The name of the top folder, e.g. ``smarter-data-jdoe-20261108``.
+    :returns: The zip file's content.
     """
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -348,10 +383,10 @@ def zip_files(files: list[ExportFile], folder: str) -> bytes:
 
 def archive_name(export: DataExport) -> str:
     """
-    Return the name of an export's folder and zip file, without the ``.zip``.
+    Return the name of an export's zip file, without ``.zip``, which is also the name of its top folder.
 
     :param export: The export.
-    :returns: The name, e.g. ``smarter-data-admin-20261108``.
+    :returns: The name, e.g. ``smarter-data-jdoe-20261108``. It contains the username and today's date.
     """
     username = slugify(export.user.username) or "user"
     date = timezone.now().strftime("%Y%m%d")
@@ -360,11 +395,11 @@ def archive_name(export: DataExport) -> str:
 
 def send_data_export_email(export: DataExport, url: str) -> bool:
     """
-    Email the user the link to their data export.
+    Email a user the link to their data export, in their preferred language.
 
-    The link is the only key to the zip file, so the admin gets no blind copy.
+    Anybody who has the link can download the file, so the administrator receives no blind copy.
 
-    :param export: The export, which has its counts and ``expires_at``.
+    :param export: The export, whose counts and size the email states.
     :param url: The link.
     :returns: True if the email was sent.
     """
@@ -389,14 +424,15 @@ def send_data_export_email(export: DataExport, url: str) -> bool:
 
 def run_data_export(export_id: int) -> DataExport:
     """
-    Run a data export, step by step, recording each step in its row.
+    Create a data export, step by step, and record each step in its row.
 
-    A failure is recorded in the export, with what went wrong, rather than raised, so that the Celery task
-    isn't retried: the user can start another.
+    A failure is recorded in the export with its reason, and the ``data_export_failed`` signal is sent. It isn't raised,
+    because the export must not be retried: the user can start another. An export that is already finished is returned
+    unchanged.
 
     :param export_id: The export's id.
     :returns: The export.
-    :raises DataExport.DoesNotExist: If there is no such export.
+    :raises DataExport.DoesNotExist: If the export does not exist.
     """
     export = DataExport.objects.select_related("user").get(pk=export_id)
     if export.is_finished:
@@ -442,10 +478,11 @@ def delete_expired_data_exports() -> int:
     """
     Delete the zip files of the data exports whose links have expired.
 
-    Private storage deletes them a day after they were saved too, so this only catches what that misses.
-    The exports' rows are kept, without their files, as a record of who exported their data, and when.
+    The rows of the exports are kept, without their files, as a record of who exported their data and when. If a file
+    can't be deleted, the error is logged and the others are still deleted. Private storage also deletes each file a day
+    after it was saved.
 
-    :returns: How many zip files were deleted.
+    :returns: The number of zip files deleted.
     """
     expired = DataExport.objects.filter(expires_at__lte=timezone.now()).exclude(object_key="")
     deleted = 0

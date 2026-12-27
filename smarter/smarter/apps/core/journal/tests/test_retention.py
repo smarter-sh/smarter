@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.journal.retention`: how long the journal keeps its entries, and their requests' charges."""
+"""Test :mod:`smarter.apps.core.journal.retention`: how long the journal keeps entries, and their requests' charges."""
 
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -28,13 +28,19 @@ KEPT = datetime(2000, 2, 1, tzinfo=timezone.utc)
 
 
 def retention_months(months: int) -> Mock:
-    """A stand-in for smarter_settings with the given journal retention."""
+    """Return a stand-in for ``smarter_settings`` with the given journal retention."""
     settings = Mock(platform_journal_retention_months=months)
     return settings
 
 
 class TestJournalRetention(TestJournalQueuedTasksMixin):
-    """Test that entries and journaled charges older than the retention are deleted, and nothing else."""
+    """
+    Test which journal entries and charges are deleted once they are older than the journal's retention.
+
+    A charge with a journal key is deleted with the entries of its age; an unjournaled charge is kept. :meth:`setUp`
+    patches the retention to twelve months, and :meth:`entry` and :meth:`charge` create rows with a given time, which
+    are deleted after the test.
+    """
 
     def setUp(self):
         super().setUp()

@@ -1,22 +1,42 @@
 """
-The self-checks that a Smarter server runs when it starts.
+The startup checks: how a Smarter server verifies its dependencies before the first request needs them.
 
-The settings check the AWS credentials when every process starts
-(:func:`~smarter.common.conf.settings.aws.aws_credentials_work`), and warn at once if they don't
-work. The checks here do the same for the rest of what a server depends on: the Kubernetes
-cluster, the database, the Redis cache and the Celery broker, and, in the tool worker, the
-isolation that ADR-038 promises. A broken dependency is then in a pod's first log lines, rather
-than found at the first request, the first deploy or the next run of a periodic task. A check
-that passes logs one INFO line, one that fails a WARNING that says what to check, or an ERROR
-when the tool worker can reach what it must not.
+A server that cannot reach its database still starts, and fails later, at the first request, the first deployment or the
+next run of a periodic task. The checks in this module move the discovery to the start of the server, where the first
+lines of the pod's log report each dependency. The settings check the AWS credentials in the same way
+(:func:`~smarter.common.conf.settings.aws.aws_credentials_work`).
 
-:func:`run_startup_checks` runs one of the lists below, once per server, and never raises, so
-that no check can keep a server from starting. It is called from :mod:`smarter.asgi`, in the
-first of uvicorn's workers, with :data:`WEB_SERVER_CHECKS`, and from each Celery worker's main
-process, through :data:`smarter.lib.celery_conf.worker_starting`, which this app's receivers connect to
-:func:`run_worker_startup_checks`, with :data:`WORKER_CHECKS`, or :data:`TOOL_WORKER_CHECKS` in the tool worker. Celery Beat,
-``manage.py`` commands, the Docker build and the unit tests don't check: an ``AppConfig.ready()``
-would run the checks in all of them.
+**What it provides**
+
+- **The checks of a dependency**: :func:`check_database`, :func:`check_cache`, :func:`check_broker` and
+  :func:`check_kubernetes`.
+- **The checks of the tool worker's isolation**: the tool worker runs code that manifest and extension authors supply,
+  so it must have no credentials of the platform. :func:`check_tool_worker_isolation` verifies its environment and its
+  network (ADR-038), and :func:`check_tool_worker_redis` verifies its access to Redis (ADR-030).
+- **The lists**: :data:`WEB_SERVER_CHECKS`, :data:`WORKER_CHECKS` and :data:`TOOL_WORKER_CHECKS` define which checks run
+  in which server.
+- **The runner**: :func:`run_startup_checks` runs a list of checks.
+
+**How it works**
+
+1. A process starts. In the web server, :mod:`smarter.asgi` calls :func:`run_startup_checks` with the web server's list.
+   In a Celery worker, the ``worker_starting`` signal (:data:`smarter.lib.celery_conf.worker_starting`) calls
+   :func:`run_worker_startup_checks`, which selects the list for the kind of worker.
+2. :func:`run_startup_checks` runs the checks in the first of the server's worker processes only, so that the results
+   are logged once.
+3. Each check logs its own result: information if it passes, or a warning that names what to verify if it fails. For
+   example: ``The database smarter@smarter-mariadb:3306 is not reachable: OperationalError 2003. Check its host, port
+   and credentials.`` A tool worker that can reach something forbidden is logged as an error.
+4. In the tool worker, :func:`log_tool_worker_readiness` summarizes the results in a final line.
+
+**Rules**
+
+- **A check never prevents a server from starting.** A failed check is only logged, and :func:`run_startup_checks`
+  catches every exception.
+- **The log contains no secrets.** :func:`error_description` omits the message of an exception, which can contain a host
+  or a user name, and URLs are logged without their passwords.
+- **The checks run only in servers.** Celery Beat, ``manage.py`` commands, the Docker build and the unit tests do not
+  run them. An ``AppConfig.ready()`` would run them in all of these, which is why the checks are not started there.
 """
 
 import os
@@ -46,19 +66,24 @@ from .services.kubernetes import (
 logger = logging.getSmarterLogger(__name__)
 
 StartupCheck = Callable[[], bool]
-"""A self-check: it logs its result, and returns whether it passed."""
+"""The type of a startup check: a function without arguments that logs its own result, and returns whether it passed."""
 
 STARTUP_CHECK_TIMEOUT = 2
-"""Seconds that a check waits for a connection, or for the Celery broker.
+"""
+The time that a check waits for a connection, or for the Celery broker, in seconds.
 
-The database has its own connect timeout.
+The database is an exception, because its connection has a timeout of its own.
 """
 
 CACHE_CHECK_KEY = "smarter.apps.core.infrastructure.startup.check_cache"
 """The key that :func:`check_cache` writes and reads back."""
 
 INSTANCE_METADATA_SERVICE = ("169.254.169.254", 80)
-"""The address of the cloud's instance metadata service, which hands out the node's IAM role."""
+"""
+The address of the cloud's instance metadata service, from which a program can obtain the IAM role of its node.
+
+The tool worker must not be able to reach it.
+"""
 
 INTERNET_HOST = ("example.com", 443)
 """A public host, reserved for examples (RFC 2606), that the tool worker must reach: tool calls need the internet."""
@@ -106,13 +131,13 @@ CALL_KEY_PROBE = "startup-probe"
 # ------------------------------------------------------------------------------
 def error_description(error: Exception) -> str:
     """
-    Describe an error by its type, and its numeric code if it has one, never its message.
+    Describe an exception by its type, and its numeric code if it has one, without its message.
 
-    A message can hold a cluster's arn, a host name or a user name. A code is enough to tell
-    "access denied" (MySQL's 1045) from "can't connect" (2003).
+    The message can contain a cluster's ARN, a host name or a user name. The code is sufficient to distinguish, for
+    example, "access denied" (MySQL's 1045) from "can't connect" (2003).
 
-    :param error: The error.
-    :returns: e.g. ``OperationalError 2003``, or ``RuntimeError``.
+    :param error: The exception.
+    :returns: The description, e.g. ``OperationalError 2003`` or ``RuntimeError``.
     """
     name = type(error).__name__
     if error.args and isinstance(error.args[0], int):
@@ -123,10 +148,13 @@ def error_description(error: Exception) -> str:
 
 def credential_variables() -> list[str]:
     """
-    Name the environment variables that hold credentials which the tool worker must never have.
+    Return the names of the environment variables that contain credentials forbidden in the tool worker.
 
-    :returns: Their names, sorted, never their values: those in :data:`TOOL_WORKER_FORBIDDEN_VARIABLES`,
-        and those whose name has a part of :data:`TOOL_WORKER_FORBIDDEN_NAME_PARTS`.
+    A variable is included if it is not empty, and either is in :data:`TOOL_WORKER_FORBIDDEN_VARIABLES` or has a name
+    that contains one of :data:`TOOL_WORKER_FORBIDDEN_NAME_PARTS`. Those in :data:`TOOL_WORKER_ALLOWED_CREDENTIALS` are
+    excluded.
+
+    :returns: The names, sorted. The values are never returned.
     """
     names = []
     for name, value in os.environ.items():
@@ -147,13 +175,13 @@ def credential_variables() -> list[str]:
 
 def can_connect(host: str, port: int, timeout: float = STARTUP_CHECK_TIMEOUT) -> bool:
     """
-    Whether a TCP connection to a host's port succeeds.
+    Return whether a TCP connection to a host's port succeeds.
 
-    :param host: The host name or address.
+    :param host: The host's name or address.
     :param port: The port.
-    :param timeout: Seconds to wait.
-    :returns: True if it connected. A network policy that drops the connection makes this wait
-        the whole timeout, then return False.
+    :param timeout: The timeout, in seconds. A network policy that drops the packets delays the result by the whole
+        timeout.
+    :returns: True if the connection was established, which is then closed.
     """
     try:
         with socket.create_connection((host, port), timeout=timeout):
@@ -167,11 +195,10 @@ def can_connect(host: str, port: int, timeout: float = STARTUP_CHECK_TIMEOUT) ->
 # ------------------------------------------------------------------------------
 def kubernetes_credentials() -> str:
     """
-    Describe what kubectl authenticates with.
+    Describe the credentials with which kubectl authenticates, for a log message.
 
     :returns: ``the pod's ServiceAccount`` in a pod that has a ServiceAccount token (see
-        :func:`~smarter.apps.core.infrastructure.services.kubernetes.in_cluster_server`), otherwise
-        ``the kubeconfig``.
+        :func:`~smarter.apps.core.infrastructure.services.kubernetes.in_cluster_server`), otherwise ``the kubeconfig``.
     """
     if in_cluster_server():
         return "the pod's ServiceAccount"
@@ -180,15 +207,15 @@ def kubernetes_credentials() -> str:
 
 def kubernetes_problem(configured: bool, credentials: str, namespace: str, reason: Optional[str] = None) -> str:
     """
-    Explain why kubectl's Kubernetes service isn't ready, and what to check.
+    Explain why the Kubernetes service is not ready, and what an operator should verify.
 
     :param configured: Whether kubectl is configured for the cluster
         (:attr:`~smarter.apps.core.infrastructure.services.kubernetes.KubectlKubernetesService.configured`).
-    :param credentials: What kubectl authenticates with, from :func:`kubernetes_credentials`.
+    :param credentials: The description of kubectl's credentials, from :func:`kubernetes_credentials`.
     :param namespace: The environment's namespace.
-    :param reason: Why kubectl couldn't read the namespace, as kubectl's stderr told it
+    :param reason: The reason that kubectl could not read the namespace
         (:attr:`~smarter.apps.core.infrastructure.services.kubernetes.KubectlKubernetesService.namespace_unverified_reason`),
-        or None when it isn't known, and every cause is named.
+        or None if it is unknown. The explanation then names every possible cause.
     :returns: The explanation.
     """
     if not configured:
@@ -212,7 +239,10 @@ def kubernetes_problem(configured: bool, credentials: str, namespace: str, reaso
 
 def check_kubernetes() -> bool:
     """
-    Check that kubectl reaches the cluster, and that the environment's namespace exists.
+    Check that kubectl can reach the cluster, and that the environment's namespace exists.
+
+    The result is logged: as information if the check passes, or as a warning with the explanation of
+    :func:`kubernetes_problem`.
 
     :returns: True if the cluster is ready.
     """
@@ -249,9 +279,9 @@ def check_kubernetes() -> bool:
 # ------------------------------------------------------------------------------
 def database_description() -> str:
     """
-    Describe the platform's database, without its credentials.
+    Describe the platform's database for a log message, without the user name or password.
 
-    :returns: e.g. ``smarter@smarter-mariadb:3306``.
+    :returns: The database's name, host and port, e.g. ``smarter@smarter-mariadb:3306``.
     """
     database = settings.DATABASES["default"]
     description = f"{database.get('NAME')}@{database.get('HOST')}:{database.get('PORT')}"
@@ -262,10 +292,10 @@ def check_database() -> bool:
     """
     Check that the platform's database answers a query.
 
-    The connection is closed afterwards, so that a Celery worker's pool processes, which fork
-    after this, don't share it.
+    The connection is closed afterwards. Otherwise, the pool processes that a Celery worker forks after the check would
+    share it.
 
-    :returns: True if it answered.
+    :returns: True if the database answered.
     """
     description = database_description()
     try:
@@ -289,7 +319,9 @@ def check_cache() -> bool:
     """
     Check that the Redis cache stores a value and returns it.
 
-    :returns: True if it returned the value.
+    The value is stored under :data:`CACHE_CHECK_KEY`, and expires after ten seconds.
+
+    :returns: True if the cache returned the value.
     """
     location = mask_url(str(settings.CACHES["default"].get("LOCATION")))
     try:
@@ -307,11 +339,12 @@ def check_cache() -> bool:
 
 def check_broker() -> bool:
     """
-    Check that the Celery broker accepts a connection, so that the web server can send tasks.
+    Check that the Celery broker accepts a connection, without which the web server cannot queue tasks.
 
-    The workers don't run this check: Celery connects to the broker as a worker starts, and logs it.
+    Celery workers do not need this check, because Celery itself connects to the broker when a worker starts, and logs
+    the result.
 
-    :returns: True if it connected.
+    :returns: True if the connection was established.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.lib.celery_conf import APP
@@ -332,12 +365,13 @@ def check_broker() -> bool:
 # ------------------------------------------------------------------------------
 def tool_worker_forbidden_targets() -> list[tuple[str, str, int]]:
     """
-    Name what the tool worker must not reach: the instance metadata service, and the Kubernetes api.
+    Return the network addresses that the tool worker must not be able to reach.
 
-    Both are in the private ranges that smarter-infrastructure's ``smarter-tools-egress`` network
-    policy denies. MariaDB's port is not among them: SQL plugins may use it.
+    They are the cloud's instance metadata service and, in a pod, the Kubernetes API server. Both are in the private
+    ranges that smarter-infrastructure's ``smarter-tools-egress`` network policy denies. MariaDB is not included,
+    because SQL plugins may use its port.
 
-    :returns: Each target's description, host and port.
+    :returns: The description, host and port of each target.
     """
     metadata_host, metadata_port = INSTANCE_METADATA_SERVICE
     targets = [("the instance metadata service", metadata_host, metadata_port)]
@@ -350,19 +384,21 @@ def tool_worker_forbidden_targets() -> list[tuple[str, str, int]]:
 
 def check_tool_worker_isolation() -> bool:
     """
-    Confirm, one by one, that the tool worker has none of the platform's credentials, and can't reach the cluster's private addresses.
+    Verify that the tool worker has no platform credentials, and cannot reach the cluster's private addresses (ADR-038).
 
-    ADR-038 promises that the tool calls, whose code and requests manifest authors, extension
-    authors and the LLM choose, run where there is nothing to steal. Nothing else verifies it: a
-    network policy that is weakened, or a credential that is added to the tool worker's Secret,
-    leaves every tool call working. So each capability that was removed is tested, and its result
-    logged on a line of its own: INFO that confirms it is absent, or an ERROR when it is present.
-    A last line sums them up.
+    The code and the requests of a tool call are chosen by manifest authors, extension authors and the LLM. ADR-038
+    therefore requires that tool calls run where there is nothing to steal. A network policy that is weakened, or a
+    credential that is added to the tool worker's Secret, does not break any tool call, so nothing else would reveal it.
+    The check tests each capability that must be absent, and logs a line for each: information if it is absent, or an
+    error if it is present. A last line summarizes them.
 
-    It runs only in a pod. In docker-compose the tool worker shares ``.env``, and its credentials,
-    with the other services, and there are no network policies, so nothing there could pass.
+    The check also verifies that the tool worker can reach the internet, which tool calls need. A failure is logged as a
+    warning, and does not affect the result.
 
-    :returns: True if every removed capability is confirmed absent, or the tool worker isn't in a pod.
+    Outside Kubernetes, the check is skipped. In docker-compose the tool worker shares ``.env``, and the credentials in
+    it, with the other services, and there are no network policies.
+
+    :returns: True if every forbidden capability is absent, or the check was skipped.
     """
     if not os.environ.get("KUBERNETES_SERVICE_HOST"):
         logger.info(
@@ -427,14 +463,14 @@ def check_tool_worker_isolation() -> bool:
 
 
 RedisProbe = Callable[[], object]
-"""A read of Redis that the tool worker's ACL user must be refused."""
+"""The type of a function that attempts to read something from Redis that must be refused to the tool worker."""
 
 
 def tool_worker_name() -> str:
     """
-    Name this worker without a database, for its log: the tool worker, or the Extension worker.
+    Return the name by which the logs refer to this worker, which has no database access.
 
-    :returns: ``tool worker`` or ``Extension worker``.
+    :returns: ``Extension worker`` if the worker runs the code of Extensions, otherwise ``tool worker``.
     """
     if smarter_settings.is_extension_worker:
         return "Extension worker"
@@ -443,21 +479,26 @@ def tool_worker_name() -> str:
 
 def tool_worker_redis_probes(broker: Redis, cache: Redis, sessions: Redis) -> list[tuple[str, RedisProbe]]:
     """
-    Name the reads of Redis that the tool worker's ACL user must be refused, each with its probe.
+    Return the read operations that Redis must refuse to the tool worker's ACL user.
 
-    Each probe only reads, so that a missing ACL changes nothing: a key that the user can't read, and
-    that no pattern of its ACL names, can't be written either. They cover what code in the tool worker
-    could otherwise do with Redis's url: push a task to another worker's queue, rebind its own queue,
-    plant a message among the other workers' unacknowledged ones, edit RedBeat's schedule, read the cache
-    and the sessions, read a tool call's key without claiming it, which would leave the call to run unnoticed,
-    or the other worker's call keys (issue #1304), and list the keys or the channels, whose names include
-    sessions' keys.
+    Each probe represents something that code in the tool worker could do if the access control list (ACL) were missing:
+
+    - queue a task for another worker, change the routing of its own queue, or insert a message among the other workers'
+      unacknowledged messages;
+    - edit RedBeat's schedule;
+    - read the cache or the users' sessions;
+    - read the key of a tool call without claiming it, which would leave the call to run unnoticed, or read the call
+      keys of the other worker (issue #1304);
+    - list the keys or the channels, whose names include the keys of sessions.
+
+    The probes only read, so they change nothing if the ACL is missing. Reading is sufficient: no pattern of the ACL
+    names a key that the user cannot read, so the user cannot write it either.
 
     :param broker: A client of the broker's database, 0.
     :param cache: A client of the cache's database, 1.
     :param sessions: A client of the sessions' database, 2.
-    :returns: Each probe's description, an action that completes "the user tools can't ...", e.g.
-        ``read the sessions``, and the probe.
+    :returns: The description and the function of each probe. The description completes the phrase "the user can't ...",
+        e.g. ``read the sessions``.
     """
     operational_queue = smarter_settings.app_llmclient_tasks_celery_task_queue
     infrastructure_queue = smarter_settings.app_infrastructure_tasks_celery_task_queue
@@ -491,11 +532,11 @@ def tool_worker_redis_probes(broker: Redis, cache: Redis, sessions: Redis) -> li
 
 def tool_worker_redis_breaches(probes: Sequence[tuple[str, RedisProbe]]) -> list[str]:
     """
-    Run the probes, and name those that Redis allowed.
+    Run the probes, and return those that Redis did not refuse.
 
-    :param probes: From :func:`tool_worker_redis_probes`.
-    :returns: The description of each probe that wasn't refused with NOPERM. A probe that fails some
-        other way, e.g. a lost connection, is logged and counts as allowed: the ACL wasn't confirmed.
+    :param probes: The probes, from :func:`tool_worker_redis_probes`.
+    :returns: The description of each probe that Redis did not refuse with ``NOPERM``. A probe that fails for another
+        reason, e.g. a lost connection, is logged and included, because the ACL was not confirmed.
     """
     breaches = []
     for description, probe in probes:
@@ -511,10 +552,10 @@ def tool_worker_redis_breaches(probes: Sequence[tuple[str, RedisProbe]]) -> list
 
 def redis_client(url: str) -> Redis:
     """
-    Return a Redis client for a url, with the startup checks' timeout.
+    Return a Redis client whose timeouts are :data:`STARTUP_CHECK_TIMEOUT`.
 
-    :param url: A Redis url, with its credentials and database.
-    :returns: The client.
+    :param url: The Redis URL, including its credentials and the number of the database.
+    :returns: The client, which connects at its first command.
     """
     client = Redis.from_url(url, socket_timeout=STARTUP_CHECK_TIMEOUT, socket_connect_timeout=STARTUP_CHECK_TIMEOUT)
     return client
@@ -522,17 +563,17 @@ def redis_client(url: str) -> Redis:
 
 def check_tool_worker_redis() -> bool:
     """
-    Confirm that the tool worker's Redis ACL user can reach its own queue, and nothing else of the platform's.
+    Verify that the tool worker's Redis user can read its own queue, and nothing else of the platform (ADR-030).
 
-    The tool worker holds Redis's url, which it needs to take its tasks and read Extensions' archives. As
-    Redis's ``default`` user, that url would let code in the tool worker, an Extension's included, push a
-    task to the infrastructure worker, which holds the Kubernetes Role and the IAM role, or read every user's
-    session (ADR-030). Its own user, ``tools``, is refused all of that, and :func:`tool_worker_redis_probes`
-    confirms it, one read at a time, each logged on a line of its own.
+    The tool worker needs access to Redis, to receive its tasks and to read the archives of Extensions. If it connected
+    as Redis's ``default`` user, code in the tool worker, including that of an Extension, could queue a task for the
+    infrastructure worker, which has the Kubernetes and IAM roles, or read every user's session. It therefore has a user
+    of its own, ``tools``. The check attempts each forbidden operation (:func:`tool_worker_redis_probes`), and logs
+    whether Redis refused it.
 
-    It runs wherever the tool worker does, docker-compose included, whose Redis defines the same user.
+    The check also runs in docker-compose, whose Redis defines the same user.
 
-    :returns: True if the tool worker reads its own queue, and every probe is refused.
+    :returns: True if the tool worker can read its own queue, and Redis refused every probe.
     """
     username = smarter_settings.subsystem_redis_username
     if not username:
@@ -580,21 +621,20 @@ def check_tool_worker_redis() -> bool:
 
 def log_tool_worker_readiness(results: dict[str, bool], tasks: Sequence[str], queue: str) -> bool:
     """
-    Sum up the tool worker's startup checks on one last line: ready to run tool calls, or not.
+    Summarize the tool worker's startup checks in one final log line.
 
-    Each check logs its own lines; this says what they add up to, so that a pod's log ends with one line
-    that an operator can look for. It names what the worker runs and where it takes it from, read from the
-    worker itself, not from its settings: the tasks left in its registry after
-    :func:`smarter.lib.celery_conf.restrict_worker_tasks`, and the queue it consumes.
+    Each check logs lines of its own. The summary gives an operator a single line to search for. It names the tasks that
+    the worker runs and the queue that it consumes. The tasks come from the worker's own registry, after
+    :func:`smarter.lib.celery_conf.restrict_worker_tasks` has removed the others, rather than from the settings.
 
-    Outside Kubernetes, :func:`check_tool_worker_isolation` checks nothing and passes, so the line says that
-    the isolation wasn't checked, rather than claim it.
+    Outside Kubernetes, :func:`check_tool_worker_isolation` is skipped, and the summary states that the isolation was
+    not checked.
 
-    :param results: Each check's result, by name, from :func:`run_startup_checks`. Empty when the checks
-        didn't run (the unit tests, or a worker but the first), and then nothing is logged.
-    :param tasks: The tasks that the worker runs.
-    :param queue: The queue that it consumes.
-    :returns: True if every check passed.
+    :param results: The result of each check, by name, from :func:`run_startup_checks`. If it is empty, because the
+        checks did not run, nothing is logged.
+    :param tasks: The names of the tasks that the worker runs.
+    :param queue: The name of the queue that the worker consumes.
+    :returns: True if the checks ran and all of them passed.
     """
     if not results:
         return False
@@ -635,31 +675,32 @@ def log_tool_worker_readiness(results: dict[str, bool], tasks: Sequence[str], qu
 # the lists, and the runner
 # ------------------------------------------------------------------------------
 WEB_SERVER_CHECKS: tuple[StartupCheck, ...] = (check_database, check_cache, check_broker, check_kubernetes)
-"""The web server's checks."""
+"""The checks of the web server, which uses the database, the cache, the Celery broker and Kubernetes."""
 
 WORKER_CHECKS: tuple[StartupCheck, ...] = (check_database, check_cache, check_kubernetes)
-"""A Celery worker's checks.
+"""The checks of an ordinary Celery worker.
 
-Celery checks its own broker.
+The broker is not among them, because Celery verifies it itself.
 """
 
 TOOL_WORKER_CHECKS: tuple[StartupCheck, ...] = (check_tool_worker_isolation, check_tool_worker_redis)
-"""The tool worker's checks.
+"""
+The checks of the tool worker, which verify that it cannot reach what it must not.
 
-It has no database, and its pods never reach Kubernetes.
+It has no access to the database and Kubernetes, so the checks of the other servers do not apply to it.
 """
 
 
 def run_startup_checks(checks: Sequence[StartupCheck]) -> dict[str, bool]:
     """
-    Run self-checks once per server, each of which logs its own result.
+    Run a list of startup checks, in the first of the server's worker processes only.
 
-    An error in a check is logged by its type, and counts as a failure, so that no check can keep
-    the server from starting.
+    A check that raises an exception is logged by :func:`error_description`, and counts as failed, so that no check can
+    prevent the server from starting.
 
     :param checks: The checks, e.g. :data:`WEB_SERVER_CHECKS`.
-    :returns: Whether each check passed, by its name; empty in the unit tests, and in every
-        worker of a server but the first.
+    :returns: Whether each check passed, by the name of its function. The dict is empty if the checks did not run, i.e.
+        in the unit tests and in every worker process but the first.
     """
     results: dict[str, bool] = {}
     if running_unit_tests():
@@ -679,16 +720,16 @@ def run_startup_checks(checks: Sequence[StartupCheck]) -> dict[str, bool]:
 
 def run_worker_startup_checks(tasks: Sequence[str]) -> dict[str, bool]:
     """
-    Check what a Celery worker depends on, once, when it starts.
+    Run the startup checks of a Celery worker, which depend on the kind of worker.
 
-    Every worker but the tool worker checks its database, cache and Kubernetes cluster
-    (:data:`WORKER_CHECKS`). The tool worker (``smarter_settings.database_unavailable``) checks its isolation (ADR-038)
-    and its Redis user (ADR-030), then logs one line that sums them up, with the tasks that it runs.
-    :func:`smarter.lib.celery_conf.restrict_worker_tasks` has already left only its own in the registry. The receiver
-    of :data:`smarter.lib.celery_conf.worker_starting` calls it.
+    A worker that has no database access (``smarter_settings.database_unavailable``) is the tool worker or the Extension
+    worker. It runs :data:`TOOL_WORKER_CHECKS`, and then logs a summary with :func:`log_tool_worker_readiness`. Every
+    other worker runs :data:`WORKER_CHECKS`.
+
+    The receiver of :data:`smarter.lib.celery_conf.worker_starting` calls this function when the worker starts.
 
     :param tasks: The names of the tasks that the worker runs, without Celery's own.
-    :returns: Whether each check passed, by its name, as :func:`run_startup_checks` returns them.
+    :returns: Whether each check passed, by name, as :func:`run_startup_checks` returns them.
     """
     if not smarter_settings.database_unavailable:
         results = run_startup_checks(WORKER_CHECKS)

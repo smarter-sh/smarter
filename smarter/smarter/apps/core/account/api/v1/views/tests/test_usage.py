@@ -1,4 +1,4 @@
-"""Test the REST api's token usage, :mod:`smarter.apps.core.account.api.v1.views.usage`."""
+"""Test the REST API's token usage endpoint, :mod:`smarter.apps.core.account.api.v1.views.usage`."""
 
 from http import HTTPStatus
 
@@ -15,7 +15,13 @@ URL = "/api/v1/accounts/usage/"
 
 
 class TestTokenUsageView(OpenApiResponseMixin, ApiV1TestBase):
-    """Test GET /api/v1/accounts/usage/, with an api key."""
+    """
+    Test ``GET /api/v1/accounts/usage/``, which returns a user's token usage over a window of time.
+
+    The tests request each window of :class:`TokenUsageWindow`, the default window and an unknown one, authenticated
+    with the admin user's API key. The series are cached, so :meth:`setUp` registers the invalidation of each one. The
+    responses are checked against the OpenAPI document.
+    """
 
     def setUp(self):
         super().setUp()

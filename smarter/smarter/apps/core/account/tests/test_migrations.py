@@ -13,6 +13,13 @@ PACKAGE = "smarter.apps.core.account.migrations"
 
 
 class TestMigrations(SmarterTestBase):
+    """
+    Test that each migration of the account app imports, that none is missing, and what two of them change.
+
+    The two are the data migrations 0015, which makes the root account share with every account, and 0017, which demotes
+    the superusers of other accounts.
+    """
+
     def test_migrations_import(self):
         package = importlib.import_module(PACKAGE)
         # Django's migration loader skips packages, e.g. migrations/utils, which holds code that migrations run.
@@ -28,7 +35,7 @@ class TestMigrations(SmarterTestBase):
                 self.assertTrue(issubclass(module.Migration, Migration))
 
     def test_root_account_shares_with_everyone(self):
-        """Test 0015 on a database whose root shares nothing, and its reverse."""
+        """Migration 0015 makes a root that shares nothing share with every account, and its reverse undoes that."""
         # pylint: disable=C0415
         from django.apps import apps
 
@@ -48,7 +55,7 @@ class TestMigrations(SmarterTestBase):
         self.assertEqual(Account.objects.get(pk=root.pk).share_scope_id, root.pk)  # type: ignore[attr-defined]
 
     def test_demote_account_superusers(self):
-        """Test 0017: a superuser outside the Smarter account is demoted to its accounts' administrator."""
+        """Migration 0017 makes a superuser outside the Smarter account an administrator of their accounts."""
         # pylint: disable=C0415
         from django.apps import apps
         from django.contrib.auth.models import User

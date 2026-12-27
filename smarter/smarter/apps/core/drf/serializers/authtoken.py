@@ -1,4 +1,13 @@
-"""The serializer of API keys, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`, for the web console's list api."""
+"""
+The serializer of API keys, which produces the rows of the web console's API key list.
+
+The list shows a user which keys exist, what each is for, whether it is active, and when it was last used and expires.
+:class:`SmarterAuthTokenSerializer` defines what such a row contains, and just as importantly what it doesn't: neither
+the digest nor any part of the token is in it, so a list that is sent to a browser never exposes a credential.
+
+The views in :mod:`smarter.apps.core.drf.views.listview.api` use it. The API key manager, which also shows usage and
+budgets, builds its responses from :mod:`smarter.apps.core.drf.api.web.contract` instead.
+"""
 
 from rest_framework import serializers
 
@@ -23,9 +32,14 @@ __all__ = [
 
 class SmarterAuthTokenSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Serializer of the SmarterAuthToken model, with its owner's user profile and manifest url.
+    Converts an API key into a row of the web console's list, with its owner's profile and the URL of its manifest.
 
-    A token has no integer id, so ``id`` is its ``key_id``, a string.
+    The list view creates one for the keys of each page, and the clone and rename views return the changed key in the
+    same form.
+
+    An API key has no integer id. Its primary key is the digest of its token, which must not leave the server, so ``id``
+    is the key's public ``key_id``, a string. ``expires_at`` is the model's ``expiry`` under the name that the API key
+    manager also uses, and is null for a key that never expires.
     """
 
     user_profile = UserProfileSerializer()

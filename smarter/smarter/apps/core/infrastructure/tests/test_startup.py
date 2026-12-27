@@ -1,9 +1,9 @@
 """
 Test :mod:`smarter.apps.core.infrastructure.startup`.
 
-Nothing reaches the cluster, the internet or the instance metadata service: the facade is replaced
-with fakes, so kubectl never runs, and connections are faked with :func:`fake_can_connect`. The
-database and cache checks use the test stack's own database and Redis.
+Nothing reaches the cluster, the internet or the instance metadata service: the ``infrastructure`` facade is replaced
+with fakes, so ``kubectl`` never runs, and connections are simulated with :func:`fake_can_connect`. The database, cache
+and Redis ACL tests use the test stack's own database and Redis.
 """
 
 import os
@@ -78,12 +78,12 @@ POD_ENVIRONMENT = {
 
 def kubectl_service(ready: bool, configured: bool, reason: Optional[str] = None) -> Mock:
     """
-    A stand-in for :class:`KubectlKubernetesService`, which isinstance() accepts, and which never runs kubectl.
+    Return a mock of ``KubectlKubernetesService``, which passes ``isinstance()`` and never runs ``kubectl``.
 
-    :param ready: What its ``ready`` says.
-    :param configured: What its ``configured`` says.
-    :param reason: What its ``namespace_unverified_reason`` says.
-    :returns: The stand-in.
+    :param ready: The value of its ``ready``.
+    :param configured: The value of its ``configured``.
+    :param reason: The value of its ``namespace_unverified_reason``.
+    :returns: The mock.
     """
     service = Mock(spec=KubectlKubernetesService)
     service.ready = ready
@@ -95,9 +95,9 @@ def kubectl_service(ready: bool, configured: bool, reason: Optional[str] = None)
 
 def fake_can_connect(reachable: set[tuple[str, int]]):
     """
-    A replacement for can_connect() that reaches only these addresses, without a connection.
+    Return a replacement for ``can_connect()`` that opens no connection.
 
-    :param reachable: The host and port of each address that connects.
+    :param reachable: The host and port of each address that can be reached.
     :returns: The replacement.
     """
 
@@ -108,15 +108,21 @@ def fake_can_connect(reachable: set[tuple[str, int]]):
 
 
 class TestCheckKubernetes(SmarterTestBase):
-    """Check_kubernetes() logs whether the cluster is ready, and what to check when it isn't."""
+    """
+    Test the startup check that reports whether the server can use its Kubernetes cluster.
+
+    If the cluster is ready, the check logs which credentials it uses. Otherwise it logs a warning that names the cause
+    and what to verify: the kubeconfig, the credentials or the namespace. The Kubernetes service is a mock from
+    :func:`kubectl_service`, or the in-memory service, and :meth:`check` installs it.
+    """
 
     def check(self, kubernetes, in_cluster: bool = False) -> bool:
         """
-        Run check_kubernetes() with this Kubernetes service.
+        Run ``check_kubernetes()`` with this Kubernetes service.
 
         :param kubernetes: The service that the facade returns.
         :param in_cluster: Whether the process runs in a pod with a ServiceAccount token.
-        :returns: What check_kubernetes() returned.
+        :returns: The result of the check.
         """
         facade = SimpleNamespace(kubernetes=kubernetes)
         server = None
@@ -130,7 +136,7 @@ class TestCheckKubernetes(SmarterTestBase):
         return result
 
     def test_ready_in_a_pod(self):
-        """A ready cluster is logged at INFO, with the ServiceAccount and the namespace."""
+        """A ready cluster is logged as info, with the ServiceAccount and the namespace."""
         with self.assertLogs(MODULE, level="INFO") as captured:
             self.assertTrue(self.check(kubectl_service(ready=True, configured=True), in_cluster=True))
         record = captured.records[0]
@@ -139,7 +145,7 @@ class TestCheckKubernetes(SmarterTestBase):
         self.assertIn(smarter_settings.environment_namespace, record.getMessage())
 
     def test_not_configured(self):
-        """A kubeconfig that the provider couldn't write is a WARNING that says what to check."""
+        """If the kubeconfig could not be written, a warning recommends checking the cloud credentials."""
         with self.assertLogs(MODULE, level="WARNING") as captured:
             self.assertFalse(self.check(kubectl_service(ready=False, configured=False)))
         message = captured.records[0].getMessage()
@@ -147,7 +153,7 @@ class TestCheckKubernetes(SmarterTestBase):
         self.assertIn("Check the cloud credentials", message)
 
     def test_namespace_missing(self):
-        """A configured kubectl that can't read the namespace is a WARNING that names it, and RBAC."""
+        """If the namespace cannot be read, a warning names it and the permissions to check."""
         with self.assertLogs(MODULE, level="WARNING") as captured:
             self.assertFalse(self.check(kubectl_service(ready=False, configured=True), in_cluster=True))
         message = captured.records[0].getMessage()
@@ -156,7 +162,7 @@ class TestCheckKubernetes(SmarterTestBase):
         self.assertIn("ClusterRole", message)
 
     def test_refused_credentials(self):
-        """When kubectl's stderr named the cause, the WARNING names it too, and not a missing namespace (#1105)."""
+        """A cause that ``kubectl`` reported is in the warning, instead of a missing namespace (#1105)."""
         reason = "the cluster refused kubectl's credentials (Unauthorized), so it could not read the namespace x"
         with self.assertLogs(MODULE, level="WARNING") as captured:
             self.assertFalse(self.check(kubectl_service(ready=False, configured=True, reason=reason), in_cluster=True))
@@ -166,7 +172,7 @@ class TestCheckKubernetes(SmarterTestBase):
         self.assertNotIn("does not exist", message)
 
     def test_not_configured_is_read_once(self):
-        """Kubectl that isn't configured tries to write the kubeconfig on each read, so it is read once, and ready isn't."""
+        """``configured`` is read once, because each read tries to write the kubeconfig, and ``ready`` is not read."""
         kubernetes = Mock(spec=KubectlKubernetesService)
         kubernetes.provider_name = "aws"
         configured = PropertyMock(return_value=False)
@@ -179,25 +185,25 @@ class TestCheckKubernetes(SmarterTestBase):
         ready.assert_not_called()
 
     def test_other_service_not_ready(self):
-        """A service other than kubectl's, e.g. the in-memory one, is named by its provider."""
+        """A service that does not use ``kubectl``, e.g. the in-memory one, is named by its provider."""
         with self.assertLogs(MODULE, level="WARNING") as captured:
             self.assertFalse(self.check(InMemoryKubernetesService(ready=False)))
         self.assertIn("memory Kubernetes service is not ready", captured.records[0].getMessage())
 
     def test_other_service_ready(self):
-        """The in-memory service, when ready, is logged at INFO like any other."""
+        """The in-memory service is logged as info if it is ready."""
         with self.assertLogs(MODULE, level="INFO"):
             self.assertTrue(self.check(InMemoryKubernetesService(ready=True)))
 
     def test_kubernetes_credentials(self):
-        """Kubectl authenticates with the pod's ServiceAccount in a pod, and with the kubeconfig elsewhere."""
+        """The credentials are the pod's ServiceAccount in a pod, and the kubeconfig elsewhere."""
         with patch(f"{MODULE}.in_cluster_server", return_value="https://10.0.0.1:443"):
             self.assertEqual(kubernetes_credentials(), "the pod's ServiceAccount")
         with patch(f"{MODULE}.in_cluster_server", return_value=None):
             self.assertEqual(kubernetes_credentials(), "the kubeconfig")
 
     def test_kubernetes_problem(self):
-        """The problem is the kubeconfig when kubectl isn't configured, otherwise the namespace."""
+        """The problem is the kubeconfig if ``kubectl`` is not configured, and otherwise the namespace."""
         not_configured = kubernetes_problem(False, "the kubeconfig", "smarter-local")
         self.assertIn("could not write the kubeconfig", not_configured)
         no_namespace = kubernetes_problem(True, "the kubeconfig", "smarter-local")
@@ -207,10 +213,16 @@ class TestCheckKubernetes(SmarterTestBase):
 
 
 class TestDependencyChecks(SmarterTestBase):
-    """The database, cache and broker checks: the real ones of the test stack, and faked failures."""
+    """
+    Test the startup checks of the database, the cache and the message broker.
+
+    Each check logs that its dependency can be reached, or a warning that describes the error, and never logs a
+    password. The checks that succeed use the real database and Redis of the test stack, except that the broker's
+    connection is a mock. Failures are simulated with patches.
+    """
 
     def test_database(self):
-        """The test stack's database answers, which is logged without credentials."""
+        """The test stack's database is reachable, and its password is not logged."""
         with self.assertLogs(MODULE, level="INFO") as captured:
             self.assertTrue(check_database())
         message = captured.records[0].getMessage()
@@ -218,7 +230,7 @@ class TestDependencyChecks(SmarterTestBase):
         self.assertNotIn(str(smarter_settings.subsystem_sql_password), message)
 
     def test_database_unreachable(self):
-        """An unreachable database is a WARNING with the error's code, not its message, which names hosts and users."""
+        """A warning contains the database error's code, but not its message, which names hosts and users."""
         error = OperationalError(2003, "Can't connect to MySQL server on 'private-host'")
         with patch(f"{MODULE}.connection.cursor", side_effect=error):
             with self.assertLogs(MODULE, level="WARNING") as captured:
@@ -228,7 +240,7 @@ class TestDependencyChecks(SmarterTestBase):
         self.assertNotIn("private-host", message)
 
     def test_cache(self):
-        """The test stack's Redis stores and returns a value; its url is logged with the password masked."""
+        """The test stack's Redis stores and returns a value, and its password is masked in the log."""
         with self.assertLogs(MODULE, level="INFO") as captured:
             self.assertTrue(check_cache())
         message = captured.records[0].getMessage()
@@ -236,14 +248,14 @@ class TestDependencyChecks(SmarterTestBase):
         self.assertNotIn(":smarter@", message)
 
     def test_cache_unreachable(self):
-        """A cache that raises is a WARNING."""
+        """A cache that raises an error is logged as a warning."""
         with patch(f"{MODULE}.lazy_cache.set", side_effect=ConnectionError("refused")):
             with self.assertLogs(MODULE, level="WARNING") as captured:
                 self.assertFalse(check_cache())
         self.assertIn("ConnectionError", captured.records[0].getMessage())
 
     def test_cache_loses_the_value(self):
-        """A cache that stores nothing, e.g. a dummy backend, is a WARNING."""
+        """A cache that does not return the stored value, e.g. a dummy backend, is logged as a warning."""
         with (
             patch(f"{MODULE}.lazy_cache.set"),
             patch(f"{MODULE}.lazy_cache.get", return_value=None),
@@ -253,7 +265,7 @@ class TestDependencyChecks(SmarterTestBase):
         self.assertIn("did not return the value", captured.records[0].getMessage())
 
     def test_broker(self):
-        """A broker that connects is logged at INFO, with its password masked."""
+        """A broker that can be reached is logged with its password masked."""
         broker = MagicMock()
         with patch("smarter.lib.celery_conf.APP.connection_for_write", return_value=broker):
             with self.assertLogs(MODULE, level="INFO") as captured:
@@ -262,7 +274,7 @@ class TestDependencyChecks(SmarterTestBase):
         self.assertNotIn(":smarter@", captured.records[0].getMessage())
 
     def test_broker_unreachable(self):
-        """A broker that doesn't connect is a WARNING: the web server can't send tasks."""
+        """If the broker cannot be reached, a warning states that tasks cannot be sent."""
         with patch("smarter.lib.celery_conf.APP.connection_for_write", side_effect=ConnectionError("refused")):
             with self.assertLogs(MODULE, level="WARNING") as captured:
                 self.assertFalse(check_broker())
@@ -270,16 +282,23 @@ class TestDependencyChecks(SmarterTestBase):
 
 
 class TestToolWorkerIsolation(SmarterTestBase):
-    """Check_tool_worker_isolation() reports, as an ERROR, each way the tool worker could reach what ADR-038 forbids."""
+    """
+    Test the startup check that verifies that the tool worker is isolated from the platform.
+
+    The tool worker runs code that other people supply, so it must have no credentials, no Kubernetes token, and no
+    access to the Kubernetes API or to the metadata service that provides the node's AWS role (ADR-038). The check logs
+    an error for each of these that it finds. The environment is replaced, and connections are simulated with
+    :func:`fake_can_connect`: see :meth:`check`.
+    """
 
     def check(self, environment: dict[str, str], reachable: set[tuple[str, int]], token: bool = False) -> bool:
         """
-        Run the check in this environment, reaching only these addresses.
+        Run ``check_tool_worker_isolation()`` in this environment.
 
-        :param environment: The process's whole environment.
-        :param reachable: The addresses that connect.
+        :param environment: The complete environment of the process.
+        :param reachable: The addresses that can be reached.
         :param token: Whether a ServiceAccount token is mounted.
-        :returns: What check_tool_worker_isolation() returned.
+        :returns: The result of the check.
         """
         server = None
         if token:
@@ -293,7 +312,7 @@ class TestToolWorkerIsolation(SmarterTestBase):
         return result
 
     def test_not_in_a_pod(self):
-        """Docker-compose has no network policies, so outside a pod nothing is checked, and nothing connects."""
+        """Outside a pod there are no network policies, so nothing is checked and no connection is attempted."""
         with patch(f"{MODULE}.can_connect") as connect:
             with self.assertLogs(MODULE, level="INFO") as captured:
                 self.assertTrue(self.check({}, set()))
@@ -301,7 +320,7 @@ class TestToolWorkerIsolation(SmarterTestBase):
         self.assertIn("not checked outside Kubernetes", captured.records[0].getMessage())
 
     def test_isolated(self):
-        """Only the internet reaches: each removed capability is confirmed absent on a line of its own, at INFO."""
+        """If only the internet can be reached, each absent capability is confirmed on its own line."""
         with self.assertLogs(MODULE, level="INFO") as captured:
             self.assertTrue(self.check(POD_ENVIRONMENT, {INTERNET_HOST}))
         levels = {record.levelname for record in captured.records}
@@ -320,13 +339,13 @@ class TestToolWorkerIsolation(SmarterTestBase):
             self.assertIn(start, message)
 
     def test_a_breach_is_summed_up(self):
-        """After a breach, the last line says that the tool worker is not isolated."""
+        """After a violation, the last line states that the tool worker is not isolated."""
         with self.assertLogs(MODULE, level="ERROR") as captured:
             self.assertFalse(self.check(POD_ENVIRONMENT, {INTERNET_HOST, INSTANCE_METADATA_SERVICE}))
         self.assertIn("is NOT isolated", captured.records[-1].getMessage())
 
     def test_reaches_the_metadata_service(self):
-        """Reaching the instance metadata service, which hands out the node's role, is an ERROR."""
+        """Access to the instance metadata service, which provides the node's role, is logged as an error."""
         reachable = {INTERNET_HOST, INSTANCE_METADATA_SERVICE}
         with self.assertLogs(MODULE, level="ERROR") as captured:
             self.assertFalse(self.check(POD_ENVIRONMENT, reachable))
@@ -335,14 +354,14 @@ class TestToolWorkerIsolation(SmarterTestBase):
         self.assertIn("smarter-tools-egress", message)
 
     def test_reaches_the_kubernetes_api(self):
-        """Reaching the Kubernetes api is an ERROR."""
+        """Access to the Kubernetes API is logged as an error."""
         reachable = {INTERNET_HOST, KUBERNETES_API}
         with self.assertLogs(MODULE, level="ERROR") as captured:
             self.assertFalse(self.check(POD_ENVIRONMENT, reachable))
         self.assertIn("the Kubernetes api", captured.records[0].getMessage())
 
     def test_has_credentials(self):
-        """A credential in the environment is an ERROR that names the variable, never its value."""
+        """A credential in the environment is logged as an error, with the variable's name but not its value."""
         environment = {**POD_ENVIRONMENT, "SMARTER_SUBSYSTEM_SQL_PASSWORD": "value-that-must-not-be-logged"}
         with self.assertLogs(MODULE, level="ERROR") as captured:
             self.assertFalse(self.check(environment, {INTERNET_HOST}))
@@ -351,19 +370,19 @@ class TestToolWorkerIsolation(SmarterTestBase):
         self.assertNotIn("value-that-must-not-be-logged", message)
 
     def test_has_a_service_account_token(self):
-        """A mounted ServiceAccount token is an ERROR."""
+        """A mounted ServiceAccount token is logged as an error."""
         with self.assertLogs(MODULE, level="ERROR") as captured:
             self.assertFalse(self.check(POD_ENVIRONMENT, {INTERNET_HOST}, token=True))
         self.assertIn("automountServiceAccountToken", captured.records[0].getMessage())
 
     def test_no_internet(self):
-        """No internet is a WARNING, not a breach: the tool worker is still isolated."""
+        """Without the internet, a warning is logged, but the tool worker is still isolated."""
         with self.assertLogs(MODULE, level="WARNING") as captured:
             self.assertTrue(self.check(POD_ENVIRONMENT, set()))
         self.assertIn("can't reach the internet", captured.records[0].getMessage())
 
     def test_forbidden_targets(self):
-        """The Kubernetes api is a target only in a pod, which has its address in the environment."""
+        """The Kubernetes API is checked only in a pod, whose environment contains its address."""
         with patch.dict(os.environ, POD_ENVIRONMENT, clear=True):
             targets = tool_worker_forbidden_targets()
         addresses = [(host, port) for _, host, port in targets]
@@ -373,7 +392,7 @@ class TestToolWorkerIsolation(SmarterTestBase):
         self.assertEqual(len(targets), 1)
 
     def test_credential_variables(self):
-        """Credentials are found by name, empty ones are ignored, and Redis's urls are allowed."""
+        """Credentials are recognized by name, except for empty variables and those of the worker's own Redis user."""
         environment = {
             **POD_ENVIRONMENT,
             "AWS_ACCESS_KEY_ID": "x",
@@ -391,15 +410,21 @@ class TestToolWorkerIsolation(SmarterTestBase):
 
 
 class TestRunStartupChecks(SmarterTestBase):
-    """Run_startup_checks() runs each check once per server, and never raises."""
+    """
+    Test the function that runs a list of startup checks when a server starts.
+
+    Only the first of the server's processes runs the checks, so that the results are logged once. A check that raises
+    an exception counts as failed, and never prevents the server from starting. In the unit tests, the function runs
+    nothing, so :meth:`run_checks` patches that condition.
+    """
 
     def run_checks(self, checks, first: bool = True) -> dict[str, bool]:
         """
-        Run checks as a server's worker would, outside the unit tests.
+        Run checks as a server's process would, outside the unit tests.
 
         :param checks: The checks.
-        :param first: Whether this process is its server's first worker.
-        :returns: What run_startup_checks() returned.
+        :param first: Whether this is the first process of its server.
+        :returns: The result of each check, by name.
         """
         with (
             patch(f"{MODULE}.running_unit_tests", return_value=False),
@@ -420,7 +445,7 @@ class TestRunStartupChecks(SmarterTestBase):
         self.assertEqual(self.run_checks([passes, fails]), {"passes": True, "fails": False})
 
     def test_an_error_is_a_failure_logged_by_type(self):
-        """An error in a check never keeps the server from starting, and its message, which can hold an arn, isn't logged."""
+        """A check that raises an error has failed, and only the error's type is logged, not its message."""
 
         def raises() -> bool:
             raise RuntimeError("arn:aws:eks:ca-central-1:000000000000:cluster/x")
@@ -433,19 +458,19 @@ class TestRunStartupChecks(SmarterTestBase):
         self.assertNotIn("arn:aws", message)
 
     def test_once_per_server(self):
-        """Only the first of a server's workers checks."""
+        """Only the first process of a server runs the checks."""
         check = Mock(return_value=True, __name__="check")
         self.assertEqual(self.run_checks([check], first=False), {})
         check.assert_not_called()
 
     def test_not_in_the_unit_tests(self):
-        """The unit tests never check, so that nothing reaches the cluster."""
+        """The checks do not run in the unit tests, so that nothing reaches the cluster."""
         check = Mock(return_value=True, __name__="check")
         self.assertEqual(run_startup_checks([check]), {})
         check.assert_not_called()
 
     def test_the_lists(self):
-        """Every server but the tool worker checks the database, cache and Kubernetes; only the web server the broker."""
+        """Each kind of server has its own checks: only the web server checks the broker."""
         for checks in (WEB_SERVER_CHECKS, WORKER_CHECKS):
             for check in (check_database, check_cache, check_kubernetes):
                 self.assertIn(check, checks)
@@ -455,17 +480,22 @@ class TestRunStartupChecks(SmarterTestBase):
 
 
 class TestHelpers(SmarterTestBase):
-    """Error_description() and can_connect()."""
+    """
+    Test the functions on which the startup checks rely.
+
+    ``error_description()`` describes an error without its message, which can contain a host or a user name.
+    ``can_connect()`` determines whether an address can be reached, and closes the connection. Sockets are patched.
+    """
 
     def test_error_description(self):
-        """An error is described by its type, and its numeric code if it has one, never its message."""
+        """An error is described by its type and its numeric code, if it has one, and never by its message."""
         self.assertEqual(
             error_description(OperationalError(1045, "Access denied for user 'someone'")), "OperationalError 1045"
         )
         self.assertEqual(error_description(RuntimeError("private")), "RuntimeError")
 
     def test_can_connect(self):
-        """A connection that opens is True, and is closed; one that fails is False."""
+        """A connection that succeeds returns True and is closed, and one that fails returns False."""
         with patch(f"{MODULE}.socket.create_connection") as create:
             self.assertTrue(can_connect("example.com", 443, timeout=1.0))
         create.assert_called_once_with(("example.com", 443), timeout=1.0)
@@ -476,9 +506,9 @@ class TestHelpers(SmarterTestBase):
 
 def with_redis_username(username):
     """
-    Patch the settings' Redis username.
+    Patch the Redis username in the settings.
 
-    The settings are frozen, so their class is patched.
+    The settings cannot be changed, so their class is patched.
 
     :param username: The username, or None for the default user.
     :returns: The patch, as a context manager.
@@ -491,9 +521,9 @@ def with_redis_username(username):
 
 def in_the_extension_worker():
     """
-    Patch the settings so that this process looks like the Extension worker: no database, the Extensions queue.
+    Patch the settings to be those of the Extension worker, which has no database and its own queue.
 
-    The settings are frozen, so their class is patched.
+    The settings cannot be changed, so their class is patched.
 
     :returns: The patches, as one context manager.
     """
@@ -515,10 +545,10 @@ def in_the_extension_worker():
 
 def refusing_client(allowed_queue: str) -> MagicMock:
     """
-    A stand-in Redis client that refuses every probe, as the tools user's ACL does, and reads one queue.
+    Return a mock Redis client that refuses everything except the length of one queue, as a worker's ACL does.
 
-    :param allowed_queue: The queue whose length it returns.
-    :returns: The stand-in.
+    :param allowed_queue: The queue whose length can be read.
+    :returns: The mock.
     """
     client = MagicMock()
 
@@ -534,10 +564,16 @@ def refusing_client(allowed_queue: str) -> MagicMock:
 
 
 class TestToolWorkerRedis(SmarterTestBase):
-    """Check_tool_worker_redis() confirms that the tool worker's Redis user reaches only its own keys."""
+    """
+    Test the startup check that verifies that the tool worker has only limited access to Redis.
+
+    Redis also contains the sessions and the queues of the other workers, so the tool worker connects as a user who may
+    access only its own keys. The check attempts several forbidden operations, called probes, and logs an error for each
+    one that Redis allows. The Redis client is a mock from :func:`refusing_client`.
+    """
 
     def test_breaches(self):
-        """A refused probe is no breach; one that is allowed, or that can't be checked, is."""
+        """A probe is a violation if Redis allows it, or if it cannot be checked, but not if Redis refuses it."""
 
         def refused():
             raise NoPermissionError("NOPERM")
@@ -551,13 +587,13 @@ class TestToolWorkerRedis(SmarterTestBase):
         self.assertEqual(breaches, ["allowed", "lost"])
 
     def test_default_user_is_a_breach(self):
-        """Without a username, the tool worker would be Redis's default user."""
+        """Without a username, the tool worker would be Redis's default user, so the check fails."""
         with with_redis_username(None), self.assertLogs(MODULE, level="ERROR") as captured:
             self.assertFalse(check_tool_worker_redis())
         self.assertIn("default user", "\n".join(captured.output))
 
     def test_every_probe_refused(self):
-        """The tools user reads its own queue, and is refused every probe."""
+        """The check passes if the ``tools`` user can read its own queue, and every probe is refused."""
         tools_queue = smarter_settings.app_tools_tasks_celery_task_queue
         client = refusing_client(tools_queue)
         with (
@@ -574,7 +610,7 @@ class TestToolWorkerRedis(SmarterTestBase):
         self.assertIn("Redis user tools can't list the keys.", output)
 
     def test_an_allowed_probe_is_logged(self):
-        """A probe that Redis allows is an ERROR, named."""
+        """A probe that Redis allows is logged as an error that names what can be read."""
         tools_queue = smarter_settings.app_tools_tasks_celery_task_queue
         client = refusing_client(tools_queue)
         client.exists.side_effect = None
@@ -590,7 +626,7 @@ class TestToolWorkerRedis(SmarterTestBase):
         self.assertIn("RedBeat's schedule", output)
 
     def test_own_queue_unreadable(self):
-        """A user that can't read its own queue runs no tool call."""
+        """The check fails if the user cannot read its own queue, because it could run no tool call."""
         client = refusing_client("another queue")
         with (
             with_redis_username(RedisAclUsers.TOOL_WORKER),
@@ -601,7 +637,7 @@ class TestToolWorkerRedis(SmarterTestBase):
         self.assertIn("can't read its own queue", "\n".join(captured.output))
 
     def test_redis_client(self):
-        """The client has the startup checks' timeout, and the url's database."""
+        """The client has the database of the URL, and the timeout of the startup checks."""
         client = redis_client("redis://:pw@smarter-redis:6379/2")
         kwargs = client.connection_pool.connection_kwargs
         self.assertEqual(kwargs["db"], 2)
@@ -609,13 +645,19 @@ class TestToolWorkerRedis(SmarterTestBase):
 
 
 class TestToolWorkerReadiness(SmarterTestBase):
-    """The line that ends the tool worker's startup checks, from log_tool_worker_readiness(), sums them up."""
+    """
+    Test the last line that the tool worker logs when it starts, which summarizes its startup checks.
+
+    An operator learns from this one line whether the worker is correctly configured, which tasks it runs and from which
+    queue. The line claims only what was checked. Each test passes the results of the checks to
+    ``log_tool_worker_readiness()``, and patches the environment to be inside or outside a pod.
+    """
 
     TASKS = ["smarter.apps.llmtool.tasks.run_tool_call"]
     QUEUE = "tools_celery_task_queue"
 
     def test_every_check_passed(self):
-        """One INFO line: correctly configured, with what it runs and where it takes it from."""
+        """If every check passed, one line states the worker's tasks, its queue and its isolation."""
         results = {"check_tool_worker_isolation": True, "check_tool_worker_redis": True}
         with (
             patch.dict(os.environ, POD_ENVIRONMENT, clear=True),
@@ -632,7 +674,7 @@ class TestToolWorkerReadiness(SmarterTestBase):
         self.assertIn("It is isolated (ADR-038)", message)
 
     def test_the_extension_worker(self):
-        """The Extension worker names itself, and what it runs: Extensions' code, a process per call (issue #1077)."""
+        """The line of the Extension worker names that worker and describes its own task (#1077)."""
         results = {"check_tool_worker_isolation": True, "check_tool_worker_redis": True}
         with (
             in_the_extension_worker(),
@@ -648,7 +690,7 @@ class TestToolWorkerReadiness(SmarterTestBase):
         self.assertIn("from extensions_celery_task_queue", message)
 
     def test_outside_kubernetes_isolation_is_not_claimed(self):
-        """In docker-compose the isolation check checks nothing, so the line says so."""
+        """Outside Kubernetes, the line states that the isolation was not checked."""
         results = {"check_tool_worker_isolation": True, "check_tool_worker_redis": True}
         with patch.dict(os.environ, {}, clear=True), self.assertLogs(MODULE, level="INFO") as captured:
             log_tool_worker_readiness(results, self.TASKS, self.QUEUE)
@@ -657,7 +699,7 @@ class TestToolWorkerReadiness(SmarterTestBase):
         self.assertIn("Its isolation (ADR-038) is checked only in Kubernetes", message)
 
     def test_a_check_failed(self):
-        """An ERROR naming each failed check, and never a claim that it is correctly configured."""
+        """If a check failed, the line is an error that names it."""
         results = {"check_tool_worker_isolation": True, "check_tool_worker_redis": False}
         with self.assertLogs(MODULE, level="INFO") as captured:
             self.assertFalse(log_tool_worker_readiness(results, self.TASKS, self.QUEUE))
@@ -668,7 +710,7 @@ class TestToolWorkerReadiness(SmarterTestBase):
         self.assertIn("check_tool_worker_redis", record.getMessage())
 
     def test_nothing_when_the_checks_did_not_run(self):
-        """The unit tests, and every worker but the first, run no checks, and so claim nothing."""
+        """If no checks ran, nothing is logged."""
         with patch(f"{MODULE}.logger") as logger:
             self.assertFalse(log_tool_worker_readiness({}, self.TASKS, self.QUEUE))
         logger.info.assert_not_called()
@@ -677,17 +719,18 @@ class TestToolWorkerReadiness(SmarterTestBase):
 
 def assert_cache_results_caches(test: SmarterTestBase, username: str, password: str, suffix: str) -> None:
     """
-    Run a @cache_results function as a restricted worker does, and check that its second call is a cache hit.
+    Check that a restricted worker can cache the results of a function with ``@cache_results``.
 
-    It sets cache-results' CACHE_RESULTS_CACHE as the Helm chart's smarter.toolWorkerEnv and docker-compose
-    set it for the worker: the cache's database, as the worker's Redis user, under the key prefix <user>_cache.
-    It reaches the test stack's Redis, so the Redis ACL that the chart gives the user decides. A refused read or
-    write would run the function uncached, with a warning.
+    The function configures the cache as the Helm chart and docker-compose do for the worker: in the cache's database,
+    as the worker's Redis user, and with the key prefix ``<user>_cache``. It then calls a cached function twice, and the
+    second call must return the cached result. It uses the test stack's Redis, so the user's real ACL applies. If the
+    ACL refused the access, the function would run without the cache, and log a warning.
 
     :param test: The test case.
     :param username: The worker's Redis user, e.g. ``tools``.
     :param password: The user's password in the test stack.
-    :param suffix: The test's own argument, so that no other test shares its key.
+    :param suffix: The argument of the cached function, which is unique to the test, so that no other test shares its
+        key.
     """
     server = redis_server_url("smarter-redis:6379", username, password)
     own_cache = {
@@ -715,17 +758,17 @@ def assert_cache_results_caches(test: SmarterTestBase, username: str, password: 
 
 def assert_call_keys_claimed_once(test, worker_cache: Redis, own_queue: str, other_queue: str, suffix: str) -> None:
     """
-    Check that a worker's Redis user can claim its own queue's call keys once, with GETDEL, and nothing more (#1304).
+    Check that a restricted worker can read the key of each of its calls only once (#1304).
 
-    The app stores each call's key in the cache's database as Redis's default user. The worker's user may only
-    GETDEL a key under its own queue: not read it without removing it, not list the keys, not claim another
-    queue's.
+    The app encrypts a call for the worker, and stores the call's key in the cache's database. The worker's Redis user
+    may only remove and return a key of its own queue, with GETDEL. It may not read a key without removing it, write
+    one, list the keys, or remove a key of another queue.
 
     :param test: The test case.
     :param worker_cache: A connection to the cache's database as the worker's user.
     :param own_queue: The worker's queue.
-    :param other_queue: The other restricted worker's queue.
-    :param suffix: The test's suffix, which makes its keys its own.
+    :param other_queue: The queue of the other restricted worker.
+    :param suffix: A text that is unique to the test, so that no other test shares its keys.
     """
     admin_cache = Redis.from_url(str(settings.CACHES["default"]["LOCATION"]))
     test.addCleanup(admin_cache.close)
@@ -750,10 +793,15 @@ def assert_call_keys_claimed_once(test, worker_cache: Redis, own_queue: str, oth
 
 
 class TestPlatformCacheResults(SmarterTestBase):
-    """Every pod but the two restricted workers caches results in the default cache, as before."""
+    """
+    Test that the platform's ordinary processes cache results in the default cache.
+
+    Only the tool worker and the Extension worker have a Redis user and a separate cache for ``@cache_results``. The
+    test process is configured like the web server, so the test examines its own settings.
+    """
 
     def test_no_cache_of_its_own(self):
-        """The test process, like the api server and the other workers, has no Redis user and no cache of its own."""
+        """The test process, like the web server, has no Redis user and no separate cache."""
         self.assertFalse(smarter_settings.subsystem_redis_username)
         self.assertFalse(os.environ.get("CACHE_RESULTS_CACHE"))
         self.assertNotIn("CACHE", settings.CACHE_RESULTS)
@@ -762,13 +810,15 @@ class TestPlatformCacheResults(SmarterTestBase):
 
 class TestToolWorkerRedisAcl(SmarterTestBase):
     """
-    The test stack's Redis defines the tool worker's user with the Helm chart's rules: check them, for real.
+    Test the real access rules of the tool worker's Redis user, ``tools``, against the test stack's Redis.
 
-    docker-compose.yml and docker-compose.shard.yml give smarter-redis the user ``tools``, with the rules of
-    the Helm chart's ``redis.master.preExecCmds``; a chart test keeps the three the same. These tests connect as
-    that user, and as the default user, so a rule that is too narrow, which would break tool calls, or too
-    wide, which would let code in the tool worker reach another worker's queue or the sessions, fails here.
-    Every key they write is their own, and deleted.
+    If the rules are too strict, tool calls fail. If they are too permissive, the code in the tool worker could reach
+    the sessions or the queue of another worker. The user's rules in ``docker-compose.yml`` and
+    ``docker-compose.shard.yml`` are those of the Helm chart's ``redis.master.preExecCmds``, and a test of the chart
+    keeps the three identical.
+
+    ``setUpClass()`` connects to the databases of the broker, the cache and the sessions, both as ``tools`` and as
+    Redis's default user, ``admin``. The tests write only keys of their own, which contain ``suffix``, and delete them.
     """
 
     tools: Redis
@@ -800,18 +850,18 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
         super().tearDownClass()
 
     def test_every_probe_refused_to_the_tools_user(self):
-        """The startup check's probes, which are refused to the tools user."""
+        """Redis refuses all probes of the startup check to the ``tools`` user."""
         probes = tool_worker_redis_probes(self.tools, self.tools_cache, self.tools_sessions)
         self.assertEqual(tool_worker_redis_breaches(probes), [])
 
     def test_every_probe_allowed_to_the_default_user(self):
-        """The same probes, allowed to the default user: they would find a missing ACL."""
+        """Redis allows all probes to the default user, so the check would detect a missing ACL."""
         probes = tool_worker_redis_probes(self.admin, self.admin_cache, self.admin_sessions)
         breaches = tool_worker_redis_breaches(probes)
         self.assertEqual(len(breaches), len(probes))
 
     def test_its_queue_and_kombus_keys_under_it(self):
-        """It pushes and pops its queue's keys, where kombu keeps its messages in flight in the tool worker."""
+        """The ``tools`` user can use its own queue, and the keys under it in which kombu tracks its messages."""
         key = f"{smarter_settings.app_tools_tasks_celery_task_queue}.test-{self.suffix}"
         self.addCleanup(self.admin.delete, key)
         self.tools.rpush(key, "message")
@@ -820,19 +870,19 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
         self.tools.hlen(unacked)
 
     def test_cannot_push_to_another_queue(self):
-        """Not the infrastructure queue, whose worker holds the Kubernetes Role and the IAM role."""
+        """The ``tools`` user cannot add a task to the infrastructure queue, whose worker has more permissions."""
         queue = smarter_settings.app_infrastructure_tasks_celery_task_queue
         with self.assertRaises(NoPermissionError):
             self.tools.rpush(queue, "forged")
 
     def test_cannot_rebind_its_queue(self):
-        """Kombu's routing set, which the app reads, is the app's to write."""
+        """The ``tools`` user cannot change the set with which kombu routes messages to its queue."""
         binding = f"_kombu.binding.{smarter_settings.app_tools_tasks_celery_task_queue}"
         with self.assertRaises(NoPermissionError):
             self.tools.sadd(binding, "forged")
 
     def test_results(self):
-        """It reads and writes the tool calls' results, and publishes them."""
+        """The ``tools`` user can write, read and publish the results of tool calls."""
         key = f"celery-task-meta-test-{self.suffix}"
         self.addCleanup(self.admin.delete, key)
         self.tools.set(key, "result", ex=60)
@@ -840,7 +890,7 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
         self.tools.publish(key, "result")
 
     def test_extension_archives_are_read_only(self):
-        """It reads an Extension's archive from the cache, and can't replace one."""
+        """The ``tools`` user can read an Extension's archive from the cache, but not replace it."""
         key = f"{settings.CACHE_KEY_PREFIX}:1:smarter:extension:archive:test-{self.suffix}"
         self.addCleanup(self.admin_cache.delete, key)
         self.admin_cache.set(key, "archive", ex=60)
@@ -849,13 +899,13 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
             self.tools_cache.set(key, "replaced")
 
     def test_cache_results(self):
-        """@cache_results caches in the tool worker, in its own keys, e.g. a page fetch's robots.txt rules."""
+        """The ``tools`` user can cache results with ``@cache_results``, under its own keys."""
         assert_cache_results_caches(
             self, RedisAclUsers.TOOL_WORKER, RedisAclUsers.LOCAL_TOOL_WORKER_PASSWORD, self.suffix
         )
 
     def test_no_other_cache(self):
-        """It may write neither the platform's cache nor the Extension worker's @cache_results keys."""
+        """The ``tools`` user cannot write to the platform's cache or to the Extension worker's."""
         for key in (
             f"{settings.CACHE_KEY_PREFIX}:1:test-{self.suffix}",
             f"{RedisAclUsers.EXTENSION_WORKER}_cache:1:test-{self.suffix}",
@@ -865,7 +915,7 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
                     self.tools_cache.set(key, "forged", ex=60)
 
     def test_call_keys_are_claimed_once(self):
-        """It claims its queue's call keys once, with GETDEL, and can neither read, list nor claim any other."""
+        """The ``tools`` user can claim each call key of its own queue once, and no other key."""
         assert_call_keys_claimed_once(
             self,
             self.tools_cache,
@@ -875,7 +925,7 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
         )
 
     def test_log_streams_are_write_only(self):
-        """It adds its log records to the console's streams, and can't read anyone's."""
+        """The ``tools`` user can add records to the console's log streams, but not read them."""
         key = f"stream:logs:test-{self.suffix}"
         self.addCleanup(self.admin_cache.delete, key)
         self.tools_cache.xadd(key, {"data": "record"})
@@ -884,7 +934,7 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
             self.tools_cache.xrange(key)
 
     def test_cannot_list_or_subscribe(self):
-        """Key and channel names include sessions' keys and users' log channels."""
+        """The ``tools`` user cannot list keys or channels, or subscribe to a user's log."""
         with self.assertRaises(NoPermissionError):
             self.tools.keys("*")
         with self.assertRaises(NoPermissionError):
@@ -898,7 +948,7 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
             pubsub.get_message(timeout=1)
 
     def test_cannot_read_a_session(self):
-        """A session in database 2, written by the default user, is out of the tools user's reach."""
+        """The ``tools`` user cannot read a session."""
         key = f":1:django.contrib.sessions.cachetest{self.suffix}"
         self.addCleanup(self.admin_sessions.delete, key)
         self.admin_sessions.set(key, "session", ex=60)
@@ -908,10 +958,13 @@ class TestToolWorkerRedisAcl(SmarterTestBase):
 
 class TestExtensionWorkerRedisAcl(SmarterTestBase):
     """
-    The test stack's Redis defines the Extension worker's user, extensions, with the Helm chart's rules: check them.
+    Test the real access rules of the Extension worker's Redis user, ``extensions``, against the test stack's Redis.
 
-    It may use its own queue, never the tools queue, where the tool worker's calls wait with their credentials
-    (issue #1077). Every key the tests write is their own, and deleted.
+    The Extension worker runs the code of Extensions, so its user may access its own queue, but not the queue of the
+    tool worker, in which calls wait with their credentials (#1077). The rules are those of the Helm chart.
+    ``setUpClass()`` connects to the databases of the broker, the cache and the sessions as ``extensions``, and to the
+    broker's as Redis's default user, ``admin``. The tests write only keys of their own, which contain ``suffix``, and
+    delete them.
     """
 
     extensions: Redis
@@ -939,7 +992,7 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
         super().tearDownClass()
 
     def test_every_probe_refused(self):
-        """The startup check's probes, as the Extension worker runs them, are all refused to its user."""
+        """Redis refuses all probes of the startup check to the ``extensions`` user."""
         with in_the_extension_worker():
             probes = tool_worker_redis_probes(self.extensions, self.extensions_cache, self.extensions_sessions)
         descriptions = [description for description, _probe in probes]
@@ -947,21 +1000,21 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
         self.assertEqual(tool_worker_redis_breaches(probes), [])
 
     def test_its_own_queue(self):
-        """It pushes and pops its queue's keys, where kombu keeps its messages in flight in the Extension worker."""
+        """The ``extensions`` user can add messages to its own queue, and remove them."""
         key = f"{smarter_settings.app_extensions_tasks_celery_task_queue}.test-{self.suffix}"
         self.addCleanup(self.admin.delete, key)
         self.extensions.rpush(key, "message")
         self.assertEqual(self.extensions.lpop(key), b"message")
 
     def test_cannot_read_the_tools_queue(self):
-        """The tool worker's queue, where API, SQL and MCP calls wait with their credentials, is out of reach."""
+        """The ``extensions`` user cannot read the tool worker's queue, whose calls contain credentials."""
         with self.assertRaises(NoPermissionError):
             self.extensions.llen(smarter_settings.app_tools_tasks_celery_task_queue)
         with self.assertRaises(NoPermissionError):
             self.extensions.hlen(f"{smarter_settings.app_tools_tasks_celery_task_queue}.unacked")
 
     def test_call_keys_are_claimed_once(self):
-        """It claims its queue's call keys once, with GETDEL, and can neither read, list nor claim the tool worker's."""
+        """The ``extensions`` user can claim each call key of its own queue once, and no other key."""
         assert_call_keys_claimed_once(
             self,
             self.extensions_cache,
@@ -971,13 +1024,13 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
         )
 
     def test_cache_results(self):
-        """@cache_results caches in the Extension worker, in its own keys."""
+        """The ``extensions`` user can cache results with ``@cache_results``, under its own keys."""
         assert_cache_results_caches(
             self, RedisAclUsers.EXTENSION_WORKER, RedisAclUsers.LOCAL_EXTENSION_WORKER_PASSWORD, self.suffix
         )
 
     def test_no_other_cache(self):
-        """It may write neither the platform's cache nor the tool worker's @cache_results keys."""
+        """The ``extensions`` user cannot write to the platform's cache or to the tool worker's."""
         for key in (
             f"{settings.CACHE_KEY_PREFIX}:1:test-{self.suffix}",
             f"{RedisAclUsers.TOOL_WORKER}_cache:1:test-{self.suffix}",
@@ -987,7 +1040,7 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
                     self.extensions_cache.set(key, "forged", ex=60)
 
     def test_results_and_archives(self):
-        """It writes its calls' results, and reads Extensions' archives."""
+        """The ``extensions`` user can write and read its calls' results, and may read the archives of Extensions."""
         key = f"celery-task-meta-test-{self.suffix}"
         self.addCleanup(self.admin.delete, key)
         self.extensions.set(key, "result", ex=60)
@@ -997,10 +1050,16 @@ class TestExtensionWorkerRedisAcl(SmarterTestBase):
 
 
 class TestRunWorkerStartupChecks(SmarterTestBase):
-    """A worker runs the workers' startup checks; the tool worker its own, then sums them up."""
+    """
+    Test which startup checks a Celery worker runs, which depends on its kind.
+
+    An ordinary worker checks its database, cache and Kubernetes cluster. The tool worker has no database, so it checks
+    its isolation and its Redis user instead, and then logs a summary. The checks themselves are patched, so that only
+    their selection is tested.
+    """
 
     def test_worker(self):
-        """A worker with a database checks its database, cache and Kubernetes cluster."""
+        """A worker with a database runs the ordinary checks, and logs no summary."""
         with (
             patch("smarter.apps.core.infrastructure.startup.run_startup_checks", return_value={}) as run,
             patch("smarter.apps.core.infrastructure.startup.log_tool_worker_readiness") as readiness,
@@ -1010,7 +1069,7 @@ class TestRunWorkerStartupChecks(SmarterTestBase):
         readiness.assert_not_called()
 
     def test_tool_worker(self):
-        """The tool worker checks its isolation and its Redis user, then logs one line with its tasks."""
+        """The tool worker runs its own checks, and then logs a summary with its tasks."""
         results = {"check_tool_worker_isolation": True, "check_tool_worker_redis": True}
         with (
             patch.object(Settings, "database_unavailable", new_callable=PropertyMock, return_value=True, create=True),
@@ -1023,7 +1082,7 @@ class TestRunWorkerStartupChecks(SmarterTestBase):
         self.assertEqual(returned, results)
 
     def test_connected_to_worker_starting(self):
-        """The infrastructure app's receiver runs the checks when a worker sends worker_starting."""
+        """The checks run when a worker sends the ``worker_starting`` signal."""
         with patch("smarter.apps.core.infrastructure.startup.run_worker_startup_checks") as checks:
             worker_starting.send(sender=None, tasks=["a.task"])
         checks.assert_called_once_with(["a.task"])

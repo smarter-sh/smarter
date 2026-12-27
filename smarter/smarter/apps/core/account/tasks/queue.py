@@ -1,15 +1,20 @@
 """
-The one place that queues the account app's Celery tasks.
+The functions that queue the account app's Celery tasks, which are the only way to queue them.
 
-Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
-``<task>.apply_async()`` anywhere else: not by the web console's apis, not by the other apps that charge for what
-they do, the provider's chat and the proxy, and not by the tasks themselves (ADR-030, rule 10, issue #1098). So this
-module is where to look for what queues a task, and the one place that a test patches so that nothing reaches a
-real worker. Celery Beat sends the account's scheduled tasks by their names.
+If tasks were queued with ``.delay()`` from many places, each place would have to remember the checks and the
+transaction handling, and tests would have many functions to patch. All callers therefore use this module: the web
+console's api, the REST api, the harness and the proxy (ADR-030, rule 10, issue #1098). A test patches it to keep tasks
+from reaching a real worker. The exception is Celery Beat, which sends the scheduled tasks by name.
 
-Each function checks, with reads alone, what can be checked now, so that a mistake is an error to its caller,
-records what it queued, e.g. a data export's row, and queues the task once the current transaction commits, so that
-the worker finds the row. Outside a transaction, the task is queued at once.
+**How it works**
+
+Each function does the following:
+
+1. It checks what can be checked immediately, so that the caller receives the error. For example,
+   :func:`queue_create_data_export` refuses a sixth export in 24 hours.
+2. It saves the row that the task needs, if any.
+3. It queues the task when the current transaction commits, so that the worker finds the row. Outside a transaction, the
+   task is queued at once.
 """
 
 from typing import Optional
@@ -50,22 +55,24 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
     priced_as: Optional[str] = None,
 ) -> None:
     """
-    Queue :func:`~smarter.apps.core.account.tasks.billing.create_charge`, which records a charge against a resource.
+    Queue the task that records a charge, :func:`~smarter.apps.core.account.tasks.billing.create_charge`.
 
-    The harness (:class:`~smarter.apps.backoffice.harness.base.charges.ProviderCharges`) and the
-    proxy (:func:`smarter.apps.backoffice.proxy.services.record_charges`) call it, once for each resource that a request is
-    charged to. It is a record, so there is nothing to check: the callers decide what is charged.
+    The harness (:class:`~smarter.apps.backoffice.harness.base.charges.ProviderCharges`) and
+    :func:`~smarter.apps.core.account.billing.model_calls.charge_model_call` call it, once for each resource that a
+    request is charged to. The check of a Provider's model calls it for the Provider alone. The function checks nothing,
+    because the callers decide what is charged.
 
     :param resource_locator: The record locator of the resource that is charged, e.g. an account's.
-    :param charge_type: The kind of charge, e.g. ``prompt_completion``.
-    :param prompt_tokens: The prompt's tokens.
-    :param completion_tokens: The completion's tokens.
-    :param total_tokens: All of the tokens.
+    :param charge_type: The type of charge, e.g. ``prompt_completion``.
+    :param prompt_tokens: The number of tokens in the prompt.
+    :param completion_tokens: The number of tokens in the completion.
+    :param total_tokens: The total number of tokens.
     :param provider: The LLM provider's name, to price the tokens with ``LLMPrices`` unless ``priced_as`` is given.
-    :param model: The LLM's name, to price the tokens with ``LLMPrices``, which the charge keeps.
-    :param journal_key: The key of the journal entry of the request that made the charge. By default, the current
-        :func:`~smarter.apps.core.journal.context.journal_context`'s, or None outside one or while the journal is off.
-    :param priced_as: The provider name whose ``LLMPrices`` price the tokens, if not ``provider``'s.
+    :param model: The LLM's name, to price the tokens with ``LLMPrices``. The charge stores it.
+    :param journal_key: The key of the journal entry of the request that caused the charge. The default is that of the
+        current :func:`~smarter.apps.core.journal.context.journal_context`, or None if there is none or the journal is
+        off.
+    :param priced_as: The name of the provider whose ``LLMPrices`` apply, if not ``provider``'s own.
     """
     if journal_key is None:
         journal_key = current_journal_key()
@@ -85,14 +92,15 @@ def queue_create_charge(  # pylint: disable=too-many-arguments
 
 def queue_create_data_export(user: User) -> tuple[DataExport, bool]:
     """
-    Start a data export for the user, unless one is already in progress, and queue :func:`~smarter.apps.core.account.tasks.data_exports.create_data_export`.
+    Start a data export for a user, unless one is already in progress.
 
-    The web console's and the api's Download My Data call it. The task is queued once the export's row is committed,
-    so that the worker finds it.
+    Download My Data calls it, from the web console and from the REST api. It saves the export's row, queues
+    :func:`~smarter.apps.core.account.tasks.data_exports.create_data_export` for when the transaction commits, and sends
+    the ``data_export_started`` signal.
 
     :param user: The user.
-    :returns: The export, and True if it was started now, or False if one was already in progress.
-    :raises DataExportStartRefusedError: If the user has no email address, or started
+    :returns: The export, and True if it was started now, or False if it was already in progress.
+    :raises DataExportStartRefusedError: If the user has no email address, or has started
         :data:`~smarter.apps.core.account.data_export.export.DATA_EXPORTS_PER_DAY` exports in the last 24 hours.
     """
     latest = latest_data_export(user)

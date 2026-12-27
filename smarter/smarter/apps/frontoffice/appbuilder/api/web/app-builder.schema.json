@@ -2,7 +2,7 @@
   "$defs": {
     "AppApplyItem": {
       "additionalProperties": false,
-      "description": "The outcome of applying a single manifest.",
+      "description": "The outcome of one manifest that the user asked Smarter to apply: applied, skipped or failed, and why.\n\nThe response to a request to apply manifests contains one ``AppApplyItem`` for each manifest. The page shows them as\na list, so that the user knows which of the app's resources are on the platform.\n\n**Fields**\n\n- ``path``, ``kind`` and ``name``: the manifest's path in the project, and the kind and name of its resource.\n- ``status``: ``applied``, ``skipped`` or ``failed``. A manifest is also ``skipped`` if another one that was\n  selected with it would replace a resource that the app didn't create. ``message`` is then empty, and the message\n  of the other manifest explains the conflict.\n- ``message``: why the manifest was skipped or failed.\n- ``url``: the workbench page on which the user can try the resource, if it is an LLMClient. It is empty for every\n  other kind.",
       "properties": {
         "kind": {
           "title": "Kind",
@@ -49,7 +49,7 @@
     },
     "AppApplyRequest": {
       "additionalProperties": false,
-      "description": "The request body for applying a selection of the app's manifests.",
+      "description": "The body of a request to apply manifests: the paths of those that the user selected.\n\nApplying a manifest creates or updates its resource on the platform, as the project's owner. The order of the paths\ndoesn't matter, because Smarter applies the manifests in the order of their dependencies. A path that the project no\nlonger has is ignored.\n\nIf any of the manifests would replace a resource that the app didn't create, Smarter applies none of them. The\nresponse is an ``AppApplyResult``.",
       "properties": {
         "manifests": {
           "description": "The paths of the manifests that the person agreed to apply, in any order.",
@@ -70,7 +70,7 @@
     },
     "AppApplyResult": {
       "additionalProperties": false,
-      "description": "The response to a request to apply manifests.",
+      "description": "The response to a request to apply manifests, with the outcome of each manifest.\n\nThe status of the response is ``200`` even if manifests failed, so a client must check the ``status`` of each item\nin ``results``. The items are in the order in which Smarter applied the manifests. ``results`` is empty if the\nproject has none of the requested manifests.",
       "properties": {
         "results": {
           "description": "In the order in which they were applied.",
@@ -89,7 +89,7 @@
     },
     "AppArchitecture": {
       "additionalProperties": false,
-      "description": "The architecture of an app: its resources, and the infrastructure that they run on.",
+      "description": "The live architecture of an app, which the web console displays in place of the diagram in the repository.\n\n``tree`` is a node for the app itself. Its children are the resources that no other resource of the app uses, and\nthe resources whose manifests were deleted but that are still on the platform. It has no children while the app has\nno manifests.\n\nThe statuses are those at the time of the request. An ``AppEvent`` of the kind ``architecture`` tells the page to\nrequest the tree again.",
       "properties": {
         "tree": {
           "$ref": "#/$defs/AppArchitectureNode",
@@ -104,7 +104,7 @@
     },
     "AppArchitectureNode": {
       "additionalProperties": false,
-      "description": "A resource of the app, or an item of infrastructure that Smarter creates for one, with its dependencies.",
+      "description": "One card of the live architecture: a resource, or a piece of infrastructure, with those that it uses beneath it.\n\nThe tree contains the resources that the app declares, the resources of others that they use, such as a Provider,\nand the infrastructure that Smarter creates for them, such as an LLMClient's DNS record or a Database's storage.\n\n**Fields**\n\n- ``kind`` and ``icon``: the SAM kind of a resource. The root is ``App``, and infrastructure has a descriptive kind,\n  such as ``DNS record``.\n- ``name``: null for infrastructure that doesn't exist yet, and for a resource that the user may not read.\n  ``readable`` is false in the second case.\n- ``status``: for a resource of the app, ``planned``, ``modified``, ``applied``, ``missing``, or ``leftover`` if its\n  manifest was deleted and the resource remains. For infrastructure, ``planned``, ``pending``, ``ready``, ``failed``\n  or ``deleted``. It is null for the app itself, and for a resource that the app only uses, unless that resource is\n  ``missing``.\n- ``owner``, ``record_locator``, ``url`` and ``detail_url``: who owns the resource, and where to find it. They are\n  null for infrastructure, and for a resource that doesn't exist yet.\n- ``used_bytes`` and ``limit_bytes``: the size and the limit of a Database's or a FileStore's storage. They are null\n  for every other node, and until the storage is ready.\n- ``children``: what the resource uses. A resource that several others use appears beneath each of them.",
       "properties": {
         "children": {
           "description": "What it uses.",
@@ -264,7 +264,7 @@
     },
     "AppChat": {
       "additionalProperties": false,
-      "description": "The configuration that Smarter Chat requires to resume the project's conversation.",
+      "description": "What the page's chat needs in order to continue the project's conversation.\n\nEach project has one conversation, which is a chat session of App Builder's LLMClient. The page sends the user's\nprompts to ``api_url`` with ``session_key``, as it would for any other LLMClient. ``AppProjectDetail`` contains the\n``AppChat``.\n\nApp Builder also writes without a prompt from the user, for example when its team has finished. ``history_key`` and\n``is_reporting`` let the page notice this.\n\n**Fields**\n\n- ``api_url``: the path of the chat API of App Builder's LLMClient.\n- ``session_key``: the key of the project's chat session. It changes if the user deletes the conversation.\n- ``llm``: the provider and the model that answer.\n- ``history_key``: a number that changes when App Builder or its team has added to the conversation without a prompt\n  from the user. If it differs from the previous one, the page reads the conversation again.\n- ``is_reporting``: whether App Builder is writing such a message now.",
       "properties": {
         "apiUrl": {
           "description": "The path of the chat api of App Builder's LLMClient.",
@@ -302,7 +302,7 @@
     },
     "AppDeboard": {
       "additionalProperties": false,
-      "description": "The status of the archive with which a user exports an app from Smarter.",
+      "description": "The state of the archive with which a user takes their app out of Smarter.\n\nThe archive is a zip file that contains the app's repository, a dump of each Database, and the files of each\nFileStore. A worker builds it in the background, and the page requests the ``AppDeboard`` to show the progress. The\nuser must have downloaded an archive before they can remove the app from the platform.\n\n**Fields**\n\n- ``status``: ``none`` if the user has not requested an archive, or it has expired. Then ``waiting``, ``running``,\n  and ``ready`` or ``failed``.\n- ``step``: what the worker is doing: ``comparing``, ``databases``, ``files`` or ``saving``. It is empty before and\n  after.\n- ``problem``: why the archive failed, if the user can correct the cause. It is empty for any other failure.\n- ``made_at``: when the copy began. The archive lacks whatever was saved later.\n- ``has_link``: whether the archive can be downloaded. The link expires an hour after the archive is ready, and the\n  user then prepares a new one.\n- ``is_downloaded``: whether the user has downloaded it.\n- ``differences``: where the manifests and the resources on the platform don't match.\n- ``databases``, ``file_stores`` and ``left_out``: the Databases and FileStores whose data is in the archive, and\n  those that hold no data. Each name includes the kind, such as ``Database clinic``.\n\nThe link itself is not included, because it gives access to all of the app's data. See ``AppDeboardDownload``.",
       "properties": {
         "databases": {
           "description": "The Databases whose data is in the file, e.g. Database clinic.",
@@ -415,7 +415,7 @@
     },
     "AppDeboardDownload": {
       "additionalProperties": false,
-      "description": "The link for downloading the archive.",
+      "description": "The link from which the user downloads the archive of their app.\n\nThe API returns an ``AppDeboardDownload`` when the user clicks Download, and records that they have the archive,\nafter which they may remove the app. If the archive is not ready, or its link has expired, the response is ``409``.\n\n``url`` needs no authentication, and gives access to all of the app's data. Treat it as a password: don't log or\nshare it. It expires an hour after the archive was finished.",
       "properties": {
         "url": {
           "title": "Url",
@@ -430,7 +430,7 @@
     },
     "AppDifference": {
       "additionalProperties": false,
-      "description": "A difference between a manifest and its resource.",
+      "description": "One manifest that doesn't match its resource on the platform, and in what way.\n\nSmarter compares every manifest of the app with the platform when it builds the archive with which a user takes the\napp elsewhere. The archive contains the manifests and not the resources, so each difference is something that the\nuser would lose or be surprised by. The README of the archive lists the differences, and so does the page, from the\n``differences`` of an ``AppDeboard``.\n\n**Fields**\n\n- ``state``: ``new`` if the manifest was never applied, ``modified`` if it changed since, and ``deleted`` if it is\n  gone while its resource still exists. ``missing`` if the resource no longer exists under this name, ``changed`` if\n  the resource was changed on the platform, and ``unknown`` if Smarter could not compare the two.\n- ``path``, ``kind`` and ``name``: the manifest's path in the project, and the kind and name of its resource.\n- ``fields``: for ``changed``, the paths of the fields whose values differ, such as\n  ``spec.config.prompt.appWelcomeMessage``. The values are never included. The list is empty for every other state.",
       "properties": {
         "fields": {
           "description": "The manifest's fields that the platform has another value of, never the values.",
@@ -569,7 +569,7 @@
     },
     "AppFileContent": {
       "additionalProperties": false,
-      "description": "A file in the app's repository, including its contents.",
+      "description": "The text of one file of the app's repository, as the project has it now.\n\n``path`` repeats the path of the request. ``content`` is the whole text of the file. If a folder on the user's\ncomputer is connected to the project, the folder may contain a more recent version that has not been synchronized\nyet.",
       "properties": {
         "content": {
           "title": "Content",
@@ -589,7 +589,7 @@
     },
     "AppFileItem": {
       "additionalProperties": false,
-      "description": "A file in the app's repository, as it appears in the page's file tree.",
+      "description": "A file of the app's repository, as an entry in the page's file tree.\n\nAn ``AppFileItem`` contains the path but not the text, because the list includes every file of the project. The page\nrequests the text when the user opens the file, and receives an ``AppFileContent``.\n\n**Fields**\n\n- ``id``: the file's id, which is the ``file_id`` of an ``AppEvent`` about the file.\n- ``path``: the path from the root of the repository. The page builds the folders of the tree from the paths.\n- ``state``: for a manifest, how it compares with its resource on the platform, with the values of\n  ``AppManifestItem``. It is null for any other file. A deleted manifest remains in the list while its resource is\n  still on the platform.",
       "properties": {
         "id": {
           "description": "Its id, which an AppEvent names.",
@@ -630,7 +630,7 @@
     },
     "AppFileRequest": {
       "additionalProperties": false,
-      "description": "The request body for reading one of the app's files.",
+      "description": "The body of a request to read one file of the app's repository.\n\n``path`` is the path of an ``AppFileItem``, such as ``docs/Design.md``. The response is an ``AppFileContent``, or\n``404`` if the project has no such file or the file was deleted.",
       "properties": {
         "path": {
           "maxLength": 255,
@@ -647,7 +647,7 @@
     },
     "AppFolder": {
       "additionalProperties": false,
-      "description": "The state of the folder on the user's computer that is connected to the project.",
+      "description": "The folder on the user's computer that is connected to the project, and the state of its git repository.\n\nThe user connects a folder by running ``smarter app connect`` on their computer. While the command runs, Smarter\nkeeps the folder and the project synchronized. The page shows the commands that the user must run, and the state of\nthe folder once it is connected.\n\n**Fields**\n\n- ``is_connected``: whether the command is running now. While it is false, ``computer``, ``branch``, ``changes`` and\n  ``conflicts`` are empty, and ``ahead`` and ``behind`` are 0.\n- ``name``: the name of the folder that was connected last. It remains after the folder is disconnected.\n- ``connect_command``, ``configure_command`` and ``check_command``: the commands that connect a folder, save an API\n  key on the computer, and show whose key was saved. The user replaces the placeholder in ``configure_command`` with\n  a key.\n- ``branch``, ``has_remote`` and ``has_commits``: the current branch, whether the repository has a remote, and\n  whether it has any commits.\n- ``ahead`` and ``behind``: the number of commits to push, and to pull.\n- ``changes``: the files that differ from the last commit.\n- ``conflicts``: the paths of files that changed both in the folder and in the project. Smarter changes neither\n  version until the user has told App Builder which one to keep.",
       "properties": {
         "ahead": {
           "description": "How many commits aren't pushed.",
@@ -736,7 +736,7 @@
     },
     "AppGitChange": {
       "additionalProperties": false,
-      "description": "A file in the connected folder that has uncommitted changes.",
+      "description": "A file in the connected folder that differs from the last commit.\n\nThe page lists the changes, so that the user sees what a commit will contain: Commit always includes all of them.\n``path`` is the file's path in the folder. ``code`` is the status that ``git status`` reports for the file, for\nexample ``M`` for a modified file, ``D`` for a deleted one, or ``??`` for one that git doesn't track yet.",
       "properties": {
         "code": {
           "description": "git's own letters for it, e.g. M, A, D or ??.",
@@ -757,7 +757,7 @@
     },
     "AppGitRequest": {
       "additionalProperties": false,
-      "description": "The request body for running a git command in the connected folder.",
+      "description": "The body of a request to commit, push or pull in the connected folder.\n\nThe Smarter CLI runs git on the user's computer, so the response is ``409`` while no folder is connected. The\nrequest counts as the user's approval of the command. A rule on the user's computer that denies the command still\nprevents it.\n\n**Fields**\n\n- ``command``: ``commit``, which includes every change in the folder, ``push``, or ``pull``, which only\n  fast-forwards: it fails if the local and the remote branch have diverged.\n- ``message``: what the commit is about. It is required for ``commit``, and ignored for the other commands.",
       "properties": {
         "command": {
           "enum": [
@@ -785,7 +785,7 @@
     },
     "AppGitResult": {
       "additionalProperties": false,
-      "description": "The outcome of a git command.",
+      "description": "The outcome of a git command that the user started from the page.\n\nThe status of the response is ``200`` even if git failed, so a client must check ``succeeded``.\n\n**Fields**\n\n- ``succeeded``: whether the whole command succeeded.\n- ``message``: why it did not, in the user's language, for example that nothing has changed since the last commit.\n  It is empty if the command succeeded.\n- ``output``: what git printed. It is empty if Smarter found the problem before it ran git.",
       "properties": {
         "message": {
           "description": "Why it didn't succeed, or empty.",
@@ -812,7 +812,7 @@
     },
     "AppLlm": {
       "additionalProperties": false,
-      "description": "The LLM that powers App Builder's chat, which is configured once for the whole platform.",
+      "description": "The LLM that answers in App Builder's chat, and whom to contact about it.\n\nThe platform's operator chooses one provider and one model for App Builder, and every user of the platform gets the\nsame. The page shows them, so that the user knows which LLM reads the conversation. ``AppChat`` contains the\n``AppLlm``.\n\n**Fields**\n\n- ``provider`` and ``model``: the name of the Provider, such as ``openai``, and of its model.\n- ``provider_owner``: the username of the owner of the Provider that answers this user, or empty if the user has no\n  active Provider of this name.\n- ``manifest_url``: the page on which the provider and the model can be changed. It is empty for a user who may not\n  change them, and the contact fields then tell the user whom to ask.\n- ``contact_name``, ``contact_email`` and ``contact_url``: the platform's technical contact. ``contact_url`` is\n  empty if the platform has no contact page.",
       "properties": {
         "contactEmail": {
           "title": "Contactemail",
@@ -863,7 +863,7 @@
     },
     "AppManifestItem": {
       "additionalProperties": false,
-      "description": "A manifest of the app, with its status relative to the resource on the platform.",
+      "description": "A manifest of the app, with its text, and whether the platform has the resource as the manifest describes it.\n\nA manifest is a YAML file that declares one resource, such as an LLMClient. Writing the manifest changes nothing on\nthe platform until the user applies it, so the two can differ. ``state`` says whether they do.\n\n**Fields**\n\n- ``id``: the id of the manifest's file, which is the ``file_id`` of an ``AppEvent`` about the manifest.\n- ``kind`` and ``name``: the SAM kind and the name of the resource, which together identify it on the platform.\n- ``state``: ``new``, ``modified``, ``applied`` or ``deleted``. A ``deleted`` manifest is listed only while its\n  resource is still on the platform.\n- ``error``: the reason that the last attempt to apply the manifest failed. It is empty if the attempt succeeded, or\n  if the manifest has changed since.",
       "properties": {
         "content": {
           "description": "The manifest, as YAML, or empty for one that was deleted.",
@@ -920,7 +920,7 @@
     },
     "AppProjectDeleted": {
       "additionalProperties": false,
-      "description": "The response to a request to delete a project.",
+      "description": "Confirmation that a project was deleted, together with its files and its conversation.\n\n``id`` is the hashed id that the project had, with which the page removes it from its list. The resources that the\napp created on the platform still exist: the user removes the app first if they want those deleted too.",
       "properties": {
         "id": {
           "title": "Id",
@@ -935,7 +935,7 @@
     },
     "AppProjectDetail": {
       "additionalProperties": false,
-      "description": "A project in full, with its conversation, its files and everything that App Builder has recorded.",
+      "description": "Everything that the page of one project displays when it opens, except the architecture.\n\nThe page requests an ``AppProjectDetail`` when the user opens a project, and again after an ``AppEvent`` reports a\nchange. The first request for a new project also creates the chat session. The live architecture has an endpoint of\nits own, which returns an ``AppArchitecture``.\n\n**Fields**\n\n- ``project`` and ``chat``: the project, and what the chat needs to continue the conversation.\n- ``design_path`` and ``design``: the path and the text of the design document. ``design`` is empty until App\n  Builder writes the document, although the repository already contains a placeholder from the template.\n- ``records``: the requirements, decisions and notes that still apply.\n- ``files`` and ``manifests``: every file of the repository without its text, and the manifests with theirs.\n- ``architecture_path``: the path of the diagram in the repository. The page displays the live architecture in its\n  place.\n- ``secrets``: the Secrets that the app needs, without their values.\n- ``folder``: the folder on the user's computer.\n- ``team``: the last run of App Builder's team, or null if there was none.\n- ``explains_git``: whether to introduce git and GitHub to the user. It is false if the user recently created\n  another app.",
       "properties": {
         "architecturePath": {
           "description": "The path of the picture that the page shows as the live architecture.",
@@ -1029,7 +1029,7 @@
     },
     "AppProjectItem": {
       "additionalProperties": false,
-      "description": "A project, as it appears in the App Builder page.",
+      "description": "A project as App Builder's page identifies it: its id, its name, what the app does, and when it last changed.\n\nThe API returns an ``AppProjectItem`` when the user creates or renames a project, or deletes the project's\nconversation. It is also the ``project`` field of an ``AppProjectDetail``. The list of projects uses\n``AppProjectRow``, which adds the status of the app.\n\n**Fields**\n\n- ``id``: the hashed id, which every URL of the project contains.\n- ``description``: a sentence or two that App Builder writes once it knows what the app does. Until then it is\n  empty.\n- ``updated_at`` and ``worked_on_at``: ``updated_at`` is the time of the last change to the project itself.\n  ``worked_on_at`` also takes the conversation into account: it is the time of the last message, if that is later.\n  The response to a request that creates or renames a project leaves the conversation out of account.",
       "properties": {
         "createdAt": {
           "format": "date-time",
@@ -1076,7 +1076,7 @@
     },
     "AppProjectNameRequest": {
       "additionalProperties": false,
-      "description": "The request body for creating or renaming a project.",
+      "description": "The body of a request to create or to rename a project.\n\n``name`` is the app's name, of at most 100 characters. It may be empty when a project is created: the project then\ngets a default name, and App Builder chooses a better one once it knows what the app does. A request to rename a\nproject requires a name.",
       "properties": {
         "name": {
           "default": "",
@@ -1094,7 +1094,7 @@
     },
     "AppProjectPage": {
       "additionalProperties": false,
-      "description": "The authenticated user's projects, ordered by most recent activity.",
+      "description": "The list of the signed-in user's projects, which the App Builder page displays first.\n\n``objects`` contains every project that the user owns, in all of their accounts, and the one that they worked on\nlast comes first. It is empty if the user has none. Projects of other users are never included, not even for a\nsuperuser.",
       "properties": {
         "objects": {
           "items": {
@@ -1112,7 +1112,7 @@
     },
     "AppProjectRow": {
       "additionalProperties": false,
-      "description": "A project, as a row in the list of the user's apps.",
+      "description": "A project as a row in the list of the user's apps, which shows how much of the app is on the platform.\n\nThe list needs the status of every app at once, so the API derives it from the app's manifests and sends no\nmanifest. An ``AppProjectRow`` has every field of ``AppProjectItem``, and three more.\n\n**Fields**\n\n- ``manifests``: the number of manifests that the app has. Deleted manifests are not counted.\n- ``applied_manifests``: how many of those are on the platform exactly as they are in the project.\n- ``status``: ``designing`` if the app has no manifests yet, ``new`` if none was ever applied, ``applied`` if the\n  platform has all of them as they are now, and otherwise ``modified``. An app is also ``modified`` if only some of\n  its manifests were applied, or if a manifest was deleted while its resource is still on the platform.",
       "properties": {
         "appliedManifests": {
           "description": "How many of them are on the platform as they are now.",
@@ -1183,7 +1183,7 @@
     },
     "AppRecordItem": {
       "additionalProperties": false,
-      "description": "An active requirement, decision or note recorded in the project.",
+      "description": "A requirement, a decision or a note that App Builder recorded about the app, and that still applies.\n\nApp Builder records what it learns during the conversation, so that it neither forgets a requirement nor asks about\nit again. The page shows the records as part of an ``AppProjectDetail``. A record that App Builder has withdrawn is\nnot included.\n\n**Fields**\n\n- ``key``: a short code, such as ``3f2a91bc``, that identifies the record within its project.\n- ``kind``: ``requirement`` for something that the app must do, ``decision`` for a choice about its design, or\n  ``note`` for a conclusion that App Builder reached itself.\n- ``text``: the requirement, decision or note, such as \"It never gives medical advice.\"\n- ``reason``: why, in the user's own terms, or empty if App Builder recorded no reason.",
       "properties": {
         "key": {
           "title": "Key",
@@ -1219,7 +1219,7 @@
     },
     "AppRemovalResult": {
       "additionalProperties": false,
-      "description": "The outcome of removing an app's resources from the platform.",
+      "description": "The response to a request to remove an app from the platform, with the outcome of each resource.\n\nRemoving an app deletes the resources that the app created, and keeps the project, its files and its conversation.\n``results`` contains an ``AppRemovedItem`` for each resource, and is empty if the app has none on the platform.\n\nThe status of the response is ``200`` even if a resource was kept, so a client must check the ``status`` of each\nitem. If the user has not downloaded the app's current data, the response is ``409``, and nothing is deleted.",
       "properties": {
         "results": {
           "items": {
@@ -1237,7 +1237,7 @@
     },
     "AppRemovedItem": {
       "additionalProperties": false,
-      "description": "The outcome of deleting a resource.",
+      "description": "The outcome of deleting one of an app's resources: whether Smarter deleted it or kept it, and why.\n\nWhen a user removes an app from Smarter, ``delete_resources()`` creates one ``AppRemovedItem`` for each resource\nthat the app created on the platform, such as an LLMClient, a Guardrail or a Database. The web console receives them\nas the ``results`` of an ``AppRemovalResult``, in the response to the request that removed the app.\n\nA resource can be kept even though the request succeeded, because its broker refuses to delete a resource that\nanother resource still uses. For example, a second LLMClient may still use the clinic's Guardrail.\n\n**Fields**\n\n- ``path``: the path, within the app's project, of the manifest that describes the resource.\n- ``kind`` and ``name``: the resource's SAM kind and name, which together identify it to the user.\n- ``status``: ``deleted``, or ``kept`` if the broker refused. A kept resource still exists and still works, and the\n  user can try to remove the app again.\n- ``message``: the broker's reason for refusing. It is empty when ``status`` is ``deleted``.",
       "properties": {
         "kind": {
           "title": "Kind",
@@ -1278,7 +1278,7 @@
     },
     "AppSecretItem": {
       "additionalProperties": false,
-      "description": "A Secret that the app requires.\n\nThe value of the Secret is never included.",
+      "description": "A Secret that the app requires, such as the password of a database, and whether the user has saved its value.\n\nApp Builder requests a Secret by its name during the conversation, and the app's manifests refer to it by the same\nname. The page shows a form for each Secret that is not saved yet. No response ever contains the value.\n\n**Fields**\n\n- ``name``: the name of the Secret, such as ``clinic_db_password``.\n- ``description``: what the Secret is for, and where the user finds the value.\n- ``is_saved``: whether the user has a Secret of this name. It is also true if they created the Secret elsewhere,\n  before App Builder requested it.",
       "properties": {
         "description": {
           "description": "What it is for, and where the person finds it.",
@@ -1305,7 +1305,7 @@
     },
     "AppSecretRequest": {
       "additionalProperties": false,
-      "description": "The request body for saving the value of a Secret.",
+      "description": "The body of a request to save the value of a Secret that App Builder requested.\n\nSmarter encrypts the value, and saves it in a Secret that the user owns. If the user already has a Secret of this\nname, the new value replaces the old one. The value is never logged, returned or sent to an LLM.\n\n**Fields**\n\n- ``name``: the name of an ``AppSecretItem``. The response is ``404`` for a Secret that App Builder didn't request.\n- ``secret``: the value. Smarter removes whitespace around it, which is easily copied along with a key, and rejects\n  a value that is only whitespace.",
       "properties": {
         "name": {
           "maxLength": 50,
@@ -1331,7 +1331,7 @@
     },
     "AppTeamRun": {
       "additionalProperties": false,
-      "description": "The most recent run of App Builder's team, which works in the background.",
+      "description": "The most recent run of App Builder's team, a group of LLMClients that build the app in the background.\n\nApp Builder starts a run when the user agrees to have the team build all of the app, or a large change to it. The\nrun continues while the user talks with App Builder or closes the page. A project has at most one unfinished run at\na time.\n\n**Fields**\n\n- ``status``: ``pending`` until a worker begins, then ``running``. It is ``waiting`` while the team waits for the\n  user's answer to ``question``. The other values are final: ``succeeded``, ``failed``, ``cancelled`` and\n  ``max_iterations_exceeded``.\n- ``steps``: the plan. It is empty until the planner has written it.\n- ``question``: what the team needs to know from the user. The user answers in the chat, and App Builder passes the\n  answer on.\n- ``error``: why the run failed, or empty.\n- ``started_at`` and ``completed_at``: null until the run has started or ended.\n\nA run that was cancelled or that failed leaves the files that the team had already written in the project.",
       "properties": {
         "completedAt": {
           "anyOf": [
@@ -1407,7 +1407,7 @@
     },
     "AppTeamStep": {
       "additionalProperties": false,
-      "description": "A step in the team's plan.",
+      "description": "One step in the plan of App Builder's team: a piece of work that one member of the team does.\n\nThe planner divides the team's objective into steps. The page lists them in the order of the plan, as the ``steps``\nof an ``AppTeamRun``, so that the user can follow the progress. The text that a member writes in a step is not\nincluded.\n\n**Fields**\n\n- ``key``: identifies the step within its plan.\n- ``member``: the member that does the step, such as ``writer`` or ``researcher``.\n- ``status``: ``planned``, ``running``, ``succeeded``, ``failed`` or ``cancelled``.\n- ``seconds``: how long the step took. It is null until the step has finished.",
       "properties": {
         "key": {
           "description": "The step's own name in the plan.",

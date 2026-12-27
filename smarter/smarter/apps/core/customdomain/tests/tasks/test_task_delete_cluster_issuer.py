@@ -1,8 +1,8 @@
 """
 Test :mod:`smarter.apps.core.customdomain.tasks.delete_cluster_issuer`, and the receiver that queues it.
 
-The task is called directly, which runs it synchronously, in this process. The ClusterIssuer's deletion is
-mocked: nothing reaches a cluster.
+The tests call the task directly, so it runs in this process. The function that deletes the ClusterIssuer is mocked, so
+nothing reaches a cluster.
 """
 
 from unittest.mock import MagicMock, patch
@@ -20,7 +20,12 @@ MODULE = "smarter.apps.core.customdomain.tasks.delete_cluster_issuer"
 
 
 class TestDeleteClusterIssuer(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test that deleting a custom domain deletes its ClusterIssuer, which nothing else deletes."""
+    """
+    Test that deleting a custom domain deletes its cert-manager ClusterIssuer, which nothing else deletes.
+
+    The class covers the task itself and the receiver that queues it when a registered CustomDomain is deleted. The
+    function that deletes the issuer from the cluster is a mock, and the queued task is recorded, not sent.
+    """
 
     is_taskable: MagicMock
     delete_cluster_issuer_of: MagicMock
@@ -52,6 +57,25 @@ class TestDeleteClusterIssuer(TestAccountMixin, TestCustomDomainQueuedTasksMixin
         with patch(f"{MODULE}.smarter_settings", MagicMock(app_customdomain_tasks_create_cluster_issuer=False)):
             self.assertFalse(delete_cluster_issuer(self.domain_name))
         self.delete_cluster_issuer_of.assert_not_called()
+
+    def test_shared_issuer(self):
+        """The issuer of a domain is kept while a clone needs it, and deleted with the last custom domain."""
+        custom_domain = self.create_custom_domain("ZISSUER")
+        clone = custom_domain.clone(new_name=f"clone_{self.hash_suffix}")
+        self.addCleanup(CustomDomain.objects.filter(pk=clone.pk).delete)
+        self.assertEqual(clone.aws_hosted_zone_id, "ZISSUER")
+
+        clone.delete()
+        self.assertFalse(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_not_called()
+
+        custom_domain.delete()
+        self.assertTrue(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_called_once_with(self.domain_name)
+
+    def test_unregistered_domain_does_not_keep_the_issuer(self):
+        self.create_custom_domain("")
+        self.assertTrue(delete_cluster_issuer(self.domain_name))
 
     # -------------------------------------------------------------------------
     # what queues it

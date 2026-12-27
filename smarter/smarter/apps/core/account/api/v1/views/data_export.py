@@ -1,15 +1,28 @@
 """
-The REST api's Download My Data, under ``/api/v1/accounts/data-exports/``: what the web console's user menu does.
+The REST api's data exports, under ``/api/v1/accounts/data-exports/``: download the manifests of everything one owns.
 
-- ``GET data-exports/``: the overview: the address that the link is emailed to, how long it works, how many
-  exports are left today, and the latest export.
-- ``POST data-exports/``: start an export, or return the one in progress. The zip file of the user's
-  manifests is built in the background, and a link to it is emailed to the user. See
-  :func:`smarter.apps.core.account.tasks.queue.queue_create_data_export`.
-- ``GET data-exports/<export_id>/``: an export's progress.
+A data export is a zip file with the manifest of every resource that a user owns. It is the same feature as Download
+My Data in the web console's user menu, for clients that use an api key. Building the file takes a while, so an export
+runs in a Celery task, and the user receives a link to the file by email.
 
-Every user may call them, for their own data. The responses are camelCase JSON, from the Pydantic models of
-:mod:`smarter.apps.core.account.data_export.export`. Errors are Django REST framework's ``{"detail": ...}``.
+**What it provides**
+
+- ``GET data-exports/``: the overview: the address to which the link is emailed, how long the link works, how many
+  exports the user may still start today, and the latest export.
+- ``POST data-exports/``: starts an export, or returns the one in progress.
+- ``GET data-exports/<export_id>/``: the progress of one export.
+
+**How it works**
+
+A client sends the POST request, and :func:`~smarter.apps.core.account.tasks.queue.queue_create_data_export` saves the
+export and queues the task. The response is ``202`` with the export's ``id``. The client then polls
+``GET data-exports/<export_id>/`` until the ``status`` is ``succeeded`` or ``failed``.
+
+**Rules**
+
+Every authenticated user may call these endpoints, and only for their own data. The successful responses are camelCase
+JSON, from the Pydantic models of :mod:`smarter.apps.core.account.data_export.contract`. Errors have Django REST
+framework's form, ``{"detail": "..."}``.
 """
 
 from http import HTTPStatus
@@ -34,7 +47,14 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class DataExportListView(SmarterAuthenticatedAPIView):
-    """The overview of the user's data exports (``GET``), or start one (``POST``)."""
+    """
+    The caller's data exports as a whole: ``GET`` returns the overview, and ``POST`` starts an export.
+
+    Route: ``/api/v1/accounts/data-exports/``. Any authenticated user may call it. A user has at most one export in
+    progress, so repeating the POST request is safe: it returns the export that is already running, with ``200``
+    instead of ``202``. A user who has no email address, or has used up the exports of the last 24 hours, receives
+    ``429``.
+    """
 
     def get(self, request: Request, *args, **kwargs) -> Response:
         """
@@ -51,9 +71,12 @@ class DataExportListView(SmarterAuthenticatedAPIView):
         """
         Start a data export, unless one is in progress.
 
-        :param request: The request.
-        :returns: The new export's progress, 202, or the one in progress, 200, or 429 when the user may not
-            start one now: they have no email address, or started too many today.
+        :param request: The request, which needs no body.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`, with ``202``
+            for a new export and ``200`` for one that was already in progress; or ``429``, with the reason, if the
+            user may not start one now.
         """
         user = get_resolved_user(request.user)
         try:
@@ -70,15 +93,26 @@ class DataExportListView(SmarterAuthenticatedAPIView):
 
 
 class DataExportView(SmarterAuthenticatedAPIView):
-    """The progress of one of the user's data exports."""
+    """
+    The progress of one of the caller's data exports.
+
+    Route: ``GET /api/v1/accounts/data-exports/<export_id>/``. A client polls it after it starts an export with
+    :class:`DataExportListView`. The response is a
+    :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`, whose ``status`` and ``step``
+    say how far the export is. Another user's export is ``404``, exactly as one that doesn't exist. The response has
+    no link to the file, which is sent only by email.
+    """
 
     def get(self, request: Request, *args, export_id: int = 0, **kwargs) -> Response:
         """
-        Return an export's progress.
+        Return the progress of a data export.
 
         :param request: The request.
-        :param export_id: The export's id.
-        :returns: Its progress, or 404 if the user has no such export.
+        :param args: Unused.
+        :param export_id: The export's id, from the response that started it.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.data_export.contract.DataExportStatusResponse`, or ``404`` if
+            the user has no such export.
         """
         user = get_resolved_user(request.user)
         exports = DataExport.objects.filter(pk=export_id, user=user)  # type: ignore[misc]

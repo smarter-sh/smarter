@@ -1,8 +1,49 @@
 """
-Validate the manifests that App Builder writes, and find the platform resources that they correspond to.
+Validation: how Smarter ensures that every manifest that App Builder saves is correct and safe.
 
-Every manifest is validated before it is saved. This guarantees that each manifest in a project can be parsed, declares
-a single resource of a kind that App Builder supports, passes the validation of its kind, and contains no credentials.
+App Builder's LLM writes manifests, and an LLM makes mistakes: a misspelled field, a kind that does not exist, or a
+password in the place of a Secret's name. ``manifests.py`` validates each manifest before App Builder saves it, so that
+every saved manifest:
+
+- **has a path in** ``src/``, which :data:`MANIFEST_PATH` defines;
+- **is one YAML object**, which :func:`parse` can read;
+- **declares a kind that App Builder supports**, and a name in snake_case, which :func:`identity_of` checks.
+  :data:`REFUSED_KINDS` lists the kinds that App Builder does not write;
+- **contains no credential**, which :func:`check_credentials` checks;
+- **is valid for its kind**, according to the kind's own SAM model.
+
+A user can also edit a manifest in a connected folder, on their own computer. Smarter saves the user's version as it is,
+and validates it when the manifest is applied.
+
+**How it works**
+
+:func:`check_manifest` performs all of the checks. If a check fails, :func:`check_manifest` raises a
+:class:`ManifestRefusedError`. Smarter sends the message to the LLM, and the LLM corrects the manifest. For example, the
+LLM writes a password into the manifest of a clinic's database connection:
+
+.. code-block:: python
+
+   content = '''
+   apiVersion: smarter.sh/v1
+   kind: SqlConnection
+   metadata: {name: clinic_db}
+   spec:
+     connection: {password: "Tr0ub4dor&3"}
+   '''
+   check_manifest("src/backoffice/connections/clinic-db.yaml", content)
+   # ManifestRefusedError: spec.connection.password: it must be the name of a Secret, in snake_case.
+   # Ask for a Secret, and name it here.
+
+The message names the field, and omits the password.
+
+**Finding the resource of a manifest**
+
+A manifest identifies its resource by kind and name, which :class:`ManifestIdentity` holds. Three functions look up the
+resource on the platform:
+
+- :func:`own_resource` returns the user's own resource, for example to determine whether the resource still exists.
+- :func:`existing_owner` returns the owner of a resource that a new manifest would conflict with.
+- :func:`resources_in_reach` returns every resource of that name in the user's account and in the Smarter account.
 """
 
 import re
@@ -66,18 +107,25 @@ MAXIMUM_ERRORS = 20
 
 class ManifestRefusedError(Exception):
     """
-    Raised when a manifest is not valid and cannot be saved.
+    Raised when a manifest is not valid, so that App Builder cannot save it.
 
-    The message tells the LLM what to correct, and never includes a credential.
+    The message is written for the LLM. It says which field is wrong and what the field must contain, and never includes
+    a credential.
 
-    This class does not extend :class:`~smarter.common.exceptions.SmarterValueError`, which logs its message, because
-    the content of a user's app is private.
+    :class:`ManifestRefusedError` extends :class:`Exception` directly.
+    :class:`~smarter.common.exceptions.SmarterValueError` logs its message, and the content of a user's app is private.
     """
 
 
 @dataclass(frozen=True)
 class ManifestIdentity:
-    """The kind and name of the resource that a manifest declares."""
+    """
+    The kind and name that a manifest declares, by which Smarter finds the manifest's resource.
+
+    For example, ``ManifestIdentity(kind="LLMClient", name="clinic_front_desk")``. :func:`check_manifest` returns the
+    identity of a valid manifest. Instances are hashable, so the
+    :mod:`~smarter.apps.frontoffice.appbuilder.architecture.plan` module uses them as dictionary keys.
+    """
 
     kind: str
     name: str

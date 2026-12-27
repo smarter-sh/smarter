@@ -1,20 +1,43 @@
 """
-The single-page console's page: Django answers each path that has moved into the console with its index.html.
+Serves the page of the web console, a React application that runs in the browser.
 
-The console is built in smarter-sh/smarter-console, and ``make console`` installs its pinned release into
-``static/react/@smarter/console/``, which ``collectstatic`` copies into ``STATIC_ROOT``. The console and the api
-share one origin (ADR-035), so Django serves its ``index.html`` at the console's paths, e.g. ``/login/``, and the
-console's router shows the page. A path keeps its url name, so that emails, settings and templates that reverse
-it keep working.
+People use Smarter through the web console: they sign in, chat with an LLMClient, and manage their resources. The
+console is one page. Whichever path a person opens, e.g. ``/login/`` or ``/secret/``, the browser receives the same
+small HTML file, which loads the application, and the application shows the right screen. Django's part is to answer all
+those paths with that file.
 
-While ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN`` is on, the page's scripts and styles come from the environment's CDN: the
-page's ``/static/`` urls become ``STATIC_URL``'s, and the scripts load their chunks relative to themselves. The page
-itself, the cookies and the api stay on the platform's host. ``initialize_platform`` uploads the files after a
-deployment's new pods start, so until it has uploaded this build, the page keeps its ``/static/`` urls, which the
-server itself serves from the image (:func:`console_on_cdn`).
+**What it provides**
 
-A visitor who isn't signed in gets the page without its splash (:func:`with_silent_splash`): they are on their
-way to a sign-in page, which shows without it.
+- :class:`ConsoleAppView` is the view of every console path.
+- :func:`console_index_html` reads the page. :func:`with_static_url`, :func:`with_silent_splash` and
+  :func:`with_csp_nonce` each adapt it to the request.
+- :func:`mark_console_uploaded` and :func:`console_on_cdn` record and tell whether the console's scripts are on the CDN.
+
+**How it works**
+
+For example, a user opens the link in a password reset email:
+
+1. Django finds the path in its URL configuration. The path has had the same name since Django rendered the pages
+   itself, so emails, settings and templates still find it.
+2. :class:`ConsoleAppView` reads the console's ``index.html``. ``make console`` installs a release of the console in
+   ``static/react/@smarter/console/``, and ``collectstatic`` copies it to ``STATIC_ROOT``.
+3. The user isn't signed in, so the page is returned without its splash screen. The page's inline scripts get the
+   request's nonce, without which the browser's Content Security Policy would report them.
+4. The browser loads the scripts, and the console's router shows the form for a new password.
+
+**Rules**
+
+- While ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN`` is on, the browser loads the scripts and styles from the CDN. A
+  deployment starts new servers before ``initialize_platform`` uploads their files, so until the upload is finished,
+  each server returns the scripts itself. The page, the cookies and the API always come from the platform's own host.
+- The page is never cached, so a new release of the console reaches people with their next visit.
+
+**Where the rest is**
+
+- :doc:`ADR-035 </adr/035-single-page-app>` explains why the console is a single page.
+- The record of the uploaded files is in :mod:`smarter.lib.django.static_storage`.
+- What the console shows about the signed-in user comes from ``GET /api/web/session/``
+  (:mod:`smarter.apps.backoffice.console.session`).
 """
 
 import re
@@ -48,7 +71,7 @@ CONSOLE_SCRIPT = re.compile(r'<script type="module"[^>]* src="/static/(react/@sm
 
 def console_script(html: str) -> Optional[str]:
     """
-    The console's main script, which names its build: Vite gives it the hash of its content.
+    Return the console's main script, which identifies its build: Vite puts a hash of the content in its name.
 
     :param html: The built page.
     :returns: Its name relative to the static files' root, e.g. ``react/@smarter/console/assets/index-DlE53XQD.js``,
@@ -62,11 +85,11 @@ def console_script(html: str) -> Optional[str]:
 
 def console_on_cdn(html: str) -> bool:
     """
-    Whether the console's page loads its scripts and styles from the CDN.
+    Return whether the console's page loads its scripts and styles from the CDN.
 
     :param html: The built page.
-    :returns: True while ``STATIC_URL`` is the CDN's and this build is on its bucket; False otherwise, when the
-        server serves them from ``/static/``.
+    :returns: True if ``STATIC_URL`` is the CDN's and this build is on its bucket. Otherwise False, and the server
+        serves them from ``/static/``.
     """
     if settings.STATIC_URL == BUILT_STATIC_URL:
         return False
@@ -96,12 +119,12 @@ def mark_console_uploaded() -> Optional[str]:
 
 def with_static_url(html: str, static_url: str) -> str:
     """
-    The console's page, with its scripts' and styles' urls under ``static_url``.
+    Return the console's page, with its scripts' and styles' URLs under ``static_url``.
 
-    :param html: The built page, whose urls start with ``/static/``.
+    :param html: The built page, whose URLs start with ``/static/``.
     :param static_url: Django's ``STATIC_URL``, e.g. ``https://cdn.platform.example.com/static/``.
     :returns: The page, with each ``src`` and ``href`` attribute's ``/static/`` replaced by ``static_url``,
-        or unchanged while ``static_url`` is ``/static/``.
+        or unchanged if ``static_url`` is ``/static/``.
     """
     if static_url == BUILT_STATIC_URL:
         return html
@@ -121,15 +144,15 @@ SILENT_SPLASH_ELEMENT = '<div id="smarter-splash" class="smarter-splash-silent"'
 
 def with_silent_splash(html: str) -> str:
     """
-    The console's page, with its splash hidden.
+    Return the console's page, with its splash screen hidden.
 
-    The splash shows while the console loads a signed-in user's session and first page. A visitor who isn't
-    signed in is on their way to a sign-in page, whatever the path, which shows as soon as its stylesheets
-    have loaded, without the splash. The page's own inline script does the same by path, for the sign-in
-    paths only: it can't tell that a visitor of ``/dashboard/`` isn't signed in.
+    The splash shows while the console loads a signed-in user's session and first page. A visitor who isn't signed in is
+    on their way to a sign-in page, whatever the path, which shows as soon as its stylesheets have loaded, without the
+    splash. The page's own inline script does the same by path, for the sign-in paths only: it can't tell that a visitor
+    of ``/dashboard/`` isn't signed in.
 
     :param html: The built page.
-    :returns: The page, with the splash's element marked silent, or unchanged when it has no splash.
+    :returns: The page, with the splash's element marked silent, or unchanged if it has no splash.
     """
     silent = html.replace(SPLASH_ELEMENT, SILENT_SPLASH_ELEMENT, 1)
     return silent
@@ -141,16 +164,16 @@ INLINE_ELEMENTS = ("<script>", "<style>")
 
 def with_csp_nonce(html: str, nonce: Optional[str]) -> str:
     """
-    The console's page, with the request's Content Security Policy nonce on its inline scripts and styles.
+    Return the console's page, with the request's Content Security Policy nonce on its inline scripts and styles.
 
-    ``ContentSecurityPolicyMiddleware`` gives each request a nonce, and puts it in the policy's
-    ``script-src`` (see ``SECURE_CSP_REPORT_ONLY``). A template reads it as ``{{ csp_nonce }}``. The
-    console's page isn't a template, so its inline elements get it here.
+    ``ContentSecurityPolicyMiddleware`` gives each request a nonce, and puts it in the policy's ``script-src`` (see
+    ``SECURE_CSP_REPORT_ONLY``). A template reads it as ``{{ csp_nonce }}``. The console's page isn't a template, so its
+    inline elements get it here.
 
     :param html: The built page.
-    :param nonce: The request's nonce, or None when the middleware isn't installed.
-    :returns: The page, with ``nonce="..."`` on each attribute-less ``<script>`` and ``<style>``, or
-        unchanged without a nonce.
+    :param nonce: The request's nonce, or None if the middleware isn't installed.
+    :returns: The page, with ``nonce="..."`` on each attribute-less ``<script>`` and ``<style>``, or unchanged without a
+        nonce.
     """
     if nonce is None:
         return html
@@ -163,12 +186,11 @@ def with_csp_nonce(html: str, nonce: Optional[str]) -> str:
 
 def console_index_html() -> Optional[str]:
     """
-    The console's built ``index.html``, from ``STATIC_ROOT``.
+    Return the console's built ``index.html``, from ``STATIC_ROOT``.
 
-    It is read on each request, rather than cached, so that a new build takes effect at once. It is a
-    few hundred bytes.
+    It is read on each request, rather than cached, so that a new build takes effect at once. It is a small file.
 
-    :returns: The page, or None when the console hasn't been built and collected.
+    :returns: The page, or None if the console hasn't been built and collected.
     """
     index_path = Path(settings.STATIC_ROOT) / CONSOLE_INDEX_PATH
     if not index_path.is_file():
@@ -180,11 +202,25 @@ def console_index_html() -> Optional[str]:
 @method_decorator(ensure_csrf_cookie, name="dispatch")
 class ConsoleAppView(View):
     """
-    Answer a path that has moved into the single-page console with the console's page.
+    The view of every path of the web console: it returns the console's page, and the browser does the rest.
 
-    The page is never cached, so that a deployment's new build replaces it at once; its scripts and
-    styles have hashed names and are cached as other static files are. It sets the CSRF cookie, which the
-    console's first POST needs.
+    A person who opens ``/login/``, or a colleague's link to a Secret, reaches this view. It returns the same page for
+    each path, signed in or not. The console, which then runs in the browser, reads the path, asks the API who the
+    person is, and shows the screen or the sign-in form. The page contains no data about anyone.
+
+    **How it is used**
+
+    - A path that needs nothing else uses the view directly: ``path("login/", ConsoleAppView.as_view(), name=...)``.
+    - An app's list or detail page has a subclass of its own, such as
+      :class:`~smarter.apps.core.secret.views.detailview.SecretDetailView`. It has a docstring and no code, and exists
+      so that the path's name can be derived from the class's.
+
+    **What a client can rely on**
+
+    - The page is never cached. Its scripts and styles have a hash in their names, and are cached as other static files
+      are.
+    - The response sets the CSRF cookie, which the console needs for its first ``POST``.
+    - Only ``GET`` and ``HEAD`` are allowed. The answer is ``503`` if the console isn't installed on the server.
     """
 
     http_method_names = ["get", "head"]
@@ -193,10 +229,13 @@ class ConsoleAppView(View):
         """
         Return the console's page, whatever the path's arguments, e.g. a password reset link's.
 
-        A visitor who isn't signed in gets it without the splash (:func:`with_silent_splash`).
+        A visitor who isn't signed in gets it without the splash screen (:func:`with_silent_splash`).
 
         :param request: The request.
-        :returns: The page, or 503 when the console hasn't been built, which ``make react-build`` fixes.
+        :param args: The positional arguments of the path, which the console reads from the URL itself.
+        :param kwargs: The keyword arguments of the path, which the console reads from the URL itself.
+        :returns: The page, or ``503`` if the console isn't in ``STATIC_ROOT``, which ``make console`` and
+            ``collectstatic`` fix.
         """
         html = console_index_html()
         if html is None:

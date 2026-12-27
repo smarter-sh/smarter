@@ -40,6 +40,19 @@ Defending an AI Application
        tools on its allow list, such as the read-only tools of GitHub's server.
      - `stackademy/src/frontoffice/plugins/sql/stackademy-sql.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/sql/stackademy-sql.yaml>`__,
        `mcp-clients/github.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/mcp-clients/github.yaml>`__
+   * - Two logins for one database
+     - An application's Database has the owner's login, which may do anything in it, and the
+       application's, which may read, add, change and delete rows and can't create, alter or drop a
+       table. Smarter's own account may only call five stored procedures, which accept only names
+       that begin with ``app_``. :doc:`ADR 054 </adr/054-app-storage>`.
+     - `storage/data/app-databases.sql <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/data/app-databases.sql>`__,
+       `storage/server.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/server.py>`__
+   * - Prices and scores out of the model's reach
+     - The model asks for changes to a cart, and Smarter checks each one against the Catalog,
+       computes the price, and prices the cart again at checkout. An Interview keeps a quiz's right
+       answers and score. :doc:`ADR 039 </adr/039-catalogs-and-orders>`.
+     - `catalog/cart/pricing.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/catalog/cart/pricing.py>`__,
+       `llmclient-coffee-bar.yaml <https://github.com/smarter-sh/example-manifests/blob/main/smarter/llm-clients/llmclient-coffee-bar.yaml>`__
 
 Secrets and Outbound Requests
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -62,6 +75,13 @@ Secrets and Outbound Requests
        server, and callers use revocable Smarter keys instead.
      - `connection/models/api_connection.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/connection/models/api_connection.py>`__,
        `apps/backoffice/proxy/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy>`__
+   * - The confused deputy
+     - A FileLibraryPlugin assumes a role in the customer's AWS account, which trusts the platform
+       only with that plugin's external id. Without it, anyone who learned the role's name could
+       point a plugin of their own at the bucket. The links that the chat shows are signed, belong
+       to one chat session and expire. :doc:`ADR 040 </adr/040-file-libraries>`.
+     - `infrastructure/providers/aws/remote_storage.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/infrastructure/providers/aws/remote_storage.py>`__,
+       `llmtool/plugin/file/file_library.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/file/file_library.py>`__
    * - Server-side request forgery
      - One hardened function for every request to a user-supplied URL: https only, port 443,
        every resolved address public, no credentials in URLs, every redirect re-validated,
@@ -103,7 +123,7 @@ Classic Web Security
        `apps/core/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`__
    * - Object-level authorization
      - Every resource belongs to an account and a user, and querysets are filtered by owner.
-     - `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+     - `account/models/metadata_with_ownership/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
    * - Probing and scanning
      - Middleware that blocks requests for sensitive files and common attack paths, and throttles
        unauthenticated clients that generate many 404s.

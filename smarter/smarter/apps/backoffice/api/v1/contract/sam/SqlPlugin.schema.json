@@ -75,7 +75,7 @@
       "type": "string"
     },
     "SAMDependency": {
-      "description": "A resource that depends on the resource that a manifest describes.",
+      "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
       "properties": {
         "kind": {
           "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
@@ -449,6 +449,10 @@
     }
   },
   "description": "Smarter API Manifest - Sql Connection Model.",
+  "externalDocs": {
+    "description": "The documentation of SqlPlugin.",
+    "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/sql.html"
+  },
   "properties": {
     "apiVersion": {
       "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",

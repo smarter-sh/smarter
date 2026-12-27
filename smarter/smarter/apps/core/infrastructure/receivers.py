@@ -1,13 +1,33 @@
 """
-Django Signal Receivers for the infrastructure app.
+The audit log and the ledger: how Smarter records every change to its infrastructure.
 
-They log the infrastructure services' signals, so that every change to the platform's
-infrastructure is traceable, whichever cloud provider made it. Billable resources are logged
-at warning level, because they cost money, and failures at error level.
+The infrastructure services send a signal for each event, such as the creation of a DNS zone. ``receivers.py`` has one
+receiver for each signal in :mod:`~smarter.apps.core.infrastructure.signals`. Every receiver writes a log entry, and the
+receivers of the created and destroyed signals also write the ledger,
+:class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`.
 
-The resources that are created and destroyed are also recorded in the ledger,
-:class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`. A ledger that cannot be
-written is logged, and never fails the infrastructure operation.
+**How to read the log**
+
+Each message begins with the provider and the service, in brackets. For example, the creation of a zone logs:
+
+.. code-block:: text
+
+    [aws.dns] creating billable dns.zone example.com
+    [aws.dns] created billable dns.zone example.com (****MPLE8V)
+
+A change to a billable resource is logged as a warning, because it changes what the platform costs. A failure is logged
+as an error, and everything else as information. A resource that the inventory discovered is also logged as information,
+because the platform did not create it.
+
+**Rules**
+
+- **The ledger never breaks an operation.** If a row cannot be written, :func:`_record` logs the error. The cloud
+  resource already exists by then, and must not be reported as failed.
+- **The log contains no identifying values.** Cloud account ids, resource ids and the recipients of emails are masked,
+  because job logs are emailed, and Smarter's log is shown to users in the web console in DEBUG mode. The ledger keeps
+  the complete resource ids.
+
+The module also connects :func:`worker_starting_receiver`, which runs the startup checks of a Celery worker.
 """
 
 # pylint: disable=W0613
@@ -45,7 +65,19 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 # pylint: disable=too-many-arguments
 def _record(created: bool, service, provider, resource_type, resource_name, resource_id, billable: bool) -> None:
-    """Record a resource in the ledger."""
+    """
+    Record the creation or destruction of a resource in the ledger.
+
+    An error is logged rather than raised, because the operation on the resource has already succeeded.
+
+    :param created: True to record a creation, or False to record a destruction.
+    :param service: The service's name, e.g. ``dns``.
+    :param provider: The provider's name, e.g. ``aws``.
+    :param resource_type: The resource's type, e.g. ``dns.zone``.
+    :param resource_name: The resource's name, e.g. ``example.com``.
+    :param resource_id: The provider's id of the resource, or None if it has none.
+    :param billable: Whether the provider bills for the resource.
+    """
     record = InfrastructureResource.record_created if created else InfrastructureResource.record_destroyed
     try:
         record(
@@ -66,8 +98,15 @@ def handle_infrastructure_authenticated(sender, service, provider, identity=None
     """
     Log that a provider authenticated with its cloud.
 
-    Only the last four characters of the cloud account id are logged. The id isn't a secret, but job
-    logs are emailed and shipped elsewhere, and the full id isn't needed to tell accounts apart.
+    Only the last four characters of the cloud account's id are logged. The id is not a secret, but job logs are emailed
+    and sent to other systems, and four characters are enough to distinguish accounts.
+
+    :param sender: The provider's class.
+    :param service: The service's name, ``provider``.
+    :param provider: The cloud provider's name, e.g. ``aws``.
+    :param identity: The identity that the provider authenticated as. Its ``Account`` or ``account`` is the account's
+        id.
+    :param kwargs: The signal's other arguments, which are ignored.
     """
     identity = identity or {}
     account = identity.get("Account")
@@ -78,10 +117,11 @@ def handle_infrastructure_authenticated(sender, service, provider, identity=None
 
 def _mask_account(account) -> Optional[str]:
     """
-    Mask a cloud account id, all but its last four characters.
+    Mask a cloud account's id, except for its last four characters.
 
-    :param account: the account id, e.g. an AWS account number, or None.
-    :returns: e.g. ``********3456``, the id unchanged when it has four characters or fewer, or None.
+    :param account: The account's id, e.g. an AWS account number, or None.
+    :returns: The masked id, e.g. ``********3456``. An id of four characters or fewer is returned unchanged, and None if
+        there is no id.
     """
     if not account:
         return None
@@ -93,14 +133,14 @@ def _mask_account(account) -> Optional[str]:
 
 def _masked_resource_id(resource_id) -> Optional[str]:
     """
-    Mask a resource's cloud id for the log, all but its last characters.
+    Mask a resource's cloud id for the log, except for its last characters.
 
-    The ledger keeps the full id. The log doesn't need it: the resource's type and name identify it, and some ids
-    are infrastructure identifiers, e.g. an Ingress's load balancer hostname, an EC2 instance's provider id or an
-    EBS volume id. Smarter's log is shown to users in the web console in DEBUG mode (#1168).
+    The ledger keeps the complete id. The log identifies the resource by its type and name, and some ids reveal details
+    of the infrastructure, e.g. the hostname of a load balancer, or the id of an EC2 instance or an EBS volume.
+    Smarter's log is shown to users in the web console in DEBUG mode (#1168).
 
-    :param resource_id: the resource's cloud id, or None if the provider has not assigned one.
-    :returns: e.g. ``****325c05``, or None when there is no id.
+    :param resource_id: The resource's cloud id, or None if the provider has not assigned one.
+    :returns: The masked id, e.g. ``****325c05``, or None if there is no id.
     """
     if not resource_id:
         return None
@@ -419,11 +459,14 @@ def handle_email_failed(sender, service, provider, subject=None, recipients=None
 @receiver(worker_starting, dispatch_uid=f"{__name__}.worker_starting")
 def worker_starting_receiver(sender, tasks: list[str], **kwargs) -> None:
     """
-    Run a Celery worker's startup checks, once, when it starts.
+    Run a Celery worker's startup checks when the worker starts.
+
+    The checks log their results, and never prevent the worker from starting. See
+    :func:`~smarter.apps.core.infrastructure.startup.run_worker_startup_checks`.
 
     :param sender: The Celery app's class.
     :param tasks: The names of the tasks that the worker runs, without Celery's own.
-    :param kwargs: The rest of the signal's arguments.
+    :param kwargs: The signal's other arguments, which are ignored.
     """
     # pylint: disable=import-outside-toplevel
     from .startup import run_worker_startup_checks

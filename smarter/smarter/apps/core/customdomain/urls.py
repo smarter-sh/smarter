@@ -1,11 +1,20 @@
 """
-Django URL patterns for the customdomain app's web console pages.
+The URLs of the Custom Domain pages in the web console.
 
-- ``/customdomain/``
-- ``/customdomain/custom-domains/<hashed_id>/``
+A user opens these pages to see which domains Smarter may use, whether each one is verified, and what is missing if it
+isn't:
 
-The endpoints that the console's React apps call are at ``/api/web/customdomain/``
-(:mod:`smarter.apps.core.customdomain.api.web.urls`).
+- ``/customdomain/``: the list of the user's custom domains.
+- ``/customdomain/custom-domains/<hashed_id>/``: the manifest of one custom domain, including its status.
+
+Both paths return the same document, the ``index.html`` of the single-page console, and the console's own router
+displays the page. They exist in Django so that a user can open or reload a page by its address, and so that other
+code can build a link to it by name, with :class:`CustomDomainReverseNames`. A row of the list, for example, contains
+the address of its domain's manifest.
+
+The pages load their data from the API at ``/api/web/customdomain/``, whose URLs are in
+:mod:`smarter.apps.core.customdomain.api.web.urls`. Smarter mounts the pages only if
+``smarter_settings.app_customdomain_enable`` is true.
 """
 
 from django.urls import path
@@ -21,10 +30,15 @@ app_name = namespace
 
 class CustomDomainReverseNames:
     """
-    Reverse view names for the customdomain app's console pages.
+    The names of the URL patterns of the Custom Domain pages.
 
-    The endpoints that the list page's React app calls are in the web console's api:
-    see :class:`smarter.apps.core.customdomain.api.web.urls.CustomDomainApiWebReverseNames`.
+    Code that needs the URL of a page passes one of the names to ``reverse()``, together with ``namespace``, instead
+    of writing the path itself. For example,
+    :class:`~smarter.apps.core.customdomain.serializers.CustomDomainListSerializer` builds each domain's
+    ``manifest_url`` from ``detailview``.
+
+    The names of the API's URLs are in
+    :class:`~smarter.apps.core.customdomain.api.web.urls.CustomDomainApiWebReverseNames`.
     """
 
     namespace = namespace

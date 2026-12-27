@@ -27,7 +27,13 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestSAMJournalAdmin(SmarterTestBase):
-    """Test the prompt and response that the admin shows for a journal entry."""
+    """
+    Test how the admin extracts a readable prompt and response from a journal entry's documents.
+
+    The admin shows the last user message and the first choice's reply of a chat completion, for each version of the
+    chat contract, and nothing for any other entry. The list doesn't load the documents, which can be large. The tests
+    use unsaved entries; :meth:`lambda_result` builds the result of an LLMClient's handler.
+    """
 
     request: JsonValue = {
         "path": "/api/v1/proxy/openai/chat/completions",
@@ -123,7 +129,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
         self.assertEqual(response_text(response), "")
 
     def test_not_a_prompt(self):
-        """Entries that aren't chat completions, and those journaled before bodies were, show nothing."""
+        """An entry that isn't a chat completion, or that predates the journaling of bodies, shows nothing."""
         requests: tuple[JsonValue, ...] = (
             None,
             {},
@@ -156,7 +162,7 @@ class TestSAMJournalAdmin(SmarterTestBase):
         self.assertEqual(model_admin.reply(entry), "It's 63F right now.")
 
     def test_list_defers_the_documents(self):
-        """Test that the admin's queryset doesn't read the entries' compressed documents."""
+        """Test that the admin's queryset doesn't load the entries' documents."""
         model_admin = SAMJournalAdmin(SAMJournal, MagicMock())
         request = RequestFactory().get("/admin/journal/samjournal/")
         queryset = model_admin.get_queryset(request)

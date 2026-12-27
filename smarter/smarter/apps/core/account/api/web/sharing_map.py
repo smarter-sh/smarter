@@ -1,14 +1,30 @@
 """
-What an account's sharing settings result in, under the console's account api, ``/api/web/account/sharing-map/``.
+The sharing diagram of the Account pages: which accounts share resources with the settings in the form, saved or not.
 
-The Account and Add New Account pages draw it under the settings, and ask again as the user changes them: ``GET`` takes
-the form's ``parent``, ``shareScope`` and ``useSharedResources``, which needn't be saved, and the ``account`` that they
-are of, or none for a new one. It answers with whose resources the account could use, and which accounts could use its
-own. Nothing is saved.
+Whether one account can use another's resources depends on the settings of both, and on where each is in the account
+tree. The Account and Add New Account pages therefore draw a diagram of the result, and request it again whenever the
+user changes the form. Nothing is saved.
 
-The settings are checked as they are when they are saved (:mod:`smarter.apps.core.account.api.web.account_editor` and
-:mod:`smarter.apps.core.account.api.web.new_accounts`), so nobody learns what a change would do that they couldn't make. An
-account that the user may not open isn't named: the answer only says that there are some.
+**How it works**
+
+For example, a user is about to put an account under another one. The page sends ``GET /api/web/account/sharing-map/``
+with these parameters:
+
+- ``account``: the account's number, or empty for a new account.
+- ``parent``, ``shareScope`` and ``useSharedResources``: the form's settings. One that is missing has its saved value.
+
+:func:`node_of_account`, or :func:`node_of_new_account`, turns the settings into a node, which replaces the account's
+own in an :class:`~smarter.apps.core.account.hierarchy.tree.AccountTree` in memory. :class:`SharingMapBuilder` then
+sorts the other accounts of the tree into those whose resources this account could use, and those that could use its
+resources.
+
+**Rules**
+
+- Only a staff user or a superuser may call the endpoint.
+- The settings are validated as they are when they are saved (:mod:`smarter.apps.core.account.api.web.account_editor`
+  and :mod:`smarter.apps.core.account.api.web.new_accounts`). A user who couldn't save a change can't see its effect
+  either.
+- An account that the user may not open isn't named. The response says only that there are more.
 
 This endpoint is part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -53,19 +69,22 @@ from .views import errors_response
 NEW_ACCOUNT_ID = 0
 """The id, in the tree, of an account that doesn't exist yet.
 
-The database starts at 1.
+The ids in the database start at 1.
 """
 
 MAX_SHARING_ACCOUNTS = 5
-"""The most accounts that each group of the diagram names."""
+"""The largest number of accounts that a group of the diagram names.
+
+The others are only counted.
+"""
 
 
 def form_values(params: http.QueryDict, saved: NewAccount) -> NewAccount:
     """
-    Return an account's values, with the settings that are in the form.
+    Return an account's values, with those of the request's sharing settings.
 
-    :param params: The request's parameters. One that is missing is as it is saved.
-    :param saved: The account's values, as the page shows them.
+    :param params: The query parameters. A setting that is missing keeps its saved value.
+    :param saved: The account's saved values.
     :returns: The values.
     """
     changes: dict[str, str | bool] = {
@@ -81,7 +100,7 @@ def blank_account() -> NewAccount:
     """
     Return the values of a new account, before the user enters any.
 
-    :returns: The values. Only those that decide the sharing matter here.
+    :returns: The values: every text is empty, and every yes or no setting is on.
     """
     values: dict[str, str | bool] = {}
     for name, field in NewAccount.model_fields.items():
@@ -91,11 +110,11 @@ def blank_account() -> NewAccount:
 
 def node_of_new_account(params: http.QueryDict, user: User) -> AccountNode:
     """
-    Return a new account, as the form has it.
+    Return the tree node of an account that doesn't exist yet, with the form's settings.
 
-    :param params: The request's parameters.
+    :param params: The query parameters.
     :param user: The user.
-    :returns: The account, with :data:`NEW_ACCOUNT_ID`.
+    :returns: The node, whose id is :data:`NEW_ACCOUNT_ID`.
     :raises NewAccountRefusedError: If the user couldn't create an account with these settings.
     """
     values = form_values(params, blank_account())
@@ -116,12 +135,12 @@ def node_of_new_account(params: http.QueryDict, user: User) -> AccountNode:
 
 def node_of_account(account: Account, params: http.QueryDict, user: User) -> AccountNode:
     """
-    Return an account, as the form has it.
+    Return the tree node of an existing account, with the form's settings.
 
-    :param account: The account, which is changed but not saved.
-    :param params: The request's parameters.
+    :param account: The account. The object is changed but not saved.
+    :param params: The query parameters.
     :param user: The user, who may open the account.
-    :returns: The account.
+    :returns: The node.
     :raises NewAccountRefusedError: If the user couldn't save these settings.
     """
     saved = account_detail(account, user).account
@@ -142,11 +161,20 @@ def node_of_account(account: Account, params: http.QueryDict, user: User) -> Acc
 
 class SharingMapBuilder:
     """
-    Sorts the accounts around one by what sharing does between them.
+    Sort the accounts of the tree by whether they share resources with one of them, as the sharing diagram shows it.
 
-    :param tree: The account tree, with the account as the form has it.
+    :class:`SharingMapView` creates one for each request, and calls :meth:`side` twice: once for the accounts whose
+    resources this account uses, and once for those that use its resources. Each side has three groups: the accounts
+    with which resources are shared, those where an account refuses shared resources that are offered to it, and the
+    others of the same organization.
+
+    The names of accounts are for the signed-in user. An account that they may not open is left out, and only
+    :attr:`~smarter.apps.core.account.api.web.contract.SharingGroup.has_hidden` says that there is one. The Smarter
+    account is always named.
+
+    :param tree: The account tree, in which the account has the form's settings.
     :param account_id: The account's id in the tree.
-    :param user: The user, who learns the names of the accounts that they may open, and the Smarter account's.
+    :param user: The signed-in user.
     """
 
     def __init__(self, tree: AccountTree, account_id: int, user: User):
@@ -158,10 +186,10 @@ class SharingMapBuilder:
 
     def name(self, account_id: Optional[int]) -> str:
         """
-        Return an account's name.
+        Return an account's name, if the user may know it.
 
         :param account_id: The account's id, or None.
-        :returns: The name, or empty if there is no account, the user may not know it, or it is a new one.
+        :returns: The name. Empty if ``account_id`` is None, the user may not open the account, or it is a new one.
         """
         if account_id is None or account_id not in self.visible:
             return ""
@@ -169,7 +197,7 @@ class SharingMapBuilder:
 
     def sort_key(self, account_id: int) -> tuple[bool, int, str]:
         """
-        Return what the accounts of a group are sorted by: the Smarter account, then the highest in the tree, by name.
+        Return an account's sort key in a group: the Smarter account first, then by depth in the tree and by name.
 
         :param account_id: The account's id.
         :returns: The key.
@@ -179,11 +207,12 @@ class SharingMapBuilder:
 
     def group(self, account_ids: list[int], uses: bool) -> SharingGroup:
         """
-        Return some accounts as the diagram shows them.
+        Return one group of accounts, without the names that the user may not know.
 
-        :param account_ids: Their ids.
-        :param uses: Whether they are ones whose resources this account uses, rather than ones that use its own.
-        :returns: The first of them, how many more there are, and whether there are some that the user may not know of.
+        :param account_ids: The ids of the group's accounts.
+        :param uses: True if this account uses their resources, and False if they use its resources.
+        :returns: The first :data:`MAX_SHARING_ACCOUNTS` of them, the number of the others, and whether there are some
+            that the user may not open.
         """
         visible_ids = [account_id for account_id in account_ids if account_id in self.visible]
         visible_ids.sort(key=self.sort_key)
@@ -209,10 +238,12 @@ class SharingMapBuilder:
         """
         Return one side of the diagram.
 
-        :param uses: Whether it is whose resources this account uses, rather than who uses its own.
-        :returns: The accounts between which and this one resources are shared, those where they are refused, and the
-            others in its organization, where they aren't shared. Only those that the user may know of are among the
-            last: it says nothing of the rest.
+        :param uses: True for the accounts whose resources this account uses, and False for those that use its
+            resources.
+        :returns: The accounts between which and this one resources are shared; those where they are offered but
+            refused, because an account has turned ``useSharedResources`` off; and the others of its organization,
+            where nothing is shared. The last group contains only accounts that the user may open, and doesn't say
+            whether there are others.
         """
         shared = []
         refused = []
@@ -237,21 +268,28 @@ class SharingMapBuilder:
 
 class SharingMapView(SmarterAuthenticatedNeverCachedWebView):
     """
-    What an account's sharing settings result in, before they are saved.
+    Show the effect of an account's sharing settings, before they are saved.
 
-    It answers 403 to a user who is neither staff nor a superuser, 404 for an account that they may not open, and 400,
-    with why, for settings that they couldn't save.
+    Route: ``GET /api/web/account/sharing-map/``. The Account and Add New Account pages call it when they open, and
+    again whenever the form's settings change, which are the query parameters: see the module's docstring. Nothing is
+    saved.
+
+    It needs a staff user or a superuser, and answers ``403`` to anyone else. An account that the user may not open is
+    ``404``. Settings that the user couldn't save are ``400``, with the reason.
     """
 
     http_method_names = ["get"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return whose resources an account could use, and which accounts could use its own.
+        Return whose resources an account could use, and which accounts could use its resources.
 
-        :param request: The request, whose ``account`` is the account's number, or empty for a new one, and whose
-            ``parent``, ``shareScope`` and ``useSharedResources`` are the form's.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.SharingMap`, as JSON.
+        :param request: The request, whose query parameters are ``account``, ``parent``, ``shareScope`` and
+            ``useSharedResources``.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.SharingMap`, as JSON; or ``400``, ``403`` or
+            ``404``.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):

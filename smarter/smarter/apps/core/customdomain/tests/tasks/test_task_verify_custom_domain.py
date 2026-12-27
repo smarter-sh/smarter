@@ -1,8 +1,8 @@
 """
 Test :mod:`smarter.apps.core.customdomain.tasks.verify_custom_domain`.
 
-The task is called directly, which runs it synchronously, in this process. The infrastructure
-services, DNS and email are mocked.
+The tests call the task directly, so it runs in this process. The infrastructure services, the DNS queries and the email
+are mocked.
 """
 
 from unittest.mock import MagicMock, patch
@@ -32,7 +32,18 @@ Status = CustomDomain.VerificationStatusChoices
 
 
 class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test that a custom domain is checked once per run, and that its owner is notified of the result."""
+    """
+    Test how the task verifies a custom domain, records its status, and notifies its owner.
+
+    A domain is ready for use when its NS records are delegated to its DNS zone, and its ClusterIssuer, which issues the
+    TLS certificates of its hosts, is ready. An organization may take days to change its NS records, so each run checks
+    once and then queues the next check. The domain becomes Verified when both conditions hold, and Failed after the
+    last attempt. Either result is emailed to the contacts of the domain's account.
+
+    :meth:`setUp` creates a CustomDomain with a hosted zone, and replaces the infrastructure services, the email and the
+    ClusterIssuer functions with mocks. :attr:`apply_async` records the checks that the task queues. Most tests patch
+    ``_verification_blocker()``, which returns the reason that a domain isn't ready, or None; others call it directly.
+    """
 
     is_taskable: MagicMock
     infrastructure: MagicMock
@@ -74,7 +85,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
     # the task
     # -------------------------------------------------------------------------
     def test_not_verified_checks_again(self):
-        """A domain that is not verified yet is Verifying, records why, and is checked again later."""
+        """A domain that isn't ready becomes Verifying, stores the reason, and is checked again after the interval."""
         with patch(f"{MODULE}._verification_blocker", return_value="The NS records are not delegated yet."):
             self.assertIsNone(verify_custom_domain(self.hosted_zone_id, sleep_interval=60, max_attempts=3))
         self.apply_async.assert_called_once()
@@ -87,7 +98,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.AccountContact.send_email_to_account.assert_not_called()
 
     def test_verified_notifies_the_owner(self):
-        """A domain that is delegated, and whose issuer is Ready, is Verified, with its time, and its owner is notified."""
+        """A domain that is ready becomes Verified, with the time, and its account's contacts are emailed."""
         with patch(f"{MODULE}._verification_blocker", return_value=None):
             self.assertTrue(verify_custom_domain(self.hosted_zone_id))
         domain = self.refreshed()
@@ -103,9 +114,9 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
 
     def test_verified_tells_the_resources_that_serve_on_it(self):
         """
-        A verified domain sends custom_domain_verified, with its id, for the resources that serve on it.
+        A verified domain sends ``custom_domain_verified``, with its id, to the resources that are served on it.
 
-        The customdomain app knows nothing about those resources: e.g. the llmclient app's receiver deploys the
+        The customdomain app doesn't import those resources. For example, the llmclient app's receiver deploys the
         LLMClient that uses the domain.
         """
         received: list[int] = []
@@ -120,7 +131,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.assertEqual(received, [self.domain.pk])
 
     def test_a_new_status_is_signaled(self):
-        """Each new verification status sends custom_domain_verification_status_changed, which saves no post_save."""
+        """Each new status sends ``custom_domain_verification_status_changed``, as no ``post_save`` is sent."""
         received: list[str] = []
 
         def receiver(sender, custom_domain_id, verification_status, **kwargs):
@@ -133,7 +144,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.assertEqual(received, [Status.VERIFYING, Status.VERIFIED])
 
     def test_failure_after_last_attempt_notifies_the_owner(self):
-        """A domain that is still not verified after the last check is Failed, and its owner is notified why."""
+        """A domain that isn't ready at the last check becomes Failed, and the email has the reason."""
         with patch(f"{MODULE}._verification_blocker", return_value="The certificate issuer is not ready yet."):
             self.assertFalse(verify_custom_domain(self.hosted_zone_id, max_attempts=3, attempt=2))
         self.apply_async.assert_not_called()
@@ -145,7 +156,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.assertIn("The certificate issuer is not ready yet.", kwargs["body"])
 
     def test_verified_domain_stays_verified_while_it_is_checked_again(self):
-        """Re-verifying a Verified domain does not take it out of service until verification fails."""
+        """A Verified domain that is checked again stays Verified until its last attempt fails."""
         self.domain.set_verification_status(Status.VERIFIED)
         verified_at = self.refreshed().verified_at
         with patch(f"{MODULE}._verification_blocker", return_value="The certificate issuer is not ready yet."):
@@ -155,7 +166,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.assertEqual(domain.verified_at, verified_at)
 
     def test_unregistered_domain_fails_at_once(self):
-        """A custom domain without a DNS zone fails at once, without calling the cloud, or checking again."""
+        """A custom domain without a DNS zone fails without a call to the DNS service or another check."""
         unregistered = CustomDomain.objects.create(
             user_profile=self.user_profile, name="unregistered", domain_name=f"unregistered-{self.domain_name}"
         )
@@ -188,7 +199,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.assertIn("ns-1.awsdns.com", blocker)
 
     def test_issuer_not_ready(self):
-        """Once the domain is delegated, its ClusterIssuer is applied, in its zone, and must be Ready."""
+        """When the domain is delegated, its ClusterIssuer is created for its zone, and must be ready."""
         self.cluster_issuer_ready.return_value = False
         with patch(f"{MODULE}._ns_records_verified", return_value=True):
             blocker = _verification_blocker(self.hosted_zone_id, self.domain_name, None)
@@ -197,14 +208,14 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         self.apply_cluster_issuer.assert_called_once_with(self.domain_name, self.hosted_zone_id)
 
     def test_issuer_ready(self):
-        """A domain whose NS records are delegated, and whose issuer is Ready, is verified."""
+        """A domain whose NS records are delegated, and whose ClusterIssuer is ready, is ready for use."""
         with patch(f"{MODULE}._ns_records_verified", return_value=True):
             self.assertIsNone(_verification_blocker(self.hosted_zone_id, self.domain_name, None))
         self.apply_cluster_issuer.assert_called_once_with(self.domain_name, self.hosted_zone_id)
         self.cluster_issuer_ready.assert_called_once_with(self.domain_name)
 
     def test_no_issuer_before_the_delegation(self):
-        """The issuer can't answer challenges in a zone that isn't delegated yet, so it isn't created."""
+        """No ClusterIssuer is created before the delegation, because it couldn't answer challenges in the zone."""
         with patch(f"{MODULE}._ns_records_verified", return_value=False):
             _verification_blocker(self.hosted_zone_id, self.domain_name, None)
         self.apply_cluster_issuer.assert_not_called()
@@ -233,7 +244,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
             verify_custom_domain(self.hosted_zone_id)
 
     def test_hosted_zone_that_is_not_a_custom_domain(self):
-        """A verified hosted zone with no custom domain is verified without notifying anyone."""
+        """A hosted zone that no custom domain has is verified, and no email is sent."""
         with patch(f"{MODULE}._verification_blocker", return_value=None):
             self.assertTrue(verify_custom_domain(f"ZOTHER{self.hash_suffix}".upper()))
         self.AccountContact.send_email_to_account.assert_not_called()
@@ -243,7 +254,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
             return _ns_records_verified(self.hosted_zone_id, self.domain_name, None)
 
     def test_ns_records_delegated(self):
-        """A delegated name server matches, whether or not either side has a trailing dot."""
+        """A name server matches regardless of its case and of a trailing dot."""
         rdata = MagicMock()
         rdata.to_text.return_value = "NS-1.awsdns.com."
         self.assertTrue(self.ns_records_verified_with(return_value=[rdata]))

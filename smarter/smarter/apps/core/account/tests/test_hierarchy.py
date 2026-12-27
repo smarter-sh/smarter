@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.apps.core.account.hierarchy.sharing`, and the account tree's fields on :class:`Account`.
+Test the account tree and the sharing of resources in it, :mod:`smarter.apps.core.account.hierarchy.sharing`.
 
 The tree is a small organization, as in ADR-036's worked example::
 
@@ -9,8 +9,8 @@ The tree is a small organization, as in ADR-036's worked example::
     │   └── HR          shares nothing
     └── Outsider        another company, shares nothing
 
-Resources are Secrets, read through the generic permission queryset: Secret's own queryset hides other
-users' secrets, as :mod:`smarter.apps.core.account.tests.test_metadata_with_ownership` explains.
+The resources are Secrets, read through the generic permission queryset. Secret's own queryset hides other users'
+secrets, as :mod:`smarter.apps.core.account.tests.test_metadata_with_ownership` explains.
 """
 
 from django.utils.crypto import get_random_string
@@ -37,7 +37,16 @@ from .factories import mortal_user_factory
 
 
 class TestAccountHierarchy(SmarterTestBase):
-    """Test the tree's validation, the readable accounts, the read rule, name resolution and invalidation."""
+    """
+    Test which accounts read the resources that another account shares, and which trees are refused.
+
+    An account shares with its own subtree, or with that of one of its ancestors, never sideways or upward. A name
+    resolves to the nearest account's resource: the account's own, then those of the accounts that share with it, then
+    the Smarter account's. An account may refuse shared resources, except the Smarter account's. A change of the tree
+    takes effect immediately, although the lookups are cached. The class creates the tree of the module's docstring,
+    :meth:`secret` creates a resource in one of its accounts, and :meth:`refuse_shared` makes an account refuse shared
+    resources until the test ends.
+    """
 
     corp: Account
     it: Account
@@ -88,7 +97,7 @@ class TestAccountHierarchy(SmarterTestBase):
         return secret
 
     def reload(self, account: Account) -> Account:
-        """The account as it is in the database."""
+        """Return the account as it is in the database."""
         return Account.objects.get(pk=account.pk)
 
     def test_root_shares_with_everyone(self):
@@ -108,7 +117,7 @@ class TestAccountHierarchy(SmarterTestBase):
         self.assertEqual(ancestor_ids(root_id), [root_id])  # type: ignore[arg-type]
 
     def test_ancestor_ids_refuses_a_cycle(self):
-        """Test that a cycle made by a direct database edit is reported, not walked forever."""
+        """A cycle that a direct database edit made is reported, rather than followed forever."""
         Account.objects.filter(pk=self.corp.pk).update(parent=self.hr)
         self.addCleanup(Account.objects.filter(pk=self.corp.pk).update, parent=None)
         with self.assertRaises(ValueError):
@@ -159,7 +168,7 @@ class TestAccountHierarchy(SmarterTestBase):
         self.assertIn(hr_secret, self.readable.with_read_permission_for(self.hr_profile.user))
 
     def test_resolve_by_name_nearest_wins(self):
-        """Test that a department's own resource wins over a shared one of the same name."""
+        """A department's own resource takes precedence over a shared one of the same name."""
         it_secret = self.secret(self.it_profile, self.name)
         hr_secret = self.secret(self.hr_profile, self.name)
 
@@ -176,7 +185,7 @@ class TestAccountHierarchy(SmarterTestBase):
             resolve_by_name(self.readable, self.name, self.outsider_profile)
 
     def test_resolve_by_name_or_none(self):
-        """Test that the variant answers None where resolve_by_name raises, and the same resource otherwise."""
+        """``resolve_by_name_or_none()`` returns None where ``resolve_by_name()`` raises, else the same resource."""
         it_secret = self.secret(self.it_profile, self.name)
         self.assertEqual(resolve_by_name_or_none(self.readable, self.name, self.hr_profile), it_secret)
         self.assertIsNone(resolve_by_name_or_none(self.readable, self.name, self.outsider_profile))
@@ -197,7 +206,7 @@ class TestAccountHierarchy(SmarterTestBase):
             resolve_by_name(self.readable, self.name, outsider_profile)
 
     def test_change_of_share_scope_invalidates(self):
-        """Test that unsharing takes effect at once, through the cache."""
+        """An account that stops sharing is no longer read, although the lookup is cached."""
         it_secret = self.secret(self.it_profile, self.name)
         self.assertIn(it_secret, self.readable.with_read_permission_for(self.hr_profile.user))
 
@@ -241,7 +250,7 @@ class TestAccountHierarchy(SmarterTestBase):
         self.addCleanup(set_use, True)
 
     def test_an_account_that_uses_no_shared_resources(self):
-        """It loses what its sibling shares, at once, but never the Smarter account's, and shares as before."""
+        """The account loses what its sibling shares, but not the Smarter account's, and still shares its own."""
         root_id = root_account_id()
         secret = self.secret(self.it_profile, self.name)
         self.assertEqual(readable_account_ids(self.hr.pk), (self.hr.pk, self.it.pk, root_id))
@@ -255,7 +264,7 @@ class TestAccountHierarchy(SmarterTestBase):
         self.assertIn(self.it.pk, readable_account_ids(self.corp.pk))
 
     def test_the_accounts_under_one_that_uses_no_shared_resources(self):
-        """They lose what is shared from outside its subtree, and keep what is shared within it."""
+        """They lose what is shared from outside that account's subtree, and keep what is shared within it."""
         root_id = root_account_id()
         team = Account.objects.create(company_name=f"{self.name} team", parent=self.hr)
         self.addCleanup(Account.objects.filter(pk=team.pk).delete)
@@ -285,7 +294,7 @@ class TestAccountHierarchy(SmarterTestBase):
         self.outsider.save()
 
     def test_root_can_not_refuse(self):
-        """Every account is under the root, so it can't refuse, and a direct database edit changes nothing."""
+        """Every account is under the root, so it can't refuse shared resources, even by a direct database edit."""
         root = Account.objects.get(account_number=SMARTER_ACCOUNT_NUMBER)
         root.use_shared_resources = False
         with self.assertRaisesRegex(SmarterValueError, "can't refuse shared resources"):

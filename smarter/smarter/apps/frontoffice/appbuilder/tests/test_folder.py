@@ -1,4 +1,4 @@
-"""Test a project's connected folder: the cli's api, the comparison of both sides, and the tools that work in it."""
+"""Test a project's connected folder: the CLI's API, the synchronization, and the tools that work in the folder."""
 
 import threading
 from http import HTTPStatus
@@ -60,7 +60,13 @@ RULES = {
 
 
 class TestCommands(TestAppProjectBase):
-    """Test what the rules say of a command."""
+    """
+    Test how the permission rules decide on a command: allow it, ask the user, or deny it.
+
+    The platform and the CLI decide separately, each with its own implementation of the same algorithm. Both test suites
+    read the cases in ``data/command-permissions.json``, so a change to one implementation alone fails a test. A rule
+    that allows every command still asks the user about a line that chains two commands.
+    """
 
     def test_every_case(self):
         """The cases that the cli's own tests read too."""
@@ -75,7 +81,20 @@ class TestCommands(TestAppProjectBase):
 
 
 class TestFolder(TestAppProjectBase):
-    """Test a connected folder."""
+    """
+    Test a connected folder: its connection, its synchronization, and the operations of App Builder's tools.
+
+    The user's own files are at stake. The tests prove that a change on one side is copied to the other, that a file
+    that changed on both sides is a conflict that leaves both versions as they are, and that a newly connected empty
+    folder receives every file. Paths outside the folder and private files such as ``.env`` are ignored, and a command
+    that the user's rules deny is rejected before it is sent. Only the project's owner can connect a folder, and a later
+    connection replaces an earlier one.
+
+    The class plays the part of the CLI. :meth:`post` sends its requests with a real API key, :meth:`connect` connects a
+    folder, and :meth:`sync` reports the folder's files and runs the Celery task that saves them. The connection and its
+    operations are in the stack's Redis. :meth:`toolkit` loads App Builder's tools for a connected folder, and
+    :meth:`answering` supplies the results that the CLI would return.
+    """
 
     api_key: SmarterAuthToken
     token: str
@@ -249,6 +268,16 @@ class TestFolder(TestAppProjectBase):
         for path, side, folder_digest, expected in cases:
             with self.subTest(path=path, side=side, folder=folder_digest):
                 self.assertEqual(difference_of(path, side, folder_digest), expected)
+
+    def test_a_folder_with_its_own_claude_md(self):
+        """The project gets the person's text, and App Builder keeps the template's."""
+        self.file(GUIDANCE_PATH, "Read the ADRs.", generated_digest=content_digest("Read the ADRs."))
+        self.connect()
+        folder = {GUIDANCE_PATH: "Mine."}
+        self.sync(folder, send=folder)
+        context = ProjectContext.from_project(self.project, 1)
+        self.assertEqual(context.files[GUIDANCE_PATH].content, "Mine.")
+        self.assertEqual(context.guidance.claude_md, "Read the ADRs.")
 
     def test_files_that_the_cli_leaves_alone(self):
         """A file that is too long, or that the person's rules deny, is neither deleted nor written."""

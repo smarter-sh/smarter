@@ -1,4 +1,14 @@
-"""Write the map of each credential to the kinds of pod that hold it, which the Helm chart reads (ADR-038, phase 3)."""
+"""
+The ``export_chart_credentials`` command: how the Helm chart learns which pods may hold each credential (ADR-038).
+
+Each kind of pod receives only the credentials that it needs. The settings declare this for every credential, in its
+``HeldBy``. The Helm chart cannot read Python, so this command writes the declarations to a JSON file, from which the
+chart builds each pod's Secret.
+
+Run ``make chart-credentials`` after adding a credential, or changing which pods hold one. It runs the command in the
+``smarter-api`` container, and copies the file into the Helm chart. Commit both copies: a test fails if either is out of
+date.
+"""
 
 from smarter.common.conf.credentials import (
     CHART_CREDENTIALS_PATH,
@@ -10,12 +20,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py export_chart_credentials command.
+    Write the map of each credential to the kinds of pod that may hold it.
 
-    Writes :data:`smarter.common.conf.credentials.CHART_CREDENTIALS_PATH`, or ``--output``: each credential
-    setting's environment variables, and the kinds of pod that may hold it, from each setting's ``HeldBy``. Run it
-    after adding a credential, or changing who holds one, with ``make chart-credentials``, which also copies the
-    file into the Helm chart, and commit both copies.
+    ``make chart-credentials`` runs the command. The map contains the environment variables of each credential setting,
+    and the kinds of pod that its ``HeldBy`` names. It contains no values, so it can be committed. The file is
+    :data:`smarter.common.conf.credentials.CHART_CREDENTIALS_PATH`, unless ``--output`` names another.
     """
 
     help = "Write the map of each credential to the kinds of pod that hold it, for the Helm chart."
@@ -32,7 +41,8 @@ class Command(SmarterCommand):
         """
         Write the file, and print its path.
 
-        :param options: The command's options, ``output``.
+        :param args: Unused.
+        :param options: The command's options. ``output`` is the path of the file.
         """
         self.handle_begin()
         path = write_chart_credentials(Settings, options["output"])

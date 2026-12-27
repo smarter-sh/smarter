@@ -1,8 +1,9 @@
 """
 Test adding users to accounts, and removing them, on the Users page.
 
-It covers :mod:`smarter.apps.core.account.api.web.user_accounts` and :mod:`smarter.apps.core.account.membership.leave_account`. No email
-is sent: the account contact's welcome email is patched.
+The module covers ``smarter.apps.core.account.api.web.user_accounts`` and
+``smarter.apps.core.account.membership.leave_account``. No email is sent, because the account contact's welcome email is
+patched.
 """
 
 from http import HTTPStatus
@@ -27,7 +28,15 @@ from .base_classes import TestUserEditorBase
 
 
 class TestUserAccounts(TestUserEditorBase):
-    """A staff user of two accounts, and a superuser, change which accounts users belong to."""
+    """
+    Test who may add a user to an account or remove them from it, and what a removal deletes.
+
+    Staff change the membership of the ordinary users of their own accounts, and never their own. Removing a user
+    deletes the resources that they own in that account only if the request confirms it, and is refused while another
+    user's resource depends on one of them. Users and accounts come from
+    :class:`~smarter.apps.core.account.api.web.tests.base_classes.TestUserEditorBase`; :meth:`secret` creates a resource
+    to delete, and :meth:`change` sends the request.
+    """
 
     def setUp(self):
         super().setUp()
@@ -35,21 +44,21 @@ class TestUserAccounts(TestUserEditorBase):
         self.accounts_url = reverse(f"{names.namespace}:{names.user_accounts}")
 
     def profile(self, user: User, account: Account) -> UserProfile:
-        """A user's profile in an account."""
+        """Return a user's profile in an account."""
         return UserProfile.objects.get(user=user, account=account)
 
     def belongs(self, user: User, account: Account) -> bool:
-        """Whether a user is in an account."""
+        """Return whether a user belongs to an account."""
         return UserProfile.objects.filter(user=user, account=account).exists()
 
     def secret(self, user: User, account: Account) -> Secret:
-        """A Secret of a user in an account, which goes with their profile."""
+        """Create a Secret that a user owns in an account, and that is deleted with their profile."""
         return Secret.objects.create(
             user_profile=self.profile(user, account), name=f"{self.prefix}_key", encrypted_value=Secret.encrypt("v")
         )
 
     def leaving(self, user: User, account: Account, status: int = HTTPStatus.OK) -> SmarterDictType:
-        """What removing a user from an account would do."""
+        """Return what removing a user from an account would do."""
         params = {"user": str(user.pk), "account": str(account.account_number)}
         response = self.client.get(self.accounts_url, params)
         self.assertEqual(response.status_code, status, response.content[:300])
@@ -137,10 +146,7 @@ class TestUserAccounts(TestUserEditorBase):
         self.assertFalse(self.belongs(self.ada, self.other_account))
 
     def test_remove(self):
-        """What the user owns in the account goes only if the request says so.
-
-        Their other account is left alone.
-        """
+        """What the user owns in the account is deleted only if the request confirms it; their other account is kept."""
         kept = self.secret(self.ada, self.account)
         self.secret(self.ada, self.second_account)
         leaving = self.leaving(self.ada, self.second_account)
@@ -169,7 +175,7 @@ class TestUserAccounts(TestUserEditorBase):
         self.assertIn("isn't in this account", errors["detail"])
 
     def test_the_primary_contact(self):
-        """Its place goes to the account's oldest other contact, if there is one."""
+        """The account's oldest other contact, if there is one, becomes the primary contact."""
         contacts = AccountContact.objects.filter(account=self.second_account)
         self.assertEqual(contacts.get(is_primary=True).email, self.staff_user.email)
         self.client.force_login(self.admin_user)
@@ -187,10 +193,7 @@ class TestUserAccounts(TestUserEditorBase):
         self.assertTrue(AccountContact.objects.filter(account=self.account).exists())
 
     def test_what_others_use_is_in_the_way(self):
-        """A Secret that the user's own connection uses goes with both.
-
-        One that someone else's uses doesn't.
-        """
+        """A removal is refused while another user's connection uses the user's Secret, but not for their own."""
         secret = self.secret(self.ada, self.second_account)
         own = ApiConnection.objects.create(
             user_profile=self.profile(self.ada, self.second_account),
@@ -213,7 +216,7 @@ class TestUserAccounts(TestUserEditorBase):
         self.assertFalse(ApiConnection.objects.filter(pk=own.pk).exists())
 
     def test_what_runs_in_the_cloud_is_in_the_way(self):
-        """Deleting a Vectorstore's row would leave its database running."""
+        """A Vectorstore prevents the removal, because deleting its row would leave its database running."""
         vectorstore = VectorstoreMeta.objects.create(
             user_profile=self.profile(self.ada, self.second_account), name=f"{self.prefix}_docs"
         )
@@ -238,7 +241,7 @@ class TestUserAccounts(TestUserEditorBase):
         self.assertFalse(Vectorsearch.objects.filter(name=f"{self.prefix}_search").exists())
 
     def test_protected_by_something_else(self):
-        """What the checks don't know of is refused by the database, and nothing is deleted."""
+        """The database refuses to delete what the checks don't cover, and nothing is deleted."""
         with patch.object(user_accounts, "leave_account", side_effect=ProtectedError("secret", set())):
             errors = self.change("remove", self.ada, self.second_account, HTTPStatus.BAD_REQUEST)
         self.assertIn("Something else uses", errors["detail"])

@@ -1,5 +1,38 @@
 # pylint: disable=W0718,C0302
-"""Smarter API User Manifest handler."""
+"""
+The Secret broker: how the ``smarter`` command line stores, lists, describes and deletes credentials.
+
+An organization's applications need passwords and API keys, and a user hands them to Smarter in Secret manifests. When
+the user runs a command such as ``smarter apply``, the API finds the broker of the manifest's kind, and the broker
+carries it out. This module is the broker of the kind ``Secret``. What distinguishes it from the brokers of other
+kinds is that the resource is confidential.
+
+**What it provides**
+
+- :class:`SAMSecretBroker` implements the commands.
+- :class:`SAMSecretBrokerError` is the error that a client receives if one of them fails.
+
+**How it works**
+
+For example, a user stores the password of a sales database, as ``sales_db_password``:
+
+1. The user runs ``smarter apply``. :attr:`~SAMSecretBroker.manifest` validates the YAML with
+   :class:`~smarter.apps.core.secret.manifest.models.secret.model.SAMSecret`.
+2. :meth:`~SAMSecretBroker.apply` passes the manifest to a
+   :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`, which encrypts the password and
+   saves it as the user's Secret.
+3. The user applies a SqlConnection manifest that contains the name ``sales_db_password``.
+4. ``smarter describe`` returns the Secret's manifest, with a masked value. Its ``status`` lists the SqlConnection,
+   among the resources that depend on the Secret.
+5. ``smarter delete`` is refused until the SqlConnection is deleted, or refers to another Secret.
+
+**Rules**
+
+- A user's commands affect only the user's own Secrets. The broker looks a Secret up by its name and the user's
+  profile, so a colleague's Secret of the same name is never overwritten or described.
+- No command returns a credential. ``get`` omits it, and ``describe`` masks it.
+- The resources that use a Secret find it with :mod:`smarter.apps.core.secret.utils`, not with the broker.
+"""
 
 import traceback
 from datetime import datetime, timezone
@@ -15,6 +48,7 @@ from smarter.apps.core.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+    rows_that_find,
 )
 from smarter.apps.core.secret.manifest.enum import (
     SAMSecretMetadataKeys,
@@ -30,6 +64,7 @@ from smarter.apps.core.secret.manifest.models.secret.status import SAMSecretStat
 from smarter.apps.core.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.serializers import SecretSerializer
+from smarter.apps.core.secret.utils import usable_secret
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_ACCOUNT_NUMBER
 from smarter.common.utils.decorators import camel_case
@@ -55,7 +90,12 @@ if TYPE_CHECKING:
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module's logger is enabled, by the waffle switches for account and manifest logging.
+
+    :param level: The level of the message (unused).
+    :returns: True if either switch is active.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.MANIFEST_LOGGING
     )
@@ -67,51 +107,49 @@ MAX_RESULTS = 1000
 
 
 class SAMSecretBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Secret Broker handling."""
+    """
+    Raised when a command on a Secret can't be completed, for example because the broker has no user.
+
+    The API returns the message to the client as a journaled error response, so it must be written for the person who
+    ran the command, and must never contain a credential. More specific conditions, such as a Secret that doesn't
+    exist, raise a subclass of :class:`~smarter.lib.manifest.broker.SAMBrokerError` of their own.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """The prefix that identifies the Secret broker in the text of its errors."""
         return "Smarter API Secret Manifest Broker Error"
 
 
 class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     """
-    Smarter API Secret Manifest Broker.
+    The broker of Secret manifests, with which users store the credentials that their applications need.
 
-    This class manages the lifecycle of Smarter API Secret manifests, including loading, validating, parsing, and transforming them between Django ORM models and Pydantic models for serialization and deserialization.
+    A credential can be the API key of an LLM provider, the password of a database, or an access token. The broker
+    saves it from a manifest, lists a user's credentials, describes one, and deletes one that is no longer used. The
+    API creates one broker for each request.
 
-    **Responsibilities:**
+    It converts between Secret manifests and the :class:`~smarter.apps.core.secret.models.Secret` model. A
+    :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer` does the part that concerns the
+    credential itself: finding the user's Secret, encrypting the value, and saving it.
 
-      - Load, validate, and parse Smarter API YAML Secret manifests.
-      - Initialize the corresponding Pydantic model from manifest data.
-      - Interact with Django ORM models representing Secret manifests.
-      - Create, update, delete, and query Secret ORM models.
-      - Transform ORM models into Pydantic models for API serialization.
+    **Commands**
 
-    **Parameters:**
+    - :meth:`apply` creates the user's Secret, or replaces its value. Any user may do so.
+    - :meth:`get` lists the user's Secrets, without their values.
+    - :meth:`describe` returns the manifest of one of them, with a masked value and the resources that depend on it.
+    - :meth:`delete` deletes a Secret, unless a resource still uses it.
+    - :meth:`example_manifest` returns a complete example.
+    - :meth:`deploy`, :meth:`undeploy`, :meth:`logs` and :meth:`prompt` raise
+      :class:`~smarter.lib.manifest.broker.SAMBrokerNotImplementedError`, because a Secret isn't something that runs.
 
-      - manifest (Optional[Union[SAMSecret, str, dict]]): The manifest data, which can be a `SAMSecret` instance, a YAML/JSON string, or a dictionary.
+    **Rules**
 
-    **Example Usage:**
+    The commands apply to the user's own Secrets only, even for an administrator. The web console is where an
+    administrator manages the shared Secrets of others.
 
-      .. code-block:: python
-
-         broker = SAMSecretBroker(manifest=manifest_data)
-         manifest_model = broker.manifest
-         if manifest_model:
-             print(manifest_model.spec.config)
-
-    .. note::
-
-       The manifest can be provided as a string, dictionary, or `SAMSecret` instance. If not a `SAMSecret`, it will be loaded and validated automatically.
-
-    .. seealso::
-
-       - :class:`SAMSecret`
-       - :class:`SAMSecretMetadata`
-       - :class:`SAMSecretSpec`
-       - :func:`~smarter.lib.manifest.parsing.parse_manifest`
+    The attribute ``manifest.spec.config.value`` is the credential in plain text, so never log the manifest. Return it
+    to a client only through ``model_dump()``, which masks the value.
     """
 
     # override the base abstract manifest model with the Secret model
@@ -129,33 +167,17 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         )
 
     def init_secret(self):
-        """Initialize the secret transformer."""
+        """Forget the manifest and the transformer, so that the next access builds them again."""
         self._manifest = None
         self._secret_transformer = None
 
     @property
     def secret_transformer(self) -> Optional[SecretTransformer]:
         """
-        Get the `SecretTransformer` instance associated with this manifest.
+        The object that finds, encrypts and saves the user's Secret, or None if there is nothing to build it from.
 
-        The `SecretTransformer` provides methods for creating, saving, and accessing the Django ORM `Secret` model based on the manifest data.
-
-        :returns: SecretTransformer
-            The transformer for this manifest.
-
-        .. important::
-
-           The `user_profile` must be set before accessing this property, or an error will be raised.
-
-        **Example usage**::
-
-            transformer = broker.secret_transformer
-            if transformer.ready:
-                transformer.save()
-
-        .. seealso::
-
-           :class:`SecretTransformer`
+        It is created the first time that it is needed, from the broker's user profile and its name or manifest. It is
+        None if the broker has no user profile, or has neither a name nor a manifest.
         """
         if self._secret_transformer:
             return self._secret_transformer
@@ -173,46 +195,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     @property
     def SerializerClass(self) -> Type[SecretSerializer]:
-        """
-        Return the Django REST Framework serializer class for Smarter API Secret.
-
-        :returns: Type[SecretSerializer]
-            The serializer class.
-
-        **Example usage**::
-
-            broker = SAMSecretBroker(manifest=manifest_data)
-            serializer_cls = broker.SerializerClass
-            serializer = serializer_cls(instance=secret_instance)
-        """
+        """The serializer of the rows of ``get``, which has no field for the credential."""
         return SecretSerializer
 
     @property
     def secret(self) -> Optional[Secret]:
-        """
-        Retrieve the Django ORM `Secret` model instance associated with this manifest.
-
-        This property provides direct access to the underlying `Secret` object, allowing you to interact with its fields and methods.
-
-        :returns: Optional[Secret]
-            The corresponding Django ORM model instance, or `None` if unavailable.
-
-        .. important::
-
-           The returned object reflects the current state of the manifest in the database. If the manifest has not been applied or the secret does not exist, this property will return `None`.
-
-        **Example usage**::
-
-            secret_obj = broker.secret
-            if secret_obj:
-                print(secret_obj.get_secret())
-                print(secret_obj.expires_at)
-
-        .. seealso::
-
-           :class:`Secret`
-           :meth:`secret_transformer`
-        """
+        """The user's stored Secret with the broker's name, or None if it doesn't exist yet."""
         if not self.secret_transformer:
             logger.warning("called with no secret_transformer")
             return None
@@ -220,29 +208,15 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the Smarter API Secret manifest into a Django ORM model dictionary.
+        Return the manifest's ``metadata`` and ``spec.config`` as a dictionary with snake_case keys.
 
-        This method serializes the manifest's configuration data, converting camelCase keys to snake_case for compatibility with Django ORM conventions.
+        :meth:`apply` doesn't use it, and neither should other code that saves a Secret. The dictionary contains the
+        masked value, not the credential. :meth:`SecretTransformer.manifest_to_django_orm()
+        <smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer.manifest_to_django_orm>` returns the
+        fields that are saved.
 
-        :returns: dict
-            A dictionary suitable for creating or updating a Django ORM `Secret` model.
-
-        :raises SAMSecretBrokerError: if the manifest is unavailable.
-
-        .. important::
-
-           The returned dictionary is intended for direct use with Django ORM operations. Ensure that required fields are present before saving.
-
-        **Example usage**::
-
-            orm_data = broker.manifest_to_django_orm()
-            if orm_data:
-                secret_obj = Secret.objects.create(**orm_data)
-
-        .. seealso::
-
-           :class:`Secret`
-           :meth:`django_orm_to_manifest_dict`
+        :returns: The manifest's values.
+        :raises SAMSecretBrokerError: If the broker has no manifest.
         """
         if not isinstance(self.manifest, SAMSecret):
             raise SAMSecretBrokerError(
@@ -258,13 +232,13 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def secret_status(self, secret: Secret, account: Account, user_profile: UserProfile) -> SAMSecretStatus:
         """
-        Return the read-only ``status`` of a Secret's manifest.
+        Return the ``status`` of a Secret's manifest: whose it is, and when it was created, saved and last read.
 
         :param secret: The Secret.
-        :param account: The broker's account, whose account number the status reports.
-        :param user_profile: The broker's user profile, whose username the status reports.
+        :param account: The broker's account, which supplies the account number.
+        :param user_profile: The broker's user profile, which supplies the username.
         :returns: The status.
-        :raises ValueError: if the account has no account number, or the Secret hasn't been saved.
+        :raises ValueError: If the account has no account number, or the Secret has not been saved.
         """
         retval = SAMSecretStatus(
             accountNumber=required(account.account_number, "account.account_number"),
@@ -279,36 +253,13 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """
-        Convert a Django ORM `Secret` model instance into a Pydantic-compatible manifest dictionary.
+        Return the stored Secret as a manifest, with a masked value.
 
-        This method serializes the ORM model, transforms its keys to camelCase, and structures the output for use as a Smarter API Secret manifest.
+        **Side effects:** the value is decrypted in order to mask it, which updates the Secret's ``last_accessed`` and
+        sends the ``secret_accessed`` signal.
 
-        :returns: Optional[dict]
-            A dictionary formatted for Pydantic model consumption, or `None` if the secret is unavailable.
-
-        .. important::
-
-           The returned dictionary is suitable for API responses, configuration export, or further Pydantic validation.
-
-        .. warning::
-
-           If the underlying secret does not exist, this method returns `None` and logs a warning.
-
-        **Example usage**::
-
-            manifest_dict = broker.django_orm_to_manifest_dict()
-            if manifest_dict:
-                print(manifest_dict["spec"]["config"]["value"])
-
-        .. seealso::
-
-           :class:`Secret`
-           :meth:`manifest_to_django_orm`
-           :class:`SAMSecret`
-           :class:`SAMSecretMetadataKeys`
-           :class:`SAMSecretSpecKeys`
-           :class:`SAMSecretStatusKeys`
-           :class:`SAMKeys`
+        :returns: The manifest as a dictionary, or None if the Secret doesn't exist.
+        :raises SAMSecretBrokerError: If the broker has no account or user profile, or the Secret can't be serialized.
         """
         if not self.secret:
             logger.warning("called with no secret")
@@ -364,43 +315,21 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """
-        Get a human-readable class name for logging and diagnostics.
-
-        This property returns a formatted string representing the class name, which is useful for log messages and debugging output.
-
-        :returns: str
-            The formatted class name.
-
-        **Example usage**::
-
-            logger.debug(broker.formatted_class_name)
-        """
+        """The name of the class and the id of the instance, in the format that log messages use."""
         return self.formatted_text(f"{SAMSecretBroker.__name__}[{id(self)}]")
 
     @property
     def kind(self) -> str:
-        """
-        Return the manifest kind for Smarter API Secret.
-
-        :returns: str
-            The manifest kind string.
-
-        **Example usage**::
-
-            broker = SAMSecretBroker(manifest=manifest_data)
-            print(broker.kind)  # Output
-                "Secret"
-        """
+        """The kind of the manifests that this broker handles, ``Secret``."""
         return MANIFEST_KIND
 
     @property
     def name(self) -> Optional[str]:
         """
-        Get the name of the Smarter API Account.
+        The name of the Secret that the command is about, or None if it isn't known.
 
-        :returns: The name of the Smarter API Account, or None if not set.
-        :rtype: Optional[str]
+        It comes from the request or the manifest, as for every broker, or else from the stored Secret. Commands that
+        concern no particular Secret, such as ``example-manifest``, need no name.
         """
         retval = super().name
         if retval:
@@ -416,32 +345,17 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     @property
     def manifest(self) -> Optional[SAMSecret]:
         """
-        Return the Pydantic model representing the Smarter API Secret manifest.
+        The Secret manifest, as a Pydantic model, or None if there is neither a manifest nor a stored Secret.
 
-        The `SAMSecret` Pydantic model is initialized with manifest data, typically the client's manifest data, parsed into a dict.
-        While the top-level manifest model must be explicitly initialized, its child models are automatically cascade-initialized by Pydantic,
-        with their respective data passed implicitly.
+        If the client sent a manifest, the property validates and returns it. Otherwise it builds one from the stored
+        Secret, provided that :attr:`secret_transformer` already exists. In both cases, the model contains the
+        credential in plain text. ``model_dump()`` masks it.
 
-        :returns: Optional[SAMSecret]
-            The initialized manifest model, or None if not available.
+        **Side effects:** building the manifest from the stored Secret decrypts the value, which updates
+        ``last_accessed``.
 
-        .. tip::
-
-            Use this property to access the validated manifest as a Pydantic object for further processing or serialization.
-
-        **Example usage**::
-
-            broker = SAMSecretBroker(manifest=manifest_data)
-            manifest_model = broker.manifest
-            if manifest_model:
-                print(manifest_model.spec.config)
-
-        .. seealso::
-
-            :class:`SAMSecret`
-            :class:`SAMSecretMetadata`
-            :class:`SAMSecretSpec`
-            :func:`~smarter.lib.manifest.parsing.parse_manifest`
+        :raises SAMSecretBrokerError: If the broker was given a manifest of another kind.
+        :raises pydantic.ValidationError: If the client's manifest is invalid.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMSecret):
@@ -500,52 +414,29 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     ORMMetaModelClass = Secret
-    """The Django ORM model that holds the resource's name and owner: :class:`Secret`."""
+    """The Django model with the resource's name and owner, :class:`~smarter.apps.core.secret.models.Secret`."""
 
     @property
     def ORMModelClass(self) -> Type[Secret]:
-        """
-        Return the Django ORM model class for Smarter API Secret.
-
-        :returns: Type[Secret]
-            The Django ORM model class.
-
-        **Example usage**::
-
-            broker = SAMSecretBroker(manifest=manifest_data)
-            model_cls = broker.ORMModelClass
-            secret_instance = model_cls.objects.get(name="my_secret")
-        """
+        """The Django model that the broker saves, :class:`~smarter.apps.core.secret.models.Secret`."""
         return Secret
 
     @property
     def SAMModelClass(self) -> Type[SAMSecret]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMSecret]
-        """
+        """The Pydantic model of the manifest."""
         return SAMSecret
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example Smarter API Secret manifest.
+        Return a complete example of a Secret manifest, for ``smarter manifest Secret``.
 
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
+        It contains a placeholder in place of a credential. Its expiration date is fixed, because the example is also
+        committed as part of the API contract.
 
-        :returns: SmarterJournaledJsonResponse
-            A JSON response containing the example manifest.
-
-        **Example usage**::
-
-            response = broker.example_manifest(request)
-            print(response.data)
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The example, in a journaled response.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
@@ -583,28 +474,18 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def get(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve Smarter API Secret manifests based on query parameters.
+        List the user's Secrets, for ``smarter get``.
 
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
+        The rows contain no values.
 
-        :raises SAMSecretBrokerError:
-            If there is an error during manifest retrieval or serialization.
+        The response contains the rows, and the names and types of their columns. The CLI displays them as a table.
 
-        :returns: SmarterJournaledJsonResponse
-            A JSON response containing the retrieved manifests.
-
-        See also::
-
-            :class:`Secret`
-            :class:`smarter.apps.core.secret.serializers.SecretSerializer`
-            :class:`SAMKeys`
-            :class:`SCLIResponseGet`
-            :class:`SCLIResponseGetData`
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: The query parameters. ``name`` selects one Secret, and ``annotation`` those with matching
+            annotations.
+        :returns: The Secrets, in a journaled response.
+        :raises SAMSecretBrokerError: If a Secret can't be serialized.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.get.__name__)
@@ -649,42 +530,24 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def apply(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest by copying its data to the Django ORM model and saving it to the database.
+        Encrypt the credential in the manifest and save it, for ``smarter apply``.
 
-        This method copies the manifest data to the corresponding Django ORM model and saves the model instance. Logging is performed to record the invocation and parameters.
+        The user's Secret of that name is updated if it exists, and created otherwise. Any user may apply a Secret. It
+        always becomes, or remains, the user's own.
 
-        Any user may apply a Secret. The Secret is looked up by its name and the user's own profile,
-        so applying creates or updates the user's own Secret, never another user's.
+        If the manifest has no ``expiration_date``, an existing Secret keeps its own. If its value is the masked text
+        that :meth:`describe` returns, the Secret keeps its credential. The tags are saved separately,
+        because Django stores them in another table.
 
-        .. note::
+        **Side effects:** the Secret and its tags are saved, the signals in :mod:`smarter.apps.core.secret.signals`
+        are sent, and the user's cached resources are invalidated.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
-
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
-
-        :returns: SmarterJournaledJsonResponse
-            A JSON response indicating success or error.
-
-        .. caution::
-
-           Fields marked as read-only in the manifest will be removed before saving to prevent accidental overwrites.
-
-        **Example usage**::
-
-            response = broker.apply(request)
-            if response.success:
-                print("Secret applied successfully.")
-
-        .. seealso::
-
-           :meth:`manifest_to_django_orm`
-           :meth:`django_orm_to_manifest_dict`
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: The Secret's kind and name, or an error response if it can't be saved.
+        :raises SAMSecretBrokerError: If the broker has no user, or no user profile.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.apply.__name__)
@@ -729,11 +592,11 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         self, secret_transformer: SecretTransformer, command: SmarterJournalCliCommands
     ) -> SmarterJournaledJsonResponse:
         """
-        Save the Secret that the transformer created from the manifest, and answer with the command's result.
+        Save the Secret that the transformer created from the manifest, and return the result of the command.
 
-        :param secret_transformer: The ready transformer.
-        :param command: The cli command.
-        :returns: The command's result, or the error if the Secret can't be saved.
+        :param secret_transformer: The transformer, which must be ready.
+        :param command: The CLI command, for the journal.
+        :returns: The Secret's kind and name, or an error response if it can't be saved.
         """
         try:
             secret_transformer.save()
@@ -751,22 +614,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Refuse the command: a Secret isn't an LLM resource, so there is nothing to send a prompt to.
 
-            this is not implemented for Smarter API Secret manifests.
-
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that prompt functionality is not available for this manifest type.
-
-        :returns: SmarterJournaledJsonResponse
-            This method does not return a response; it always raises an error.
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.prompt.__name__)
@@ -774,20 +627,20 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Describe the Smarter API Secret manifest by retrieving its details from the database.
+        Return the manifest of one of the user's Secrets, with its status, for ``smarter describe``.
 
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
+        The value is masked. If the response is applied again, the stored credential is kept.
 
-        :raises SAMSecretBrokerError:
-            If there is an error during manifest retrieval or serialization.
+        **Side effects:** the value is decrypted in order to mask it, which updates ``last_accessed`` and sends the
+        ``secret_accessed`` signal.
 
-        :returns: SmarterJournaledJsonResponse
-            A JSON response containing the manifest details.
+        :param request: The HTTP request, whose ``name`` query parameter is the name of the Secret.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments. ``name`` is used if the request has no such parameter, and the broker's own
+            name if neither is given.
+        :returns: The manifest, in a journaled response.
+        :raises SAMBrokerNotFoundError: If the user has no Secret of that name, or the broker has no user profile.
+        :raises SAMSecretBrokerError: If the manifest can't be built.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.describe.__name__)
@@ -837,13 +690,17 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     @classmethod
     def dependents(cls, instance: Secret) -> SAMDependents:
-        """Return the resources that use a Secret.
+        """
+        Return the resources that use a Secret, and would stop working without it.
+
+        Most refer to it with a foreign key. An ImageSearchPlugin, a FileLibraryPlugin, an LLMHost's model and an
+        MCPClient's OAuth client contain its name instead. They depend on this Secret if it is the one that the name
+        finds for them.
 
         :param instance: The Secret.
-        :type instance: Secret
-        :return: The LLMClients, ApiConnections, SqlConnections, Databases, Providers, Proxies, LLMHosts, MCPClients,
-            WebsearchPlugins, Vectorstores and Vectorsearches that refer to the Secret.
-        :rtype: SAMDependents
+        :returns: The LLMClients, ApiConnections, SqlConnections, Databases, Providers, Proxies, LLMHosts, MCPClients,
+            WebsearchPlugins, ImageSearchPlugins, FileLibraryPlugins, Vectorstores and Vectorsearches that refer to
+            the Secret, by kind.
         """
         # pylint: disable=import-outside-toplevel
         from django.db.models import Q
@@ -852,8 +709,13 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             ApiConnection,
             SqlConnection,
         )
+        from smarter.apps.backoffice.llmhost.manifest.brokers.llmhost import (
+            SAMLLMHostBroker,
+        )
         from smarter.apps.backoffice.llmhost.models import LLMHost
         from smarter.apps.backoffice.llmtool.models import (
+            PluginDataFileLibrary,
+            PluginDataImageSearch,
             PluginDataWebsearch,
             PluginMeta,
         )
@@ -869,6 +731,36 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
         plugins = PluginMeta.objects.filter(
             id__in=PluginDataWebsearch.objects.filter(search_api_key=instance).values("plugin_id")
         )
+
+        def secret_of(plugin: PluginMeta) -> Optional[Secret]:
+            """
+            Return the Secret that a plugin finds by the name of ``instance``.
+
+            :param plugin: The plugin, whose owner determines which Secrets it may use.
+            :returns: The Secret, or None if the plugin finds none.
+            """
+            return usable_secret(name, plugin.user_profile.user)
+
+        name = instance.name or ""
+        image_searches = PluginDataImageSearch.objects.filter(api_key_secret_name__iexact=name)
+        file_libraries = PluginDataFileLibrary.objects.filter(
+            Q(cloudfront_private_key_secret_name__iexact=name)
+            | Q(oauth_client_secret_secret_name__iexact=name)
+            | Q(service_account_key_secret_name__iexact=name)
+        )
+        image_search_plugins = PluginMeta.objects.filter(id__in=image_searches.values("plugin_id"))
+        file_library_plugins = PluginMeta.objects.filter(id__in=file_libraries.values("plugin_id"))
+        image_search_users = rows_that_find(image_search_plugins, instance, secret_of)
+        file_library_users = rows_that_find(file_library_plugins, instance, secret_of)
+
+        hosts_with_token = LLMHost.objects.filter(spec__model__tokenSecret__iexact=name)
+        found_hosts = rows_that_find(hosts_with_token, instance, SAMLLMHostBroker.model_token_secret)
+        llmhost_pks = [llmhost.pk for llmhost in found_hosts]
+
+        # an MCPClient's OAuth client has a Secret of the MCPClient's own owner, and no other.
+        is_oauth_client_secret = Q(user_profile_id=instance.user_profile_id) & (  # type: ignore[attr-defined]
+            Q(oauth__config__clientSecret__iexact=name) | Q(oauth__server__clientSecret__iexact=name)
+        )
         return [
             (SAMKinds.LLM_CLIENT.value, LLMClient.objects.filter(authentication_secret=instance)),
             (
@@ -882,50 +774,51 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             (SAMKinds.DATABASE.value, Database.objects.filter(owner_password=instance)),
             (SAMKinds.PROVIDER.value, Provider.objects.filter(api_key=instance)),
             (SAMKinds.PROXY.value, Proxy.objects.filter(api_key_secret=instance)),
-            (SAMKinds.LLM_HOST.value, LLMHost.objects.filter(api_key_secret=instance)),
-            (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(credentials=instance)),
+            (SAMKinds.LLM_HOST.value, LLMHost.objects.filter(Q(api_key_secret=instance) | Q(pk__in=llmhost_pks))),
+            (SAMKinds.MCP_CLIENT.value, MCPClient.objects.filter(Q(credentials=instance) | is_oauth_client_secret)),
             (SAMKinds.WEBSEARCH_PLUGIN.value, plugins),
+            (SAMKinds.IMAGE_SEARCH_PLUGIN.value, image_search_users),
+            (SAMKinds.FILE_LIBRARY_PLUGIN.value, file_library_users),
             (SAMKinds.VECTORSTORE.value, VectorstoreMeta.objects.filter(api_key_secret=instance)),
             (SAMKinds.VECTORSEARCH.value, Vectorsearch.objects.filter(auth_secret=instance)),
         ]
 
     @classmethod
     def references(cls, instance: Secret) -> SAMDependents:
-        """Return the resources that a Secret uses: none.
+        """
+        Return the resources that a Secret uses, of which there are none.
 
         :param instance: The Secret.
-        :type instance: Secret
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that use this Secret.
+        """
+        Return a broker, or a reference, for each resource that uses this Secret.
 
-        :return: A broker for each ApiConnection, SqlConnection, Provider, Proxy, LLMHost,
-            MCPClient, WebsearchPlugin, Vectorstore and Vectorsearch that refers to this Secret.
-        :rtype: List[SAMDependency]
+        :meth:`describe` reports them in the ``status``, and :meth:`delete` refuses to delete the Secret while there
+        are any.
+
+        :returns: The dependent resources, of every kind that :meth:`dependents` lists. The list is empty if the
+            Secret doesn't exist.
         """
         return self.dependency_brokers_for(self.secret)
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the Smarter API Secret manifest from the database.
+        Delete the user's Secret, for ``smarter delete``, unless another resource uses it.
 
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
+        The credential can't be restored.
 
-        :raises SAMSecretBrokerError:
-            If there is an error during manifest deletion.
-
-        :returns: SmarterJournaledJsonResponse
-            A JSON response indicating success or error.
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :returns: An empty result, in a journaled response.
+        :raises SAMBrokerDependenciesError: If a resource, such as a Provider, still uses the Secret.
+        :raises SAMBrokerNotReadyError: If the user has no Secret of that name.
+        :raises SAMSecretBrokerError: If the broker has no user, or the Secret can't be deleted.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.delete.__name__)
@@ -953,19 +846,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Refuse the command: a Secret can be used as soon as it is applied, so there is nothing to deploy.
 
-            this is not implemented for Smarter API Secret manifests.
-
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that deploy functionality is not available for this manifest type.
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.deploy.__name__)
@@ -973,19 +859,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Refuse the command: a Secret is never deployed.
 
-            this is not implemented for Smarter API Secret manifests.
-
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that undeploy functionality is not available for this manifest type.
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.undeploy.__name__)
@@ -993,19 +872,12 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Refuse the command: a Secret doesn't run, so it has no logs.
 
-            this is not implemented for Smarter API Secret manifests.
-
-        :param request: "HttpRequest"
-            The incoming HTTP request.
-        :param args: tuple
-            Additional positional arguments.
-        :param kwargs: dict
-            Additional keyword arguments.
-
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that logs functionality is not available for this manifest type.
+        :param request: The HTTP request.
+        :param args: Positional arguments (unused).
+        :param kwargs: Keyword arguments (unused).
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called")
         command = SmarterJournalCliCommands(self.logs.__name__)

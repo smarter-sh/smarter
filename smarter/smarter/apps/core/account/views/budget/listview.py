@@ -1,10 +1,18 @@
 # pylint: disable=W0613
 """
-Views of the React Budget list in the Smarter web console.
+The Budget list of the web console: its page, and the api from which the page gets the budgets.
 
-Budgets are managed by superusers, so the list shows superusers every budget, and others the
-budgets that are attached to a resource that they may see, with only those resources. Each
-resource shows its budget versus its actual spending, with the URL of its chart's data.
+A budget is a set of spending limits, such as $10 per month, that can be attached to any number of resources. The list
+shows how much each of these resources has spent compared with its budget.
+
+- :class:`BudgetListView` serves the page, ``/budget/``.
+- :class:`BudgetListApiView` returns the budgets and their spending.
+- :class:`BudgetListApiDeleteView` deletes a budget.
+
+**Who sees what**
+
+Superusers manage the budgets, so they see all of them. Any other user sees only the budgets that are attached to a
+resource which they may see, and only those resources (:func:`visible_constraints`).
 """
 
 from http import HTTPStatus
@@ -31,11 +39,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def visible_constraints(user_profile: UserProfile, budget: Budget) -> list[ResourceConstraint]:
     """
-    The budget's resources that the user may see.
+    Return the attachments of a budget to the resources that a user may see.
 
-    :param user_profile: The UserProfile of the user.
-    :param budget: The Budget.
-    :returns: Its ResourceConstraints, ordered by resource locator; all of them for a superuser.
+    :param user_profile: The user's profile.
+    :param budget: The budget.
+    :returns: The budget's ResourceConstraints, ordered by resource locator. A superuser sees all of them.
     """
     constraints = budget.constraints.select_related("budget").order_by("resource_locator")  # type: ignore[attr-defined]
     if user_profile.user.is_superuser:
@@ -45,13 +53,13 @@ def visible_constraints(user_profile: UserProfile, budget: Budget) -> list[Resou
 
 def budget_list_item(view: SmarterAuthenticatedNeverCachedWebView, budget: Budget, constraints) -> SmarterDictType:
     """
-    A budget, with the budget versus the actual spending of each of its resources.
+    Return a budget as the list displays it, with the spending of each of its resources.
 
     :param view: The view, which converts each resource's status to camelCase.
-    :param budget: The Budget.
-    :param constraints: The Budget's ResourceConstraints to include.
-    :returns: The serialized Budget, with ``resourceStatus``: each resource's status, manifest and
-        the url of its spending series.
+    :param budget: The budget.
+    :param constraints: The ResourceConstraints of the budget to include.
+    :returns: The serialized budget. Its ``resourceStatus`` contains each resource's status and manifest, and the url of
+        the data for its spending chart.
     """
     resources = []
     for constraint in constraints:
@@ -69,29 +77,37 @@ def budget_list_item(view: SmarterAuthenticatedNeverCachedWebView, budget: Budge
 
 class BudgetListView(ConsoleAppView):
     """
-    The Budget list page, ``/budget/``, which the single-page console serves (ADR-035).
+    Serves the Budget list page of the web console, at ``/budget/``.
 
-    The console renders ``@smarter/budget-list``'s list at the page's path, and the list calls
-    :class:`BudgetListApiView`, which applies the superuser rules above.
+    The response is the single-page console's ``index.html`` (ADR-035), which
+    :class:`~smarter.apps.core.platform.console.app.ConsoleAppView` returns for every console path. The browser then
+    renders the list, ``@smarter/budget-list``, and requests its content from :class:`BudgetListApiView`, which decides
+    what the user may see.
     """
 
 
 class BudgetListApiView(SmarterAuthenticatedNeverCachedWebView):
-    """The budgets that the user may see, with the budget versus the actual spending of each of their resources."""
+    """
+    Returns the budgets that the user may see, with the spending of each resource to which they are attached.
+
+    The Budget list page calls it with ``POST /api/web/account/budget/listview/``. Any signed-in user may call it. A
+    superuser receives every budget. Any other user receives the budgets that are attached to a resource which they may
+    see, with only those resources.
+    """
 
     @property
     def formatted_class_name(self) -> str:
-        """The class name, with the instance id, formatted for log messages."""
+        """Return the class name and the instance id, formatted for log messages."""
         return f"{self.formatted_text(__name__)}.{BudgetListApiView.__name__}[{id(self)}]"
 
     def post(self, request: ASGIRequest, *args, **kwargs) -> JsonResponse:
         """
         Return the budgets that the user may see, with their resources.
 
-        A superuser sees every budget; anyone else, the budgets attached to a resource they may see.
-
-        :param request: The request.
-        :returns: The user, whether they are a superuser, and the budgets, as json.
+        :param request: The request, which needs no body.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: JSON with ``user``, ``isSuperuser`` and the budgets as ``objects``, in order of name.
         """
         user_profile: UserProfile = self.user_profile  # type: ignore[assignment]
         objects = []
@@ -108,25 +124,27 @@ class BudgetListApiView(SmarterAuthenticatedNeverCachedWebView):
 
 
 class BudgetListApiDeleteView(SmarterAuthenticatedNeverCachedWebView):
-    """Delete a budget, which detaches it from its resources and removes their locks.
+    """
+    Deletes a budget, which removes its limits from every resource to which it is attached.
 
-    Superusers only.
+    The Budget list page calls it. Only a superuser may, because one budget can limit the resources of many accounts.
+    Deleting the budget also deletes the locks that it caused, so a resource that had exceeded it can be used again
+    immediately.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """The class name, with the instance id, formatted for log messages."""
+        """Return the class name and the instance id, formatted for log messages."""
         return f"{self.formatted_text(__name__)}.{BudgetListApiDeleteView.__name__}[{id(self)}]"
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Delete a Budget.
-
-        Only a superuser may.
+        Delete a budget.
 
         :param request: The request.
-        :param kwargs: ``budget_id``, the Budget's id.
-        :returns: A json response: 200, 403 or 404.
+        :param args: Unused.
+        :param kwargs: ``budget_id``, the budget's id.
+        :returns: A JSON response: 200, or 403 if the user isn't a superuser, or 404 if the budget doesn't exist.
         """
         budget_id = kwargs.get("budget_id")
         if not self.user_profile or not self.user_profile.user.is_superuser:

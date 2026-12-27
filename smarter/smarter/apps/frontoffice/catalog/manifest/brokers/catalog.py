@@ -9,7 +9,9 @@ from django.db import transaction
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
+from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.signals import broker_ready
+from smarter.apps.backoffice.mcpclient.models import MCPClient
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
@@ -18,6 +20,7 @@ from smarter.apps.core.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+    rows_with_pk,
 )
 from smarter.apps.frontoffice.catalog.cart.lookups import row_fields_of
 from smarter.apps.frontoffice.catalog.manifest.enum import SAMCatalogPricing
@@ -40,6 +43,7 @@ from smarter.apps.frontoffice.catalog.manifest.models.catalog.status import (
 )
 from smarter.apps.frontoffice.catalog.models import Catalog
 from smarter.apps.frontoffice.catalog.serializers import CatalogSerializer
+from smarter.apps.frontoffice.catalog.sources import source_mcpclient, source_plugin
 from smarter.apps.frontoffice.catalog.tasks.queue import queue_load_catalog
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -437,14 +441,22 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     @classmethod
     def references(cls, instance: Catalog) -> SAMDependents:
-        """Return the resources that a Catalog uses: none.
+        """Return the resources that a Catalog uses: the plugin or the MCPClient that its ``spec.source`` names.
 
         :param instance: The Catalog.
         :type instance: Catalog
-        :return: An empty list.
+        :return: The plugin, which has its own kind, and the MCPClient. A Catalog has at most one of them.
         :rtype: SAMDependents
         """
-        return []
+        # pylint: disable=import-outside-toplevel
+        from smarter.apps.core.platform.sam.kinds import SAMKinds
+
+        plugin = source_plugin(instance)
+        mcpclient = source_mcpclient(instance)
+        return [
+            (None, rows_with_pk(PluginMeta.objects, plugin.pk if plugin else None)),
+            (SAMKinds.MCP_CLIENT.value, rows_with_pk(MCPClient.objects, mcpclient.pk if mcpclient else None)),
+        ]
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:

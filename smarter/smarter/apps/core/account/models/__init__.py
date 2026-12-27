@@ -1,4 +1,28 @@
-"""Account models."""
+"""
+The Django models of the Account app: accounts, their users and contacts, their spending, and ownership.
+
+Import every model from this package rather than from its modules.
+
+**What it provides**
+
+- **Accounts and users**: :class:`Account` is a container for users who belong together, such as a company, a
+  department or a class section. A :class:`UserProfile` is one user's membership of one account, and an
+  :class:`AccountContact` is a person whom the account's emails are sent to.
+- **Ownership**: :class:`MetaDataWithOwnershipModel` is the base class of the models of most SAM kinds. It gives each
+  row an owner, a UserProfile, and its managers filter rows by what a user may read or manage.
+- **Spending**: a :class:`Charge` records what one use of a resource cost, priced by :class:`LLMPrices`. A
+  :class:`Budget` limits the charges of the resources that it is attached to, and :func:`charge_authorization` enforces
+  the limit.
+- **Data exports**: a :class:`DataExport` tracks one use of Download My Data.
+
+**How it works**
+
+When Jane signs up, a UserProfile links her User to an Account, and an AccountContact is created with her email address.
+An LLMClient that she creates belongs to her UserProfile. Each prompt creates charges for the LLMClient and for her
+UserProfile, and either one's budget can refuse the next prompt.
+
+``User`` is Django's own model, which this package exports for convenience.
+"""
 
 from django.contrib.auth.models import User
 

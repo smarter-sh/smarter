@@ -1,10 +1,38 @@
 """
-Celery tasks that save changes to projects, and that purge idle projects.
+Saving a project: the Celery tasks that write changes to the database.
 
-App Builder's tools (:mod:`smarter.apps.frontoffice.appbuilder.assistant.toolkit`) and folder synchronization
-(:mod:`smarter.apps.frontoffice.appbuilder.folder.sync`) queue these tasks, so that a request does not wait for database
-writes. Each task that saves a change returns False if the project has been deleted in the meantime. The data is private
-to the user, so only ids are logged.
+App Builder may use many tools in a single answer. For example, it writes the design, records two decisions, and writes
+three manifests. Each tool changes the project in memory, and queues a task that saves the change, so that the LLM can
+continue without waiting for the database.
+
+**What it provides**
+
+- **Files**: :func:`save_app_file` and :func:`delete_app_file` save App Builder's changes. :func:`save_app_folder_files`
+  saves the changes that the user made in a connected folder.
+- **Applied manifests**: :func:`save_app_apply` saves the outcome of applying a manifest.
+- **Requirements, decisions and notes**: :func:`save_app_record` and :func:`withdraw_app_record`.
+- **Secrets**: :func:`save_app_secret` saves the name of a Secret that the app requires.
+- **The app's name and description**: :func:`describe_app_project`.
+- **The purge**: :func:`purge_app_projects` deletes the projects that have been idle for longer than the operator's
+  retention period. Celery Beat runs it daily.
+
+**Tasks that run out of order**
+
+Celery may run two tasks in a different order from the one in which they were queued. For example, App Builder writes a
+manifest, and then corrects it, and a worker saves the correction first. Three rules ensure that the correction is not
+lost:
+
+- **Each version of a file has a time**, at which it was written. :func:`write_file` discards a version that is not
+  later than the saved one.
+- **One task at a time changes a project.** :func:`lock_project` locks the project's row until the end of the
+  transaction.
+- **A task creates the row that it needs**, if the task that should have created the row has yet to run.
+
+A task that saves a change returns False if the user has deleted the project in the meantime.
+
+**Privacy**
+
+The data is private to the user, so the tasks identify projects and files only by their ids in the log.
 """
 
 import datetime
@@ -101,6 +129,7 @@ def write_file(project_id: int, path: str, written_at: str, **fields: Union[str,
         elif file.written_at >= written:
             logger.debug("project %s: file %s has this version, or a later one", project_id, file.pk)
             return False
+        file.keep_template_text()
         for name, value in fields.items():
             setattr(file, name, value)
         # clear the error, which applied to the previous version.
@@ -216,6 +245,7 @@ def save_app_folder_files(
             if file.pk and file.written_at > written:
                 # App Builder has written a later version: the next synchronization resolves the difference.
                 continue
+            file.keep_template_text()
             file.is_deleted = content is None
             file.content = content or ""
             file.synced_digest = "" if content is None else content_digest(content)

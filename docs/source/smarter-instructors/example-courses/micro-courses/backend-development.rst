@@ -14,15 +14,21 @@ It shows the patterns that small projects never reach, each in code that student
 
 - **A broker layer** that turns a YAML manifest into database rows and back, behind one REST API
   for every kind of resource. See the
-  `abstract broker <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class.py>`__,
+  `abstract broker <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/manifest/broker/abstract_broker_class>`__,
   the `registry of kinds <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/sam/registry.py>`__
   and :doc:`/smarter-framework/smarter-broker-model`.
 - **Pydantic for every contract:** manifests, API responses and the
   `Settings class <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__
   that validates every environment variable (:doc:`ADR 031 </adr/031-pydantic-over-json>`).
 - **Ownership and multi-tenancy:** an
-  `abstract base model <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+  `abstract base model <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
   that makes every resource belong to an account and a user, with permission-aware querysets.
+- **Domain logic apart from Django.** The `cart
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/catalog/cart>`__
+  of an order is priced by functions that take Pydantic models and return them, in exact decimals,
+  so its tests need neither a view nor an LLM. The `storage
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/storage>`__ app
+  shows two kinds of resource sharing one abstract model.
 - **Work outside the request:** Celery workers on named queues and a
   `beat schedule <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/workers/celerybeat.py>`__
   that aggregates charges and enforces budgets; caching with
@@ -41,9 +47,9 @@ in one picture: projects, apps, settings, URLs, middleware, views, models and th
 relationships, aggregation and the N+1 problem; Django REST Framework, authentication and
 permissions; errors, versioning and API documentation; Pydantic, manifests and brokers; models and
 migrations, including when to add a migration rather than regenerate one; testing Django, with
-fixtures, mocks and coverage; management commands; Celery tasks, queues and the beat scheduler;
-and caching and performance. The longer plans end with a new resource kind, delivered as a pull
-request.
+fixtures, mocks and coverage; management commands; domain logic that is tested without a database;
+Celery tasks, queues and the beat scheduler; and caching and performance. The longer plans end with
+a new resource kind, delivered as a pull request.
 
 **Look at.**
 

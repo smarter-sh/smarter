@@ -8,7 +8,12 @@ from smarter.common.utils import hash_factory
 
 
 class TestSAMJournal(TestAccountMixin):
-    """Test that an entry's documents are stored, and read back."""
+    """
+    Test that a journal entry's request and response documents are stored and read back unchanged.
+
+    The documents are read from the database rather than from the saved instance. :meth:`create` saves an entry and
+    deletes it after the test, and :meth:`unique_text` returns a long string that no other test stores.
+    """
 
     def create(self, request, response) -> SAMJournal:
         """Create an entry, and delete it after the test."""

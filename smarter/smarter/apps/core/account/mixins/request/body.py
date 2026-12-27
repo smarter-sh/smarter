@@ -1,4 +1,21 @@
-"""The request's body, parsed as json, or as yaml when it isn't json."""
+"""
+The fifth layer of the request mixin: the request's body, parsed as JSON or YAML.
+
+A Smarter request can carry a chat message in JSON, or a manifest, which is usually YAML. The CLI sends YAML manifests
+with a JSON content type, which Django REST Framework (DRF) rejects.
+:attr:`SmarterRequestBodyMixin.data` returns the parsed body in either case.
+
+**How it works**
+
+1. The raw body is read first, so that Django keeps a copy. DRF consumes the request's stream when it parses the body.
+2. The body that DRF parsed is used, if there is one.
+3. Otherwise, the raw body is parsed as JSON, and if that fails, as YAML.
+
+**Privacy**
+
+A body can contain a Secret or a password. A body that can't be parsed is therefore logged only by its size and by the
+position of the error, never by its text.
+"""
 
 from functools import cached_property
 from typing import Any, Optional, Union
@@ -9,6 +26,7 @@ from rest_framework.exceptions import ParseError
 from rest_framework.request import Request as RestFrameworkRequest
 
 from smarter.lib import json, logging
+from smarter.lib.manifest.parsing import yaml_error_summary
 from smarter.lib.typing import SmarterDictType
 
 from .routes import SmarterRequestRoutesMixin
@@ -19,27 +37,26 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class SmarterRequestBodyMixin(SmarterRequestRoutesMixin):
     """
-    Parse the request's body.
+    The body of a request, as Python data.
 
-    DRF's parser is tried first. When it rejects the body, e.g. a yaml manifest that the cli sends
-    with a json content type, the raw body is parsed instead.
+    It is the fifth layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and isn't
+    instantiated on its own. Its one public property is :attr:`data`, from which the brokers read the manifest, and the
+    next layer the session key.
+
+    DRF's parser is tried first. When it rejects the body, e.g. a YAML manifest that the CLI sends with a JSON content
+    type, the raw body is parsed instead. A body that neither can parse is an empty dict, not an error.
     """
 
     @cached_property
     def data(self) -> Optional[Union[SmarterDictType, list[Any], str]]:
         """
-        Get the request body data as a dictionary, list or str.
+        Return the request's body, parsed as JSON or YAML.
 
-        Used for setting the session_key.
+        The body is parsed once, when the property is first read.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            data = request_mixin.data
-            print(data)  # e.g., {'session_key': 'abc123', ...}
-
-        :returns: The request body parsed as json or yaml, an empty dict if the body is empty or
-            can't be parsed, or None if there is no request or the request is not qualified.
+        :returns: The parsed body, usually a dict, an empty dict if the body is empty or
+            can't be parsed, or None if there is no request or the request is not qualified
+            (:attr:`~smarter.apps.core.account.mixins.request.url.SmarterRequestUrlMixin.qualified_request`).
         """
         if self._data:
             return self._data
@@ -64,10 +81,8 @@ class SmarterRequestBodyMixin(SmarterRequestRoutesMixin):
         """
         Read the raw body of a DRF request that is not multipart, so that Django caches it, for :attr:`data`.
 
-        DRF's .data consumes the request stream. Reading the raw body first lets plan-B of
-        :attr:`data` still parse it if DRF's parser rejects it.
-
-        :returns: None
+        DRF's ``.data`` consumes the request's stream. Reading the raw body first allows
+        :meth:`_request_body_as_str` to return it if DRF's parser rejects it.
         """
         if isinstance(self.smarter_request, RestFrameworkRequest) and "multipart" not in (
             self.smarter_request.content_type or ""
@@ -82,7 +97,7 @@ class SmarterRequestBodyMixin(SmarterRequestRoutesMixin):
 
     def _request_data_from_drf(self) -> Union[SmarterDictType, bytes, str, bytearray, None]:
         """
-        Get the request's parsed ``.data``, plan-A of :attr:`data`.
+        Return the body as DRF parsed it, the first choice of :attr:`data`.
 
         :returns: The request's ``.data``, or None if the request has none or DRF can't parse it.
         """
@@ -100,9 +115,9 @@ class SmarterRequestBodyMixin(SmarterRequestRoutesMixin):
         self, body_str: Union[SmarterDictType, bytes, str, bytearray, None]
     ) -> Union[SmarterDictType, bytes, str, bytearray, None]:
         """
-        Read the raw request body and decode it as utf-8, plan-B of :attr:`data`.
+        Read the raw request body and decode it as UTF-8, the second choice of :attr:`data`.
 
-        :param body_str: The result of plan-A, which is returned unchanged when the raw body is
+        :param body_str: The result of :meth:`_request_data_from_drf`, which is returned unchanged when the raw body is
             neither bytes nor bytearray.
         :returns: The decoded and stripped body, the body itself if it is a str that could not be
             decoded, None if decoding failed otherwise, or ``body_str``.
@@ -171,11 +186,8 @@ class SmarterRequestBodyMixin(SmarterRequestRoutesMixin):
         except yaml.YAMLError as e:
             # a body may be a Secret manifest or a password, so only its size and where it failed are
             # logged: str(e) quotes the line it failed on.
-            mark = getattr(e, "problem_mark", None)
             logger.error(
-                "failed to parse a request body of %d bytes: %s at line %s, column %s",
+                "failed to parse a request body of %d bytes: %s",
                 len(body_str),
-                getattr(e, "problem", None) or type(e).__name__,
-                mark.line + 1 if mark else None,
-                mark.column + 1 if mark else None,
+                yaml_error_summary(e),
             )

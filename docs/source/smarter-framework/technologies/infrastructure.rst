@@ -1,6 +1,15 @@
 Infrastructure Services
 =======================
 
+The **infrastructure services** are the one layer of Smarter that talks to a cloud provider. They manage DNS zones and
+records, TLS certificates, Kubernetes resources and private file storage, send email and Slack messages, and read the
+platform's stored logs. The rest of the platform asks them for what it needs and never calls a cloud's SDK itself.
+
+- **Where it is**: the Django app ``smarter.apps.core.infrastructure``, used through a single object, ``infrastructure``.
+- **Supported clouds**: Amazon Web Services. Another cloud is added as a new provider, with no change to the rest of the
+  platform.
+- **In tests**: a provider that works in memory takes the cloud's place.
+
 Overview
 --------
 

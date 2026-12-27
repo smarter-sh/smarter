@@ -1,12 +1,31 @@
 """
-The message of a journaled response: what a person reads about how a request ended.
+What a person reads about how a past request ended: its message, or the reason for its failure.
 
-A response journaled by :class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse` has a ``message``, e.g.
-``LLMClient stackademy_sql applied successfully``, and an error response the ``description`` of its ``error``. The
-dashboard's Recent Activity and the cli's history show it, shortened.
+A journal entry contains the whole response, which may be thousands of lines of JSON. The dashboard's Recent Activity
+has room for one sentence, such as "LLMClient stackademy_sql applied successfully". This module finds that sentence.
 
-A request that failed may have its reason elsewhere: a Proxy's response is the provider's own, and every provider
-writes its errors in its own way. :func:`journal_failure` reads both, for the report of errors.
+**What it provides**
+
+- :func:`journal_message` returns the message of a response, or the description of its error. The dashboard's Recent
+  Activity and the CLI's usage history display it.
+- :func:`journal_failure` returns a :class:`JournalFailure`, the type of an error and its message. The report of failed
+  requests (:mod:`smarter.apps.backoffice.console.reports.errors`) displays both.
+
+**How it works**
+
+Smarter's own responses always have the same keys, but a Proxy's entry contains the response of an LLM provider, and
+every provider describes an error in its own way. For example, a Proxy's request to OpenAI fails because its API key is
+wrong:
+
+1. The entry's response contains the provider's ``body``, with ``{"error": {"message": "Incorrect API key", "type":
+   "invalid_request_error"}}``.
+2. :func:`error_of` finds the error in the body.
+3. :func:`first_text` looks for the type under each of :data:`ERROR_CLASS_KEYS` in turn, and for the message under each
+   of :data:`ERROR_MESSAGE_KEYS`.
+
+**Limits**
+
+A text is cut off after :data:`MAX_MESSAGE_LENGTH` characters. A stack trace is never returned.
 """
 
 from dataclasses import dataclass
@@ -28,10 +47,10 @@ A longer one is truncated.
 
 def journal_message(response: object) -> Optional[str]:
     """
-    The message of a journaled response, or the description of its error.
+    Return the message of a journaled response, or the description of its error.
 
-    :param response: The journaled response's JSON.
-    :returns: The message, truncated to :data:`MAX_MESSAGE_LENGTH`, or None if it has none.
+    :param response: The journaled response, as JSON.
+    :returns: The text, at most :data:`MAX_MESSAGE_LENGTH` characters long, or None if the response has neither.
     """
     if not isinstance(response, dict):
         return None
@@ -47,9 +66,20 @@ def journal_message(response: object) -> Optional[str]:
 
 @dataclass
 class JournalFailure:
-    """Why a journaled request failed.
+    """
+    Why a past request failed, in the two parts that a person needs: what kind of error it was, and what it said.
 
-    It never has the response's stack trace.
+    :func:`journal_failure` creates one from a journal entry's response, whether the error came from Smarter or from the
+    LLM provider behind a Proxy. The web console's report of failed requests shows it beside each request.
+
+    **Fields**
+
+    - ``error_class``: the type of the error, e.g. ``SAMBrokerNotFoundError`` from Smarter, or ``invalid_request_error``
+      from a provider.
+    - ``message``: the explanation, at most :data:`MAX_MESSAGE_LENGTH` characters long.
+
+    Either is empty if the response doesn't contain it. The stack trace of the error is left out, because the report is
+    for users.
     """
 
     error_class: str
@@ -65,11 +95,11 @@ ERROR_MESSAGE_KEYS = ("description", "message", "detail")
 
 def first_text(error: dict[str, JsonValue], keys: tuple[str, ...]) -> str:
     """
-    The first of some keys' values that is text.
+    Return the first value among some keys of an error that is a text.
 
     :param error: The error.
-    :param keys: The keys, in order.
-    :returns: The text, truncated to :data:`MAX_MESSAGE_LENGTH`, or an empty string if there is none.
+    :param keys: The keys, in the order in which to try them.
+    :returns: The text, at most :data:`MAX_MESSAGE_LENGTH` characters long, or empty if none of the keys has one.
     """
     for key in keys:
         value = error.get(key)
@@ -80,10 +110,11 @@ def first_text(error: dict[str, JsonValue], keys: tuple[str, ...]) -> str:
 
 def error_of(document: JsonValue) -> dict[str, JsonValue]:
     """
-    The error of a response, or of a provider's response body.
+    Return the error in a response, or in the body of a provider's response.
 
-    :param document: The JSON: an object with an ``error``, an object that is itself the error, or a list of either.
-    :returns: The error, or an empty object if there is none.
+    :param document: The JSON: an object with an ``error``, an object that is itself the error, or a list that begins
+        with either, such as Google Gemini's errors and the events of a stream.
+    :returns: The error, or an empty object if ``document`` is neither an object nor such a list.
     """
     if isinstance(document, list) and document:
         # Google Gemini's errors, and an event stream's events, are lists.
@@ -100,11 +131,11 @@ def error_of(document: JsonValue) -> dict[str, JsonValue]:
 
 def journal_failure(response: JsonValue) -> JournalFailure:
     """
-    Why a journaled request failed, for a person to read.
+    Return why a journaled request failed.
 
-    :param response: The journaled response's JSON: Smarter's own error, or a Proxy's, whose ``body`` is the
+    :param response: The journaled response, as JSON: Smarter's own error, or a Proxy's response, whose ``body`` is the
         provider's.
-    :returns: The error's class, or the provider's type of error, and its message, each empty if there is none.
+    :returns: The type of the error, and its message. Each is empty if the response has none.
     """
     error = error_of(response)
     body = error.get("body")

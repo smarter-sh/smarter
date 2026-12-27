@@ -120,12 +120,16 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 8
      - **Access and data.** Accounts, roles, API keys, :doc:`Secrets
        </smarter-resources/smarter-secret>`, personal data, and data residency with self-hosted
-       models through :doc:`LLMHost </smarter-resources/smarter-llmhost>`.
+       models through :doc:`LLMHost </smarter-resources/smarter-llmhost>`. Data minimization in
+       practice: an application's own :doc:`Database </smarter-resources/smarter-database>` or
+       :doc:`FileStore </smarter-resources/smarter-file-store>` must state when its data is deleted.
    * - 3
      - Lecture 9
      - **Audit.** The :doc:`journal </smarter-platform/system-administration/costs-and-auditing/smarter-journal>` and
        :doc:`Prompt </smarter-resources/smarter-prompt>` records, retention, and the privacy of the
-       audit trail.
+       audit trail. An attestation (`acceptable_ai_use_attestation
+       <https://github.com/smarter-sh/example-manifests/blob/main/smarter/interviews/acceptable-ai-use-attestation.yaml>`__)
+       as evidence: who agreed, to which statement and version, and when.
    * - 3
      - Live session 3
      - Review of Assignment 2. An audit exercise on the journal. Capstone proposals discussed.
@@ -133,7 +137,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 4
      - Lecture 10
      - **Fairness and explainability.** Bias in models and data, what can be measured, and what
-       cannot be explained.
+       cannot be explained. Taking a decision away from the model as a remedy: an application or
+       triage :doc:`Interview </smarter-resources/smarter-interview>` asks everyone the same
+       questions, by rules that can be published.
    * - 4
      - Lecture 11
      - **Human oversight and incidents.** Human review, escalation, incident response, and
@@ -312,7 +318,8 @@ frameworks.
 
 - A six-page governance program: scope, roles, policy, risk register, controls, measurement of
   their effectiveness, oversight, incident response and review cycle.
-- The guardrail and budget manifests, with effectiveness measurements for at least two controls.
+- The guardrail and budget manifests, with effectiveness measurements for at least two controls, and
+  the attestation Interview by which staff accept the policy.
 - A mapping to the NIST AI RMF and to ISO/IEC 42001 or the EU AI Act.
 - A six-minute presentation to a "board" (the class), asking for a decision.
 

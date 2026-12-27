@@ -1,7 +1,20 @@
 """
-The user menu's profile image, under the console's account api, ``/api/web/account/profile-image/``: the.
+The profile image in the web console's user menu: ``/api/web/account/profile-image/``, which uploads or removes it.
 
-signed-in user uploads (``POST``) or removes (``DELETE``) their own image.
+The console shows an image of the signed-in user. This endpoint lets the user replace it with one of their own
+(``POST``), and remove that again (``DELETE``).
+
+**How it works**
+
+:class:`ProfileImageView` finds the user profile that the console acts as, because a user has one image in each
+account. :class:`ProfileImageForm` validates the upload, and the image is saved to the profile. The view then
+invalidates the cached profile and image URL, and returns the URL of the image that the console shows from now on.
+
+**Rules**
+
+- An image is at most :data:`PROFILE_IMAGE_MAX_BYTES`, and has one of the formats in
+  :data:`PROFILE_IMAGE_CONTENT_TYPES`. SVG isn't one of them, because an SVG file can contain a script.
+- A user can change only their own image.
 """
 
 from http import HTTPStatus
@@ -19,17 +32,25 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 PROFILE_IMAGE_MAX_BYTES = 2 * 1024 * 1024
-"""The largest profile image that a user may upload, 2 MiB."""
+"""The largest profile image that a user may upload, in bytes: 2 MiB."""
 
 PROFILE_IMAGE_CONTENT_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
-"""The image formats that a user may upload.
+"""
+The content types of the images that a user may upload.
 
-SVG is excluded because it can carry script.
+SVG isn't one of them, because an SVG file can contain a script.
 """
 
 
 class ProfileImageForm(forms.ModelForm):
-    """Form for uploading a :attr:`UserProfile.profile_image`, validated as an image by Pillow."""
+    """
+    Validate an uploaded profile image, and save it to the user's profile.
+
+    :class:`ProfileImageView` creates the form from the request's files, with the user's
+    :class:`~smarter.apps.core.account.models.UserProfile` as its instance. Django's image field checks, with Pillow,
+    that the file is an image. :meth:`clean_profile_image` then checks its size and its format. The form's errors are
+    returned to the console, which shows them to the user.
+    """
 
     class Meta:
         """Meta class for ProfileImageForm."""
@@ -41,8 +62,10 @@ class ProfileImageForm(forms.ModelForm):
         """
         Require an image of an allowed format and size.
 
+        The format is checked by the content type that the browser declares.
+
         :returns: The uploaded file.
-        :raises forms.ValidationError: If no file was sent, or it is too large, or of a format that isn't allowed.
+        :raises forms.ValidationError: If no file was sent, or it is too large, or its format isn't allowed.
         """
         image = self.cleaned_data.get("profile_image")
         if not image or "profile_image" not in self.files:
@@ -56,25 +79,26 @@ class ProfileImageForm(forms.ModelForm):
 
 class ProfileImageView(SmarterAuthenticatedNeverCachedWebView):
     """
-    Upload or remove the authenticated user's own profile image.
+    Upload or remove the signed-in user's own profile image.
 
-    ``POST`` a multipart form with a ``profile_image`` file to upload one, which
-    replaces any earlier upload. ``DELETE`` removes it, and the console falls back
-    to the image from the oauth provider, if any, else the default profile image.
-    Both respond with JSON: ``{"profile_image_url": <url now shown>}`` on success,
-    or the form's errors with status 400.
+    Route: ``/api/web/account/profile-image/``. ``POST`` takes a multipart form with a ``profile_image`` file, which
+    replaces any earlier upload. ``DELETE`` removes the upload, and the console shows the image of the user's OAuth
+    provider instead or, without one, the default image.
+
+    Both answer ``{"profile_image_url": "..."}``, with the URL of the image that is now shown. ``POST`` answers
+    ``400``, with the form's errors by field, for a file that is refused.
     """
 
     def own_user_profile(self, request) -> UserProfile:
         """
-        Return the authenticated user's UserProfile, fresh from the database, since it is saved.
+        Return the user profile whose image the request changes, read from the database because it will be saved.
 
-        It is the profile that the user chose in the user menu, for this session, else their newest.
-        See :mod:`smarter.apps.core.account.session.profile_selection`. The view's setup has already refused a user
-        without one.
+        It is the profile that the user chose in the user menu for this session, or their newest if they haven't
+        chosen one. See :mod:`smarter.apps.core.account.session.profile_selection`. The view's setup has already
+        refused a user who has no profile.
 
-        :param request: The request, whose user owns the profile image.
-        :returns: The UserProfile.
+        :param request: The request.
+        :returns: The profile.
         """
         user_profiles = UserProfile.objects.filter(user=request.user)
         profile_id = selected_user_profile_id.get()
@@ -82,6 +106,13 @@ class ProfileImageView(SmarterAuthenticatedNeverCachedWebView):
         return selected or user_profiles.order_by("-pk").first()  # type: ignore[return-value]
 
     def _response(self, request, user_profile: UserProfile) -> http.JsonResponse:
+        """
+        Invalidate the caches that contain the user's image, and return the URL of the image that is now shown.
+
+        :param request: The request.
+        :param user_profile: The profile whose image changed.
+        :returns: ``{"profile_image_url": "..."}``, as JSON.
+        """
         UserProfile.get_cached_object(invalidate=True, user=request.user, account=user_profile.account)
         UserProfile.get_cached_object(invalidate=True, pk=user_profile.pk)
         url = get_cached_avatar_url(user_id=request.user.id, invalidate=True)
@@ -91,8 +122,10 @@ class ProfileImageView(SmarterAuthenticatedNeverCachedWebView):
         """
         Save an uploaded profile image, and delete the previous one from storage.
 
-        :param request: The request, whose files hold the image.
-        :returns: A json response with the image's url, or the form's errors with status 400.
+        :param request: The request, whose files contain ``profile_image``.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The URL of the new image, as JSON; or the form's errors, with ``400``.
         """
         user_profile = self.own_user_profile(request)
         previous = user_profile.profile_image.name if user_profile.profile_image else None
@@ -112,10 +145,12 @@ class ProfileImageView(SmarterAuthenticatedNeverCachedWebView):
 
     def delete(self, request, *args, **kwargs):
         """
-        Delete the user's profile image, if any.
+        Delete the user's uploaded profile image, if there is one, from the profile and from storage.
 
         :param request: The request.
-        :returns: A json response with the url of the image now shown.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The URL of the image that is now shown, as JSON.
         """
         user_profile = self.own_user_profile(request)
         if user_profile.profile_image:

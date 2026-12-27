@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test the account app's urls, and that its retired urls are gone."""
+"""Test the account app's urls, and that its retired urls no longer exist."""
 
 from http import HTTPStatus
 
@@ -17,10 +17,16 @@ from .mixins import TestAccountMixin
 
 
 class TestUrls(TestAccountMixin):
-    """Test the account urls of the console urlconf."""
+    """
+    Test which account urls the web console serves, and that the old pages' urls are a 404.
+
+    The pages of an account belong to the single-page console, so each url must resolve to ConsoleAppView. Older pages
+    at these addresses let staff edit another user's roles, so the tests also post to them and check that nothing
+    changes.
+    """
 
     def setUp(self):
-        """Set up test fixtures."""
+        """Create a client that isn't signed in."""
         super().setUp()
         self.client = Client()
 
@@ -29,18 +35,16 @@ class TestUrls(TestAccountMixin):
         super().tearDown()
 
     def verify_response(self, reverse_name: str, status_code: int):
-        """Assert that GET of a named url returns status_code."""
+        """Assert that a GET of a named url returns ``status_code``."""
         url = reverse(reverse_name)
         response = self.client.get(url)
         self.assertEqual(response.status_code, status_code, url)
 
     def test_console_pages(self):
         """
-        Sign-in, registration, password reset, the account's lifecycle pages and the dashboard are the.
+        The single-page console serves the sign-in, registration, password reset, account status and dashboard pages.
 
-        single-page console's.
-
-        See smarter.apps.core.platform.console.tests.test_app for the pages themselves.
+        See ``smarter.apps.core.platform.console.tests.test_app`` for the pages themselves.
         """
         for name in (
             ConsoleReverseNames.login_view,
@@ -62,9 +66,9 @@ class TestUrls(TestAccountMixin):
 
     def test_users_page_changes_nobody(self):
         """
-        The Users page only serves the console, so a form posted to it changes nobody.
+        The Users page only serves the console, so a form posted to it changes no user.
 
-        A page at this address once let staff edit any user's ``is_superuser`` flag. The page's api,
+        A page at this address once let staff edit any user's ``is_superuser`` flag. The page's API,
         ``/api/web/account/user-editor/``, has its own tests of who may change whom.
         """
         url = reverse(AccountReverseNames.namespace, AccountReverseNames.users)
@@ -83,7 +87,7 @@ class TestUrls(TestAccountMixin):
 
     def test_retired_urls_are_gone(self):
         """
-        The duplicate and dead account urls answer 404, even for a staff user.
+        The duplicate and unused account urls are a 404, even for a staff user.
 
         ``/account/user/<id>/`` let staff edit any user's ``is_superuser`` flag.
         """

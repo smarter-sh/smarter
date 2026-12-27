@@ -1,4 +1,11 @@
-"""Dict factories for testing views."""
+"""
+Create the accounts, users and profiles that Smarter's tests use, and delete them.
+
+:func:`admin_user_factory` and :func:`mortal_user_factory` each create a user with a profile in an account.
+:class:`~smarter.apps.core.account.tests.mixins.TestAccountMixin` calls both, and a test calls them itself for a further
+user or account. The names carry the prefixes of :mod:`smarter.apps.core.account.tests.cleanup`, by which a purge finds
+the rows that a test left behind. :func:`factory_account_teardown` deletes what a factory created.
+"""
 
 import uuid
 from typing import Optional
@@ -26,6 +33,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 def admin_user_factory(account: Optional[Account] = None) -> tuple[User, Account, UserProfile]:
+    """
+    Create a user who is staff and a superuser, with a test profile in an account.
+
+    :param account: The account. Default: a new one. Its tags are replaced in either case.
+    :returns: The user, whose password is ``12345``, the account, and the user's profile, whose ``is_test`` is True.
+    """
     hashed_slug = hash_factory()
     username = to_snake_case(f"{ADMIN_USERNAME_PREFIX}{hashed_slug}")
     email = f"test-admin-{hashed_slug}@mail.com"
@@ -111,6 +124,12 @@ def platform_staff_profile_factory(user: User) -> UserProfile:
 
 
 def mortal_user_factory(account: Optional[Account] = None) -> tuple[User, Account, UserProfile]:
+    """
+    Create an ordinary user, neither staff nor a superuser, with a test profile in an account.
+
+    :param account: The account. Default: a new one. Its tags are replaced in either case.
+    :returns: The user, whose password is ``12345``, the account, and the user's profile, whose ``is_test`` is True.
+    """
     hashed_slug = hash_factory()
     username = str(to_snake_case(f"{MORTAL_USERNAME_PREFIX}{hashed_slug}"))
     email = f"test-mortal-{hashed_slug}@mail.com"
@@ -239,7 +258,7 @@ def factory_account_teardown(user: User, account: Optional[Account], user_profil
 
 
 def billing_address_factory():
-    """Factory for testing billing addresses."""
+    """Return a primary billing address in the United States, as a dict with a random id."""
 
     return {
         "id": str(uuid.uuid4()),

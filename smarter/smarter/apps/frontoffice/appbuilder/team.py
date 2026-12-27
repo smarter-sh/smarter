@@ -1,9 +1,33 @@
 """
-App Builder's team: an Orchestrator whose LLMClients build an entire app in the background (ADR-052, decision 8).
+The team: how App Builder has several LLMClients build an entire app in the background.
 
-A project's conversation can have only one unfinished run at a time. A run is charged to the project's owner. Its
-members work on the project's files, using App Builder's own tools
-(:mod:`~smarter.apps.frontoffice.appbuilder.assistant.toolkit_loader`).
+A large app takes many steps: research, a design, and a manifest for each resource. App Builder can do the work itself,
+in the conversation, or delegate it to its team (ADR-052, decision 8). The team is an Orchestrator, a SAM resource that
+breaks an objective down into a plan and assigns each step to an LLMClient. While the team works, the user can close the
+page, or continue to talk with App Builder.
+
+**How it works**
+
+For example, the user agrees to the design of the clinic's app, and asks App Builder to build all of it:
+
+1. App Builder's LLM uses its ``smarter_app_start_team`` tool, which
+   :mod:`~smarter.apps.frontoffice.appbuilder.assistant.teamwork` implements. The tool calls :func:`start_run`, with the
+   objective.
+2. :func:`start_run` checks that the team can start, and queues an
+   :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`, which a Celery worker executes.
+3. The members of the team write the app's files, with App Builder's own tools.
+   :mod:`~smarter.apps.frontoffice.appbuilder.assistant.toolkit_loader` gives each member the tools that it may use.
+4. With every message from the user, :func:`run_text` describes the state of the run to App Builder's LLM: the plan, the
+   status of each step, and any question that the team has for the user.
+5. The user can stop the team at any time. :func:`cancel_latest_run` cancels the run, and keeps the files that the team
+   has written.
+
+**Rules**
+
+- A project has at most one unfinished run at a time.
+- The project's owner is charged for the run.
+- When the user deletes the conversation, :func:`end_runs` cancels the unfinished runs, and returns the conversations of
+  the team's members, so that the caller can delete those too.
 """
 
 from typing import Optional
@@ -35,9 +59,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class TeamRefusedError(Exception):
-    """Raised when a run cannot start.
+    """
+    Raised by :func:`start_run` when the team cannot start.
 
-    The message explains the reason to the LLM.
+    The message is written for the LLM. It gives the reason, and says what App Builder should do instead: wait for the
+    current run, cancel it, or do the work itself.
     """
 
 

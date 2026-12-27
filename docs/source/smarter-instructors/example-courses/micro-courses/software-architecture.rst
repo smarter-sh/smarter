@@ -3,12 +3,13 @@ Software Architecture
 
 **Why Smarter.** Architecture is usually taught with boxes and arrows drawn for systems that
 students can never open. Smarter is the opposite: a large, production system whose reasons are
-written down and whose code is public. It records why it is built the way it is in thirty-one
-:doc:`Architecture Decision Records </adr>`, from :doc:`the choice of Django </adr/001-django>`
-and :doc:`Kubernetes </adr/003-kubernetes>` to :doc:`caching </adr/018-caching>`,
-:doc:`task queues </adr/030-task-queues>`, :doc:`API versioning </adr/023-api-versioning>` and
-:doc:`Pydantic contracts </adr/031-pydantic-over-json>`. Students can read the reasoning behind
-each decision, then open the code and judge whether the two still agree.
+written down and whose code is public. It records why it is built the way it is in more than fifty
+:doc:`Architecture Decision Records </adr>`, from :doc:`the choice of Django </adr/001-django>` and
+:doc:`Kubernetes </adr/003-kubernetes>` to :doc:`caching </adr/018-caching>`, :doc:`task queues
+</adr/030-task-queues>`, :doc:`API versioning </adr/023-api-versioning>`, :doc:`Pydantic contracts
+</adr/031-pydantic-over-json>` and :doc:`who prices an order </adr/039-catalogs-and-orders>`.
+Students can read the reasoning behind each decision, then open the code and judge whether the two
+still agree.
 
 Smarter also follows, in code that students can read, the principles that working architects use
 as a shared vocabulary. :doc:`ADR 004 </adr/004-12-factor>` makes
@@ -47,7 +48,7 @@ Beyond the twelve factors, students find:
   code.
 - **Explicit data models.** Django models for what is stored, Pydantic models for what crosses a
   boundary, and an `ownership base class
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
   that makes every resource belong to an account.
 - **Infrastructure as code.** Terraform and Terragrunt in
   `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__, a Helm chart
@@ -62,6 +63,12 @@ Beyond the twelve factors, students find:
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/plugin/safe_http.py>`__,
   and the model itself treated as untrusted, with :doc:`guardrails
   </smarter-resources/smarter-guardrail>` on its input and output.
+- **Boundaries around an unreliable component.** An LLM understands people and can't be trusted with
+  arithmetic or a rule. So in an :doc:`Interview </smarter-resources/smarter-interview>` Smarter
+  chooses each step, in an order it prices the :doc:`Catalog </smarter-resources/smarter-catalog>`'s
+  items, and in an application's :doc:`Database </smarter-resources/smarter-database>` the model's
+  tools hold a login that can't alter a table. Each boundary has an ADR, with the alternatives that
+  were rejected.
 
 The system is big enough for these decisions to matter (more than five thousand unit tests, and
 eighteen Django apps), and small enough for a student to hold the whole of it in their head by the

@@ -69,6 +69,9 @@ that the api can't serve.
 .. automodule:: smarter.apps.core.platform.sam.registry
     :members:
 
+.. automodule:: smarter.apps.core.platform.sam.schemas
+    :members:
+
 The Services
 ------------
 

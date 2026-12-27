@@ -17,7 +17,12 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestJournalContractSchema(SmarterTestBase):
-    """Test the JSON Schema of the Smarter Journal api contract."""
+    """
+    Test the JSON Schema of the journal's api contract, and that the committed copy is current.
+
+    Clients of the platform use the committed file, so it must be regenerated with ``export_journal_contract_schema``
+    whenever the models change. The test of the command writes to a temporary path.
+    """
 
     def test_schema_defines_every_model(self):
         schema = journal_contract_schema()
@@ -28,7 +33,7 @@ class TestJournalContractSchema(SmarterTestBase):
                 self.assertIn(model.__name__, schema["$defs"])
 
     def test_committed_schema_is_up_to_date(self):
-        """Journal-contract.schema.json must be regenerated when the models change."""
+        """``journal-contract.schema.json`` must be regenerated when the models change."""
         with open(SCHEMA_PATH, encoding="utf-8") as file:
             committed = file.read()
         self.assertEqual(

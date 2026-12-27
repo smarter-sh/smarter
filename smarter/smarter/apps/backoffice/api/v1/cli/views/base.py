@@ -740,7 +740,7 @@ class CliBaseApiView(APIView, SmarterRequestMixin):
         logger.warning(
             "authentication failed for url: %s, user: %s, self.user: %s is_authenticated: %s",
             request,
-            request.user.username if request.user else "Anonymous",  # type: ignore[assignment]
+            request.user,
             self.user_profile,
             is_authenticated_request(request),
         )

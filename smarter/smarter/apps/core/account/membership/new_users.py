@@ -1,12 +1,17 @@
 """
-Adding users to an account, with the ``create_user`` management command.
+Adding users to an account: one path for the command line, the web console and the batch API.
 
-``manage.py create_user``, the web console's Add New User page (:mod:`smarter.apps.core.account.api.web.new_users`) and the
-batch api (:mod:`smarter.apps.core.account.api.v1.views.batch_create_users`) all add a user with the one command:
-the two apis call it with :func:`run_create_user`.
+A user can be added with ``manage.py create_user``, on the web console's Add New User page
+(:mod:`smarter.apps.core.account.api.web.new_users`), or with the batch API
+(:mod:`smarter.apps.core.account.api.v1.views.batch_create_users`). All of them run the ``create_user`` command, so that
+passwords, emails and API keys are handled in one place.
 
-:func:`matching_user` is the rule for a user who exists already: a username and an email address that are both the
-same user's are that person, e.g. a student who takes a second course. If only one of them is, it is someone else.
+**What it provides**
+
+- :func:`run_create_user` runs the command on behalf of an API, and discards its output, which contains personal data.
+- :func:`matching_user` decides whether a new user is a person who already has a user. A username and an email address
+  that both belong to one user identify that person, e.g. a student who takes a second course. If only one of them
+  matches, the new user is someone else, and :class:`UserConflictError` is raised.
 """
 
 from io import StringIO
@@ -19,9 +24,13 @@ from smarter.apps.core.account.models import User
 
 class UserConflictError(Exception):
     """
-    The username or the email address of a new user is another user's.
+    The username or the email address of a new user already belongs to a different user.
 
-    :param field: The one that is taken.
+    :func:`matching_user` raises it when an existing user has one of the two, but not the other. The user can't be
+    created: the ``create_user`` command fails with a ``CommandError``, and the web console's Add New User page reports
+    the conflict. The message says which value is taken, and doesn't name the user who has it.
+
+    :param field: The value that is taken: ``username`` or ``email``.
     :param user: The user who has it.
     """
 
@@ -70,7 +79,7 @@ def run_create_user(
     send_password_email: Optional[bool] = None,
 ) -> None:
     """
-    Run ``manage.py create_user`` for an api.
+    Run ``manage.py create_user`` for an API.
 
     The command prints the user's name and email address. A server's output is its log, so the output is discarded.
 
@@ -83,10 +92,10 @@ def run_create_user(
     :param is_admin: Whether the user is staff.
     :param is_superuser: Whether the user is a superuser.
     :param language: The language of the user's emails, one of ``settings.LANGUAGES``.
-    :param keep_existing: Whether to leave an existing user as they are, and only add them to the account.
+    :param keep_existing: Whether to leave an existing user unchanged, and only add them to the account.
     :param is_account_admin: Whether the user administers this account, and only this one.
-    :param is_test: Whether their new profile in the account is a test's.
-    :param send_password_email: Whether to email a new user their password. None is whether the platform's switch is on.
+    :param is_test: Whether the user's new profile in the account is marked as a test profile.
+    :param send_password_email: Whether to email a new user their password. None follows the platform's waffle switch.
     :raises CommandError: If the user can't be created.
     """
     output = StringIO()

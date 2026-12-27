@@ -1,4 +1,4 @@
-"""Test the account app's signal receivers."""
+"""Test the account app's signal receivers, which refresh caches and write logs without personal data."""
 
 from unittest.mock import MagicMock, patch
 
@@ -48,7 +48,12 @@ def logged_text(logger: MagicMock) -> str:
 
 
 class TestUserPostSave(TestAccountMixin):
-    """Test user_post_save(), which invalidates a user's cached objects."""
+    """
+    Test user_post_save(), which removes a user's cached copies when the user changes.
+
+    Every request with an API key saves the user's ``last_login``, so a save of that field alone must not clear the
+    caches. Each test has a user of its own.
+    """
 
     def setUp(self):
         super().setUp()
@@ -56,7 +61,7 @@ class TestUserPostSave(TestAccountMixin):
         self.addCleanup(self.user.delete)
 
     def test_last_login_does_not_invalidate(self):
-        """A save of only last_login, as on every token-authenticated request, leaves the caches alone."""
+        """A save of only ``last_login``, as in every request with an API key, doesn't change the caches."""
         user_profile = UserProfile.objects.create(name=self.user.username, user=self.user, account=self.account)
         self.addCleanup(user_profile.delete)
         UserProfile.get_cached_object(user=self.user)
@@ -95,7 +100,11 @@ class TestUserPostSave(TestAccountMixin):
 
 
 class TestUserReceiversLogging(TestAccountMixin):
-    """Test that the User receivers log a user by id, never by username, which is often a person's name."""
+    """
+    Test that the receivers of a User's signals log the user's id, and never the username.
+
+    A username is often a person's name. The receivers' logger is patched, and each test has a user of its own.
+    """
 
     def setUp(self):
         super().setUp()
@@ -143,7 +152,12 @@ class TestUserReceiversLogging(TestAccountMixin):
 
 
 class TestUserProfileReceivers(TestAccountMixin):
-    """Test that saving or deleting a UserProfile refreshes its User's cached list of UserProfiles."""
+    """
+    Test that a UserProfile that is saved or deleted is up to date in every cached lookup.
+
+    The permission querysets read the cached list of a user's profiles, so a stale list would give a user the wrong
+    resources. Each test has a user of its own, who has no profile yet.
+    """
 
     def setUp(self):
         super().setUp()
@@ -165,7 +179,7 @@ class TestUserProfileReceivers(TestAccountMixin):
         self.assertEqual(list(UserProfile.get_cached_objects(user=self.user)), [])
 
     def test_joining_an_account_makes_it_the_default(self):
-        """A user who joins another account moves into it at once, and back when they leave it."""
+        """A user who joins another account acts in it from then on, and in the first one again after leaving it."""
         # pylint: disable=import-outside-toplevel
         from .factories import mortal_user_factory
 
@@ -198,7 +212,11 @@ class TestUserProfileReceivers(TestAccountMixin):
 
 
 class TestAccountPostSave(TestAccountMixin):
-    """Test that account_post_save() logs the Account without its contact details, which are personal data."""
+    """
+    Test that the receivers of an Account's signals log no contact details and no company name.
+
+    Both can be personal data. The receivers' logger is patched.
+    """
 
     def test_contact_details_are_not_logged(self):
         self.account.phone_number = "+1 (555) 010-0199"
@@ -224,7 +242,12 @@ class TestAccountPostSave(TestAccountMixin):
 
 
 class TestMembershipAndExportReceivers(TestAccountMixin):
-    """The data export and membership signals are logged by ids, never by username."""
+    """
+    Test that the signals of data exports and of account membership are logged by id, never by username.
+
+    The tests send the signals for a DataExport of the non-admin user, and :meth:`assert_logged` checks the text that
+    the patched logger received.
+    """
 
     def setUp(self):
         super().setUp()
@@ -232,7 +255,7 @@ class TestMembershipAndExportReceivers(TestAccountMixin):
         self.addCleanup(self.export.delete)
 
     def assert_logged(self, logger: MagicMock, *expected: str) -> None:
-        """Assert that each expected text was logged, and the username wasn't."""
+        """Assert that each expected text was logged, and that the username wasn't."""
         text = logged_text(logger)
         for item in expected:
             self.assertIn(item, text)

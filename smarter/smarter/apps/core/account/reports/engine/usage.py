@@ -1,31 +1,50 @@
 """
-The usage reports of LLMClients, Smarter API keys, CustomDomains, Extensions, LLM tools and MCPClients.
+The usage reports: how the engine builds a resource's usage, history and summary from data that Smarter already keeps.
 
-Nothing is recorded for them that Smarter doesn't keep anyway:
+Smarter records nothing specifically for these reports. They combine two sources:
 
-- the requests, and whether they failed, are journal entries (:class:`~smarter.apps.core.journal.models.SAMJournal`), which
-  record who sent each one, with which Smarter API key, to which resource;
-- the calls, their tokens and their cost are charges (:mod:`smarter.apps.core.account.reports.charges`): one per LLM
-  call, a guardrail's included, for each resource that the call used, or for a tool, one per call of the tool, with
-  the tokens of the LLM call that called it. A request's charges carry its journal entry's key, so that its siblings
-  name the user, the account, the API key, the Provider and the LLMClient, Proxy or Guardrail.
+- **Journal entries** (:class:`~smarter.apps.core.journal.models.SAMJournal`) are the requests. Each entry records who
+  sent the request, with which Smarter API key, to which resource, and whether it failed.
+- **Charges** (:mod:`smarter.apps.core.account.reports.charges`) are the calls, with their tokens and cost. Each LLM
+  call, including a Guardrail's, is charged to every resource that it used. Each call of a tool is charged to the tool,
+  with the tokens of the LLM call that called it. A charge has the key of its request's journal entry, through which a
+  report finds the user, the account, the API key, the Provider, and the LLMClient, Proxy or Guardrail of each call.
 
-What a kind of resource counts is a :class:`ResourceReportKind`: which charges are its own, which journal entries
-are its requests, which resources it may be read by, and which breakdowns apply to it. Each app defines its kind in
-its own ``reports`` package, and its web api's views (:mod:`smarter.apps.core.account.reports.engine.views`) build three reports from it:
+**What it provides**
 
-- :func:`build_usage_report`: one resource's usage per day, week, month or year, and who and what used it;
-- :func:`build_history_page`: one resource's requests, newest first, a page at a time;
-- :func:`build_summary`: the usage of every resource of the kind that the user may read, unused ones too.
+- **The declaration of a kind**: :class:`ResourceReportKind`, and :class:`ToolReportKind` for tools. A kind states which
+  charges and journal entries belong to a resource, who may read the resource, and which breakdowns apply to it. Each
+  app declares its kind in its own ``reports`` package.
+- **The usage report**: :func:`build_usage_report` returns the usage of one resource by day, week, month or year, with
+  breakdowns by user, API key, account, model, and so on.
+- **The history**: :func:`build_history_page` returns one resource's requests, newest first, a page at a time.
+- **The summary**: :func:`build_summary` returns the usage of every resource of a kind that the user may read, including
+  those that were never used.
 
-A superuser's unfiltered calls, tokens and cost count every charge that the resource ever had, from
-:class:`~smarter.apps.core.account.models.AggregatedCharges` too, as budgets do. Every other figure counts the journaled
-requests, which the journal keeps for ``smarter_settings.platform_journal_retention_months``. A user sees the
-requests of their own account only, unless they are a superuser, and only their own requests, unless they
-administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Periods are in UTC, and a week starts on
-Monday: :mod:`smarter.lib.reports.periods`.
+**How it works**
 
-These reports are not part of any scheduled distribution: they are read in the web console, on demand.
+For example, a superuser opens the usage report of an LLMClient for May 2033, by day:
+
+1. :class:`~smarter.apps.core.account.reports.engine.views.ResourceUsageViewBase` calls :func:`build_usage_report` with
+   the LLMClient and its kind.
+2. The kind's :meth:`~ResourceReportKind.entries` and :meth:`~ResourceReportKind.charges` return the requests and the
+   calls of the LLMClient, which are then restricted to those that the user may see.
+3. :func:`report_periods` counts the requests and sums the calls of each day, and :func:`sum_periods` adds up the days.
+4. The ``report_*`` functions build the breakdowns that apply to the kind.
+
+**Rules**
+
+- **Who sees what.** A superuser sees all requests, an account's administrator sees those of the account, and everyone
+  else sees only their own (:func:`~smarter.apps.core.account.reports.scope.usage_scope`).
+- **What the totals include.** In a superuser's report without filters, the calls, tokens and cost include every charge
+  that the resource ever had, as budgets do, because they are also read from
+  :class:`~smarter.apps.core.account.models.AggregatedCharges`. All other figures include only the requests that are
+  still in the journal, which keeps them for ``smarter_settings.platform_journal_retention_months``. The breakdowns show
+  the difference as :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+- **Periods** are in UTC, and a week starts on Monday (:mod:`smarter.lib.reports.periods`).
+
+The reports are built on demand, when a user opens them in the web console. Smarter doesn't distribute them on a
+schedule.
 """
 
 from collections.abc import Hashable, Iterable, Mapping
@@ -125,7 +144,7 @@ SOURCE_COLUMN = "source_locator"
 """The column that holds the record locator of the LLMClient, Proxy or Guardrail that made a charge's call."""
 
 UNATTRIBUTED_USERNAME = UNATTRIBUTED
-"""The username of the entry of ``users`` for the requests and calls that no user can be named for."""
+"""The username under which the ``users`` breakdown lists the requests and calls whose user is unknown."""
 
 CALL_FIELDS = ("calls", "prompt_tokens", "completion_tokens", "total_tokens", "cost", "unpriced_calls")
 """The fields of :class:`~smarter.lib.reports.engine.contract.ResourceUsageTotals` that charges sum."""
@@ -141,20 +160,27 @@ TOOL_CHARGE_TYPES = (ChargeTypes.PLUGIN.value, ChargeTypes.TOOL.value)
 # What a kind of resource counts
 ###############################################################################
 CLI_PROMPT_THINGS = (SmarterJournalThings.PROMPT.value, SmarterJournalThings.PROMPT_CONFIG.value)
-"""The things of a cli prompt's own journal entries, which name the LLMClient that the prompt was sent to.
+"""
+The things of the journal entries that the cli writes for its own prompts, which name the LLMClient that was prompted.
 
-The LLMClient's own entry of the prompt, whose thing is ``LLMClient``, is the request that its reports count.
+The LLMClient writes an entry for the same prompt, whose thing is ``LLMClient``. The reports count that one.
 """
 
 
 class ResourceReportKind:
     """
-    What the reports of one kind of resource count, and who may read them.
+    The declaration of a kind of resource to the report engine: what counts as its usage, and who may read it.
 
-    A subclass names its kind and model, and says which resources a user may read. By default, a resource's charges
-    are its LLM calls (completion charges to its record locator), and its requests are the journal entries that were
-    sent to it (``SAMJournal.resource_locator``). A tool's kind sets :attr:`is_tool`: its charges are its own calls,
-    and its requests are the entries whose LLM called it.
+    An app creates one subclass for its kind of resource, and passes an instance to the engine's views. The subclass
+    must set :attr:`kind` and :attr:`model`. The defaults suit a resource that makes LLM calls, such as an LLMClient:
+
+    - **Its charges** are the completion charges to its record locator, one for each LLM call.
+    - **Its requests** are the journal entries that were sent to it (``SAMJournal.resource_locator``).
+    - **Its readers** are the users for whom the model's manager returns it.
+
+    A subclass overrides :meth:`locators`, :meth:`source_column`, :meth:`readable` or the attributes where its kind
+    differs. For example, a Smarter API key sets :attr:`lookup_field`, because its URL contains the ``key_id``. The
+    kinds of tools derive from :class:`ToolReportKind` instead.
     """
 
     kind: ReportKind
@@ -170,10 +196,17 @@ class ResourceReportKind:
     """The field of a resource that its reports' urls name it by, e.g. an API key's ``key_id``."""
 
     entry_column: str = "resource_locator"
-    """The column of a journal entry that names the resource, for a kind that isn't a tool."""
+    """The column of a journal entry that identifies the resource.
+
+    It isn't used for tools.
+    """
 
     is_tool: bool = False
-    """Whether the resource is a tool, whose charges are its calls, and whose requests are its callers'."""
+    """
+    Whether the resource is a tool.
+
+    The calls of a tool are counted from its charges, and its requests are those of its callers.
+    """
 
     breakdowns: tuple[Breakdown, ...] = (
         "users",
@@ -190,11 +223,11 @@ class ResourceReportKind:
 
     def readable(self, user_profile: UserProfile) -> QuerySet:
         """
-        The resources of the kind that a user may read, and so report on.
+        Return the resources of the kind that a user may read, and therefore report on.
 
         :param user_profile: The user's profile.
-        :returns: Every resource for a superuser, else those that the model's manager says that they may read
-            (``with_read_permission_for``).
+        :returns: Every resource for a superuser, otherwise those that ``with_read_permission_for()`` of the model's
+            manager returns for the user.
         """
         manager = self.model.objects  # type: ignore[attr-defined]
         user = user_profile.user
@@ -205,40 +238,40 @@ class ResourceReportKind:
 
     def id_of(self, resource: Model) -> str:
         """
-        A resource's identifier in its reports' urls: its :attr:`lookup_field`.
+        Return the identifier of a resource in the URLs of its reports, which is the value of :attr:`lookup_field`.
 
         :param resource: The resource.
-        :returns: The identifier, as text.
+        :returns: The identifier, as a string.
         """
         retval = str(getattr(resource, self.lookup_field))
         return retval
 
     def name_of(self, resource: Model) -> str:
         """
-        A resource's name, in its reports.
+        Return the name that the reports display for a resource.
 
         :param resource: The resource.
-        :returns: Its name.
+        :returns: The resource's ``name``, or an empty string if it has none.
         """
         retval = str(getattr(resource, "name", ""))
         return retval
 
     def locators(self, resource: Model) -> list[str]:
         """
-        The record locators whose charges, and journal entries, are the resource's.
+        Return the record locators whose charges and journal entries belong to a resource.
 
         :param resource: The resource.
-        :returns: Its own record locator, by default.
+        :returns: By default, only the resource's own record locator.
         """
         retval = [resource.record_locator]  # type: ignore[attr-defined]
         return retval
 
     def source_column(self) -> Optional[BaseExpression]:
         """
-        The column of a charge that names the source of its call, for the ``sources`` breakdown.
+        Return the expression that identifies the source of a charge's call, for the ``sources`` breakdown.
 
-        :returns: The Guardrail that made the call, else the LLMClient or Proxy that the request was sent to, by
-            default; None for no sources.
+        :returns: By default, the record locator of the Guardrail that made the call, or otherwise that of the LLMClient
+            or Proxy that received the request. None disables the column.
         """
         retval = Coalesce(
             call_sibling_locator("guardrail"),
@@ -249,14 +282,13 @@ class ResourceReportKind:
 
     def charges(self, locators: list[str], first_time: datetime, after_last_time: datetime) -> QuerySet[Charge]:
         """
-        The resource's own charges over a range of time, with the columns that the reports group them by.
+        Return a resource's charges within a period of time, with the columns by which the breakdowns group them.
 
         :param locators: The resource's record locators.
-        :param first_time: The range's first moment.
-        :param after_last_time: The moment after the range.
-        :returns: The charges, with the columns of
-            :func:`~smarter.apps.core.account.reports.charges.annotate_siblings`, :data:`PROVIDER_COLUMN` and
-            :data:`SOURCE_COLUMN`.
+        :param first_time: The start of the period, inclusive.
+        :param after_last_time: The end of the period, exclusive.
+        :returns: The charges, with the columns of :func:`~smarter.apps.core.account.reports.charges.annotate_siblings`,
+            :data:`PROVIDER_COLUMN` and :data:`SOURCE_COLUMN`.
         """
         charges = resource_charges(locators, self.charge_types, first_time, after_last_time)
         columns: dict[str, BaseExpression] = {PROVIDER_COLUMN: call_sibling_locator("provider")}
@@ -268,10 +300,11 @@ class ResourceReportKind:
 
     def entries(self, locators: list[str]) -> QuerySet[SAMJournal]:
         """
-        The resource's requests, over all time: the journal entries that were sent to it, or for a tool, that called it.
+        Return a resource's requests, for all time.
 
         :param locators: The resource's record locators.
-        :returns: The entries.
+        :returns: The journal entries of the requests that were sent to the resource. For a tool, they are the entries
+            of the requests whose LLM called it.
         """
         if self.is_tool:
             keys = Charge.objects.filter(
@@ -287,11 +320,18 @@ class ResourceReportKind:
 
 class ToolReportKind(ResourceReportKind):
     """
-    What the reports of a kind of tool count: a plugin, an MCPClient or an Extension, which an LLM calls.
+    The base class of the kinds that an LLM calls as a tool, such as a plugin, an MCPClient or an Extension.
 
-    Its charges are its own calls, each with the tokens of the LLM call that called it. Its requests are the journal
-    entries whose LLM called it, which its charges' journal keys name, and its sources are the LLMClients and Proxies
-    that sent them.
+    Users don't send requests to a tool. An LLM calls it while it answers a request to an LLMClient or a Proxy, so a
+    tool's usage is counted differently:
+
+    - **Its charges** are the calls of the tool. Each has the tokens of the LLM call that called the tool.
+    - **Its requests** are the journal entries of the requests in which it was called, which are found by the journal
+      key of its charges.
+    - **Its sources** are the LLMClients and Proxies that received those requests.
+
+    A subclass sets :attr:`~ResourceReportKind.kind`, :attr:`~ResourceReportKind.model`, and the types of charge that
+    count as calls. The ``tools`` and ``commands`` breakdowns don't apply to a tool.
     """
 
     is_tool = True
@@ -307,7 +347,11 @@ class ToolReportKind(ResourceReportKind):
     )
 
     def source_column(self) -> Optional[BaseExpression]:
-        """The LLMClient or Proxy whose LLM call called the tool."""
+        """
+        Return the expression that identifies the LLMClient or Proxy whose LLM called the tool.
+
+        :returns: The record locator's subquery.
+        """
         retval = call_sibling_locator("llmclient", "proxy")
         return retval
 
@@ -317,10 +361,11 @@ class ToolReportKind(ResourceReportKind):
 ###############################################################################
 def call_sums() -> SmarterDictType:
     """
-    The aggregates of a set of charges, one call per charge.
+    Return the aggregates that sum a set of charges, counting each charge as one call.
 
-    :returns: For ``aggregate()`` and ``annotate()``: calls, keys (the requests that made them), the token sums, cost
-        and unpriced_calls.
+    :returns: The keyword arguments for ``aggregate()`` or ``annotate()``: ``calls``, ``keys``, the number of requests
+        that made the calls, ``prompt_token_sum``, ``completion_token_sum``, ``token_sum``, ``cost_sum``, and
+        ``unpriced_calls``, which counts the charges that have tokens but no cost.
     """
     unpriced = Q(total_cost=0, total_tokens__gt=0)
     retval: SmarterDictType = {
@@ -337,10 +382,10 @@ def call_sums() -> SmarterDictType:
 
 def call_totals(row: Mapping[str, object]) -> SmarterDictType:
     """
-    The :data:`CALL_FIELDS` of a row of :func:`call_sums`, with zero for a sum of no charges.
+    Convert a row of :func:`call_sums` into the fields of a report's totals, with zero for the sum of an empty set.
 
     :param row: The row.
-    :returns: The fields.
+    :returns: The :data:`CALL_FIELDS`, with the cost in USD as a float.
     """
     cost = row.get("cost_sum") or Decimal("0")
     retval: SmarterDictType = {
@@ -356,11 +401,11 @@ def call_totals(row: Mapping[str, object]) -> SmarterDictType:
 
 def grouped_calls(charges: QuerySet[Charge], column: str) -> list[SmarterDictType]:
     """
-    The sums of the charges of each value of a column.
+    Group charges by the values of a column, and sum each group.
 
     :param charges: The charges.
     :param column: The column, e.g. :data:`~smarter.apps.core.account.reports.charges.USER_COLUMN` or ``model``.
-    :returns: One row per value, with the column and :func:`call_sums`.
+    :returns: One row for each value, with the column and :func:`call_sums`, in order of the value.
     """
     rows = charges.values(column).annotate(**call_sums()).order_by(column)
     retval = [dict(row) for row in rows]
@@ -368,7 +413,11 @@ def grouped_calls(charges: QuerySet[Charge], column: str) -> list[SmarterDictTyp
 
 
 def empty_totals() -> SmarterDictType:
-    """Every field of a total, at zero."""
+    """
+    Return totals in which every field is zero.
+
+    :returns: The :data:`TOTALS_FIELDS`.
+    """
     retval: SmarterDictType = {}
     for name in TOTALS_FIELDS:
         retval[name] = 0
@@ -378,11 +427,11 @@ def empty_totals() -> SmarterDictType:
 
 def merged(counts: Mapping[Key, tuple[int, int]], calls: Mapping[Key, SmarterDictType]) -> dict[Key, SmarterDictType]:
     """
-    The requests and errors of each value, from the entries, beside its calls, tokens and cost, from the charges.
+    Combine the requests and errors of each value, from journal entries, with its calls, tokens and cost, from charges.
 
-    :param counts: Each value's requests and errors.
-    :param calls: Each value's :func:`call_totals`.
-    :returns: Each value's :data:`TOTALS_FIELDS`, for every value of either.
+    :param counts: The number of requests and the number of errors, by value.
+    :param calls: The :func:`call_totals`, by value.
+    :returns: The :data:`TOTALS_FIELDS`, by value, for each value that occurs in either argument.
     """
     retval: dict[Key, SmarterDictType] = {}
     for value in list(counts) + list(calls):
@@ -399,11 +448,11 @@ def merged(counts: Mapping[Key, tuple[int, int]], calls: Mapping[Key, SmarterDic
 
 def add_to(totals: Mapping[Key, SmarterDictType], key: Key, more: Mapping[str, object]) -> None:
     """
-    Add some totals to a value's, field by field.
+    Add totals to those of a value, field by field, in place.
 
-    :param totals: Each value's totals, which this changes.
-    :param key: The value.
-    :param more: The totals to add.
+    :param totals: The totals of each value, which this modifies.
+    :param key: The value whose totals to increase.
+    :param more: The totals to add. A missing field counts as zero.
     """
     current = totals[key]
     for name in TOTALS_FIELDS:
@@ -412,10 +461,10 @@ def add_to(totals: Mapping[Key, SmarterDictType], key: Key, more: Mapping[str, o
 
 def costliest_first(rows: Iterable[tuple[Key, SmarterDictType]]) -> list[tuple[Key, SmarterDictType]]:
     """
-    Breakdown rows, the costliest first, then the most requested, then the most tokens.
+    Sort the rows of a breakdown by descending cost, then requests, calls and tokens.
 
-    :param rows: The rows: a value, and its totals.
-    :returns: The rows, sorted.
+    :param rows: The rows, each a value and its totals.
+    :returns: The sorted rows.
     """
     retval = sorted(
         rows, key=lambda row: (-row[1]["cost"], -row[1]["requests"], -row[1]["calls"], -row[1]["total_tokens"])
@@ -428,12 +477,12 @@ def costliest_first(rows: Iterable[tuple[Key, SmarterDictType]]) -> list[tuple[K
 ###############################################################################
 def empty_periods(granularity: Granularity, start: date, end: date) -> dict[date, ResourceUsagePeriod]:
     """
-    A period with no usage for each period that a range touches, by its first day.
+    Return a period without usage for each period of a range.
 
     :param granularity: The length of the periods.
     :param start: The range's first day.
     :param end: The range's last day.
-    :returns: The periods, oldest first.
+    :returns: The periods, oldest first, by their first day. The first and last periods may extend beyond the range.
     """
     retval: dict[date, ResourceUsagePeriod] = {}
     for first_day in period_starts(granularity, start, end):
@@ -444,10 +493,10 @@ def empty_periods(granularity: Granularity, start: date, end: date) -> dict[date
 
 def add_calls(period: ResourceUsageTotals, totals: Mapping[str, object]) -> None:
     """
-    Add calls, tokens and cost to a period, or to totals.
+    Add calls, tokens and cost to a period or to totals, in place.
 
-    :param period: The period.
-    :param totals: The :data:`CALL_FIELDS` to add; a missing one adds nothing.
+    :param period: The period or totals, which this modifies.
+    :param totals: The :data:`CALL_FIELDS` to add. A missing field counts as zero.
     """
     for name in CALL_FIELDS:
         current = getattr(period, name)
@@ -463,16 +512,17 @@ def report_periods(
     whole_locators: Optional[list[str]] = None,
 ) -> list[ResourceUsagePeriod]:
     """
-    The usage of each period of a range, oldest first, with zeros for the periods that have none.
+    Return the usage of each period of a range, including the periods without usage.
 
-    :param entries: The entries of the range.
+    :param entries: The journal entries of the range.
     :param charges: The charges of the range.
     :param granularity: The length of the periods.
     :param start: The range's first day.
     :param end: The range's last day.
-    :param whole_locators: The resource's record locators, to count the calls, tokens and cost of every one of its
-        charges, journaled or not, rather than ``charges``; None for a filtered report.
-    :returns: One period for each period that the range touches.
+    :param whole_locators: The resource's record locators, in order to count the calls, tokens and cost of every charge
+        that the resource ever had in the range, instead of only those of ``charges``. None for a report that is
+        filtered or restricted to a scope.
+    :returns: The periods, oldest first.
     """
     truncate = TRUNCATE[granularity]
     by_start = empty_periods(granularity, start, end)
@@ -503,9 +553,11 @@ def add_whole_calls(
     by_start: dict[date, ResourceUsagePeriod], locators: list[str], granularity: Granularity, start: date, end: date
 ) -> None:
     """
-    Add the calls, tokens and cost of every charge of some resources, aggregated or not, to the periods of a range.
+    Add the calls, tokens and cost of every charge of the given resources to the periods of a range, in place.
 
-    :param by_start: The periods, by their first day, which this changes.
+    The charges include those that were deleted after they were aggregated.
+
+    :param by_start: The periods, by their first day, which this modifies.
     :param locators: The resources' record locators.
     :param granularity: The length of the periods.
     :param start: The range's first day.
@@ -526,10 +578,10 @@ def add_whole_calls(
 
 def sum_periods(periods: list[ResourceUsagePeriod]) -> ResourceUsageTotals:
     """
-    The totals of a range's periods.
+    Return the totals of a range's periods.
 
     :param periods: The periods.
-    :returns: Their sums.
+    :returns: The sums of the periods' fields.
     """
     retval = ResourceUsageTotals()
     for period in periods:
@@ -541,10 +593,10 @@ def sum_periods(periods: list[ResourceUsagePeriod]) -> ResourceUsageTotals:
 
 def costliest_rows(rows: list[Row]) -> list[Row]:
     """
-    Breakdown rows, the costliest first, then the most requested, then the most tokens.
+    Sort the rows of a breakdown by descending cost, then requests, calls and tokens.
 
     :param rows: The rows.
-    :returns: The rows, sorted.
+    :returns: The sorted rows.
     """
     retval = sorted(rows, key=lambda row: (-row.cost, -row.requests, -row.calls, -row.total_tokens))
     return retval
@@ -555,10 +607,11 @@ def costliest_rows(rows: list[Row]) -> list[Row]:
 ###############################################################################
 def calls_by_user(charges: QuerySet[Charge]) -> dict[object, SmarterDictType]:
     """
-    The calls, tokens and cost of each user that the charges were charged to.
+    Return the calls, tokens and cost of each user that charges name.
 
     :param charges: The charges, with :data:`~smarter.apps.core.account.reports.charges.USER_COLUMN`.
-    :returns: Each user's :func:`call_totals`, by user id; None for no user, or a deleted one.
+    :returns: The :func:`call_totals`, by user id. The key None contains the charges without a user, and those of
+        deleted users.
     """
     rows = grouped_calls(charges, USER_COLUMN)
     charged = resolve_users(row[USER_COLUMN] for row in rows)
@@ -579,17 +632,18 @@ def report_users(
     entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ResourceUsageTotals] = None
 ) -> list[ResourceUsageUser]:
     """
-    Each user's usage, the costliest first, and the usage that no user can be named for.
+    Return the usage of each user, the highest cost first, including the usage that cannot be attributed to a user.
 
-    The requests of anonymous callers, the calls of unjournaled requests, and those of deleted users have no user:
-    they are one entry, with a null id and the username :data:`UNATTRIBUTED_USERNAME`. A whole report's totals count
-    every charge, aggregated or not, so they can be more than its users' sums: the difference joins that entry, so
-    that the users always add up to the totals.
+    One entry, with a null id and the username :data:`UNATTRIBUTED_USERNAME`, contains the requests of anonymous
+    callers, the calls of requests that were not journaled, and the usage of deleted users. A superuser's report without
+    filters counts every charge, including those that were deleted after they were aggregated, so its totals can exceed
+    the sum of its users. The same entry contains the difference, so that the users always add up to the totals.
 
-    :param entries: The entries.
+    :param entries: The journal entries.
     :param charges: The charges.
-    :param totals: The report's totals; None when the users aren't meant to add up to them: a report of one user.
-    :returns: One entry per user, and one for the unattributed usage, if there is any.
+    :param totals: The report's totals, or None if the users don't have to add up to them, because the report is
+        filtered by user.
+    :returns: One entry for each user, and one for the unattributed usage, if there is any.
     """
     counts = entry_counts(entries, "user_id")
     calls = calls_by_user(charges)
@@ -619,15 +673,16 @@ def report_api_keys(
     entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ResourceUsageTotals] = None
 ) -> list[ResourceUsageApiKey]:
     """
-    Each Smarter API key's usage, the costliest first.
+    Return the usage of each Smarter API key, the highest cost first.
 
-    The requests without a key and the part of the totals that no key can be named for are one
-    entry, with a null key id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    One entry, with a null key id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`, contains the
+    requests without an API key, and the part of the totals that cannot be attributed to one.
 
-    :param entries: The entries.
+    :param entries: The journal entries.
     :param charges: The charges.
-    :param totals: The report's totals; None when the keys aren't meant to add up to them: a report of one key.
-    :returns: One entry per key, and one for the unattributed usage, if there is any.
+    :param totals: The report's totals, or None if the keys don't have to add up to them, because the report is filtered
+        by API key.
+    :returns: One entry for each API key, and one for the unattributed usage, if there is any.
     """
     counts: dict[Optional[str], tuple[int, int]] = {}
     for locator, count in entry_counts(entries, "api_key_locator").items():
@@ -660,17 +715,17 @@ def report_accounts(
     entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ResourceUsageTotals] = None
 ) -> list[ResourceUsageAccount]:
     """
-    Each account's usage, the costliest first.
+    Return the usage of each account, the highest cost first.
 
-    A request's account is its Smarter API key's, or its user's for a request without one
-    (:func:`~smarter.apps.core.account.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
-    and the part of the totals that no account can be named for are one entry, with a null id, no account number and
-    the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    A request belongs to the account of its Smarter API key, or to that of its user if it has none
+    (:func:`~smarter.apps.core.account.reports.entries.entry_account_counts`). One entry, with a null id, an empty
+    account number and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`, contains the usage without an
+    account, that of deleted accounts, and the part of the totals that cannot be attributed to an account.
 
-    :param entries: The entries.
+    :param entries: The journal entries.
     :param charges: The charges.
-    :param totals: The report's totals; None to leave out the part that the entries and charges don't count.
-    :returns: One entry per account, and one for the unattributed usage, if there is any.
+    :param totals: The report's totals, or None to omit the usage that is missing from the entries and charges.
+    :returns: One entry for each account, and one for the unattributed usage, if there is any.
     """
     counts = entry_account_counts(entries)
     calls: dict[Optional[int], SmarterDictType] = {}
@@ -710,10 +765,10 @@ def report_accounts(
 
 def charge_only_totals(row: Mapping[str, object]) -> SmarterDictType:
     """
-    The totals of a breakdown that only charges know of, e.g. by model: the requests are those that made the calls.
+    Return the totals of a row whose breakdown is based only on charges, such as the breakdown by model.
 
     :param row: A row of :func:`call_sums`.
-    :returns: The :data:`TOTALS_FIELDS`, with no errors.
+    :returns: The :data:`TOTALS_FIELDS`. The requests are those that made the calls, and the errors are zero.
     """
     retval = empty_totals()
     retval.update(call_totals(row))
@@ -725,16 +780,16 @@ def report_models(
     charges: QuerySet[Charge], totals: Optional[ResourceUsageTotals] = None
 ) -> list[ResourceUsageLlmModel]:
     """
-    Each LLM model's usage, the costliest first.
+    Return the usage of each LLM model, the highest cost first.
 
-    The models' requests are those that made their calls, so a request that called two models counts in both: only
-    their :data:`CALL_FIELDS` add up to the totals. The calls that no model can be named for, e.g. those of charges
-    deleted once they were aggregated, are one entry, with the model
-    :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    A model's requests are those that called it. A request that called two models counts for both, so only the
+    :data:`CALL_FIELDS` add up to the totals. One entry, with the model
+    :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`, contains the calls whose model is unknown, such as those whose
+    charges were deleted after they were aggregated.
 
     :param charges: The charges.
-    :param totals: The report's totals; None to leave out the calls that the charges don't count.
-    :returns: One entry per model, and one for the unattributed calls, if there are any.
+    :param totals: The report's totals, or None to omit the calls that are missing from the charges.
+    :returns: One entry for each model, and one for the unattributed calls, if there are any.
     """
     retval = [
         ResourceUsageLlmModel(model=row["model"], **charge_only_totals(row)) for row in grouped_calls(charges, "model")
@@ -747,11 +802,11 @@ def report_models(
 
 def related_rows(rows: list[tuple[Optional[str], SmarterDictType]]) -> list[ResourceUsageRelated]:
     """
-    Breakdown rows of other resources, named, the costliest first.
+    Convert the totals of resources into the rows of a breakdown, with the resources' names, the highest cost first.
 
-    :param rows: Each resource's record locator, and its totals. Rows without a locator are left out: their calls
-        weren't journaled, so nothing names the resource.
-    :returns: One entry per resource.
+    :param rows: The record locator and the totals of each resource. A row without a record locator is omitted, because
+        its calls were not journaled and the resource is unknown.
+    :returns: One row for each resource.
     """
     locators = [locator for locator, _ in rows if locator]
     resources = resolve_resources(locators)
@@ -768,16 +823,16 @@ def report_related(
     charges: QuerySet[Charge], column: str, totals: Optional[ResourceUsageTotals] = None
 ) -> list[ResourceUsageRelated]:
     """
-    The usage of each Provider, or source, that took part in the charges' calls, the costliest first.
+    Return the usage of each Provider, or each source, that took part in the charges' calls, the highest cost first.
 
-    As with :func:`report_models`, only the :data:`CALL_FIELDS` add up to the totals. The calls that no resource can
-    be named for, those that weren't journaled and those of charges deleted once they were aggregated, are one entry,
-    with no kind, a null id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    As in :func:`report_models`, only the :data:`CALL_FIELDS` add up to the totals. One entry, with an empty kind, a
+    null id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`, contains the calls whose resource is
+    unknown, because they were not journaled or their charges were deleted after they were aggregated.
 
     :param charges: The charges, with the column.
-    :param column: :data:`PROVIDER_COLUMN` or :data:`SOURCE_COLUMN`.
-    :param totals: The report's totals; None to leave out the calls that the charges don't name a resource for.
-    :returns: One entry per resource, and one for the unattributed calls, if there are any.
+    :param column: The column that identifies the resource: :data:`PROVIDER_COLUMN` or :data:`SOURCE_COLUMN`.
+    :param totals: The report's totals, or None to omit the calls whose resource is unknown.
+    :returns: One entry for each resource, and one for the unattributed calls, if there are any.
     """
     rows = [(row[column], charge_only_totals(row)) for row in grouped_calls(charges, column)]
     retval = related_rows(rows)
@@ -793,13 +848,14 @@ def report_related(
 
 def report_tools(entries: QuerySet[SAMJournal]) -> list[ResourceUsageRelated]:
     """
-    The tools that the requests' LLMs called: plugins, MCPClients, Extensions and Vectorsearches, the most used first.
+    Return the usage of each tool that the LLM called while it answered the requests, the highest cost first.
 
-    A tool's charges carry the key of the request that called it, so they are the tool charges with the entries'
-    keys. Each one is a call of the tool, with the tokens of the LLM call that called it.
+    The tools are plugins, MCPClients, Extensions and Vectorsearches. The charge of a tool has the journal key of the
+    request in which it was called, so the function finds the tools by the entries' keys. Each charge is one call of the
+    tool, with the tokens of the LLM call that called it.
 
-    :param entries: The entries.
-    :returns: One entry per tool.
+    :param entries: The journal entries.
+    :returns: One entry for each tool.
     """
     is_tool = Q()
     for kind in TOOL_KINDS:
@@ -814,10 +870,10 @@ def report_tools(entries: QuerySet[SAMJournal]) -> list[ResourceUsageRelated]:
 
 def report_commands(entries: QuerySet[SAMJournal]) -> list[ResourceUsageCommand]:
     """
-    The requests of each journal command, the most frequent first.
+    Count the requests and the errors of each journal command, the most frequent first.
 
-    :param entries: The entries.
-    :returns: One entry per thing and command.
+    :param entries: The journal entries.
+    :returns: One entry for each combination of thing and command.
     """
     failed = Q(status_code__gte=ERROR_STATUS)
     rows = (
@@ -837,10 +893,10 @@ def report_commands(entries: QuerySet[SAMJournal]) -> list[ResourceUsageCommand]
 
 def report_statuses(entries: QuerySet[SAMJournal]) -> list[ResourceUsageStatus]:
     """
-    The failed requests of each HTTP status, the most frequent first.
+    Count the failed requests by HTTP status, the most frequent first.
 
-    :param entries: The entries.
-    :returns: One entry per status of 400 or more.
+    :param entries: The journal entries.
+    :returns: One entry for each status of 400 or higher.
     """
     failed = entries.filter(status_code__gte=ERROR_STATUS)
     rows = failed.values("status_code").annotate(requests=Count("key")).order_by("-requests", "status_code")
@@ -857,14 +913,14 @@ def build_usage_report(
     kind: ResourceReportKind, resource: Model, user_profile: UserProfile, query: ResourceUsageQuery
 ) -> ResourceUsageReport:
     """
-    A resource's usage report, as a user may see it.
+    Build the usage report of a resource, restricted to what the user may see.
 
     :param kind: The resource's kind.
-    :param resource: The resource.
+    :param resource: The resource, which the caller has checked that the user may read.
     :param user_profile: The user's profile.
     :param query: The report's granularity, range and filters.
-    :returns: The report.
-    :raises UsageQueryError: if the query can't be answered.
+    :returns: The report. The breakdowns that don't apply to the kind are empty.
+    :raises UsageQueryError: If the query is valid, but the report cannot be built for it.
     """
     start, end = report_range(query.granularity, query.start, query.end, today_utc())
     first_time, after_last_time = range_bounds(start, end)
@@ -918,12 +974,13 @@ def build_usage_report(
 
 def request_calls(kind: ResourceReportKind, locators: list[str], keys: list[str]) -> dict[str, SmarterDictType]:
     """
-    The calls, tokens, cost and model of each of some requests: their charges to the resource.
+    Return the calls, tokens, cost and model of each request, from its charges to a resource.
 
     :param kind: The resource's kind.
     :param locators: The resource's record locators.
     :param keys: The requests' journal keys.
-    :returns: Each key's :data:`CALL_FIELDS`, and ``model``, the last of its calls' models in alphabetical order.
+    :returns: The :data:`CALL_FIELDS` and ``model``, by journal key. If a request called several models, ``model`` is
+        the last in alphabetical order.
     """
     charges = Charge.objects.filter(
         resource_locator__in=locators, charge_type__in=list(kind.charge_types), journal_key__in=keys
@@ -945,13 +1002,13 @@ def history_entry(
     targets: dict,
 ) -> ResourceHistoryEntry:
     """
-    A request, as an entry of a history.
+    Convert a request into an entry of a resource's history.
 
     :param entry: The request's journal entry.
-    :param calls: The calls of the page's requests, by key: :func:`request_calls`.
+    :param calls: The calls of the page's requests, by journal key, from :func:`request_calls`.
     :param profiles: The profiles of the page's users, by user id.
     :param api_keys: The page's Smarter API keys, by record locator.
-    :param targets: The resources that the page's requests were sent to, by record locator.
+    :param targets: The resources to which the page's requests were sent, by record locator.
     :returns: The entry.
     """
     profile = profiles.get(entry.user_id)
@@ -991,17 +1048,17 @@ def build_history_page(
     kind: ResourceReportKind, resource: Model, user_profile: UserProfile, query: ResourceHistoryQuery
 ) -> ResourceHistoryPage:
     """
-    A page of a resource's history, newest first, as a user may see it.
+    Build a page of a resource's history, newest first, restricted to what the user may see.
 
-    The page reads no request or response documents: its fields are the entries' columns and the charges', so every
-    page costs a few queries, however large the requests were.
+    The function doesn't read the requests' or responses' documents, only columns of the journal entries and charges. A
+    page therefore takes the same few queries, however large the requests were.
 
     :param kind: The resource's kind.
-    :param resource: The resource.
+    :param resource: The resource, which the caller has checked that the user may read.
     :param user_profile: The user's profile.
     :param query: The page's cursor, size and filters.
     :returns: The page.
-    :raises UsageQueryError: if the query can't be answered, e.g. an invalid cursor or API key.
+    :raises UsageQueryError: If the query contains an invalid cursor or API key.
     """
     scope = usage_scope(user_profile)
     locators = kind.locators(resource)
@@ -1037,14 +1094,15 @@ def scoped_charges(
     kind: ResourceReportKind, locators: list[str], user_profile: UserProfile, scope: UsageScope, **times: datetime
 ) -> QuerySet[Charge]:
     """
-    Resources' own charges that a user may see, without the columns that only breakdowns need.
+    Return the charges of the given resources that a user may see, without the columns that only breakdowns need.
 
     :param kind: The resources' kind.
-    :param locators: Their record locators.
+    :param locators: The resources' record locators.
     :param user_profile: The user's profile.
     :param scope: The user's scope.
-    :param times: ``created_at`` filters, e.g. ``created_at__gte``.
-    :returns: The charges; for a scope other than ``all``, with the user and account columns that filter them.
+    :param times: Filters of ``created_at``, such as ``created_at__gte``.
+    :returns: The charges. For a scope other than ``all``, they have the columns of
+        :func:`~smarter.apps.core.account.reports.charges.annotate_siblings`.
     """
     charges = Charge.objects.filter(resource_locator__in=locators, charge_type__in=list(kind.charge_types), **times)
     if scope == "all":
@@ -1061,13 +1119,14 @@ def summary_requests(
     entries: QuerySet[SAMJournal],
 ) -> dict[str, tuple[int, int]]:
     """
-    The requests and errors of each record locator over the summary's range.
+    Count the requests and the errors of each resource in the range of a summary.
 
     :param kind: The resources' kind.
-    :param locators: Their record locators.
-    :param charges: Their visible charges of the range.
-    :param entries: The visible journal entries of the range.
-    :returns: Each locator's requests and errors.
+    :param locators: The resources' record locators.
+    :param charges: The resources' charges in the range that the user may see.
+    :param entries: The journal entries in the range that the user may see.
+    :returns: The number of requests and the number of errors, by record locator. A resource without requests is
+        omitted.
     """
     retval: dict[str, tuple[int, int]] = {}
     if not kind.is_tool:
@@ -1096,14 +1155,15 @@ def summary_calls(
     locators: list[str], charges: QuerySet[Charge], scope: UsageScope, start: date, end: date
 ) -> dict[str, SmarterDictType]:
     """
-    The calls, tokens and cost of each record locator over the summary's range.
+    Return the calls, tokens and cost of each resource in the range of a summary.
 
-    :param locators: The record locators.
-    :param charges: Their visible charges of the range.
-    :param scope: The user's scope: a superuser's counts every charge, aggregated or not.
+    :param locators: The resources' record locators.
+    :param charges: The resources' charges in the range that the user may see.
+    :param scope: The user's scope. For ``all``, the figures include every charge, whether or not it has been
+        aggregated.
     :param start: The range's first day.
     :param end: The range's last day.
-    :returns: Each locator's :data:`CALL_FIELDS`.
+    :returns: The :data:`CALL_FIELDS`, by record locator.
     """
     retval: dict[str, SmarterDictType] = {}
     for row in grouped_calls(charges, "resource_locator"):
@@ -1138,13 +1198,13 @@ def summary_last_used(
     kind: ResourceReportKind, locators: list[str], user_profile: UserProfile, scope: UsageScope
 ) -> dict[str, datetime]:
     """
-    When each record locator was last used, over all time, as the user may see it.
+    Return the time at which each resource was last used, among the usage that the user may see.
 
     :param kind: The resources' kind.
-    :param locators: Their record locators.
+    :param locators: The resources' record locators.
     :param user_profile: The user's profile.
     :param scope: The user's scope.
-    :returns: Each used locator's last use.
+    :returns: The time of the last use, by record locator. A resource that was never used is omitted.
     """
     retval: dict[str, datetime] = {}
     if kind.is_tool:
@@ -1164,10 +1224,10 @@ def summary_last_used(
 
 def latest(times: Iterable[Optional[datetime]]) -> Optional[datetime]:
     """
-    The latest of some times.
+    Return the latest of the given times.
 
-    :param times: The times; None is skipped.
-    :returns: The latest, or None if there is none.
+    :param times: The times. None is ignored.
+    :returns: The latest time, or None if there is none.
     """
     retval: Optional[datetime] = None
     for value in times:
@@ -1182,13 +1242,14 @@ def build_summary(
     kind: ResourceReportKind, user_profile: UserProfile, query: ResourceSummaryQuery
 ) -> ResourceUsageSummary:
     """
-    The usage of every resource of a kind that a user may read, as they may see it.
+    Build the summary of every resource of a kind that a user may read, restricted to the usage that the user may see.
 
     :param kind: The kind.
     :param user_profile: The user's profile.
-    :param query: The summary's range.
-    :returns: The summary: a row per resource, the costliest first, then the most used, then by name.
-    :raises UsageQueryError: if the query can't be answered.
+    :param query: The summary's granularity and range.
+    :returns: The summary, with one row for each resource, sorted by descending cost, requests and calls, and then by
+        name.
+    :raises UsageQueryError: If the query is valid, but the summary cannot be built for it.
     """
     start, end = report_range(query.granularity, query.start, query.end, today_utc())
     first_time, after_last_time = range_bounds(start, end)

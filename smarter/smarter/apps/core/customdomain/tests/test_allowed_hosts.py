@@ -19,7 +19,17 @@ DOMAIN = "llm.allowed-hosts-test.example.org"
 
 
 class TestSmarterAllowedHosts(TestAccountMixin):
-    """Every host under a verified custom domain passes Django's host check; nothing else is added."""
+    """
+    Test that Django accepts requests for the hosts of a verified custom domain, and for no other added host.
+
+    Django refuses a request whose host isn't in ``ALLOWED_HOSTS``. SmarterAllowedHosts extends the platform's own hosts
+    with every host of a verified custom domain, so an owner's domain works without a change of the settings. A domain's
+    hosts are accepted once it is verified, and refused as soon as it is deleted. If the domains can't be read, only the
+    platform's own hosts are accepted.
+
+    :meth:`setUp` creates a real CustomDomain, and :meth:`verify` sets its status. Only the lookups that must fail are
+    patched.
+    """
 
     def setUp(self):
         super().setUp()
@@ -45,7 +55,7 @@ class TestSmarterAllowedHosts(TestAccountMixin):
         self.assertEqual(len(hosts), 1)
 
     def test_deleted_domain(self):
-        """A deleted domain's hosts are refused at once."""
+        """A deleted domain's hosts are refused immediately."""
         self.verify()
         self.assertIn(f".{DOMAIN}", verified_custom_domain_patterns())
         CustomDomain.objects.filter(pk=self.custom_domain.pk).delete()

@@ -1,21 +1,38 @@
 """
-What a user's permission settings result in, under the console's account api, ``/api/web/account/user-permission-map/``.
+The Permissions diagram of the Users page: what a user may do with the permission settings in the form, saved or not.
 
-The Users page draws it under the Permissions section, and asks again as the signed-in user changes the form: ``GET``
-takes the ``user``'s id, the ``account`` whose settings the form has, and the form's ``role``, ``isActive``,
-``isAccountAdmin`` and ``isTest``, which needn't be saved. It answers with every account that the user belongs to, whether
-they manage every resource in each, and what they may and may not do on the platform. Nothing is saved.
+A user's role, whether they are active, and whether they are an account administrator have effects that are hard to
+predict, especially for a user in several accounts. The Users page therefore draws a diagram of them, and requests it
+again whenever the signed-in user changes the form. Nothing is saved.
 
-Each answer comes from the rules that the platform applies, on a copy of the user that is never saved:
-:func:`~smarter.apps.core.account.models.user_administers_account` for who manages an account's resources,
-:func:`~smarter.apps.core.account.hierarchy.sharing.readable_account_ids` for whose resources they can use, and
-:func:`~smarter.apps.core.account.api.web.administered_accounts.accounts_to_add_to` and
-:func:`~smarter.apps.core.account.api.web.administered_accounts.accounts_below` for which users and accounts staff change.
-So the diagram and the platform never disagree.
+**How it works**
 
-The settings are checked as they are when they are saved (:mod:`smarter.apps.core.account.api.web.user_editor`), so nobody
-learns what a change would do that they couldn't make. An account that the signed-in user may not open isn't named: the
-answer only says that there are some.
+For example, an administrator opens user 42, selects the staff role, and hasn't saved it. The page sends
+``GET /api/web/account/user-permission-map/?user=42&account=1234-5678-9012&role=staff``. The parameters are:
+
+- ``user``: the user's id.
+- ``account``: the number of the account whose settings are in the form.
+- ``role``, ``isActive``, ``isAccountAdmin`` and ``isTest``: the form's settings. One that is missing has its saved
+  value.
+
+:func:`user_permission_map` applies the settings to a copy of the user in memory, which is never saved, and
+:class:`UserPermissionMapBuilder` derives the permissions from it. The response has each account that the user belongs
+to, whether they manage all of its resources, and what they may and may not do on the platform.
+
+The builder calls the same functions that enforce the permissions elsewhere, so the diagram can't differ from what the
+platform does:
+
+- :func:`~smarter.apps.core.account.models.user_administers_account`: who manages all of an account's resources.
+- :func:`~smarter.apps.core.account.hierarchy.sharing.readable_account_ids`: whose resources an account can use.
+- :func:`~smarter.apps.core.account.api.web.administered_accounts.accounts_to_add_to` and
+  :func:`~smarter.apps.core.account.api.web.administered_accounts.accounts_below`: the users and accounts that staff
+  may change.
+
+**Rules**
+
+- The settings are validated as they are when they are saved (:mod:`smarter.apps.core.account.api.web.user_editor`). A
+  user who couldn't save a change can't see its effect either.
+- An account that the signed-in user may not open isn't named. The response says only that there are more.
 
 This endpoint is part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -68,22 +85,25 @@ from .user_editor import (
 from .views import errors_response
 
 MAX_PERMISSION_ACCOUNTS = 5
-"""The most accounts that each permission of the diagram names."""
+"""The largest number of accounts that a permission of the diagram names.
+
+The others are only counted.
+"""
 
 ROLES = ("user", "staff", "superuser")
-"""The roles that the form may send."""
+"""The values that the ``role`` query parameter may have."""
 
 Administers = Literal["superuser", "staff", "account_admin", "no"]
 
 
 def form_values(params: http.QueryDict, saved: ExistingUser) -> ExistingUser:
     """
-    Return a user's values, with the permission settings that are in the form.
+    Return a user's values, with those of the request's permission settings.
 
-    :param params: The request's parameters. One that is missing is as it is saved.
-    :param saved: The user's values, as the page shows them.
+    :param params: The query parameters. A setting that is missing keeps its saved value.
+    :param saved: The user's saved values.
     :returns: The values.
-    :raises UserRefusedError: If the role isn't one.
+    :raises UserRefusedError: If ``role`` isn't one of :data:`ROLES`.
     """
     changes: dict[str, str | bool] = {}
     role = params.get("role", saved.role)
@@ -98,11 +118,12 @@ def form_values(params: http.QueryDict, saved: ExistingUser) -> ExistingUser:
 
 def apply_form(user: User, user_profile: Optional[UserProfile], params: http.QueryDict, acting_user: User) -> None:
     """
-    Give a user, and their profile in the form's account, the form's settings, without saving them.
+    Apply the form's settings to a user and their profile, in memory only.
 
-    :param user: The user, whom the acting user may find. Changed in memory only.
-    :param user_profile: Their profile in the form's account, if any. Changed in memory only.
-    :param params: The request's parameters.
+    :param user: The user, whom the acting user may find. The object is changed but not saved.
+    :param user_profile: Their profile in the form's account, or None if there is none. The object is changed but not
+        saved.
+    :param params: The query parameters.
     :param acting_user: The signed-in user.
     :raises UserRefusedError: If the acting user couldn't save these settings.
     """
@@ -127,11 +148,11 @@ def apply_form(user: User, user_profile: Optional[UserProfile], params: http.Que
 
 def administers(user: User, user_profile: UserProfile) -> Administers:
     """
-    Return whether a user manages every resource of one of their accounts, and why.
+    Return whether a user manages every resource of one of their accounts, and which of their settings allows it.
 
     :param user: The user, with the form's settings.
     :param user_profile: Their profile in the account, with the form's settings if it is the form's account.
-    :returns: Their role that does it, ``account_admin``, or ``no``.
+    :returns: ``superuser``, ``staff`` or ``account_admin``, or ``no`` if they manage only their own resources.
     """
     if not user_administers_account(user, user_profile):
         return "no"
@@ -144,12 +165,21 @@ def administers(user: User, user_profile: UserProfile) -> Administers:
 
 class UserPermissionMapBuilder:
     """
-    Works out what a user may do, from their settings as the form has them.
+    Derive what a user may do from their permission settings, as the Users page's diagram shows it.
 
-    :param user: The user, with the form's settings, never saved.
-    :param profiles: Every profile of the user, the form's with its settings.
-    :param acting_user: The signed-in user, who learns the names of the accounts that they may open, and the Smarter
-        account's.
+    :func:`user_permission_map` creates one for each request, with a user to whom it has applied the form's settings.
+    :meth:`permissions` returns the result: one :class:`~smarter.apps.core.account.api.web.contract.UserPermission` of
+    each kind, granted or denied, with the reason and the accounts to which it applies. The other methods each work
+    out one of those permissions, or the accounts of one.
+
+    The names of accounts are for the signed-in user, not for the user whom the diagram is about. An account that the
+    signed-in user may not open is left out, and only
+    :attr:`~smarter.apps.core.account.api.web.contract.PermissionScope.has_hidden` says that there is one. The Smarter
+    account is always named.
+
+    :param user: The user, with the form's settings. It is never saved.
+    :param profiles: Every profile of the user. The one in the form's account has the form's settings.
+    :param acting_user: The signed-in user.
     """
 
     def __init__(self, user: User, profiles: list[UserProfile], acting_user: User):
@@ -164,11 +194,11 @@ class UserPermissionMapBuilder:
 
     def scope(self, account_ids: Iterable[int]) -> PermissionScope:
         """
-        Return some accounts as the diagram names them.
+        Return a permission's accounts, without the names that the signed-in user may not know.
 
-        :param account_ids: Their ids.
-        :returns: The first of them, the Smarter account first and then by name, how many more there are, and whether
-            there are some that the signed-in user may not know of.
+        :param account_ids: The ids of the accounts to which the permission applies.
+        :returns: The first :data:`MAX_PERMISSION_ACCOUNTS` of them, the Smarter account first and then by name; the
+            number of the others; and whether there are some that the signed-in user may not open.
         """
         all_ids = set(account_ids)
         visible_ids = all_ids.intersection(self.visible)
@@ -186,7 +216,9 @@ class UserPermissionMapBuilder:
 
     def everywhere(self) -> PermissionScope:
         """
-        Return every account on the platform, which the diagram doesn't name.
+        Return the scope of a permission that applies to every account on the platform.
+
+        It names none of them.
 
         :returns: The scope.
         """
@@ -194,17 +226,17 @@ class UserPermissionMapBuilder:
 
     def nowhere(self) -> PermissionScope:
         """
-        Return no account: of a permission that is no account's, or that the user hasn't.
+        Return the scope of a permission that is denied, or doesn't apply to accounts, such as the Django admin site.
 
-        :returns: The scope.
+        :returns: The scope, without accounts.
         """
         return PermissionScope(is_everywhere=False, accounts=[], more=0, has_hidden=False)
 
     def shared_ids(self) -> list[int]:
         """
-        Return the accounts whose resources the user may use, besides those of their own accounts.
+        Return the accounts that share their resources with the user's accounts.
 
-        :returns: Their ids.
+        :returns: The accounts' ids, without those of the user's own accounts.
         """
         retval: list[int] = []
         for account_id in self.member_ids:
@@ -220,15 +252,17 @@ class UserPermissionMapBuilder:
         """
         Return the permission to use the user's own resources, in each of their accounts.
 
+        Every user has it.
+
         :returns: The permission.
         """
         return UserPermission(kind="own_resources", state="granted", reason="member", scope=self.scope(self.member_ids))
 
     def shared_resources(self) -> UserPermission:
         """
-        Return the permission to use the resources that other accounts share with the user's.
+        Return the permission to use the resources that other accounts share with the user's accounts.
 
-        :returns: The permission.
+        :returns: The permission. It is denied if no account shares any with them.
         """
         if self.user.is_superuser:
             return UserPermission(kind="shared_resources", state="granted", reason="superuser", scope=self.everywhere())
@@ -239,9 +273,9 @@ class UserPermissionMapBuilder:
 
     def manage_resources(self) -> UserPermission:
         """
-        Return the permission to manage every resource of an account, not only the user's own.
+        Return the permission to manage every resource of an account, instead of only the user's own.
 
-        :returns: The permission.
+        :returns: The permission, with the accounts in which the user has it.
         """
         if self.user.is_superuser:
             return UserPermission(kind="manage_resources", state="granted", reason="superuser", scope=self.everywhere())
@@ -260,10 +294,10 @@ class UserPermissionMapBuilder:
 
     def by_role(self, kind: Literal["manage_users", "django_admin"], scope: PermissionScope) -> UserPermission:
         """
-        Return a permission that staff and superusers have.
+        Return a permission that every staff user and superuser has, and no other user.
 
-        :param kind: The permission.
-        :param scope: Its accounts, if staff have it.
+        :param kind: The kind of permission.
+        :param scope: The accounts to which it applies, if the user has it.
         :returns: The permission.
         """
         if self.user.is_superuser:
@@ -274,9 +308,9 @@ class UserPermissionMapBuilder:
 
     def manage_users(self) -> UserPermission:
         """
-        Return the permission to add users to the user's accounts, and to change them.
+        Return the permission to add users to accounts, and to change them.
 
-        :returns: The permission.
+        :returns: The permission. For a staff user, it applies to the accounts to which they belong.
         """
         scope = self.everywhere()
         if not self.user.is_superuser:
@@ -286,9 +320,10 @@ class UserPermissionMapBuilder:
 
     def manage_accounts(self) -> UserPermission:
         """
-        Return the permission to change the settings of the accounts under the user's.
+        Return the permission to change the settings of accounts.
 
-        :returns: The permission.
+        :returns: The permission. For a staff user, it applies to the accounts under those to which they belong, and
+            is denied if there are none.
         """
         if self.user.is_superuser:
             return UserPermission(kind="manage_accounts", state="granted", reason="superuser", scope=self.everywhere())
@@ -303,6 +338,8 @@ class UserPermissionMapBuilder:
         """
         Return the permission to read and change everything, in every account.
 
+        Only a superuser has it.
+
         :returns: The permission.
         """
         if self.user.is_superuser:
@@ -311,9 +348,10 @@ class UserPermissionMapBuilder:
 
     def permissions(self) -> list[UserPermission]:
         """
-        Return what the user may and may not do, one of each kind, from the least to the most.
+        Return what the user may and may not do.
 
-        :returns: The permissions. Those that the user has are blocked if they may not sign in.
+        :returns: One permission of each kind, from the least to the most powerful. For an inactive user, who can't
+            sign in, the granted ones are ``blocked``.
         """
         retval = [
             self.own_resources(),
@@ -338,12 +376,12 @@ def permission_accounts(
     user: User, profiles: list[UserProfile], shown: Optional[UserProfile]
 ) -> list[PermissionAccount]:
     """
-    Return the accounts of a user that the signed-in user administers, as the diagram shows them.
+    Return a user's accounts as the diagram shows them.
 
     :param user: The user, with the form's settings.
-    :param profiles: Their profiles in those accounts, by the account's name.
-    :param shown: Their profile in the form's account, if any.
-    :returns: The accounts.
+    :param profiles: The user's profiles in the accounts that the signed-in user administers, by the account's name.
+    :param shown: The user's profile in the form's account, or None if there is none.
+    :returns: The accounts, in the same order.
     """
     retval = []
     for profile in profiles:
@@ -363,12 +401,13 @@ def permission_accounts(
 
 def user_permission_map(user: User, acting_user: User, params: http.QueryDict) -> UserPermissionMap:
     """
-    Return what a user's permission settings result in.
+    Return the effect of a user's permission settings.
 
     :param user: The user, whom the acting user may find.
     :param acting_user: The signed-in user.
-    :param params: The request's parameters: the form's ``account`` and settings.
-    :returns: The diagram's answer.
+    :param params: The query parameters: the form's ``account`` and settings.
+    :returns: The user's accounts, and what the user may do. Every account counts. Of those that the signed-in user
+        doesn't administer, only the number of them is returned.
     :raises UserRefusedError: If the acting user couldn't save these settings.
     """
     visible = visible_profiles(user, acting_user)
@@ -388,21 +427,27 @@ def user_permission_map(user: User, acting_user: User, params: http.QueryDict) -
 
 class UserPermissionMapView(SmarterAuthenticatedNeverCachedWebView):
     """
-    What a user's permission settings result in, before they are saved.
+    Show the effect of a user's permission settings on the Users page, before they are saved.
 
-    It answers 403 to a user who is neither staff nor a superuser, 404 for a user whom they may not find, and 400, with
-    why, for settings that they couldn't save.
+    Route: ``GET /api/web/account/user-permission-map/``. The page calls it when it opens a user, and again whenever
+    the form's settings change, which are the query parameters: see the module's docstring. Nothing is saved.
+
+    It needs a staff user or a superuser, and answers ``403`` to anyone else. A user whom the signed-in user may not
+    find is ``404``. Settings that the signed-in user couldn't save are ``400``, with the reason.
     """
 
     http_method_names = ["get"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return what a user may and may not do, in each of their accounts.
+        Return what a user may and may not do with the form's settings.
 
-        :param request: The request, whose ``user`` is the user's id, ``account`` the number of the account whose
-            settings the form has, and ``role``, ``isActive``, ``isAccountAdmin`` and ``isTest`` the form's.
-        :returns: A :class:`~smarter.apps.core.account.api.web.contract.UserPermissionMap`, as JSON.
+        :param request: The request, whose query parameters are ``user``, ``account``, ``role``, ``isActive``,
+            ``isAccountAdmin`` and ``isTest``.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`~smarter.apps.core.account.api.web.contract.UserPermissionMap`, as JSON; or ``400``,
+            ``403`` or ``404``.
         """
         acting_user = get_resolved_user(request.user)
         if not isinstance(acting_user, User) or not may_add_users(acting_user):

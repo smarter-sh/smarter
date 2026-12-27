@@ -1,4 +1,4 @@
-"""Test the validation and normalization of annotations."""
+"""Test the validation and normalization of annotations, :mod:`smarter.apps.core.annotation.validation`."""
 
 import datetime
 import decimal
@@ -48,16 +48,25 @@ INVALID_KEYS = (
 
 
 class TestAnnotationValidation(SmarterTestBase):
-    """Test that keys and values follow Kubernetes' rules, extended for multi-segment names."""
+    """
+    Test the rules for annotation keys and values, and the shapes in which annotations are accepted.
+
+    Keys follow Kubernetes' rules, except that the name after the prefix may have several segments, e.g.
+    ``smarter.sh/llmclient/use-case``. The prefix ``smarter.sh`` is reserved, and a resource's annotations are limited
+    to 256 KiB in total. Values are stored as strings.
+
+    The lenient mode, which the data migration uses, skips or converts what is invalid instead of raising
+    SmarterAnnotationError. The tests call the functions directly, and use no database rows.
+    """
 
     def test_valid_keys(self):
-        """Test that every Kubernetes key, and Smarter's multi-segment keys, are valid."""
+        """Test that keys that are valid in Kubernetes, and Smarter's keys with several segments, are valid."""
         for key in VALID_KEYS:
             with self.subTest(key=key):
                 self.assertEqual(validate_annotation_key(key), key)
 
     def test_invalid_keys(self):
-        """Test that malformed prefixes, segments and lengths are rejected."""
+        """Test that a malformed prefix or segment, or one that is too long, is refused."""
         for key in INVALID_KEYS:
             with self.subTest(key=key), self.assertRaises(SmarterAnnotationError):
                 validate_annotation_key(key)
@@ -73,7 +82,7 @@ class TestAnnotationValidation(SmarterTestBase):
         self.assertEqual(split_annotation_key("owner"), (None, "owner"))
 
     def test_coerce_scalars(self):
-        """Test that YAML's unquoted scalars become the strings that were written."""
+        """Test that a scalar, such as YAML's unquoted ``true`` or a date, becomes a string, and None an empty one."""
         cases = (
             ("text", "text"),
             (True, "true"),
@@ -92,7 +101,7 @@ class TestAnnotationValidation(SmarterTestBase):
                 self.assertEqual(coerce_annotation_value("k", value), expected)
 
     def test_coerce_rejects_structures(self):
-        """Test that lists, dicts and non-UTF-8 bytes are rejected, unless lenient."""
+        """Test that lists, dicts and non-UTF-8 bytes are refused, and that the lenient mode encodes lists and dicts."""
         for value in ([1, 2], {"a": 1}, b"\xff"):
             with self.subTest(value=value), self.assertRaises(SmarterAnnotationError):
                 coerce_annotation_value("k", value)
@@ -100,7 +109,7 @@ class TestAnnotationValidation(SmarterTestBase):
         self.assertEqual(coerce_annotation_value("k", {"a": 1}, lenient=True), '{"a": 1}')
 
     def test_normalize_shapes(self):
-        """Test that a map, the legacy list of one-key maps, and their JSON are the same annotations."""
+        """Test that a map, a list of maps, and the JSON of either are the same annotations."""
         expected = {"acme.com/id": "A-1", "acme.com/active": "true"}
         values: tuple[AnnotationsInput, ...] = (
             {"acme.com/id": "A-1", "acme.com/active": True},
@@ -114,14 +123,14 @@ class TestAnnotationValidation(SmarterTestBase):
                 self.assertEqual(normalize_annotations(value), expected)
 
     def test_normalize_empty(self):
-        """Test that None, an empty string, list and map are no annotations."""
+        """Test that None, an empty string, an empty list and an empty map are no annotations."""
         empty_values: tuple[AnnotationsInput, ...] = (None, "", [], {})
         for value in empty_values:
             with self.subTest(value=value):
                 self.assertEqual(normalize_annotations(value), {})
 
     def test_normalize_errors(self):
-        """Test that bad JSON, shapes, keys, duplicates and values are rejected."""
+        """Test that invalid JSON, another type, an invalid key, a repeated key and a list value are refused."""
         for value in (
             "not json",
             42,
@@ -134,14 +143,14 @@ class TestAnnotationValidation(SmarterTestBase):
                 normalize_annotations(value)  # type: ignore[arg-type]
 
     def test_normalize_lenient(self):
-        """Test that legacy rows keep what they can: valid keys, the last duplicate, structures as JSON."""
+        """Test that the lenient mode skips invalid items, keeps a repeated key's last value, and encodes a list."""
         value = [{"acme.com/id": "1"}, {"acme.com/id": "2"}, {"Bad Key": "x"}, "junk", {"acme.com/list": [1]}]
         # deliberately not only maps: the lenient mode drops the junk
         normalized = normalize_annotations(value, lenient=True)  # type: ignore[arg-type]
         self.assertEqual(normalized, {"acme.com/id": "2", "acme.com/list": "[1]"})
 
     def test_size_limit(self):
-        """Test that all annotations together are limited to 256 KiB, as in Kubernetes."""
+        """Test that a resource's annotations are limited to 256 KiB in total, except in the lenient mode."""
         value = {"acme.com/big": "x" * ANNOTATIONS_TOTAL_MAX_BYTES}
         with self.assertRaises(SmarterAnnotationError):
             normalize_annotations(value)

@@ -1,4 +1,20 @@
-"""The abstract base model of Smarter models that hold SAM metadata: name, description, version, tags, annotations."""
+"""
+The base class of everything on Smarter that people give a name to, such as an LLMClient, a budget or an account.
+
+Whatever a resource does, a person needs to find it, know what it is for, and organize it with others. The ``metadata``
+section at the top of every manifest has the answers: a name, a description, a version, tags and annotations.
+:class:`MetaDataModel` stores that section, so every kind of resource has it in the same form.
+
+Because so much refers to a resource by its name, the class also looks rows up by name in the cache, and keeps the
+cache correct when a row is renamed.
+
+**Where the rest is**
+
+- A resource that belongs to a user extends :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`, which
+  adds the owner to this class.
+- The rows of the annotations are in :mod:`smarter.apps.core.annotation`.
+- The timestamps and the cached lookup by primary key come from :mod:`smarter.lib.django.models.timestamped_model`.
+"""
 
 from collections.abc import Collection
 from functools import cached_property
@@ -56,19 +72,56 @@ def _get_tags_by_model_and_pk(model_label: str, pk: int) -> list[str]:
 
 class MetaDataModel(TimestampedModel):
     """
-    Abstract base model that adds the SAM metadata fields to :class:`TimestampedModel`.
+    The abstract base of everything on Smarter that has a name: its label, as on the spine of a binder.
 
-    These are the common fields that make up the Pydantic SAM metadata model, along with the
-    timestamp fields for create/modify tracking.
+    MetaDataModel is a precursor and base class of the SAM manifest.
 
-    **Example Usage:**
+    People need to recognize, find and organize the things that they create, whatever those things do. An LLMClient, a
+    budget and an account have little in common, but each has a name, a description of what it is for, a version, and
+    tags. This class defines these once, so that they look and behave the same everywhere.
 
-    .. code-block:: python
+    They are the ``metadata`` section with which every Smarter manifest begins:
 
-        from smarter.apps.core.platform.models import MetaDataModel
+    .. code-block:: yaml
 
-        class MyModel(MetaDataModel):
-            name = models.CharField(max_length=100)
+        apiVersion: smarter.sh/v1
+        kind: LLMClient
+        metadata:
+          name: homework_helper
+          description: Answers the questions of Biology 101's students.
+          version: 1.0.0
+          tags:
+            - biology
+          annotations:
+            example.edu/course-id: BIO-101
+
+    **Which base class to extend**
+
+    - :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`, which extends this one, for a resource
+      that a user creates and owns. Almost every model needs this.
+    - ``MetaDataModel`` for something that has a name but no owner: an Account, a UserProfile and a Budget.
+    - ``TimestampedModel`` for a row that people never name, such as a charge.
+
+    **Fields**
+
+    - ``name``: the name, in snake_case, by which manifests and commands refer to the thing. Whether it is unique is
+      up to the model.
+    - ``description``: a sentence or two for other people.
+    - ``version``: a semantic version, e.g. ``1.0.0``. Whoever maintains the resource decides when to change it.
+    - ``tags``: words by which to find and group resources. Read :attr:`tags_list` for a list of strings.
+    - :attr:`annotations`: pairs of key and value for other software. They look like a field, but are rows of
+      :class:`~smarter.apps.core.annotation.models.Annotation`. Assigning to them takes effect with the next
+      :meth:`save`.
+
+    ``created_at`` and ``updated_at`` come from ``TimestampedModel``.
+
+    **Methods to start with**
+
+    - :meth:`get_cached_object` finds a row by its name or primary key, from the cache.
+    - :meth:`with_annotation` finds the rows that have an annotation.
+    - :meth:`rename` and :meth:`clone` validate and save the result.
+
+    The class is abstract, and has no table of its own.
     """
 
     # pylint: disable=missing-class-docstring
@@ -102,7 +155,7 @@ class MetaDataModel(TimestampedModel):
     """Annotations assigned to the instance, and written to the database by the next ``save()``."""
 
     _prefetched_annotations: Optional[AnnotationsMap] = None
-    """Annotations read for a whole list of resources by :func:`smarter.apps.core.annotation.models.prefetch_annotations`."""
+    """Annotations that :func:`~smarter.apps.core.annotation.models.prefetch_annotations` read for a whole list."""
 
     _loaded_name: Optional[str] = None
     """The name the row had when it was loaded or last saved, so that :meth:`save` can invalidate it after a rename."""
@@ -172,7 +225,12 @@ class MetaDataModel(TimestampedModel):
             self.save_annotations()
 
     def save_annotations(self) -> None:
-        """Write annotations assigned since the last ``save()`` to the database, without saving the resource's other fields."""
+        """
+        Write the annotations assigned since the last ``save()`` to the database.
+
+        The resource's other fields are not saved. Nothing happens if no annotations were assigned, or if the resource
+        itself has not been saved yet.
+        """
         if self._pending_annotations is None or self.pk is None:
             return
         # pylint: disable=import-outside-toplevel
@@ -252,18 +310,16 @@ class MetaDataModel(TimestampedModel):
     @cached_property
     def ready(self) -> bool:
         """
-        Check if the model instance is ready for use.
+        Return whether the instance is ready for use: the base class says so, and it has a name.
 
-        :returns: True if the instance is ready, False otherwise.
+        :returns: True if the instance is ready.
         """
         return super().ready and self.name is not None
 
     @cached_property
     def rfc1034_compliant_name(self) -> Optional[str]:
         """
-        Returns a URL-friendly name for the llmclient.
-
-        This property returns an RFC 1034-compliant name for the llmclient, suitable for use in URLs and DNS labels.
+        Return the resource's name in a form that is valid in a URL and in a DNS label, as RFC 1034 defines it.
 
         **Example:**
 
@@ -272,7 +328,7 @@ class MetaDataModel(TimestampedModel):
             self.name = 'Example LLMClient 1'
             self.rfc1034_compliant_name  # 'example-llmclient-1'
 
-        :returns: The RFC 1034-compliant name, or None if ``self.name`` is not set.
+        :returns: The converted name, or None if ``self.name`` is not set.
         """
         if self.name:
             return rfc1034_compliant_str(self.name)
@@ -413,22 +469,19 @@ class MetaDataModel(TimestampedModel):
         """
         Validate and save the model instance, write its pending annotations, and invalidate its caches.
 
-        :meth:`TimestampedModel.save` validates the instance first. Then the annotations assigned
-        since the last save are written. When an existing row of a direct subclass of
-        MetaDataModel is saved, its cached copies, by pk and by name, and the cached list of all
-        rows, are invalidated.
+        :meth:`TimestampedModel.save` validates the instance first, and saves nothing if the validation fails. Then the
+        annotations assigned since the last save are written. When an existing row of a direct subclass of MetaDataModel
+        is saved, its cached copies, by primary key and by name, are invalidated. If the row was renamed, so is the copy
+        under its old name.
+
+        A subclass that overrides this method must call ``super().save(*args, **kwargs)``.
 
         **Example**
 
         .. code-block:: python
 
             obj = MyModel(name="Example")
-            obj.save()  # Will call validate() before saving
-
-        .. important::
-
-            - If you override this method in a subclass, always call ``super().save(*args, **kwargs)`` to retain validation and timestamp functionality.
-            - If validation fails, no data will be saved to the database.
+            obj.save()  # calls validate() before saving
 
         :param args: Positional arguments, forwarded to Django's ``save()``.
         :param kwargs: Keyword arguments, forwarded to Django's ``save()``.

@@ -1,22 +1,25 @@
 """
-URL configuration of the web console's App Builder page api.
-
-These are mounted at ``/api/web/appbuilder/`` while ``smarter_settings.app_appbuilder_enable`` is true:
+The URLs of the API of App Builder's page.
 
 - ``projects/``: the signed-in user's projects.
-- ``projects/create/``: create one.
-- ``projects/<hashed_id>/``: one project, with its chat session, its design and its decisions.
+- ``projects/create/``: create a project.
+- ``projects/<hashed_id>/``: one project, with its conversation, design, files and decisions.
+- ``projects/<hashed_id>/rename/``: rename it.
 - ``projects/<hashed_id>/file/``: the text of one of its files.
-- ``projects/<hashed_id>/events/``: what happens to it, as it happens.
-- ``projects/<hashed_id>/secrets/save/``: save the value of a Secret that the app needs.
+- ``projects/<hashed_id>/architecture/``: the tree of its resources, with their status on the platform.
+- ``projects/<hashed_id>/events/``: the stream of its events.
+- ``projects/<hashed_id>/secrets/save/``: save the value of a Secret that the app requires.
 - ``projects/<hashed_id>/apply/``: apply its manifests to the platform.
 - ``projects/<hashed_id>/git/``: commit, push or pull in its folder on the user's computer.
-- ``projects/<hashed_id>/deboard/``: how far the file is with which the user takes the app out of Smarter.
-- ``projects/<hashed_id>/deboard/prepare/``: make that file.
-- ``projects/<hashed_id>/deboard/download/``: the link that downloads it.
-- ``projects/<hashed_id>/deboard/remove/``: delete the app's resources from the platform, once it was downloaded.
+- ``projects/<hashed_id>/deboard/``: the status of the archive that exports the app from Smarter.
+- ``projects/<hashed_id>/deboard/prepare/``: build a new archive.
+- ``projects/<hashed_id>/deboard/download/``: the link that downloads the archive.
+- ``projects/<hashed_id>/deboard/remove/``: delete the app's resources from the platform, after the download.
+- ``projects/<hashed_id>/team/cancel/``: cancel the run of App Builder's team.
 - ``projects/<hashed_id>/forget/``: delete its conversation, and keep the app.
-- ``projects/<hashed_id>/rename/`` and ``projects/<hashed_id>/delete/``.
+- ``projects/<hashed_id>/delete/``: delete it.
+
+Smarter mounts the URLs at ``/api/web/appbuilder/`` when ``smarter_settings.app_appbuilder_enable`` is true.
 
 These endpoints are part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -53,15 +56,15 @@ app_name = namespace
 
 class AppBuilderApiWebReverseNames:
     """
-    Reverse view names of the App Builder page api.
+    The names of the URL patterns of the API of App Builder's page.
 
-    Example
-    -------
+    For example, the following code returns the URL of the list of projects:
+
     .. code-block:: python
 
-        from smarter.lib.django.shortcuts import reverse
+       from smarter.lib.django.shortcuts import reverse
 
-        url = reverse(AppBuilderApiWebReverseNames.namespace, AppBuilderApiWebReverseNames.project_list)
+       url = reverse(AppBuilderApiWebReverseNames.namespace, AppBuilderApiWebReverseNames.project_list)
     """
 
     namespace = f"{path_namespace}:{namespace}"

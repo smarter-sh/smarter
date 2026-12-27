@@ -1,7 +1,7 @@
 """
-Test the Add New Account page's api: :mod:`smarter.apps.core.account.api.web.new_accounts`.
+Test the Add New Account page's API, :mod:`smarter.apps.core.account.api.web.new_accounts`.
 
-No email is sent: the account contact's welcome email is patched.
+No email is sent, because the account contact's welcome email is patched.
 """
 
 from http import HTTPStatus
@@ -30,7 +30,14 @@ from smarter.tests.resource_views import assert_console_page
 
 
 class TestNewAccounts(TestAccountMixin):
-    """A superuser, and a staff user, create accounts."""
+    """
+    Test that staff and superusers create accounts in bulk, and which rows are refused.
+
+    Each row of the page is an account, and the page first checks the rows and then creates them, so
+    :meth:`assert_refused` checks that both requests refuse a row. Staff join the accounts that they create and must
+    place them under an account that they administer; only a superuser creates a top-level account. An existing account
+    is never changed. The staff user is signed in, and the accounts that a test creates are deleted after it.
+    """
 
     staff_user: User
     staff_profile: UserProfile
@@ -71,7 +78,7 @@ class TestNewAccounts(TestAccountMixin):
             account.delete()
 
     def row(self, suffix: str = "Physics", account_number: str = "", **overrides) -> SmarterDictType:
-        """An account, as the page sends it."""
+        """Return an account's row, as the page sends it."""
         row: SmarterDictType = {
             "companyName": f"{self.prefix} {suffix}",
             "accountNumber": account_number,
@@ -107,7 +114,7 @@ class TestNewAccounts(TestAccountMixin):
         return json.loads(response.content)
 
     def new_accounts(self):
-        """The accounts that the test created."""
+        """Return the accounts that the test created."""
         return Account.objects.filter(company_name__startswith=self.prefix)
 
     def assert_refused(self, row: SmarterDictType, message: str):
@@ -218,7 +225,7 @@ class TestNewAccounts(TestAccountMixin):
         self.assert_refused(self.row(postalCode="1" * 21), "This value is too long: postal code.")
 
     def test_organization(self):
-        """A staff user draws a company and its departments, and each shares with who it says."""
+        """A staff user creates a company and its departments, each sharing with the account that its row names."""
         company = self.create("Company", shareScope="self")
         self.assertEqual(company.share_scope, company)
         number = str(company.account_number)
@@ -232,7 +239,7 @@ class TestNewAccounts(TestAccountMixin):
         self.assertNotIn(private.pk, readable_account_ids(team.pk))
 
     def test_only_a_superuser_creates_a_top_level_account(self):
-        """The owner of a top-level account is billed, so staff must choose a parent, and can't name the Smarter account."""
+        """Staff must choose a parent, as a top-level account's owner is billed, and can't name the Smarter account."""
         for parent in ("", " ", SMARTER_ACCOUNT_NUMBER):
             with self.subTest(parent=parent):
                 self.assert_refused(self.row(parent=parent), "Only a superuser can create a top-level account")
@@ -263,7 +270,7 @@ class TestNewAccounts(TestAccountMixin):
         self.assertEqual(shared.share_scope, root)
 
     def test_options(self):
-        """The page's choices: the platform's regional settings, and no list of accounts."""
+        """The options are the platform's regional settings, without a list of accounts."""
         options = json.loads(self.client.get(self.url).content)
         self.assertNotIn("parents", options)
         self.assertIsNone(options["everyone"])

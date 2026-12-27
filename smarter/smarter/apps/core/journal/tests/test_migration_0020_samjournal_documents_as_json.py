@@ -13,13 +13,13 @@ migration = import_module("smarter.apps.core.journal.migrations.0020_samjournal_
 
 
 def compressed(value: object) -> bytes:
-    """A value as 0009's storage wrote a skeleton or a blob: compact JSON, compressed with zlib."""
+    """Return a value as migration 0009's storage wrote it: compact JSON, compressed with zlib."""
     text = json.dumps(value, separators=(",", ":"))
     return zlib.compress(text.encode("utf-8"))
 
 
 def blob_model(blobs: dict[str, object]) -> SimpleNamespace:
-    """A stand-in for the historical SAMJournalBlob model, which holds the given blobs by digest."""
+    """Return a stand-in for the historical SAMJournalBlob model, which holds the given blobs by digest."""
 
     def filter_by_digest(digest: str) -> Mock:
         rows = Mock()
@@ -34,7 +34,13 @@ def blob_model(blobs: dict[str, object]) -> SimpleNamespace:
 
 
 class TestDecoder(SmarterTestBase):
-    """Test that the migration's decoder returns the documents that 0009's storage encoded."""
+    """
+    Test that the migration restores the documents that migration 0009's storage had split into blobs.
+
+    That storage kept a skeleton of each document, with references to shared blobs, chains for lists, and escapes for
+    dicts that resembled its own markers. A blob that was already pruned becomes None, without losing the rest of its
+    document. The encoded values are built with :func:`compressed`, and the blobs come from :func:`blob_model`.
+    """
 
     def test_a_document_without_blobs(self):
         decoder = migration.Decoder(blob_model({}))

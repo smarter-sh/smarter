@@ -1,4 +1,4 @@
-"""Test SmarterTokenAuthentication class."""
+"""Test the authentication of a request by its API key, :mod:`smarter.apps.core.platform.api.token_authentication`."""
 
 import time
 from unittest.mock import PropertyMock, patch
@@ -22,7 +22,16 @@ from smarter.common.conf.settings import Settings
 
 
 class TestSmarterTokenAuthentication(TestAccountMixin):
-    """Test the SmarterTokenAuthentication class."""
+    """
+    Test which API keys authenticate a request, and how often a key is checked and its use recorded.
+
+    An inactive key is refused. A key that is limited to one resource is refused too, unless the authentication class
+    allows such keys and leaves the check of the resource to its caller. Several layers may check the same request, so
+    the result is stored on the request and the token is authenticated once. The key's last use is written at most once
+    per ``LAST_USED_RESOLUTION``.
+
+    :meth:`setUp` creates an active key of the account's admin.
+    """
 
     smarter_auth_token: SmarterAuthToken
 
@@ -56,7 +65,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
         self.assertLess(start_time, last_used_at)
 
     def test_last_used_at_is_written_at_most_once_per_resolution(self):
-        """A key used twice within LAST_USED_RESOLUTION is written once, not on every request."""
+        """A second use of a key within ``LAST_USED_RESOLUTION`` doesn't change its last use."""
         token_key_bytes = self.token_key.encode()
         self.auth.authenticate_credentials(token_key_bytes)
         self.smarter_auth_token.refresh_from_db()
@@ -68,7 +77,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
         self.assertEqual(self.smarter_auth_token.last_used_at, first_use)
 
     def test_authenticate_for_request_authenticates_once(self):
-        """The same request's token is authenticated once, however many layers ask."""
+        """A request's token is authenticated once, even if several layers check it."""
         request = RequestFactory().get("/api/v1/cli/whoami/")
         token_key_bytes = self.token_key.encode()
         with patch.object(
@@ -99,7 +108,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
         self.assertEqual(authenticate_credentials.call_count, 2)
 
     def test_authenticate_remembers_the_header_token(self):
-        """DRF's authenticate() keeps its result for the request's later checks."""
+        """``authenticate()`` stores its result on the request, for later checks."""
         request = RequestFactory().get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=f"Token {self.token_key}")
         result = self.auth.authenticate(Request(request))
         assert result is not None
@@ -117,7 +126,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
         self.assertIsNone(self.auth.authenticate(Request(request)))
 
     def test_authenticate_credentials_inactive_token(self):
-        """A valid key of a deactivated token is refused by the check that the key is active."""
+        """The right token of a deactivated key is refused, because the key isn't active."""
         self.smarter_auth_token.is_active = False
         self.smarter_auth_token.save()
         token_key_bytes = self.token_key.encode()
@@ -125,7 +134,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
             self.auth.authenticate_credentials(token_key_bytes)
 
     def test_authenticate_credentials_requires_bytes(self):
-        """A key that is not bytes, as the Authorization header's is, is refused before it is looked up."""
+        """A token that isn't bytes is refused before the key is looked up."""
         with self.assertRaisesRegex(AuthenticationFailed, "Expected bytes"):
             # a str, deliberately: the type check is what's tested
             self.auth.authenticate_credentials(self.token_key)  # type: ignore[arg-type]
@@ -135,16 +144,22 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
         self.assertEqual(err.get_formatted_err_message, "Smarter Token Authentication error")
 
     def test_scoped_key_is_refused(self):
-        """A key scoped to one resource doesn't authenticate the rest of the api."""
+        """A key that is limited to one resource doesn't authenticate the rest of the API."""
         self.smarter_auth_token.resource_scope = "proxy-abcd"
         self.smarter_auth_token.save()
         with self.assertRaises(SmarterScopedKeyRefused):
             self.auth.authenticate_credentials(self.token_key.encode())
 
     def test_scoped_key_authenticates_where_allowed(self):
-        """An authentication that allows scoped keys authenticates one, and leaves the scope to its caller."""
+        """A class that allows scoped keys authenticates one, and its caller checks the resource."""
 
         class ScopedAuthentication(SmarterTokenAuthentication):
+            """
+            An authentication that allows keys that are limited to one resource.
+
+            It only sets ``allow_scoped``, as the authentication of a view that serves one resource would.
+            """
+
             allow_scoped = True
 
         self.smarter_auth_token.resource_scope = "proxy-abcd"
@@ -155,7 +170,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
         self.assertFalse(api_key.allows("proxy-efgh"))
 
     def test_remembered_scoped_key_is_refused(self):
-        """A scoped key remembered on the request is still refused where scoped keys don't authenticate."""
+        """A scoped key that is stored on the request is still refused where scoped keys aren't allowed."""
         self.smarter_auth_token.resource_scope = "proxy-abcd"
         self.smarter_auth_token.save()
         request = RequestFactory().get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=f"Token {self.token_key}")
@@ -167,7 +182,7 @@ class TestSmarterTokenAuthentication(TestAccountMixin):
             self.auth.authenticate(Request(request))
 
     def test_authenticated_api_key(self):
-        """The key that authenticated a request, from DRF's request.auth or the remembered authentication."""
+        """The key of a request comes from ``request.auth`` or from the stored result, and is None without either."""
         self.assertIsNone(authenticated_api_key(None))
         request = RequestFactory().get("/api/v1/cli/whoami/")
         self.assertIsNone(authenticated_api_key(request))
@@ -189,7 +204,16 @@ OTHER_CLIENT = "13.32.0.7"
 
 
 class TestAllowedNetworks(TestAccountMixin):
-    """Test that a key with allowed networks authenticates only from them (issue #1303)."""
+    """
+    Test that an API key with allowed networks authenticates only from those networks (#1303).
+
+    A company can limit a key to its own servers, so that a stolen key doesn't work elsewhere. That is useful only if
+    the caller can't choose the address that is checked. The address comes from ``X-Forwarded-For``, whose first entries
+    a client can forge, so the tests cover which entry is used with and without a proxy, such as CloudFront, in front of
+    the platform. A refusal is a 403, and is logged without the address, which is personal data.
+
+    :meth:`setUp` creates a key with an IPv4 and an IPv6 network, and :meth:`authenticate` uses it from a given address.
+    """
 
     smarter_auth_token: SmarterAuthToken
 
@@ -207,20 +231,25 @@ class TestAllowedNetworks(TestAccountMixin):
         super().tearDown()
 
     def authenticate(self, client_address):
-        """Authenticate the key as a caller with the request's address does."""
+        """
+        Authenticate the test's key for a caller at an address.
+
+        :param client_address: The caller's address, or None if it is unknown.
+        :returns: The user and the key.
+        """
         authentication = SmarterTokenAuthentication(client_address=client_address)
         retval = authentication.authenticate_credentials(self.token_key.encode())
         return retval
 
     def test_allowed(self):
-        """An address in one of the key's networks authenticates, IPv4, IPv6 and IPv4 written as IPv6."""
+        """An address in one of the key's networks authenticates, including an IPv4 address written as IPv6."""
         for address in (CLIENT, "2001:4860:4860::8888", f"::ffff:{CLIENT}"):
             with self.subTest(address=address):
                 user, _ = self.authenticate(address)
                 self.assertEqual(user, self.admin_user)
 
     def test_refused_before_use_is_recorded(self):
-        """An address outside them, or an unknown one, is refused with 403, before the key's last use is written."""
+        """Another address, or an unknown one, is a 403, and isn't recorded as a use of the key."""
         for address in (OTHER_CLIENT, "2001:db8::1", None, "not-an-address"):
             with self.subTest(address=address):
                 with self.assertRaises(SmarterAddressRefused) as refused:
@@ -230,7 +259,7 @@ class TestAllowedNetworks(TestAccountMixin):
         self.assertIsNone(self.smarter_auth_token.last_used_at)
 
     def test_a_key_without_networks_authenticates_from_anywhere(self):
-        """An empty list, the default, allows every address, and an unknown one."""
+        """A key without networks allows every address, and an unknown one."""
         self.smarter_auth_token.allowed_networks = []
         self.smarter_auth_token.save()
         for address in (OTHER_CLIENT, None):
@@ -239,7 +268,7 @@ class TestAllowedNetworks(TestAccountMixin):
                 self.assertEqual(user, self.admin_user)
 
     def test_request_address_without_a_proxy(self):
-        """Without a trusted proxy, the address is Traefik's last public X-Forwarded-For entry, or REMOTE_ADDR."""
+        """Without a proxy, the last public ``X-Forwarded-For`` entry or ``REMOTE_ADDR`` counts, not a forged one."""
         factory = RequestFactory()
         header = f"Token {self.token_key}"
         allowed = factory.get("/api/v1/cli/whoami/", HTTP_AUTHORIZATION=header, REMOTE_ADDR=CLIENT)
@@ -257,7 +286,7 @@ class TestAllowedNetworks(TestAccountMixin):
             SmarterTokenAuthentication().authenticate(Request(real_ip))
 
     def test_request_address_behind_a_trusted_proxy(self):
-        """Behind CloudFront, the address is the entry that CloudFront wrote, not what the client wrote before it."""
+        """Behind CloudFront, the entry that CloudFront wrote counts, not one that the client wrote before it."""
         factory = RequestFactory()
         header = f"Token {self.token_key}"
         cloudfront = "13.32.0.9"
@@ -274,7 +303,7 @@ class TestAllowedNetworks(TestAccountMixin):
                 SmarterTokenAuthentication.authenticate_for_request(Request(forged), self.token_key.encode())
 
     def test_refusal_is_logged_without_the_address(self):
-        """The warning names the key, never the address, which is personal data."""
+        """The warning has the key's ``key_id``, and not the address."""
         with patch("smarter.apps.core.platform.api.token_authentication.logger") as logger:
             with self.assertRaises(SmarterAddressRefused):
                 self.authenticate(OTHER_CLIENT)

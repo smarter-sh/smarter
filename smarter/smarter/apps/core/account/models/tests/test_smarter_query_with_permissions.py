@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SmarterQuerySetWithPermissions."""
+"""Test the permission methods of SmarterQuerySetWithPermissions."""
 
 from django.test import Client
 
@@ -24,7 +24,13 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSmarterQuerySetWithPermissions(TestAccountMixin):
-    """Test SmarterQuerySetWithPermissions model."""
+    """
+    Test which rows with_read_permission_for() and with_ownership_permission_for() return for each kind of user.
+
+    A superuser gets every row, and anything but a user gets none. The queryset is a generic one over Secret, the
+    simplest model that has an owner. The class creates a second account with an admin and an ordinary user, and two
+    Secrets in each account.
+    """
 
     unrelated_account_admin: User
     unrelated_account: Account
@@ -39,7 +45,7 @@ class TestSmarterQuerySetWithPermissions(TestAccountMixin):
 
     @classmethod
     def setUpClass(cls):
-        """Ensure that the Secret model has some data to query against."""
+        """Create the second account, its two users, and two Secrets in each account."""
         super().setUpClass()
 
         cls.unrelated_account_admin, cls.unrelated_account, cls.unrelated_account_user_profile = admin_user_factory()
@@ -73,7 +79,7 @@ class TestSmarterQuerySetWithPermissions(TestAccountMixin):
 
     @classmethod
     def tearDownClass(cls):
-        """Clean up the accounts and users created for this test case."""
+        """Delete the secrets, and the second account and its users."""
         try:
             factory_account_teardown(
                 user=cls.unrelated_account_admin,
@@ -104,10 +110,10 @@ class TestSmarterQuerySetWithPermissions(TestAccountMixin):
 
     def setUp(self):
         """
-        Set up the test case.
+        Check the roles of the users that the tests compare, and create the queryset.
 
-        - Our admin user will the be the authenticated user for all tests.
-        - The non_admin_user will be the unauthenticated user for all tests.
+        The admin user is a superuser, and the second account's ordinary user has no role. :attr:`control_count` is the
+        number of Secrets in the database.
         """
         super().setUp()
         client = Client()
@@ -128,13 +134,13 @@ class TestSmarterQuerySetWithPermissions(TestAccountMixin):
         self.control_count = self.queryset.count()  # This should be 4, since we created four secrets in setUpClass()
 
     def test_with_read_permission_for_non_user(self):
-        """Test that an unauthenticated user has no read permissions."""
+        """An object that isn't a user may read nothing."""
         not_a_user = object()
         result = self.queryset.with_read_permission_for(not_a_user)  # type: ignore
         self.assertEqual(result.count(), 0)
 
     def test_with_read_permission_for_unauthenticated_user(self):
-        """Test that an unauthenticated user has no read permissions."""
+        """An object that isn't a signed-in user may read nothing."""
 
         result = self.queryset.with_read_permission_for(object())  # type: ignore
         self.assertEqual(result.count(), 0)
@@ -167,7 +173,7 @@ class TestSmarterQuerySetWithPermissions(TestAccountMixin):
             self.assertIn(secret.user_profile.account_id, account_ids, secret)
 
     def test_with_read_permission_for_staff_user(self):
-        """Test that a staff user has read permissions for all objects in the account."""
+        """A staff user may read no more rows than the Smarter admin."""
 
         logger.debug(
             "starting test with unrelated_non_admin_user %s",

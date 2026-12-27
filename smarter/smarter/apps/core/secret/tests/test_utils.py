@@ -17,7 +17,13 @@ from smarter.apps.core.secret.utils import (
 
 
 class TestResolveSecret(TestAccountMixin):
-    """Test which Secret a resource's owner may name: their own, else their account's that they manage, never another account's."""
+    """
+    Test which Secret a resource finds when its manifest names one.
+
+    The owner's own Secret comes first, then one of the account's if the owner administers the account. A Secret of
+    another account, the platform's included, is never found. The Secrets are real rows with the same name and different
+    owners, created by :meth:`secret` and deleted after each test.
+    """
 
     def secret(self, user_profile: UserProfile) -> Secret:
         """A Secret named after the test, which the test deletes afterwards."""
@@ -68,7 +74,12 @@ class TestResolveSecret(TestAccountMixin):
 
 
 class TestUsableSecret(TestAccountMixin):
-    """Test the Secret that a user may use, by its name, and reading its value."""
+    """
+    Test the lookup of a user's Secret by name, and the reading of its value.
+
+    A missing Secret, an anonymous user and a value that can't be decrypted all read as None, so callers need no error
+    handling. The failure is logged with the Secret's name only, which the test checks with a patched logger.
+    """
 
     def test_usable_secret_value(self):
         """The user's own Secret's value is read; a missing Secret, an anonymous user and no user read nothing."""

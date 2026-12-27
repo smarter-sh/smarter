@@ -1,4 +1,4 @@
-"""Test SAMUserBroker's permission checks, not-found branches, deploy/undeploy and dependencies."""
+"""Test who may change a user with a manifest, and SAMUserBroker's memberships, passwords and dependencies."""
 
 import os
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -30,7 +30,22 @@ ADMIN_COMMANDS = ("apply", "delete", "deploy", "undeploy")
 
 
 class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
-    """Test the SAMUserBroker branches that the happy-path broker tests don't reach."""
+    """
+    Test who may change a user, their account memberships and their password through a User manifest.
+
+    A username is unique on the whole platform, and a person may belong to several accounts. Whoever could change a
+    user's email address, password or staff status would therefore control that person's identity in every account. For
+    this reason, only a superuser may apply, delete, deploy or undeploy a User, and an account's administrator may not.
+    The broker also checks each change itself, as a second line of defense, and those checks are called directly here. A
+    manifest never removes a membership, because that would delete the resources that the user owns in the account.
+
+    The class also covers ``deploy()`` and ``undeploy()``, the resources that depend on a user, and a missing or wrong
+    manifest.
+
+    The users, accounts and Secrets are real rows. :meth:`patch_property` replaces the broker's user and brokered user,
+    so that each test acts as a different person on a different user. Manifests are frozen, so :meth:`with_accounts` and
+    :meth:`with_password_secret` replace the broker's manifest with a changed copy.
+    """
 
     def setUp(self):
         super().setUp()
@@ -47,18 +62,31 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         return super().broker  # type: ignore[return-value]
 
     def patch_property(self, name: str, value) -> PropertyMock:
+        """
+        Replace a property of SAMUserBroker until the end of the test.
+
+        :param name: The property's name.
+        :param value: The value that the property returns.
+        :returns: The mock that replaces the property.
+        """
         patcher = patch.object(SAMUserBroker, name, new_callable=PropertyMock, return_value=value)
         mock = patcher.start()
         self.addCleanup(patcher.stop)
         return mock
 
     def throwaway_user(self, is_active: bool) -> User:
+        """
+        Create a user who belongs to no account, and who is deleted after the test.
+
+        :param is_active: Whether the user may sign in.
+        :returns: The user, whose username contains the test's name.
+        """
         user = User.objects.create(username=f"test_user_broker_perm_{self._testMethodName}"[:150], is_active=is_active)
         self.addCleanup(user.delete)
         return user
 
     def test_admin_commands_require_a_user(self):
-        """Apply, delete, deploy and undeploy refuse a request without a User."""
+        """``apply()``, ``delete()``, ``deploy()`` and ``undeploy()`` refuse a request without a User."""
         broker = self.broker
         self.patch_property("user", None)
         for command in ADMIN_COMMANDS:
@@ -66,7 +94,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
                 getattr(broker, command)(self.request)
 
     def test_admin_commands_require_a_superuser(self):
-        """Apply, delete, deploy and undeploy refuse a user who isn't a superuser."""
+        """``apply()``, ``delete()``, ``deploy()`` and ``undeploy()`` refuse a user who isn't a superuser."""
         broker = self.broker
         self.patch_property("user", self.non_admin_user)
         self.patch_property("user_profile", self.non_admin_user_profile)
@@ -87,7 +115,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
                 getattr(broker, command)(self.request)
 
     def test_another_accounts_user_is_refused(self):
-        """An account's administrator can't change a user who doesn't belong to their account."""
+        """Someone who isn't a superuser can't change a user who doesn't belong to their account."""
         outsider = self.throwaway_user(is_active=True)
         broker = self.broker
         self.patch_property("user", self.non_admin_user)
@@ -97,7 +125,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             broker.check_authority_over_user(SmarterJournalCliCommands.APPLY)
 
     def test_only_staff_change_is_staff(self):
-        """An account administrator who isn't staff can't make a user staff, themselves included."""
+        """A user who isn't staff can't make anyone staff, themselves included."""
         broker = self.broker
         self.patch_property("user", self.non_admin_user)
         self.patch_property("account", self.account)
@@ -111,7 +139,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             broker.check_authority_over_user(SmarterJournalCliCommands.APPLY)
 
     def test_superuser_may_change_anyone(self):
-        """A superuser's User manifest may reach any user."""
+        """A superuser may change a user who doesn't belong to their account."""
         outsider = self.throwaway_user(is_active=True)
         broker = self.broker
         self.patch_property("user", self.admin_user)
@@ -119,7 +147,15 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         broker.check_authority_over_user(SmarterJournalCliCommands.APPLY)
 
     def with_accounts(self, *memberships: tuple[str, bool]):
-        """Give the broker a copy of its manifest whose spec.accounts lists the memberships: manifests are frozen."""
+        """
+        Replace the broker's manifest with a copy whose ``spec.accounts`` lists the given memberships.
+
+        The copy also has an email address of its own, because the address in ``data/user.yaml`` belongs to another
+        user.
+
+        :param memberships: The account number of each membership, and whether the user administers the account.
+        :returns: The memberships, as entries of ``spec.accounts``.
+        """
         manifest = self.broker.manifest
         assert manifest is not None
         accounts = []
@@ -132,13 +168,19 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         return accounts
 
     def departments(self) -> tuple[Account, Account]:
-        """Two accounts of an organization; the test run's purge deletes them and their members."""
+        """
+        Create two accounts, such as the departments of an organization, each with one ordinary user.
+
+        The purge at the end of the test run deletes the accounts and their users.
+
+        :returns: The two accounts.
+        """
         _, hr, _ = mortal_user_factory()
         _, accounting, _ = mortal_user_factory()
         return hr, accounting
 
     def test_superuser_applies_memberships(self):
-        """A superuser's User manifest makes the user a member of each listed account, and administrator of some."""
+        """``apply()`` makes the user a member of each listed account, and of no other, with the listed role."""
         hr, accounting = self.departments()
         member = self.throwaway_user(is_active=True)
         self.with_accounts((str(hr.account_number), True), (str(accounting.account_number), False))
@@ -155,7 +197,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertFalse(UserProfile.objects.filter(user=member, account=self.account).exists())
 
     def test_memberships_are_never_removed(self):
-        """An account that the list no longer names keeps its membership, and its resources."""
+        """A user remains a member of an account that a later manifest omits."""
         hr, accounting = self.departments()
         member = self.throwaway_user(is_active=True)
         broker = self.broker
@@ -174,7 +216,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             self.broker.apply_memberships(member, unknown)
 
     def test_only_administrators_add_members(self):
-        """Anyone but a superuser may list only the accounts that they administer."""
+        """Someone who isn't a superuser may add members only to an account that they administer."""
         hr, _ = self.departments()
         self.with_accounts((str(hr.account_number), False))
         broker = self.broker
@@ -190,7 +232,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         broker.check_authority_over_memberships(SmarterJournalCliCommands.APPLY)
 
     def test_staff_of_another_account_add_no_members(self):
-        """Staff of one account can't add anyone, themselves included, to an account they don't belong to."""
+        """Staff can't add members, themselves included, to an account that they don't belong to."""
         hr, _ = self.departments()
         self.with_accounts((str(hr.account_number), True))
         staff = User.objects.create(username=f"test_user_broker_staff_{self.hash_suffix}", is_staff=True)
@@ -201,7 +243,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             broker.check_authority_over_memberships(SmarterJournalCliCommands.APPLY)
 
     def test_describe_shows_memberships_to_a_superuser(self):
-        """A superuser sees every membership; anyone else sees none of the user's other accounts."""
+        """The manifest lists the user's memberships for a superuser, and omits them for anyone else."""
         hr, _ = self.departments()
         member = self.throwaway_user(is_active=True)
         profile = UserProfile.objects.create(user=member, account=hr, name="member", is_account_admin=True)
@@ -216,7 +258,11 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertIsNone(broker.memberships_for_manifest())
 
     def with_password_secret(self, secret_name: str):
-        """Give the broker a copy of its manifest whose passwordSecret names the Secret."""
+        """
+        Replace the broker's manifest with a copy whose ``passwordSecret`` is the given name.
+
+        :param secret_name: The name of a Secret, which need not exist.
+        """
         manifest = self.broker.manifest
         assert manifest is not None
         config = manifest.spec.config.model_copy(
@@ -226,14 +272,19 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.patch_property("manifest", manifest.model_copy(update={"spec": spec}))
 
     def password_secret(self, value: str) -> Secret:
-        """A Secret of the admin's, which the test deletes afterwards."""
+        """
+        Create a Secret that belongs to the admin user, and that is deleted after the test.
+
+        :param value: The value to encrypt, which is the password.
+        :returns: The Secret.
+        """
         name = f"test_password_{self._testMethodName}"[:100]
         secret = Secret.objects.create(user_profile=self.user_profile, name=name, encrypted_value=Secret.encrypt(value))
         self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
         return secret
 
     def test_superuser_sets_password_from_secret(self):
-        """A superuser's manifest sets the user's password to the Secret's value."""
+        """``apply()`` sets the user's password to the value of the Secret that ``passwordSecret`` names."""
         secret = self.password_secret("a-published-demo-password")
         member = self.throwaway_user(is_active=True)
         self.with_password_secret(secret.name)
@@ -247,7 +298,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertTrue(User.objects.get(pk=member.pk).check_password("a-published-demo-password"))
 
     def test_only_a_superuser_sets_passwords(self):
-        """Anyone but a superuser is refused passwordSecret, an account's administrator included."""
+        """A manifest with a ``passwordSecret`` is refused unless a superuser applies it."""
         self.with_password_secret("any_secret")
         broker = self.broker
         self.patch_property("user", self.non_admin_user)
@@ -255,13 +306,13 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             broker.check_authority_over_user(SmarterJournalCliCommands.APPLY)
 
     def test_missing_password_secret_is_not_found(self):
-        """A passwordSecret that names no Secret is reported, not ignored."""
+        """A ``passwordSecret`` that names no Secret raises SAMBrokerNotFoundError."""
         member = self.throwaway_user(is_active=True)
         with self.assertRaises(SAMBrokerNotFoundError):
             self.broker.set_password_from_secret(member, f"no_such_secret_{self.hash_suffix}")
 
     def test_password_secret_of_another_account_is_not_found(self):
-        """A Secret of another account, the platform's included, never becomes a password, not even a superuser's."""
+        """Not even a superuser can set a password from a Secret of another account, the Smarter account included."""
         name = f"test_password_elsewhere_{self.hash_suffix}"
         other_user, other_account, other_profile = mortal_user_factory()
         self.addCleanup(Account.objects.filter(pk=other_account.pk).delete)
@@ -276,7 +327,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
             self.broker.set_password_from_secret(member, name)
 
     def test_commands_without_a_brokered_user(self):
-        """Deploy and undeploy aren't ready, and delete and describe find nothing, without a brokered user."""
+        """Without a brokered user, deploy and undeploy aren't ready, and delete and describe find nothing."""
         broker = self.broker
         self.patch_property("user", self.admin_user)
         self.patch_property("brokered_user", None)
@@ -289,7 +340,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertEqual(broker.dependencies(), [])
 
     def test_deploy_and_undeploy(self):
-        """Deploy activates the brokered user and undeploy deactivates it."""
+        """``deploy()`` activates the brokered user, and ``undeploy()`` deactivates them."""
         user = self.throwaway_user(is_active=False)
         broker = self.broker
         self.patch_property("user", self.admin_user)
@@ -300,7 +351,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertFalse(User.objects.get(pk=user.pk).is_active)
 
     def test_deploy_failure(self):
-        """A failed save is reported as a SAMUserBrokerError."""
+        """``deploy()`` and ``undeploy()`` raise SAMUserBrokerError if the user can't be saved."""
         broker = self.broker
         self.patch_property("user", self.admin_user)
         failing_user = MagicMock(is_active=False, email="x@example.com")
@@ -320,7 +371,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertEqual(broker.dependencies(), [])
 
     def test_dependents_are_the_owned_models(self):
-        """A user's dependents are a queryset of the user's rows for each model of Brokers.owned_models()."""
+        """``dependents()`` returns the user's own rows of each model in ``Brokers.owned_models()``."""
         catalog = Catalog.objects.create(
             name=f"test_user_dependents_{self.hash_suffix}", user_profile=self.non_admin_user_profile
         )
@@ -338,7 +389,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         self.assertTrue(SAMUserBroker.has_dependents(self.non_admin_user))
 
     def test_manifest_required(self):
-        """Apply, describe and the ORM conversions need a manifest."""
+        """``apply()``, ``describe()`` and both conversions need a manifest."""
         broker = self.broker
         self.patch_property("user", self.admin_user)
         self.patch_property("manifest", None)

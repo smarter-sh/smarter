@@ -1,20 +1,29 @@
 """
 The health of the platform's Kubernetes cluster, as its cloud provider reports it.
 
-Kubernetes itself reports the health of pods and nodes. The cloud provider that runs the cluster reports
-what Kubernetes cannot see: whether the control plane is healthy, whether each node group can launch its
-instances, whether each add-on (e.g. ``coredns`` or ``vpc-cni``) is healthy and has a newer version, and
-the provider's recommendations, e.g. EKS's insights about the cluster's readiness for the next
-Kubernetes version.
+Kubernetes reports the health of pods and nodes. The cloud provider that runs the cluster reports what Kubernetes cannot
+see: whether the control plane is healthy, whether each node group can launch its instances, whether each add-on (e.g.
+``coredns`` or ``vpc-cni``) is healthy and has a newer version, and the provider's recommendations, such as EKS's
+insights about the cluster's readiness for the next Kubernetes version.
 
-:meth:`~smarter.apps.core.infrastructure.providers.base.CloudProvider.get_kubernetes_cluster_health` returns a
-:class:`ClusterHealth`, built from these models, whichever cloud runs the cluster. For AWS, the EKS
-helper, :meth:`~smarter.apps.core.infrastructure.providers.aws.helpers.eks.AWSEks.get_cluster_health`, fills it.
-Each part is read on its own: a part that cannot be read, e.g. because the platform's cloud credentials
-may not list insights, is named in :attr:`ClusterHealth.errors`, and the other parts are still returned.
+This module defines the models of that report, which are the same for every cloud, and :func:`version_key`, which
+compares the versions of add-ons.
 
-The MCPServer's staff-only ``eks_status`` tool
-(:class:`~smarter.apps.backoffice.mcpserver.protocol.tools.status.EksStatusTool`) reports it.
+**How it works**
+
+For example, a member of staff asks an LLM why the cluster cannot add nodes:
+
+1. The LLM calls the MCPServer's staff-only ``eks_status`` tool
+   (:class:`~smarter.apps.backoffice.mcpserver.protocol.tools.status.EksStatusTool`).
+2. The tool calls :meth:`~smarter.apps.core.infrastructure.providers.base.CloudProvider.get_kubernetes_cluster_health`.
+   On AWS, :meth:`~smarter.apps.core.infrastructure.providers.aws.helpers.eks.AWSEks.get_cluster_health` reads the EKS
+   API.
+3. The result is a :class:`ClusterHealth`. One of its :class:`NodeGroupHealth` has the status ``DEGRADED``, and a
+   :class:`HealthIssue` with the code ``AsgInstanceLaunchFailures`` and the provider's explanation.
+
+The node groups, the add-ons and the insights are read separately. If one of them cannot be read, e.g. because the
+platform's credentials may not list insights, it is named in :attr:`ClusterHealth.errors`, and the others are still
+returned.
 """
 
 import re
@@ -25,10 +34,18 @@ from pydantic import BaseModel, ConfigDict
 
 class HealthIssue(BaseModel):
     """
-    A health issue that the cloud provider reports for the cluster, a node group or an add-on.
+    A problem that the cloud provider reports for the cluster, a node group or an add-on.
 
-    e.g. EKS reports ``Ec2LaunchTemplateNotFound`` for a node group whose launch template was deleted,
-    or ``InsufficientNumberOfReplicas`` for an add-on whose pods are not running.
+    The provider's description of each of them contains a list of issues, and one ``HealthIssue`` is created for each.
+    For example, EKS reports ``Ec2LaunchTemplateNotFound`` for a node group whose launch template was deleted, and
+    ``InsufficientNumberOfReplicas`` for an add-on whose pods are not running. A healthy resource has no issues.
+
+    **Fields**
+
+    - ``code``: the provider's identifier of the problem, which is stable, and suitable for a search in its
+      documentation.
+    - ``message``: the provider's explanation, or empty if it gave none.
+    - ``resources``: the provider's ids of the affected resources, such as EC2 instances, or empty if it named none.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -45,10 +62,22 @@ class HealthIssue(BaseModel):
 
 class NodeGroupHealth(BaseModel):
     """
-    One node group of the cluster: a set of identical nodes that the cloud provider launches and replaces.
+    The state of a node group: a set of identical nodes that the cloud provider launches and replaces.
 
-    Its size is kept between its minimum and maximum by the cluster autoscaler, and its status says
-    whether the provider can manage it, e.g. ``DEGRADED`` when it cannot launch instances.
+    One is created for each managed node group when the health of the cluster is read. It answers two questions: whether
+    the provider can manage the group, and whether the group can grow.
+
+    **Fields**
+
+    - ``status``: the provider's status. ``DEGRADED`` means that the provider cannot manage the group, e.g. because it
+      cannot launch instances; ``issues`` then explains why.
+    - ``desired_size``, ``min_size`` and ``max_size``: the number of nodes that the group should have now, and the
+      limits within which the cluster autoscaler may change it. A group whose desired size equals its maximum cannot
+      make room for more pods. Each is None if the provider did not report it.
+    - ``instance_types`` and ``capacity_type``: which instances the group launches, and whether they are ``ON_DEMAND``
+      or ``SPOT``. AWS can reclaim a spot instance at short notice.
+    - ``release_version``: the version of the nodes' machine image.
+    - ``issues``: the problems that the provider reports, or empty for a healthy group.
     """
 
     name: str
@@ -84,10 +113,18 @@ class NodeGroupHealth(BaseModel):
 
 class AddonHealth(BaseModel):
     """
-    One add-on of the cluster: a component that the cloud provider installs and updates, e.g. ``coredns``.
+    The state of a cluster add-on: a component that the cloud provider installs and updates, such as ``coredns``.
 
-    It records the add-on's version, and the newest version that the provider offers for the cluster's
-    Kubernetes version, so that an outdated add-on can be reported.
+    One is created for each add-on when the health of the cluster is read. It compares the installed version with the
+    newest one that the provider offers for the cluster's Kubernetes version, so that outdated add-ons can be reported.
+
+    **Fields**
+
+    - ``version``: the installed version, e.g. ``v1.11.4-eksbuild.2``.
+    - ``latest_version``: the newest compatible version, or None if it could not be read. ``update_available`` is then
+      false, which does not mean that the add-on is up to date.
+    - ``status``: the provider's status, e.g. ``ACTIVE``, ``UPDATING`` or ``DEGRADED``.
+    - ``issues``: the problems that the provider reports, or empty for a healthy add-on.
     """
 
     name: str
@@ -110,8 +147,8 @@ class AddonHealth(BaseModel):
         """
         Whether a newer version of the add-on is available for the cluster's Kubernetes version.
 
-        :returns: True if :attr:`latest_version` is known and newer than :attr:`version`, compared by
-            their numbers (see :func:`version_key`).
+        :returns: True if ``latest_version`` is known and newer than ``version``. The versions are compared by their
+            numbers (:func:`version_key`).
         """
         if not self.latest_version:
             return False
@@ -122,10 +159,19 @@ class AddonHealth(BaseModel):
 
 class ClusterInsight(BaseModel):
     """
-    One recommendation of the cloud provider about the cluster, e.g. an EKS insight.
+    A recommendation of the cloud provider about the cluster, such as an EKS insight.
 
-    EKS checks the cluster regularly, e.g. for apis that the next Kubernetes version removes, and reports
-    each check as passing, or as a warning or error, with a reason.
+    EKS regularly checks the cluster, for example for the use of APIs that the next Kubernetes version removes. Each
+    check produces one insight, including the checks that pass, so a list of insights is not a list of problems:
+    ``status`` distinguishes them.
+
+    **Fields**
+
+    - ``status``: the result of the check: ``PASSING``, ``WARNING``, ``ERROR`` or ``UNKNOWN``.
+    - ``reason``: the provider's explanation of the result.
+    - ``category``: the subject of the check, e.g. ``UPGRADE_READINESS`` or ``MISCONFIGURATION``.
+    - ``kubernetes_version``: the version to which the check applies, usually the next one, or empty if it applies to
+      none in particular.
     """
 
     name: str
@@ -148,8 +194,20 @@ class ClusterHealth(BaseModel):
     """
     The health of the platform's Kubernetes cluster: its control plane, node groups, add-ons and insights.
 
-    Every list is empty when its part has nothing in it, or could not be read. :attr:`errors` tells the
-    two apart.
+    The platform's cloud provider creates one for each request for the cluster's health, and the MCPServer's staff-only
+    ``eks_status`` tool returns it. A provider that can describe only the control plane leaves the lists empty.
+
+    An empty list has two meanings: the cluster has no such part, or the part could not be read. ``errors``
+    distinguishes them. For example, ``insights`` is empty and ``errors`` contains ``insights: AccessDeniedException``
+    when the platform's credentials may not list insights.
+
+    **Fields**
+
+    - ``status``, ``version`` and ``platform_version``: the state of the control plane, its Kubernetes version, and the
+      provider's own version of it.
+    - ``issues``: the problems of the control plane only. Each node group and add-on has its own.
+    - ``nodegroups``, ``addons`` and ``insights``: the other parts of the report.
+    - ``errors``: the parts that could not be read, each with the provider's error code.
     """
 
     name: str = ""
@@ -186,12 +244,12 @@ VERSION_NUMBERS = re.compile(r"\d+")
 
 def version_key(version: str) -> tuple[int, ...]:
     """
-    Turn a version into a tuple of its numbers, so that versions compare as versions, not as text.
+    Convert a version to a tuple of its numbers, so that versions can be compared in their numeric order.
 
-    As text, ``v1.9.0`` sorts after ``v1.19.0``. As tuples, ``(1, 9, 0)`` sorts before ``(1, 19, 0)``.
+    Compared as text, ``v1.9.0`` sorts after ``v1.19.0``. Compared as tuples, ``(1, 9, 0)`` sorts before ``(1, 19, 0)``.
 
     :param version: The version, e.g. ``v1.19.0-eksbuild.2``.
-    :returns: Its numbers, in order, e.g. ``(1, 19, 0, 2)``, or an empty tuple if it has none.
+    :returns: Its numbers, in order, e.g. ``(1, 19, 0, 2)``, or an empty tuple if it contains none.
     """
     numbers = VERSION_NUMBERS.findall(version)
     return tuple(int(number) for number in numbers)

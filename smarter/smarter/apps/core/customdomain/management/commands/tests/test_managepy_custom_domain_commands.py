@@ -1,14 +1,15 @@
 """
-Test manage.py register_custom_domain and verify_custom_domain.
+Test the ``register_custom_domain`` and ``verify_custom_domain`` management commands.
 
-Registering and verifying a domain changes real DNS, so the Celery tasks and
-the infrastructure services are mocked in each command's module.
+Registering and verifying a domain changes real DNS, so the Celery tasks and the infrastructure services are mocked in
+each command's module.
 """
 
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
 from django.core.management import call_command
+from django.core.management.base import CommandError
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.customdomain.models import CustomDomain
@@ -20,7 +21,18 @@ COMMANDS = "smarter.apps.core.customdomain.management.commands"
 
 
 class TestCustomDomainCommands(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
-    """Test manage.py register_custom_domain and verify_custom_domain."""
+    """
+    Test what ``register_custom_domain`` and ``verify_custom_domain`` do with a domain, and with one they can't find.
+
+    An administrator runs these commands on behalf of an account. ``register_custom_domain`` creates the domain's DNS
+    zone, and then reads the zone's name servers, to which the owner must delegate the domain. If the domain is unknown,
+    or the cloud is unavailable, it registers nothing. ``verify_custom_domain`` queues a Celery task, or runs the first
+    check in the foreground if the option is given, and exits with an error if the domain is unknown.
+
+    :meth:`setUp` replaces the tasks that the commands run directly, and the infrastructure services, with mocks,
+    because the real ones change DNS. The queued tasks are recorded, not sent. The tests check which of these a command
+    calls, not what it prints.
+    """
 
     def run_command(self, command_name: str, *args, **options) -> str:
         out = StringIO()
@@ -44,12 +56,14 @@ class TestCustomDomainCommands(TestAccountMixin, TestCustomDomainQueuedTasksMixi
 
     def test_register_when_the_cloud_is_unavailable(self):
         self.infrastructure.ready = False
-        self.run_command("register_custom_domain", self.account.account_number, self.domain)
+        with self.assertRaises(CommandError):
+            self.run_command("register_custom_domain", self.account.account_number, self.domain)
         self.register_custom_domain.assert_not_called()
 
     def test_register_unknown_domain(self):
         self.infrastructure.ready = True
-        self.run_command("register_custom_domain", self.account.account_number, self.domain)
+        with self.assertRaises(CommandError):
+            self.run_command("register_custom_domain", self.account.account_number, self.domain)
         self.register_custom_domain.assert_not_called()
 
     def create_custom_domain(self) -> CustomDomain:
@@ -72,18 +86,45 @@ class TestCustomDomainCommands(TestAccountMixin, TestCustomDomainQueuedTasksMixi
         self.create_custom_domain()
         self.infrastructure.ready = True
         self.register_custom_domain.return_value = False
-        self.run_command("register_custom_domain", self.account.account_number, self.domain)
+        with self.assertRaises(CommandError):
+            self.run_command("register_custom_domain", self.account.account_number, self.domain)
         self.infrastructure.dns.get_name_servers.assert_not_called()
 
+    def test_register_and_verify_a_domain_with_a_clone(self):
+        """Both commands accept a domain of which the account has several CustomDomains."""
+        clone = self.create_custom_domain().clone(new_name=f"clone_{self.hash_suffix}")
+        self.addCleanup(CustomDomain.objects.filter(pk=clone.pk).delete)
+        self.infrastructure.ready = True
+        self.register_custom_domain.return_value = True
+        self.run_command("register_custom_domain", self.account.account_number, self.domain)
+        self.register_custom_domain.assert_called_once()
+        with patch(f"{COMMANDS}.verify_custom_domain.infrastructure"):
+            self.run_command("verify_custom_domain", self.domain)
+        self.verify_queued.assert_called_once()
+
     def test_verify_in_foreground(self):
+        """The command succeeds if the domain is verified or will be checked again, and fails otherwise."""
         self.create_custom_domain()
-        with patch(f"{COMMANDS}.verify_custom_domain.infrastructure") as infrastructure:
+        self.verify_in_foreground.return_value = None
+        self.run_command("verify_custom_domain", self.domain, foreground=True)
+        self.verify_in_foreground.return_value = False
+        with self.assertRaises(CommandError):
             self.run_command("verify_custom_domain", self.domain, foreground=True)
+        self.verify_in_foreground.reset_mock()
+        self.verify_in_foreground.return_value = True
+        self.run_command("verify_custom_domain", self.domain, foreground=True)
         self.verify_in_foreground.assert_called_once_with(
             hosted_zone_id="ZTESTCOMMANDS", sleep_interval=1800, max_attempts=48
         )
         self.verify_queued.assert_not_called()
-        infrastructure.dns.get_name_servers.assert_called_once_with("ZTESTCOMMANDS")
+
+    def test_verify_an_unregistered_domain(self):
+        """A CustomDomain without a DNS zone can't be verified."""
+        custom_domain = self.create_custom_domain()
+        CustomDomain.objects.filter(pk=custom_domain.pk).update(aws_hosted_zone_id="")
+        with self.assertRaises(CommandError):
+            self.run_command("verify_custom_domain", self.domain)
+        self.verify_queued.assert_not_called()
 
     def test_verify_as_celery_task(self):
         self.create_custom_domain()
@@ -101,7 +142,7 @@ class TestCustomDomainCommands(TestAccountMixin, TestCustomDomainQueuedTasksMixi
 
     def test_verify_unknown_domain(self):
         with patch(f"{COMMANDS}.verify_custom_domain.infrastructure", MagicMock()):
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(CommandError):
                 self.run_command("verify_custom_domain", self.domain)
         self.verify_in_foreground.assert_not_called()
         self.verify_queued.assert_not_called()

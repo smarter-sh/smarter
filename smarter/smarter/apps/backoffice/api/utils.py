@@ -12,6 +12,7 @@ from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
 from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.exceptions import SmarterValueError
+from smarter.common.utils import mask_email
 from smarter.lib import json, logging
 from smarter.lib.manifest.parsing import parse_manifest
 
@@ -78,18 +79,18 @@ def _get_user_profile(username: Optional[str]) -> Optional[UserProfile]:
     :returns: The user's profile, or None for an invalid username, a missing user, or a missing profile.
     """
     if not isinstance(username, str) or not username.strip():
-        logger.error("Invalid username provided: %s", username)
+        logger.error("Invalid username provided: %s", mask_email(username))
         return None
 
     try:
         user = User.objects.get(username=username.strip())
     except User.DoesNotExist:
-        logger.error("User with username '%s' does not exist.", username)
+        logger.error("User with username '%s' does not exist.", mask_email(username))
         return None
 
     user_profile = UserProfile.get_cached_object(user=user)
     if not isinstance(user_profile, UserProfile):
-        logger.error("No UserProfile found for user '%s'.", username)
+        logger.error("No UserProfile found for user '%s'.", mask_email(username))
         return None
     return user_profile
 
@@ -179,7 +180,7 @@ def apply_manifest(
         "called with filespec=%s, manifest=%s, username=%s, verbose=%s",
         filespec,
         loggable_manifest(manifest),
-        username,
+        mask_email(username),
         verbose,
     )
 

@@ -1,10 +1,38 @@
 """
-The tools with which App Builder's LLM works on a project's files: its skills, manifests and Secret requests.
+Building the app: how App Builder writes the app's files, and applies them to the platform.
 
-All reads and writes of files are subject to the project's permission rules. A manifest is saved only if it passes the
-platform's own validation (:func:`~smarter.apps.frontoffice.appbuilder.manifests.check_manifest`).
+An app consists of SAM resources, such as LLMClients and Guardrails, and each resource has a manifest, a YAML file that declares the
+resource. To build an app, App Builder writes a manifest for each resource in the app's design, and then applies the manifests to
+the platform, which creates the resources. App Builder does this work with the tools in :class:`FileTools`, which enforce four rules:
 
-If a folder is connected, changes are written to it first, and then to the project's copy on the platform.
+- **The user's permission rules apply to every file.** ``ProjectContext.decide()``, in ``context.py``, determines whether App Builder
+  may read or change a file.
+- **App Builder saves only valid manifests.** :func:`~smarter.apps.frontoffice.appbuilder.manifests.check_manifest` validates each
+  manifest that App Builder writes. If a manifest is invalid, Smarter returns the validation errors to the LLM instead of saving the
+  manifest.
+- **The user decides whether to replace a resource.** If the user already has a resource with the same kind and name, from outside the
+  app, App Builder asks the user before it replaces the resource. If the resource belongs to another user, App Builder has to
+  choose a different name.
+- **The user enters every password and API key** in a form in the web console. App Builder's LLM sees only the name of the Secret.
+
+**How it works**
+
+For example, App Builder builds an LLMClient that answers a clinic's calls. The LLM uses the following tools:
+
+1. ``smarter_app_open_skill`` returns one of the project's skills, which contains instructions for the LLM, from
+   :meth:`FileTools.open_skill`.
+2. ``smarter_app_write_manifest`` validates the manifest that the LLM wrote, and saves the manifest as
+   ``src/frontoffice/llm-clients/clinic-front-desk.yaml``, with :meth:`FileTools.write`.
+3. ``smarter_app_edit_manifest`` replaces part of the manifest, with :meth:`FileTools.edit`. For example, the user asks App Builder to
+   change the LLMClient's greeting.
+4. ``smarter_app_apply`` asks the user for approval, and then applies the manifest to the platform, with :meth:`FileTools.apply`. The
+   result includes the URL of the workbench page, where the user can test the LLMClient.
+
+**Where Smarter saves the app's files**
+
+Smarter saves the app's files in its database. A user can also connect a folder on their own computer to the project, with the Smarter
+CLI. While a folder is connected, App Builder writes each file to the folder first, and then to the database.
+:mod:`~smarter.apps.frontoffice.appbuilder.assistant.folder` explains connected folders.
 """
 
 from typing import Literal, Optional
@@ -63,7 +91,18 @@ COMMAND_DENIED = (
 
 class FileTools:
     """
-    The file tools of a prompt.
+    The tools with which App Builder reads, writes and applies the app's files.
+
+    - **Reading files**: :meth:`open_skill` returns a skill, and :meth:`read` returns any other file.
+    - **Writing manifests**: :meth:`write` saves a complete manifest, :meth:`edit` replaces part of a manifest, and :meth:`delete`
+      deletes a manifest.
+    - **Creating the app's resources**: :meth:`request_secret` asks the user for a password or an API key, and :meth:`apply` applies
+      manifests to the platform.
+    - **Working in a connected folder**: :meth:`run_command` runs a command in the folder. :meth:`keep_version` resolves a conflict
+      between the folder's version of a file and the platform's version.
+
+    :meth:`put` saves a file to the connected folder and to the database. App Builder's tools use :meth:`put` to save manifests, the
+    design document and SQL scripts.
 
     :param context: The state of the project.
     """

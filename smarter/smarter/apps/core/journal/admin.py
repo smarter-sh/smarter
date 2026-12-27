@@ -1,32 +1,39 @@
 """
-Django admin for the Smarter Journal, Smarter's audit log of its api.
+The Django admin pages of the Smarter Journal, on which staff read who asked the platform to do what.
 
-Every request that Smarter answers with a
-:class:`~smarter.apps.core.journal.http.SmarterJournaledJsonResponse` is journaled as a
-:class:`~smarter.apps.core.journal.models.SAMJournal` entry: who made the request, the thing and command
-it was for (e.g. ``Prompt`` and ``prompt``, or ``Guardrail`` and ``apply``), its status code, and two
-documents. The request document is the http request as
-:class:`~smarter.lib.django.http.serializers.HttpAuthenticatedRequestSerializer` serializes it: its
-url, method, an allowlist of its headers, and its ``body``, parsed and with its credentials redacted.
-The response document is the JSON body that Smarter returned.
+Support often begins with a question about the past. Why did yesterday's ``smarter apply`` fail? What did the help
+desk's LLMClient answer to this customer? Each request to the Smarter API is recorded as a
+:class:`~smarter.apps.core.journal.models.SAMJournal` entry, and these pages are where a person finds the entry and
+reads it.
 
-This admin is for staff only (:class:`~smarter.apps.core.account.admin.site.SmarterStaffOnlyModelAdmin`),
-and is read-mostly: the documents are read-only. A staff user sees the entries of the users of their
-own accounts; a superuser sees every entry. Its list shows each entry's who, what and when,
-without reading the documents, which are read only when one entry is opened.
+**What it provides**
 
-An entry's page also shows what was asked and what was answered, for the entries of a chat
-completion, e.g. a prompt sent to a deployed LLMClient:
+- :class:`SAMJournalAdmin` is the list of entries, and the page of one entry.
+- :func:`prompt_text` and :func:`response_text` find the question and the answer in an entry of a chat completion, so
+  that a reader doesn't have to look for them in the JSON. The Pydantic models :class:`ChatCompletionRequestDocument`
+  and :class:`ChatCompletionRequestBody` validate the request, and the OpenAI SDK's
+  :class:`~openai.types.chat.ChatCompletion` the response.
+- :func:`completion_document` finds the completion in each of the formats in which Smarter has journaled one.
 
-- **Prompt**: the last ``user`` message in the request body's ``messages``, validated as the OpenAI
-  SDK's :class:`~openai.types.chat.ChatCompletionMessageParam`.
-- **Response text**: the first choice's message of the response's chat completion, validated as the
-  OpenAI SDK's :class:`~openai.types.chat.ChatCompletion`. An entry may hold the completion itself, and
-  a prompt to an LLMClient journals it inside its chat contract's ``data``
-  (see :func:`completion_document`).
+**How it works**
 
-Both are empty for any other entry, and for the entries that were journaled before the request's
-body was.
+For example, a student writes "What's the weather in San Francisco?" to an LLMClient, and later asks for help with the
+answer:
+
+1. A member of staff opens the list, which has the newest entries first, and searches for the student's username.
+2. The list shows when each request was made, by whom, its thing and command (here ``LLMClient`` and ``prompt``), its
+   HTTP status and its duration. It doesn't load the two documents, which can be large.
+3. The entry's page loads them. **Prompt** shows the student's last message, and **Response text** what the LLM replied.
+   The complete request and response are below, as JSON.
+
+**Rules**
+
+- A staff user sees the entries of the users of the accounts that they administer, and can only read them. A superuser
+  sees every entry.
+- The request's credentials are redacted before an entry is saved, by
+  :class:`~smarter.lib.django.http.serializers.HttpAnonymousRequestSerializer`. What people wrote is not, so treat the
+  pages as private.
+- **Prompt** and **Response text** are empty for an entry that isn't a chat completion, such as that of an ``apply``.
 """
 
 from collections.abc import Iterable
@@ -57,12 +64,21 @@ from .models import DOCUMENT_FIELDS, SAMJournal
 
 class ChatCompletionRequestBody(BaseModel):
     """
-    The body of an OpenAI chat completion request, with the one field that the admin reads.
+    The body of a request for a chat completion: the conversation that a client sent to an LLM.
 
-    The OpenAI SDK types a request's parameters as TypedDicts, not Pydantic models, so each message
-    is validated as the SDK's :class:`~openai.types.chat.ChatCompletionMessageParam`. A message's
-    list of content parts is validated lazily, as it is read. Extra fields, e.g. ``model`` and the
-    providers' own, are allowed.
+    A client sends the whole conversation with each prompt, as a list of messages: the system prompt, what the user
+    wrote, and what the LLM answered before. The admin page of a journal entry needs this list to show what the user
+    asked. :func:`prompt_text` validates the entry's request with this model, inside a
+    :class:`ChatCompletionRequestDocument`. A body without a valid list of messages, e.g. a manifest, fails the
+    validation, and the page then shows no prompt.
+
+    **Fields**
+
+    - ``messages``: the conversation, the oldest message first. Each message is one of the OpenAI SDK's
+      :class:`~openai.types.chat.ChatCompletionMessageParam` types.
+
+    The body's other fields, e.g. ``model``, are accepted and not used. If a message's ``content`` is a list of parts,
+    Pydantic validates each part only when :func:`user_message_text` reads it.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -72,9 +88,17 @@ class ChatCompletionRequestBody(BaseModel):
 
 class ChatCompletionRequestDocument(BaseModel):
     """
-    A journal entry's request document whose ``body`` is a chat completion request.
+    A journal entry's request document, when the request was a prompt.
 
-    The document's other fields, the url, method and headers, are allowed, and not read.
+    The journal keeps an HTTP request as one JSON document: its URL, its method, some of its headers, and its body. This
+    model selects the body, and requires that it is a chat completion request. :func:`prompt_text` uses it to
+    distinguish the entries that have a prompt from all others.
+
+    **Fields**
+
+    - ``body``: the request's body, as the client sent it, with its credentials redacted.
+
+    The document's other fields are accepted and not used.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -178,11 +202,18 @@ def response_text(response: JsonValue) -> str:
 
 class SAMJournalAdmin(SmarterStaffOnlyModelAdmin):
     """
-    The admin of :class:`~smarter.apps.core.journal.models.SAMJournal`.
+    The pages on which staff look up journal entries, to find out what a user asked and what the platform answered.
 
-    The list shows each entry's who, what and when. ``thing`` and ``command`` are choice fields, which
-    the admin shows by their labels, and sorts by. An entry's page adds its prompt and the LLM's reply,
-    read from its documents.
+    The list has one row for each request: when it was made, by whom, what it was, how it ended, and how long it took in
+    milliseconds. A search matches the entry's key, its thing and command, and the user's username and email address, so
+    the key that a client received in a response leads to its entry.
+
+    The page of an entry adds **Prompt** and **Response text**, from :meth:`prompt` and :meth:`reply`, and the two
+    documents.
+
+    Staff see the entries of the users of the accounts that they administer (:meth:`get_queryset`), and can't change or
+    delete them. A superuser sees all entries, and can delete them. Even a superuser can't change an entry's documents,
+    its time or its duration here.
     """
 
     readonly_fields = ("created_at", "duration_ms", "prompt", "reply", "request", "response")
@@ -194,12 +225,13 @@ class SAMJournalAdmin(SmarterStaffOnlyModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the entries the user may see, without their documents, which are read only when one entry is shown.
+        Return the entries that the user may see, without loading their documents.
 
-        A superuser sees every entry. A staff user sees the entries of the users of their own accounts.
+        A superuser sees every entry. A staff user sees those of the users of the accounts that they administer. The two
+        documents are deferred, so Django loads them only for the entry whose page is opened.
 
         :param request: The admin's request.
-        :returns: The entries.
+        :returns: The entries. The queryset is empty if the request has no signed-in user.
         """
         queryset = super().get_queryset(request)
         queryset = queryset.defer(*DOCUMENT_FIELDS)
