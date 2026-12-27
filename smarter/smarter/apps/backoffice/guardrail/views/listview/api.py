@@ -23,7 +23,7 @@ from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
 SORT_FIELDS = {
     **DEFAULT_SORT_FIELDS,

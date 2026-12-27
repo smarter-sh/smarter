@@ -77,6 +77,9 @@ def apply_action(*, payload: GuardrailPayload, finding: GuardrailFinding, guardr
     """
     Apply the guardrail's action to the payload, for a triggered finding.
 
+    In monitor mode the action isn't taken, only logged. The finding's rationale is not logged, because an LLM judge
+    writes it and may quote the text that it judged.
+
     :param payload: The payload, as changed by the guardrails that ran before this one.
     :param finding: The triggered finding.
     :param guardrail: The guardrail.
@@ -84,10 +87,10 @@ def apply_action(*, payload: GuardrailPayload, finding: GuardrailFinding, guardr
     """
     if guardrail.mode == GuardrailMode.MONITOR:
         logger.info(
-            "Guardrail '%s' triggered in monitor mode; action %s was not taken: %s",
+            "Guardrail '%s' triggered in monitor mode with %s match(es); action %s was not taken.",
             guardrail.name,
+            len(finding.matches),
             guardrail.action,
-            finding.rationale,
         )
         return ActionOutcome(payload, PipelineDisposition.ALLOWED, GuardrailDisposition.MONITORED)
     handler = _ACTION_HANDLERS.get(guardrail.action, _handle_flag)

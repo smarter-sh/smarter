@@ -280,10 +280,12 @@ def parse_verdict(content: Optional[str]) -> JudgeVerdict:
     :param content: The reply's text.
     :returns: The verdict. A missing ``confidence`` is 1 if the judge triggered, else 0, and any other is limited to
         that range.
-    :raises GuardrailProviderError: If the reply is not such a JSON object.
+    :raises GuardrailProviderError: If the reply is not such a JSON object. The error is logged, so it says how long the
+        reply is and what is wrong with it, but doesn't quote it: a judge often repeats the text that it judges.
     """
+    reply = content or ""
     try:
-        data = json.loads(content or "")
+        data = json.loads(reply)
         if not isinstance(data, dict) or "triggered" not in data:
             raise ValueError("the reply has no 'triggered' field")
         triggered = data["triggered"]
@@ -295,9 +297,14 @@ def parse_verdict(content: Optional[str]) -> JudgeVerdict:
             confidence=min(max(confidence, 0.0), 1.0),
             rationale=str(data.get("rationale") or ""),
         )
+    except json.JSONDecodeError as e:
+        raise GuardrailProviderError(
+            f"The LLM judge's reply is not a valid verdict: its {len(reply)} characters are not JSON."
+        ) from e
     except (ValueError, TypeError) as e:
         raise GuardrailProviderError(
-            f"The LLM judge's reply is not a valid verdict: {e}: {(content or '')[:200]}"
+            f"The LLM judge's reply is not a valid verdict: its {len(reply)} characters are not a JSON object "
+            "with 'triggered' and a numeric 'confidence'."
         ) from e
 
 

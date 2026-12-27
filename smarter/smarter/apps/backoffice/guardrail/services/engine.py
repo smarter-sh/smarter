@@ -16,6 +16,7 @@ find where it is in the original text.
 """
 
 import time
+import traceback
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailStrategy
 from smarter.apps.backoffice.provider.services.text_completion.contracts import (
@@ -109,7 +110,8 @@ class GuardrailEngine:
         Evaluate one guardrail against every text segment of the payload.
 
         Any exception raised by the strategy is recorded in the outcome's ``error``, rather than raised, so that one
-        failing guardrail cannot take down the prompt.
+        failing guardrail cannot take down the prompt. Of an unexpected exception, only the type and the stack are
+        recorded and logged, because its message may quote the text that was screened.
 
         :param guardrail: The guardrail.
         :param payload: What the stage screens, as JSON, e.g. a request's messages or a chat completion.
@@ -145,8 +147,10 @@ class GuardrailEngine:
             error = str(e)
             logger.error("Guardrail '%s' failed to evaluate: %s", guardrail.name, error)
         except Exception as e:  # pylint: disable=broad-exception-caught
-            error = f"Unexpected error: {type(e).__name__}: {e}"
-            logger.error("Guardrail '%s' raised an unexpected error: %s", guardrail.name, error, exc_info=True)
+            error = f"Unexpected error: {type(e).__name__}"
+            # the lines of the stack, without the exception's message, which a traceback would end with.
+            stack = "".join(traceback.format_tb(e.__traceback__))
+            logger.error("Guardrail '%s' failed to evaluate: %s\n%s", guardrail.name, error, stack)
         return GuardrailOutcome(
             guardrail_id=guardrail.pk,
             guardrail_name=guardrail.name,
