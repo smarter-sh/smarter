@@ -9,12 +9,9 @@ from enum import Enum
 
 
 class OrchestrationStrategy(str, Enum):
-    """Coordination pattern the Orchestrator applies across its member LLMClients.
+    """How an Orchestrator coordinates its LLMClients."""
 
-    Values must stay aligned with
-    smarter.apps.backoffice.orchestrator.models.OrchestrationStrategy.
-    """
-
+    # The values are the choices of the model's OrchestrationStrategy, in models/orchestrator.py.
     SEQUENTIAL = "sequential"
     PARALLEL = "parallel"
     SUPERVISOR = "supervisor"
@@ -25,12 +22,9 @@ class OrchestrationStrategy(str, Enum):
 
 
 class HarnessRole(str, Enum):
-    """Role an LLMClient (Harness) plays within an Orchestrator.
+    """The part that an LLMClient plays in an Orchestrator."""
 
-    Values must stay aligned with
-    smarter.apps.backoffice.orchestrator.models.OrchestratorHarness.Role.
-    """
-
+    # The values are the choices of OrchestratorHarness.Role, in models/.
     PLANNER = "planner"
     EXECUTOR = "executor"
     CRITIC = "critic"

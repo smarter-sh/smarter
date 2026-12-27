@@ -40,9 +40,9 @@ class SAMUserStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     account_number: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description="The number of an account to which the user belongs. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.account_number: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description="The username with which the user signs in. Read only.",
     )

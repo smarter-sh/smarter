@@ -18,6 +18,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMProviderMetadata(AbstractSAMMetadataBase):
-    """The ``metadata`` of a Provider manifest: the fields that every SAM kind's metadata has."""
+    """The ``metadata`` of a Provider.
+
+    LLMClients and Proxies name the provider in their ``provider`` field.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

@@ -1,4 +1,4 @@
-"""Smarter API PluginData Sql Connection Manifest Constants."""
+"""Constants of the SqlPlugin manifest."""
 
 from smarter_types import SAMKinds
 

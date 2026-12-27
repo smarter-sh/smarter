@@ -1,4 +1,4 @@
-"""Smarter API Plugin Manifest handler: the deprecated kind ``Plugin``, the former name of ``StaticPlugin``."""
+"""The broker of the deprecated kind ``Plugin``, the former name of ``StaticPlugin``."""
 
 from typing import Type
 

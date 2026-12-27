@@ -1,11 +1,11 @@
 {
   "$defs": {
     "Parameter": {
-      "description": "Parameter class for parameterized Plugins.\n\nThis structure is\nintended to match that which is used in the OpenAPI\nfunction calling specification.\nIt is used to define the parameters that a plugin can accept,\nand also for creating the function calling prompt api.",
+      "description": "A parameter of a tool, which the LLM supplies when it calls the tool.\n\nThis structure is\nintended to match that which is used in the OpenAPI\nfunction calling specification.\nIt is used to define the parameters that a plugin can accept,\nand also for creating the function calling prompt api.",
       "properties": {
         "default": {
           "default": null,
-          "description": "The default value of the parameter, if any.",
+          "description": "The value that is used when the LLM supplies none.",
           "title": "Default"
         },
         "description": {
@@ -18,7 +18,7 @@
             }
           ],
           "default": null,
-          "description": "A description of the parameter.",
+          "description": "What the parameter means. The LLM reads it to decide which value to pass.",
           "title": "Description"
         },
         "enum": {
@@ -34,23 +34,23 @@
             }
           ],
           "default": null,
-          "description": "A list of allowed values for the parameter. Example: ['Celsius', 'Fahrenheit']",
+          "description": "The only values that the parameter accepts. Example: ['Celsius', 'Fahrenheit'].",
           "title": "Enum"
         },
         "name": {
-          "description": "The name of the parameter.",
+          "description": "The name of the parameter, e.g. city.",
           "title": "Name",
           "type": "string"
         },
         "required": {
           "default": false,
-          "description": "Whether the parameter is required.",
+          "description": "Whether the LLM must supply a value. Defaults to false.",
           "title": "Required",
           "type": "boolean"
         },
         "type": {
           "$ref": "#/$defs/ParameterType",
-          "description": "The data type of the parameter (one of: string, number, integer, boolean, object, array, null)."
+          "description": "The JSON Schema data type of the parameter: string, number, integer, boolean, object, array or null."
         }
       },
       "required": [
@@ -61,7 +61,7 @@
       "type": "object"
     },
     "ParameterType": {
-      "description": "Enum for parameter types.",
+      "description": "The JSON Schema data types that a parameter can have.",
       "enum": [
         "string",
         "number",
@@ -75,15 +75,15 @@
       "type": "string"
     },
     "SAMDependency": {
-      "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
+      "description": "A reference to a dependent resource, in the ``status.dependencies`` of a manifest.\n\nA resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if\nthe LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``\nreturns the Guardrail with the dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. To delete the Guardrail,\nfirst remove it from the LLMClient's manifest, or delete the LLMClient.\n\nThe list contains only the resources that the caller may read. A deletion can therefore fail although the list is\nempty, because a resource in another account refers to this one.\n\n**Fields**\n\n- ``kind``: the dependent resource's SAM kind.\n- ``name``: the dependent resource's name.",
       "properties": {
         "kind": {
-          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "description": "The dependent resource's SAM kind, e.g. LLMClient. Read only.",
           "title": "Kind",
           "type": "string"
         },
         "name": {
-          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "description": "The dependent resource's name, e.g. support_bot. Read only.",
           "title": "Name",
           "type": "string"
         }
@@ -96,7 +96,7 @@
       "type": "object"
     },
     "SAMPluginCommonMetadata": {
-      "description": "Smarter API Plugin Manifest - common Metadata class.",
+      "description": "The ``metadata`` of a plugin.\n\nAn LLMClient lists the plugin by ``name`` in its ``spec.plugins``.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -128,16 +128,16 @@
               "type": "null"
             }
           ],
-          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "description": "The purpose of the resource, in fewer than 255 characters.",
           "title": "Description"
         },
         "name": {
-          "description": "The camelCase name of the manifest resource",
+          "description": "The name of the resource, in snake case, e.g. support_bot. At most 50 characters.",
           "title": "Name",
           "type": "string"
         },
         "pluginClass": {
-          "description": "The class of the plugin. one of: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']",
+          "description": "The class of the plugin. One of: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary'].",
           "title": "Pluginclass",
           "type": "string"
         },
@@ -153,7 +153,7 @@
               "type": "null"
             }
           ],
-          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "description": "Labels for categorizing and finding resources. Example: ['support', 'english'].",
           "title": "Tags"
         },
         "version": {
@@ -165,7 +165,7 @@
               "type": "null"
             }
           ],
-          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "description": "The author's own version of the manifest, as a semantic version, e.g. 0.1.0.",
           "title": "Version"
         }
       },
@@ -179,36 +179,36 @@
       "type": "object"
     },
     "SAMPluginCommonSpecPrompt": {
-      "description": "Smarter API Plugin Manifest - Spec - Prompt class.",
+      "description": "The LLM, and the settings, with which a prompt that uses the plugin is answered.",
       "properties": {
         "maxTokens": {
           "default": 2048,
-          "description": "Plugin.spec.prompt.maxTokens[int]. Optional. The maxTokens of the Plugin. Defaults to 2048. The maximum number of tokens the LLM should generate in the prompt response. ",
+          "description": "The largest number of tokens in the LLM's answer. Defaults to 2048.",
           "exclusiveMinimum": 0,
           "title": "Maxtokens",
           "type": "integer"
         },
         "model": {
           "default": "gpt-6-luna",
-          "description": "Plugin.spec.prompt.model[str] Optional. The model of the Plugin. Defaults to gpt-6-luna. Must be one of: ['chat-latest', 'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14', 'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18', 'gpt-5-search-api', 'gpt-5-search-api-2025-10-14', 'gpt-5.2', 'gpt-5.2-2025-12-11', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17', 'gpt-5.5', 'gpt-5.5-2026-04-23', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol']",
+          "description": "The model that answers the prompt. Defaults to gpt-6-luna. One of: ['chat-latest', 'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14', 'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20', 'gpt-4o-mini', 'gpt-4o-mini-2024-07-18', 'gpt-5-search-api', 'gpt-5-search-api-2025-10-14', 'gpt-5.2', 'gpt-5.2-2025-12-11', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.4-mini', 'gpt-5.4-mini-2026-03-17', 'gpt-5.5', 'gpt-5.5-2026-04-23', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-sol'].",
           "title": "Model",
           "type": "string"
         },
         "provider": {
           "default": "openai",
-          "description": "Plugin.spec.prompt.provider[str]. Optional. The provider of the LLM. Defaults to openai. The provider is the vendor name for the LLM service that will be used to generate the prompt response.",
+          "description": "The name of the Provider whose LLM answers the prompt, e.g. openai. Defaults to openai.",
           "title": "Provider",
           "type": "string"
         },
         "systemRole": {
-          "description": "Plugin.spec.prompt.systemRole[str]. Required. The system role that the Plugin will use for the LLM text completion prompt. Be verbose and specific. Ensure that systemRole accurately conveys to the LLM how you want it to use the Plugin data that is returned. The maximum length is 32768 characters.",
+          "description": "The instructions that tell the LLM how to use the data that the plugin returns. Specific instructions give better answers. At most 32768 characters.",
           "maxLength": 32768,
           "title": "Systemrole",
           "type": "string"
         },
         "temperature": {
           "default": 1.0,
-          "description": "Plugin.spec.prompt.temperature[float] Optional. The temperature of the Plugin. Defaults to 1.0. Should be between 0 and 1.0. The higher the temperature, the more creative the response. The lower the temperature, the more predictable the response.",
+          "description": "How much the LLM's answers vary, from 0, the most predictable, to 1, the most creative. Defaults to 1.0.",
           "maximum": 1.0,
           "minimum": 0,
           "title": "Temperature",
@@ -222,10 +222,10 @@
       "type": "object"
     },
     "SAMPluginCommonSpecSelector": {
-      "description": "Smarter API Plugin Manifest - Spec - Selector class.",
+      "description": "When a plugin's tool is offered to the LLM: always, or only for prompts that contain a search term.",
       "properties": {
         "directive": {
-          "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always']",
+          "description": "When the plugin's tool is offered to the LLM. One of: ['search_terms', 'always'].",
           "title": "Directive",
           "type": "string"
         },
@@ -242,7 +242,7 @@
             }
           ],
           "default": null,
-          "description": "Plugin.spec.selector.searchTerms[list]. Optional. The keyword search terms to use when the Plugin directive is 'search_terms'. Keywords are most effective when constrained to 1 or 2 words each and lists are limited to a few dozen items.",
+          "description": "The words that offer the tool to the LLM when one of them is in the prompt. Only with the directive search_terms. Terms of one or two words work best, in a list of a few dozen at most.",
           "title": "Searchterms"
         }
       },
@@ -253,15 +253,15 @@
       "type": "object"
     },
     "SAMPluginCommonStatus": {
-      "description": "Smarter API Plugin Manifest - Status class.",
+      "description": "The owner of a plugin, as ``smarter describe`` reports it.",
       "properties": {
         "accountNumber": {
-          "description": "Plugin.status.account_number: The account owner of this Plugin. Read only.",
+          "description": "The account number of the Plugin's owner. Read only.",
           "title": "Accountnumber",
           "type": "string"
         },
         "created": {
-          "description": "The date in which this resource was created. Read only.",
+          "description": "When the resource was created. Read only.",
           "format": "date-time",
           "title": "Created",
           "type": "string"
@@ -279,22 +279,22 @@
             }
           ],
           "default": null,
-          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "description": "The resources that refer to this one. It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.",
           "title": "Dependencies"
         },
         "modified": {
-          "description": "The date in which this resource was most recently changed. Read only.",
+          "description": "When the resource was last changed. Read only.",
           "format": "date-time",
           "title": "Modified",
           "type": "string"
         },
         "recordLocator": {
-          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "description": "The resource's unique identifier in Smarter's reports and logs. Read only.",
           "title": "Recordlocator",
           "type": "string"
         },
         "username": {
-          "description": "Plugin.status.account_number: The Smarter user who created this Plugin. Read only.",
+          "description": "The username of the Plugin's owner. Read only.",
           "title": "Username",
           "type": "string"
         }
@@ -310,20 +310,19 @@
       "type": "object"
     },
     "SAMSqlPluginSpec": {
-      "description": "Smarter API SqlData Connection Manifest SqlConnection.spec.",
+      "description": "The ``spec`` of a SqlPlugin manifest: the SqlConnection to use, and the statement to run.",
       "properties": {
         "connection": {
-          "description": "SqlPlugin.spec.connection[str]: the name of an existing SqlConnection to use for the SqlPlugin",
+          "description": "The name of the SqlConnection through which the statement is run.",
           "title": "Connection",
           "type": "string"
         },
         "prompt": {
-          "$ref": "#/$defs/SAMPluginCommonSpecPrompt",
-          "description": "Plugin.spec.prompt[obj]: the LLM prompt engineering to apply to the Plugin"
+          "$ref": "#/$defs/SAMPluginCommonSpecPrompt"
         },
         "selector": {
           "$ref": "#/$defs/SAMPluginCommonSpecSelector",
-          "description": "Plugin.spec.selector[obj]: the selector logic to use for the Plugin"
+          "description": "When the plugin's tool is offered to the LLM."
         },
         "sharing": {
           "anyOf": [
@@ -344,7 +343,7 @@
         },
         "sqlData": {
           "$ref": "#/$defs/SqlData",
-          "description": "SqlPlugin.spec.sqlData[obj]: the SqlData to use for the SqlPlugin"
+          "description": "The SQL statement to run, and the parameters that the LLM supplies for it."
         }
       },
       "required": [
@@ -357,7 +356,7 @@
       "type": "object"
     },
     "SqlData": {
-      "description": "Smarter API - generic API Connection class.",
+      "description": "The SQL statement that a SqlPlugin runs, and the parameters that the LLM supplies for it.",
       "properties": {
         "access": {
           "default": "read",
@@ -380,7 +379,7 @@
             }
           ],
           "default": 100,
-          "description": "The maximum number of rows to return from the query. Must be a non-negative integer.",
+          "description": "The largest number of rows to return to the LLM.",
           "title": "Limit"
         },
         "parameters": {
@@ -396,11 +395,11 @@
             }
           ],
           "default": null,
-          "description": "A JSON dict containing parameter names and data types. Example: {'unit': {'type': 'string', 'enum': ['Celsius', 'Fahrenheit'], 'description': 'The temperature unit to use.'}}",
+          "description": "The values that the LLM supplies for the statement. Example: [{'name': 'unit', 'type': 'string', 'enum': ['Celsius', 'Fahrenheit'], 'description': 'The unit of the temperature.'}].",
           "title": "Parameters"
         },
         "sqlQuery": {
-          "description": "The SQL query that this plugin will execute when invoked by the user prompt. {name} stands for the value of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A plugin that uses it is offered to the LLM only in authenticated sessions.",
+          "description": "The SQL statement that the plugin runs when the LLM calls it. {name} stands for the value of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A plugin that uses {smarter_user_id} is offered to the LLM only in authenticated sessions.",
           "title": "Sqlquery",
           "type": "string"
         },
@@ -417,7 +416,7 @@
             }
           ],
           "default": null,
-          "description": "A JSON dict containing test values for each parameter. Example: {'product_id': 1234}.",
+          "description": "The value that each parameter takes in a test. Example: [{'name': 'product_id', 'value': 1234}].",
           "title": "Testvalues"
         }
       },
@@ -428,15 +427,15 @@
       "type": "object"
     },
     "TestValue": {
-      "description": "TestValue class for SqlPlugin and ApiPlugin test values.",
+      "description": "The value that a parameter takes when the query or request is tested.",
       "properties": {
         "name": {
-          "description": "The name of the parameter being tested.",
+          "description": "The name of the parameter.",
           "title": "Name",
           "type": "string"
         },
         "value": {
-          "description": "The test value for the parameter.",
+          "description": "The value that the parameter takes in a test.",
           "title": "Value"
         }
       },
@@ -448,29 +447,29 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - Sql Connection Model.",
+  "description": "The manifest of a SqlPlugin: a tool with which an LLM queries or changes a SQL database.",
   "externalDocs": {
     "description": "The documentation of SqlPlugin.",
     "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/sql.html"
   },
   "properties": {
     "apiVersion": {
-      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "description": "The version of the manifest's format: smarter.sh/v1.",
       "title": "Apiversion",
       "type": "string"
     },
     "kind": {
-      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "description": "The kind of resource that the manifest declares.",
       "title": "Kind",
       "type": "string"
     },
     "metadata": {
       "$ref": "#/$defs/SAMPluginCommonMetadata",
-      "description": "Plugin.metadata[obj]: Required, the Plugin metadata."
+      "description": "The name, description, version, tags and annotations of the Plugin."
     },
     "spec": {
       "$ref": "#/$defs/SAMSqlPluginSpec",
-      "description": "SqlPlugin.spec[obj]: Required, the SqlPlugin specification."
+      "description": "The settings of the SqlPlugin."
     },
     "status": {
       "anyOf": [
@@ -482,7 +481,7 @@
         }
       ],
       "default": null,
-      "description": "Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin."
+      "description": "What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied."
     }
   },
   "required": [

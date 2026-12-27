@@ -1,4 +1,4 @@
-"""Smarter API Plugin Manifest."""
+"""The manifest of a SqlPlugin."""
 
 from typing import ClassVar
 
@@ -7,7 +7,6 @@ from pydantic import Field
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import (
     SAMPluginCommon,
 )
-from smarter.lib.manifest.enum import SAMKeys
 
 from .const import (
     MANIFEST_KIND,
@@ -18,11 +17,11 @@ MODULE_IDENTIFIER = MANIFEST_KIND
 
 
 class SAMSqlPlugin(SAMPluginCommon):
-    """Smarter API Manifest - Sql Connection Model."""
+    """The manifest of a SqlPlugin: a tool with which an LLM queries or changes a SQL database."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     spec: SAMSqlPluginSpec = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.SPEC.value}[obj]: Required, the {MANIFEST_KIND} specification.",
+        description=f"The settings of the {MANIFEST_KIND}.",
     )

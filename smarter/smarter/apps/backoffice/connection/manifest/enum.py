@@ -1,4 +1,4 @@
-"""Smarter API Connection Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of connections."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 
@@ -7,13 +7,13 @@ from smarter.lib.manifest.enum import SmarterEnumAbstract
 # ApiConnection Spec keys
 ###############################################################################
 class SAMApiConnectionSpecKeys(SmarterEnumAbstract):
-    """Smarter API Connection Spec Data keys enumeration."""
+    """The keys of ``spec`` in an ApiConnection manifest."""
 
     CONNECTION = "connection"
 
 
 class SAMApiConnectionSpecConnectionKeys(SmarterEnumAbstract):
-    """Smarter API Connection Spec Data keys enumeration."""
+    """The keys of ``spec.connection`` in an ApiConnection manifest."""
 
     BASE_URL = "baseUrl"
     API_KEY = "apiKey"
@@ -27,7 +27,7 @@ class SAMApiConnectionSpecConnectionKeys(SmarterEnumAbstract):
 
 
 class SAMApiConnectionStatusKeys(SmarterEnumAbstract):
-    """Smarter API Connection Spec Data keys enumeration."""
+    """The keys of ``status`` in an ApiConnection manifest."""
 
     CONNECTION_STRING = "connection_string"
     IS_VALID = "is_valid"
@@ -37,13 +37,13 @@ class SAMApiConnectionStatusKeys(SmarterEnumAbstract):
 # SqlConnection Spec keys
 ###############################################################################
 class SAMSqlConnectionSpecKeys(SmarterEnumAbstract):
-    """Smarter API Connection Spec Data keys enumeration."""
+    """The keys of ``spec`` in a SqlConnection manifest."""
 
     CONNECTION = "connection"
 
 
 class SAMSqlConnectionSpecConnectionKeys(SmarterEnumAbstract):
-    """Smarter API Connection Spec Data keys enumeration."""
+    """The keys of ``spec.connection`` in a SqlConnection manifest."""
 
     DB_ENGINE = "dbEngine"
     AUTHENTICATION_METHOD = "authenticationMethod"
@@ -69,7 +69,7 @@ class SAMSqlConnectionSpecConnectionKeys(SmarterEnumAbstract):
 
 
 class SAMSqlConnectionStatusKeys(SmarterEnumAbstract):
-    """Smarter API Connection Spec Data keys enumeration."""
+    """The keys of ``status`` in a SqlConnection manifest."""
 
     CONNECTION_STRING = "connection_string"
     IS_VALID = "is_valid"

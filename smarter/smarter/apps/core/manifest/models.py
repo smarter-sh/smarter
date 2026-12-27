@@ -204,14 +204,16 @@ class AbstractSAMMetadataBase(SmarterBasePydanticModel, abc.ABC):
     - ``annotations``: key-value pairs that integrations attach to the resource, e.g. ``acme.com/crm-account-id``.
     """
 
-    name: str = Field(..., description="The camelCase name of the manifest resource")
-    description: Optional[str] = Field(
-        ..., description="The description for this resource. Be brief. Keep it under 255 characters."
+    name: str = Field(
+        ..., description="The name of the resource, in snake case, e.g. support_bot. At most 50 characters."
     )
-    version: Optional[str] = Field(..., description="The semantic version of the manifest. Example: 0.1.0")
+    description: Optional[str] = Field(..., description="The purpose of the resource, in fewer than 255 characters.")
+    version: Optional[str] = Field(
+        ..., description="The author's own version of the manifest, as a semantic version, e.g. 0.1.0."
+    )
     tags: Optional[List[str]] = Field(
         default_factory=list,
-        description="The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+        description="Labels for categorizing and finding resources. Example: ['support', 'english'].",
     )
     annotations: Optional[dict[str, str]] = Field(
         default_factory=dict,
@@ -388,29 +390,30 @@ class AbstractSAMOwnedSpecBase(AbstractSAMSpecBase, abc.ABC):
 
 class SAMDependency(SmarterBasePydanticModel):
     """
-    A resource that uses the described resource, and prevents its deletion.
+    A reference to a dependent resource, in the ``status.dependencies`` of a manifest.
 
-    ``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the
-    LLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains
-    the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. The Guardrail can be deleted once the LLMClient no
-    longer lists it, or is deleted.
+    A resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if
+    the LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``
+    returns the Guardrail with the dependency ``{"kind": "LLMClient", "name": "support_bot"}``. To delete the Guardrail,
+    first remove it from the LLMClient's manifest, or delete the LLMClient.
 
-    The list includes only the resources that the caller may read. Deleting can therefore fail although the list is
-    empty, because a resource in another account uses this one.
+    The list contains only the resources that the caller may read. A deletion can therefore fail although the list is
+    empty, because a resource in another account refers to this one.
 
     **Fields**
 
-    - ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.
+    - ``kind``: the dependent resource's SAM kind.
+    - ``name``: the dependent resource's name.
     """
 
     kind: str = Field(
         ...,
-        description="kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+        description="The dependent resource's SAM kind, e.g. LLMClient. Read only.",
     )
 
     name: str = Field(
         ...,
-        description="name[String]: The name of the resource that depends on this resource. Read only.",
+        description="The dependent resource's name, e.g. support_bot. Read only.",
     )
 
 
@@ -425,29 +428,29 @@ class AbstractSAMStatusBase(SmarterBasePydanticModel, abc.ABC):
 
     - ``recordLocator``: the resource's identifier across Smarter's reports and logs.
     - ``created`` and ``modified``: when the resource was created, and when it last changed.
-    - ``dependencies``: the resources that use this one, which prevent its deletion. See ``SAMDependency``.
+    - ``dependencies``: the resources that refer to this one, which prevent its deletion. See ``SAMDependency``.
     """
 
     recordLocator: str = Field(
         ...,
-        description="recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+        description="The resource's unique identifier in Smarter's reports and logs. Read only.",
     )
 
     created: datetime.datetime = Field(
         ...,
-        description="The date in which this resource was created. Read only.",
+        description="When the resource was created. Read only.",
     )
 
     modified: datetime.datetime = Field(
         ...,
-        description="The date in which this resource was most recently changed. Read only.",
+        description="When the resource was last changed. Read only.",
     )
 
     dependencies: Optional[List[SAMDependency]] = Field(
         default=None,
         description=(
-            "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop "
-            "referring to it, before it can be deleted. Lists only the resources that you can read. Read only."
+            "The resources that refer to this one. It can't be deleted until each of them is "
+            "deleted, or no longer refers to it. Lists only the resources that you can read. Read only."
         ),
     )
 
@@ -484,17 +487,19 @@ class AbstractSAMBase(SmarterBasePydanticModel, abc.ABC):
 
     apiVersion: str = Field(
         ...,
-        description="apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+        description="The version of the manifest's format: smarter.sh/v1.",
     )
     kind: str = Field(
         ...,
-        description="kind[String]: Required. The kind of resource described by the manifest.",
+        description="The kind of resource that the manifest declares.",
     )
-    metadata: AbstractSAMMetadataBase = Field(..., description="metadata[obj]: Required. The manifest metadata.")
-    spec: AbstractSAMSpecBase = Field(..., description="spec[obj]: Required. The manifest specification.")
+    metadata: AbstractSAMMetadataBase = Field(
+        ..., description="The name, description, version, tags and annotations of the resource."
+    )
+    spec: AbstractSAMSpecBase = Field(..., description="The settings of the resource.")
     status: Optional[AbstractSAMStatusBase] = Field(
         default=None,
-        description="status[obj]: Optional. Read-only. The run-time state of the resource described by the manifest.",
+        description="What Smarter reports about the resource. Read only: it is ignored when a manifest is applied.",
     )
 
     @field_validator("apiVersion")

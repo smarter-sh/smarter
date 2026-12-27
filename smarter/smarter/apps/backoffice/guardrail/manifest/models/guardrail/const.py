@@ -1,4 +1,4 @@
-"""Smarter API Guardrail Manifest Constants."""
+"""Constants of the Guardrail manifest."""
 
 from smarter_types import SAMKinds
 

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.spec."""
+"""The ``spec`` section of a SqlPlugin manifest."""
 
 import os
 import re
@@ -31,14 +31,14 @@ WRITE_STATEMENTS = ("INSERT", "UPDATE", "DELETE", "REPLACE")
 
 
 class SqlData(SmarterBasePydanticModel):
-    """Smarter API - generic API Connection class."""
+    """The SQL statement that a SqlPlugin runs, and the parameters that the LLM supplies for it."""
 
     sqlQuery: str = Field(
         ...,
         description=(
-            "The SQL query that this plugin will execute when invoked by the user prompt. {name} stands for the value "
-            "of a parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A "
-            "plugin that uses it is offered to the LLM only in authenticated sessions."
+            "The SQL statement that the plugin runs when the LLM calls it. {name} stands for the value of a "
+            "parameter, and {smarter_user_id} for the id of the chat's signed-in user, which Smarter supplies. A "
+            "plugin that uses {smarter_user_id} is offered to the LLM only in authenticated sessions."
         ),
     )
     access: Literal["read", "write"] = Field(
@@ -50,16 +50,19 @@ class SqlData(SmarterBasePydanticModel):
     )
     parameters: Optional[List[Parameter]] = Field(
         default=None,
-        description="A JSON dict containing parameter names and data types. Example: {'unit': {'type': 'string', 'enum': ['Celsius', 'Fahrenheit'], 'description': 'The temperature unit to use.'}}",
+        description=(
+            "The values that the LLM supplies for the statement. Example: [{'name': 'unit', 'type': 'string', "
+            "'enum': ['Celsius', 'Fahrenheit'], 'description': 'The unit of the temperature.'}]."
+        ),
     )
     testValues: Optional[List[TestValue]] = Field(
         default=None,
-        description="A JSON dict containing test values for each parameter. Example: {'product_id': 1234}.",
+        description="The value that each parameter takes in a test. Example: [{'name': 'product_id', 'value': 1234}].",
     )
     limit: Optional[int] = Field(
         default=100,
         gt=0,
-        description="The maximum number of rows to return from the query. Must be a non-negative integer.",
+        description="The largest number of rows to return to the LLM.",
     )
 
     @field_validator("sqlQuery")
@@ -99,17 +102,17 @@ class SqlData(SmarterBasePydanticModel):
 
 
 class SAMSqlPluginSpec(SAMPluginCommonSpec):
-    """Smarter API SqlData Connection Manifest SqlConnection.spec."""
+    """The ``spec`` of a SqlPlugin manifest: the SqlConnection to use, and the statement to run."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     connection: str = Field(
         ...,
-        description=f"{class_identifier}.connection[str]: the name of an existing SqlConnection to use for the {MANIFEST_KIND}",
+        description="The name of the SqlConnection through which the statement is run.",
     )
 
     sqlData: SqlData = Field(
-        ..., description=f"{class_identifier}.sqlData[obj]: the SqlData to use for the {MANIFEST_KIND}"
+        ..., description="The SQL statement to run, and the parameters that the LLM supplies for it."
     )
 
     @model_validator(mode="after")

@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - Vectorstore.spec.
+The ``spec`` section of a Vectorstore manifest.
 
 A Vectorstore is a vector database for retrieval-augmented generation (RAG): documents are
 split into chunks, embedded with a Provider's embeddings model, and loaded into it, and
@@ -76,7 +76,7 @@ INDEX_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
 
 
 class SAMVectorstoreIndex(SmarterBasePydanticModel):
-    """Vectorstore.spec.index: the index (Pinecone), or collection (Qdrant), of the database."""
+    """The Pinecone index, or Qdrant collection, that holds the vectors."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".index"
 
@@ -84,19 +84,21 @@ class SAMVectorstoreIndex(SmarterBasePydanticModel):
         default=None,
         max_length=45,
         description=(
-            f"{class_identifier}.name: the index or collection's name, in lowercase letters, digits and hyphens. "
+            "The index or collection's name, in lowercase letters, digits and hyphens. "
             "Defaults to the manifest's name, with the account number for a managed service."
         ),
     )
     dimension: int = Field(
-        ..., ge=1, le=MAX_DIMENSION, description=f"{class_identifier}.dimension: of the embeddings model's vectors."
+        ...,
+        ge=1,
+        le=MAX_DIMENSION,
+        description="The number of dimensions of each vector, which the embeddings model determines.",
     )
     metric: Literal["cosine", "euclidean", "dotproduct"] = Field(
-        default=VectorstoreMetric.COSINE.value, description=f"{class_identifier}.metric: the distance metric."
+        default=VectorstoreMetric.COSINE.value,
+        description="How the similarity of two vectors is measured: cosine, euclidean or dotproduct.",
     )
-    deletionProtection: bool = Field(
-        default=False, description=f"{class_identifier}.deletionProtection: refuse to destroy the database."
-    )
+    deletionProtection: bool = Field(default=False, description="Whether Smarter refuses to destroy the database.")
 
     @field_validator("name")
     @classmethod
@@ -114,41 +116,39 @@ class SAMVectorstoreIndex(SmarterBasePydanticModel):
 
 
 class SAMVectorstoreEmbeddings(SmarterBasePydanticModel):
-    """Vectorstore.spec.embeddings: how documents and queries are turned into vectors."""
+    """How documents and queries are split into chunks and converted to vectors."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".embeddings"
 
     provider: str = Field(
         ...,
         min_length=1,
-        description=f"{class_identifier}.provider: a Provider with an OpenAI-compatible embeddings API, e.g. openai.",
+        description="The name of a Provider with an OpenAI-compatible embeddings API, e.g. openai.",
     )
-    model: str = Field(
-        ..., min_length=1, description=f"{class_identifier}.model: the embeddings model, e.g. text-embedding-3-small."
-    )
+    model: str = Field(..., min_length=1, description="The embeddings model, e.g. text-embedding-3-small.")
     dimensions: Optional[int] = Field(
         default=None,
         ge=1,
         le=MAX_DIMENSION,
         description=(
-            f"{class_identifier}.dimensions: ask the model for vectors of this size, if it supports it, e.g. "
-            "text-embedding-3. It must equal index.dimension."
+            "The number of dimensions to request from a model that supports several, e.g. text-embedding-3-small."
+            " It must equal index.dimension."
         ),
     )
     chunkSize: int = Field(
-        default=DEFAULT_CHUNK_SIZE, ge=100, le=8000, description=f"{class_identifier}.chunkSize: characters per chunk."
+        default=DEFAULT_CHUNK_SIZE, ge=100, le=8000, description="The number of characters in each chunk of a document."
     )
     chunkOverlap: int = Field(
         default=DEFAULT_CHUNK_OVERLAP,
         ge=0,
         le=2000,
-        description=f"{class_identifier}.chunkOverlap: characters shared by consecutive chunks.",
+        description="The number of characters that consecutive chunks have in common.",
     )
     batchSize: int = Field(
         default=DEFAULT_BATCH_SIZE,
         ge=1,
         le=1000,
-        description=f"{class_identifier}.batchSize: chunks per embeddings request and upsert.",
+        description="The number of chunks in each request to the embeddings API, and in each write to the database.",
     )
 
     @model_validator(mode="after")
@@ -165,19 +165,19 @@ class SAMVectorstoreEmbeddings(SmarterBasePydanticModel):
 
 
 class SAMVectorstoreSelfHosted(SmarterBasePydanticModel):
-    """Vectorstore.spec.selfHosted: the Qdrant server that Smarter runs on Kubernetes."""
+    """The resources of the Qdrant server that Smarter runs on Kubernetes."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".selfHosted"
 
-    image: str = Field(default=DEFAULT_QDRANT_IMAGE, description=f"{class_identifier}.image: the Qdrant image.")
+    image: str = Field(default=DEFAULT_QDRANT_IMAGE, description="The container image of the Qdrant server.")
     storage: str = Field(
-        default=DEFAULT_STORAGE, description=f"{class_identifier}.storage: the size of its volume, e.g. 10Gi."
+        default=DEFAULT_STORAGE, description="The size of the volume that holds the vectors, e.g. 10Gi."
     )
     storageClass: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.storageClass: of its volume. Defaults to the cluster's."
+        default=None, description="The Kubernetes storage class of the volume. Defaults to the cluster's default class."
     )
-    cpu: str = Field(default=DEFAULT_CPU, description=f"{class_identifier}.cpu: requested, e.g. 500m.")
-    memory: str = Field(default=DEFAULT_MEMORY, description=f"{class_identifier}.memory: requested, e.g. 1Gi.")
+    cpu: str = Field(default=DEFAULT_CPU, description="The CPU request of the server, e.g. 500m.")
+    memory: str = Field(default=DEFAULT_MEMORY, description="The memory request of the server, e.g. 1Gi.")
 
     @field_validator("storage", "cpu", "memory")
     @classmethod
@@ -209,67 +209,73 @@ class SAMVectorstoreSelfHosted(SmarterBasePydanticModel):
 
 
 class SAMVectorstorePinecone(SmarterBasePydanticModel):
-    """Vectorstore.spec.pinecone: where Pinecone runs a serverless index."""
+    """The cloud and region in which Pinecone runs a serverless index."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".pinecone"
 
-    cloud: Literal["aws", "gcp", "azure"] = Field(default="aws", description=f"{class_identifier}.cloud")
-    region: str = Field(default="us-east-1", min_length=1, description=f"{class_identifier}.region")
+    cloud: Literal["aws", "gcp", "azure"] = Field(
+        default="aws", description="The cloud in which the index runs: aws, gcp or azure."
+    )
+    region: str = Field(
+        default="us-east-1", min_length=1, description="The cloud region in which the index runs, e.g. us-east-1."
+    )
 
 
 class SAMVectorstoreMaintenance(SmarterBasePydanticModel):
-    """Vectorstore.spec.maintenance: what Celery Beat does, besides checking its status."""
+    """The snapshots that Smarter takes of a Vectorstore."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".maintenance"
 
     snapshots: bool = Field(
-        default=True, description=f"{class_identifier}.snapshots: take Qdrant snapshots, or Pinecone backups."
+        default=True, description="Whether to take snapshots of a Qdrant database, or backups of a Pinecone one."
     )
     snapshotIntervalHours: int = Field(
         default=DEFAULT_SNAPSHOT_INTERVAL_HOURS,
         ge=1,
         le=24 * 30,
-        description=f"{class_identifier}.snapshotIntervalHours: how often.",
+        description="The number of hours between snapshots.",
     )
     snapshotRetention: int = Field(
         default=DEFAULT_SNAPSHOT_RETENTION,
         ge=1,
         le=100,
-        description=f"{class_identifier}.snapshotRetention: how many are kept. Older ones are deleted.",
+        description="The number of snapshots to keep. Older ones are deleted.",
     )
 
 
 class SAMVectorstoreSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Vectorstore Manifest Vectorstore.spec."""
+    """The ``spec`` of a Vectorstore manifest: the database, where it runs, and how text becomes vectors."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    backend: Literal["qdrant", "pinecone"] = Field(..., description=f"{class_identifier}.backend: qdrant or pinecone.")
+    backend: Literal["qdrant", "pinecone"] = Field(..., description="The vector database: qdrant or pinecone.")
     hosting: Literal["self_hosted", "managed"] = Field(
         default=VectorstoreHosting.MANAGED.value,
         description=(
-            f"{class_identifier}.hosting: self_hosted, run by Smarter on Kubernetes (qdrant only), or managed, "
-            "a service reached through the ApiConnection in connection."
+            "Where the database runs: self_hosted, on the platform's Kubernetes cluster (qdrant only), or "
+            "managed, at a cloud service that Smarter reaches through the ApiConnection in connection."
         ),
     )
     connection: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.connection: managed only. The name of an ApiConnection with the service's URL and "
-            "API key Secret, e.g. https://api.pinecone.io, or a Qdrant Cloud cluster's URL."
+            "The name of the ApiConnection with the URL and API key of the cloud service, e.g. "
+            "https://api.pinecone.io or the URL of a Qdrant Cloud cluster. Only with managed hosting."
         ),
     )
-    isActive: bool = Field(default=True, description=f"{class_identifier}.isActive: whether it may be used.")
-    index: SAMVectorstoreIndex = Field(..., description=f"{class_identifier}.index")
-    embeddings: SAMVectorstoreEmbeddings = Field(..., description=f"{class_identifier}.embeddings")
+    isActive: bool = Field(default=True, description="Whether the Vectorstore can be used.")
+    index: SAMVectorstoreIndex = Field(..., description="The index, or collection, that holds the vectors.")
+    embeddings: SAMVectorstoreEmbeddings = Field(
+        ..., description="How documents and queries are split into chunks and converted to vectors."
+    )
     selfHosted: Optional[SAMVectorstoreSelfHosted] = Field(
-        default=None, description=f"{class_identifier}.selfHosted: self_hosted only."
+        default=None, description="The resources of the Qdrant server. Only with self_hosted hosting."
     )
     pinecone: Optional[SAMVectorstorePinecone] = Field(
-        default=None, description=f"{class_identifier}.pinecone: pinecone only."
+        default=None, description="The cloud and region of the index. Only with the pinecone backend."
     )
     maintenance: SAMVectorstoreMaintenance = Field(
-        default_factory=SAMVectorstoreMaintenance, description=f"{class_identifier}.maintenance"
+        default_factory=SAMVectorstoreMaintenance, description="The snapshots that Smarter takes of the database."
     )
 
     @model_validator(mode="after")

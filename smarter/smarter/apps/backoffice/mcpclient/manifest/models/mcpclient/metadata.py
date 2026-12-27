@@ -1,4 +1,4 @@
-"""Smarter API Manifest - MCPClient.metadata."""
+"""The ``metadata`` section of an MCPClient manifest."""
 
 import os
 from typing import ClassVar
@@ -15,6 +15,10 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMMCPClientMetadata(AbstractSAMMetadataBase):
-    """Smarter API MCPClient Manifest - Metadata class."""
+    """
+    The ``metadata`` of an MCPClient.
+
+    An LLMClient lists the MCPClient by ``name`` in its ``spec.mcpClients``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

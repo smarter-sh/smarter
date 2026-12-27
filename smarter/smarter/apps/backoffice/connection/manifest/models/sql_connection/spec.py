@@ -1,4 +1,4 @@
-"""Smarter API Manifest - SqlConnection.spec."""
+"""The ``spec`` section of a SqlConnection manifest."""
 
 import os
 from typing import ClassVar, Optional
@@ -24,30 +24,32 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class Connection(SmarterBasePydanticModel):
-    """Smarter API - generic SQL Connection class."""
+    """The address of a SQL database, and the login, TLS, proxy and pool settings with which Smarter connects to it."""
 
     dbEngine: str = Field(
         ...,
-        description=f"A valid SQL database engine. Common db_engines: {DbEngines.all()}",
+        description=f"The database engine. One of: {DbEngines.all()}.",
     )
     hostname: str = Field(
         ...,
-        description="The remote host of the SQL connection. Should be a valid internet domain name. Example: 'localhost' or 'mysql.mycompany.com'.",
+        description="The hostname of the database server, e.g. mysql.example.com.",
     )
     port: Optional[int] = Field(
         None,
-        description="The port of the SQL connection. Default values are assigned based on the dbEngine.",
+        description="The port of the database server. Defaults to the usual port of the dbEngine.",
     )
-    database: str = Field(..., description="The name of the database to connect to. Examples: 'sales' or 'mydb'.")
-    username: Optional[str] = Field(None, description="The database username.")
-    password: Optional[str] = Field(None, description="The password.")
+    database: str = Field(..., description="The name of the database, e.g. sales.")
+    username: Optional[str] = Field(None, description="The username with which to sign in to the database.")
+    password: Optional[str] = Field(
+        None, description="The name of the Secret that holds the password for the database."
+    )
     timeout: int = Field(
         SqlConnectionORM.DBMS_DEFAULT_TIMEOUT,
-        description="The timeout for the database connection in seconds. Default is 30 seconds.",
+        description="The number of seconds to wait for a connection. Defaults to 30.",
     )
     useSsl: bool = Field(
         False,
-        description="Whether to use SSL/TLS for the connection.",
+        description="Whether to encrypt the connection with TLS.",
     )
     sslCert: Optional[str] = Field(
         None,
@@ -63,29 +65,31 @@ class Connection(SmarterBasePydanticModel):
     )
     proxyHost: Optional[str] = Field(
         None,
-        description="The remote host of the SQL proxy connection. Should be a valid internet domain name.",
+        description="The hostname of the SSH server or proxy through which to reach the database.",
     )
     proxyPort: Optional[int] = Field(
         None,
-        description="The port of the SQL proxy connection.",
+        description="The port of the SSH server or proxy.",
     )
-    proxyUsername: Optional[str] = Field(None, description="The username for the proxy connection.")
-    proxyPassword: Optional[str] = Field(None, description="The password for the proxy connection.")
+    proxyUsername: Optional[str] = Field(None, description="The username for the SSH server or proxy.")
+    proxyPassword: Optional[str] = Field(
+        None, description="The name of the Secret that holds the password for the SSH server or proxy."
+    )
     sshKnownHosts: Optional[str] = Field(
         None,
-        description="The known_hosts file content for verifying SSH connections.",
+        description="The contents of a known_hosts file, with which the SSH server's identity is verified.",
     )
     poolSize: int = Field(
         5,
-        description="The size of the connection pool.",
+        description="The number of connections that are kept open for reuse.",
     )
     maxOverflow: int = Field(
         10,
-        description="The maximum number of connections to allow beyond the pool size.",
+        description="The number of connections that may be opened in addition to poolSize.",
     )
     authenticationMethod: str = Field(
         DBMSAuthenticationMethods.NONE.value,
-        description="The authentication method to use for the connection. Example: 'Standard TCP/IP', 'Standard TCP/IP over SSH', 'LDAP User/Password'.",
+        description=f"How to reach the server and sign in to it. One of: {DBMSAuthenticationMethods.all()}.",
     )
 
     @field_validator("dbEngine")
@@ -305,10 +309,13 @@ class Connection(SmarterBasePydanticModel):
 
 
 class SAMSqlConnectionSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Sql Connection Manifest Connection.spec."""
+    """The ``spec`` of a SqlConnection manifest, which holds the ``connection`` settings."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     connection: Connection = Field(
-        ..., description=f"{class_identifier}.connection[obj]: the connection settings of the {MANIFEST_KIND}"
+        ...,
+        description=(
+            "The address of the database, and the login, TLS, proxy and pool settings with which to connect to " "it."
+        ),
     )

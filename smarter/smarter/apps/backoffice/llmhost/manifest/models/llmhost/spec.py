@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMHost.spec.
+The ``spec`` section of an LLMHost manifest.
 
 An LLMHost is a large language model that Smarter hosts on Kubernetes. Applying the
 manifest stores it; ``smarter deploy`` launches it, creating a Deployment, Service,
@@ -174,7 +174,8 @@ def quantity(value: Optional[str], field: str) -> Optional[str]:
 
 
 class LLMHostBaseModel(AbstractSAMSpecBase):
-    """Base class of the LLMHost spec's blocks.
+    """
+    Base class of the models in an LLMHost's ``spec``.
 
     Unknown fields are rejected, to catch typos.
     """
@@ -186,38 +187,39 @@ class LLMHostBaseModel(AbstractSAMSpecBase):
 
 
 class SAMLLMHostModelCapabilities(LLMHostBaseModel):
-    """What the model can do.
+    """
+    The features that a model supports, such as tool calls or images.
 
     Informational, for discovery and for the LLMClients that use it.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".model.capabilities"
 
-    streaming: bool = Field(default=True, description=f"{class_identifier}.streaming[bool]: streams responses.")
+    streaming: bool = Field(default=True, description="Whether the model can stream its responses.")
     functionCalling: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.functionCalling[bool]: supports tool calls. Some engines also require args, "
-            "e.g. vLLM's --enable-auto-tool-choice and --tool-call-parser."
+            "Whether the model supports tool calls. Some engines also require args, e.g. vLLM's "
+            "--enable-auto-tool-choice and --tool-call-parser."
         ),
     )
-    vision: bool = Field(default=False, description=f"{class_identifier}.vision[bool]: accepts images.")
-    reasoning: bool = Field(default=False, description=f"{class_identifier}.reasoning[bool]: a reasoning model.")
+    vision: bool = Field(default=False, description="Whether the model accepts images.")
+    reasoning: bool = Field(default=False, description="Whether the model reasons before it answers.")
 
 
 class SAMLLMHostModel(LLMHostBaseModel):
-    """Spec.model: what is served, and where its weights come from."""
+    """The model that an LLMHost serves, and the source of its weights."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".model"
 
     source: Literal[tuple(SAMLLMHostModelSource.all())] = Field(  # type: ignore[valid-type]
         default=SAMLLMHostModelSource.HUGGINGFACE.value,
-        description=f"{class_identifier}.source[str]: where the weights come from. One of: {SAMLLMHostModelSource.all()}.",
+        description=f"Where the weights come from. One of: {SAMLLMHostModelSource.all()}.",
     )
     repository: str = Field(
         ...,
         description=(
-            f"{class_identifier}.repository[str]: the model, in the source's terms: a Hugging Face repository id, "
+            "The model, in the source's terms: a Hugging Face repository id, "
             "e.g. Qwen/Qwen3-8B; an Ollama tag, e.g. llama3.1:8b; an S3 prefix, e.g. s3://bucket/models/qwen3; "
             "a URL; or, for pvc, a path within the volume."
         ),
@@ -225,57 +227,55 @@ class SAMLLMHostModel(LLMHostBaseModel):
     revision: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.revision[str]: a Hugging Face branch, tag or commit SHA. "
+            "A Hugging Face branch, tag or commit SHA. "
             "Pin a commit SHA for reproducible deployments. Defaults to main."
         ),
     )
     file: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.file[str]: a single weights file within the repository, e.g. a GGUF file for "
+            "A single weights file within the repository, e.g. a GGUF file for "
             "llama_cpp. For ollama with a Hugging Face source, the quantization tag, e.g. Q4_K_M."
         ),
     )
     servedName: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.servedName[str]: the model name that clients send in their requests. "
+            "The model name that clients send in their requests. "
             "Defaults to the LLMHost's name. Ollama always uses repository."
         ),
     )
     task: Literal[tuple(SAMLLMHostTask.all())] = Field(  # type: ignore[valid-type]
         default=SAMLLMHostTask.TEXT_GENERATION.value,
-        description=f"{class_identifier}.task[str]: what the model does. One of: {SAMLLMHostTask.all()}.",
+        description=f"The task that the model performs. One of: {SAMLLMHostTask.all()}.",
     )
     tokenSecret: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.tokenSecret[str]: the name of a Smarter Secret with a Hugging Face access token, "
+            "The name of a Smarter Secret with a Hugging Face access token, "
             "for gated models, e.g. Llama and Gemma. You must also accept the model's license on huggingface.co."
         ),
     )
-    license: Optional[str] = Field(default=None, description=f"{class_identifier}.license[str]: e.g. apache-2.0.")
+    license: Optional[str] = Field(default=None, description="The license of the model's weights, e.g. apache-2.0.")
     architecture: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.architecture[str]: e.g. llama, qwen3, gemma3."
+        default=None, description="The architecture of the model, e.g. llama, qwen3 or gemma3."
     )
-    parameterCount: Optional[int] = Field(
-        default=None, ge=0, description=f"{class_identifier}.parameterCount[int]: the number of parameters."
-    )
+    parameterCount: Optional[int] = Field(default=None, ge=0, description="The number of parameters of the model.")
     contextWindow: Optional[int] = Field(
         default=None,
         ge=0,
-        description=f"{class_identifier}.contextWindow[int]: the model's maximum context, in tokens.",
+        description="The largest context that the model supports, in tokens.",
     )
     embeddingDimensions: Optional[int] = Field(
-        default=None, ge=0, description=f"{class_identifier}.embeddingDimensions[int]: for embedding models."
+        default=None, ge=0, description="The number of dimensions of the vectors that an embedding model returns."
     )
     quantization: Literal[tuple(SAMLLMHostQuantization.all())] = Field(  # type: ignore[valid-type]
         default=SAMLLMHostQuantization.NONE.value,
-        description=f"{class_identifier}.quantization[str]: the weights' precision. One of: {SAMLLMHostQuantization.all()}.",
+        description=f"The precision of the weights. One of: {SAMLLMHostQuantization.all()}.",
     )
     capabilities: SAMLLMHostModelCapabilities = Field(
         default_factory=SAMLLMHostModelCapabilities,
-        description=f"{class_identifier}.capabilities[object]: what the model can do.",
+        description="The features that the model supports, such as tool calls or images. Informational.",
     )
 
     @field_validator("source", mode="before")
@@ -386,7 +386,7 @@ class SAMLLMHostModel(LLMHostBaseModel):
 
 class SAMLLMHostEngineConfig(LLMHostBaseModel):
     """
-    Spec.engine: the inference server.
+    The inference server that runs the model.
 
     The common settings, e.g. ``contextLength``, are translated into each engine's own
     arguments, e.g. vLLM's ``--max-model-len`` and llama.cpp's ``--ctx-size``. ``args`` and
@@ -397,68 +397,67 @@ class SAMLLMHostEngineConfig(LLMHostBaseModel):
 
     name: Literal[tuple(SAMLLMHostEngine.all())] = Field(  # type: ignore[valid-type]
         ...,
-        description=f"{class_identifier}.name[str]: the inference server. One of: {SAMLLMHostEngine.all()}.",
+        description=f"The inference server that runs the model. One of: {SAMLLMHostEngine.all()}.",
     )
     image: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.image[str]: the container image. Defaults to the engine's official image. "
+            "The container image. Defaults to the engine's official image. "
             "Pin a version in production. Required for custom."
         ),
     )
     apiFormat: Literal[tuple(SAMLLMHostApiFormat.all())] = Field(  # type: ignore[valid-type]
         default=SAMLLMHostApiFormat.OPENAI_COMPATIBLE.value,
-        description=f"{class_identifier}.apiFormat[str]: the wire protocol. One of: {SAMLLMHostApiFormat.all()}.",
+        description=f"The format of the API that the server offers. One of: {SAMLLMHostApiFormat.all()}.",
     )
     port: Optional[int] = Field(
         default=None,
         ge=1,
         le=65535,
-        description=f"{class_identifier}.port[int]: the container port. Defaults to the engine's port. Required for custom.",
+        description="The container port. Defaults to the engine's port. Required for custom.",
     )
     command: Optional[list[str]] = Field(
         default=None,
-        description=f"{class_identifier}.command[list]: overrides the image's entrypoint. For custom engines.",
+        description="The command that replaces the image's entrypoint. Used with custom engines.",
     )
     contextLength: Optional[int] = Field(
         default=None,
         ge=1,
-        description=f"{class_identifier}.contextLength[int]: the maximum context the server allocates, in tokens.",
+        description="The largest context for which the server allocates memory, in tokens.",
     )
     tensorParallelSize: Optional[int] = Field(
         default=None,
         ge=1,
         le=MAX_GPU_COUNT,
-        description=f"{class_identifier}.tensorParallelSize[int]: the GPUs that one replica shards the model across.",
+        description="The number of GPUs across which each replica splits the model.",
     )
     gpuMemoryUtilization: Optional[float] = Field(
         default=None,
         gt=0.0,
         le=1.0,
-        description=f"{class_identifier}.gpuMemoryUtilization[float]: the fraction of GPU memory the server may use.",
+        description="The fraction of the GPU's memory that the server may use, from 0 to 1.",
     )
     dtype: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.dtype[str]: e.g. auto, bfloat16, float16."
+        default=None, description="The number format in which the weights are loaded, e.g. auto, bfloat16 or float16."
     )
     maxConcurrentRequests: Optional[int] = Field(
         default=None,
         ge=1,
-        description=f"{class_identifier}.maxConcurrentRequests[int]: the requests that one replica serves at once.",
+        description="The number of requests that one replica serves at the same time.",
     )
     trustRemoteCode: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.trustRemoteCode[bool]: run Python code from the model repository. "
-            "Only for repositories that you trust."
+            "Whether to run Python code from the model's repository. Enable it only for repositories that you " "trust."
         ),
     )
     args: list[str] = Field(
         default_factory=list,
-        description=f"{class_identifier}.args[list]: additional arguments, passed to the engine as they are.",
+        description="Additional command-line arguments for the server, passed to it unchanged.",
     )
     env: dict[str, str] = Field(
         default_factory=dict,
-        description=f"{class_identifier}.env[dict]: additional environment variables.",
+        description="Additional environment variables for the server.",
     )
 
     @field_validator("name", mode="before")
@@ -536,7 +535,7 @@ class SAMLLMHostEngineConfig(LLMHostBaseModel):
 
 class SAMLLMHostResources(LLMHostBaseModel):
     """
-    Spec.resources: the compute that each replica, one pod, requests.
+    The GPUs, CPU and memory that each replica, one pod, requests.
 
     These are the pod's resource requests, not a node's capacity. They must fit a node of the
     LLMHost's compute, which also determines the GPU model.
@@ -548,40 +547,36 @@ class SAMLLMHostResources(LLMHostBaseModel):
         default=0,
         ge=0,
         le=MAX_GPU_COUNT,
-        description=f"{class_identifier}.gpuCount[int]: the GPUs per replica. 0 runs on CPU.",
+        description="The number of GPUs of each replica. With 0, the model runs on the CPU.",
     )
     gpuResource: str = Field(
         default=DEFAULT_GPU_RESOURCE,
-        description=f"{class_identifier}.gpuResource[str]: the Kubernetes extended resource, e.g. nvidia.com/gpu.",
+        description="The Kubernetes extended resource that represents a GPU, e.g. nvidia.com/gpu.",
     )
     vramRequiredGb: Optional[int] = Field(
         default=None,
         ge=0,
-        description=f"{class_identifier}.vramRequiredGb[int]: the GPU memory the model requires. Informational.",
+        description="The GPU memory that the model requires, in GB. Informational.",
     )
-    cpu: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.cpu[str]: the pod's CPU request, e.g. 4 or 3500m."
-    )
-    memory: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.memory[str]: the pod's memory request and limit, e.g. 24Gi."
-    )
+    cpu: Optional[str] = Field(default=None, description="The CPU request of each pod, e.g. 4 or 3500m.")
+    memory: Optional[str] = Field(default=None, description="The memory request and limit of each pod, e.g. 24Gi.")
     shmSize: str = Field(
         default=DEFAULT_SHM_SIZE,
-        description=f"{class_identifier}.shmSize[str]: the size of /dev/shm.",
+        description="The size of the shared memory volume, /dev/shm, of each pod.",
     )
     nodeSelector: dict[str, str] = Field(
-        default_factory=dict, description=f"{class_identifier}.nodeSelector[dict]: additional node labels."
+        default_factory=dict, description="Additional labels that a node must have for the pods to run on it."
     )
     tolerations: list[SmarterDictType] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.tolerations[list]: Kubernetes tolerations. When gpuCount > 0, a toleration of "
-            "the gpuResource taint is added."
+            "The Kubernetes tolerations of the pods. If gpuCount is more than 0, a toleration of the gpuResource "
+            "taint is added."
         ),
     )
     serviceAccountName: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.serviceAccountName[str]: e.g. for IRSA access to an S3 model source.",
+        description="The Kubernetes service account of the pods, e.g. one whose IAM role can read an S3 model source.",
     )
 
     @field_validator("cpu", "memory", "shmSize")
@@ -600,7 +595,7 @@ class SAMLLMHostResources(LLMHostBaseModel):
 
 class SAMLLMHostStorage(LLMHostBaseModel):
     """
-    Spec.storage: the model volume, a PersistentVolumeClaim mounted at /models.
+    The volume that holds the model's weights: a PersistentVolumeClaim, mounted at /models.
 
     It caches the weights, so that a restarted server does not download them again. The
     cluster's storage class provisions its PersistentVolume.
@@ -608,26 +603,27 @@ class SAMLLMHostStorage(LLMHostBaseModel):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".storage"
 
-    size: str = Field(default=DEFAULT_STORAGE_SIZE, description=f"{class_identifier}.size[str]: e.g. 50Gi.")
+    size: str = Field(
+        default=DEFAULT_STORAGE_SIZE, description="The size of the volume that holds the model's weights, e.g. 50Gi."
+    )
     storageClass: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.storageClass[str]: defaults to the cluster's default class."
+        default=None, description="The Kubernetes storage class of the volume. Defaults to the cluster's default class."
     )
     accessMode: Literal[tuple(SAMLLMHostStorageAccessMode.all())] = Field(  # type: ignore[valid-type]
         default=SAMLLMHostStorageAccessMode.READ_WRITE_ONCE.value,
-        description=f"{class_identifier}.accessMode[str]: One of: {SAMLLMHostStorageAccessMode.all()}.",
+        description=f"The access mode of the volume. One of: {SAMLLMHostStorageAccessMode.all()}.",
     )
     existingClaim: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.existingClaim[str]: an existing PersistentVolumeClaim to mount, instead of "
-            "creating one. Required when model.source is pvc."
+            "An existing PersistentVolumeClaim to mount, instead of " "creating one. Required when model.source is pvc."
         ),
     )
     retain: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.retain[bool]: keep the volume, and its downloaded weights, on undeploy. "
-            "It is always deleted when the LLMHost is deleted."
+            "Whether to keep the volume, and the weights on it, when the LLMHost is undeployed. The volume is "
+            "always deleted with the LLMHost."
         ),
     )
 
@@ -658,7 +654,7 @@ class SAMLLMHostStorage(LLMHostBaseModel):
 
 class SAMLLMHostNetwork(LLMHostBaseModel):
     """
-    Spec.network: how the LLMHost is reached.
+    How clients reach an LLMHost.
 
     It is always reachable inside the cluster, at its Service. With ``ingress``, it is also
     reachable at ``https://<hostname>``, with a TLS certificate from cert-manager. A public
@@ -667,18 +663,18 @@ class SAMLLMHostNetwork(LLMHostBaseModel):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".network"
 
-    ingress: bool = Field(default=False, description=f"{class_identifier}.ingress[bool]: create an Ingress.")
+    ingress: bool = Field(
+        default=False,
+        description="Whether to create an Ingress, which makes the LLMHost reachable from outside the cluster.",
+    )
     hostname: Optional[str] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.hostname[str]: the Ingress hostname. "
-            "Defaults to <name>.llmhost.<account number>.<environment API domain>."
-        ),
+        description=("The Ingress hostname. " "Defaults to <name>.llmhost.<account number>.<environment API domain>."),
     )
     apiKeySecret: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.apiKeySecret[str]: the name of a Smarter Secret with the API key that clients "
+            "The name of a Smarter Secret with the API key that clients "
             "must send as a Bearer token. If omitted, Smarter generates one when the LLMHost is launched, and "
             "stores it in the Secret llmhost_<name>_api_key."
         ),
@@ -686,8 +682,8 @@ class SAMLLMHostNetwork(LLMHostBaseModel):
     allowUnauthenticated: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.allowUnauthenticated[bool]: permit an Ingress for an engine that does not "
-            "authenticate requests, e.g. tgi and ollama. Anyone who knows the hostname can use the model."
+            "Whether to permit an Ingress for an engine that does not authenticate requests, e.g. tgi or ollama. "
+            "Anyone who knows the hostname can then use the model."
         ),
     )
 
@@ -710,7 +706,7 @@ class SAMLLMHostNetwork(LLMHostBaseModel):
 
 
 class SAMLLMHostScaling(LLMHostBaseModel):
-    """Spec.scaling: the replicas."""
+    """The number of replicas that serve the model."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".scaling"
 
@@ -718,28 +714,25 @@ class SAMLLMHostScaling(LLMHostBaseModel):
         default=DEFAULT_REPLICAS,
         ge=1,
         le=MAX_REPLICAS,
-        description=(
-            f"{class_identifier}.replicas[int]: the replicas. More than one requires storage.accessMode "
-            "ReadWriteMany or ReadOnlyMany."
-        ),
+        description="The number of replicas. More than one requires the storage.accessMode ReadWriteMany or ReadOnlyMany.",
     )
 
 
 class SAMLLMHostHealthCheck(LLMHostBaseModel):
-    """Spec.healthCheck: the probes that decide when a replica is ready."""
+    """The Kubernetes probes that decide when a replica is ready."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".healthCheck"
 
     path: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.path[str]: the HTTP health path. Defaults to the engine's, e.g. /health.",
+        description="The HTTP health path. Defaults to the engine's, e.g. /health.",
     )
     startupTimeoutSeconds: int = Field(
         default=DEFAULT_STARTUP_TIMEOUT_SECONDS,
         ge=60,
         le=6 * 3600,
         description=(
-            f"{class_identifier}.startupTimeoutSeconds[int]: the time the server has to download and load the "
+            "The time the server has to download and load the "
             "weights before it is restarted. Large models need more."
         ),
     )
@@ -747,7 +740,7 @@ class SAMLLMHostHealthCheck(LLMHostBaseModel):
         default=DEFAULT_PERIOD_SECONDS,
         ge=1,
         le=300,
-        description=f"{class_identifier}.periodSeconds[int]: how often the probes run.",
+        description="The number of seconds between probes.",
     )
 
     @field_validator("path")
@@ -769,33 +762,31 @@ class SAMLLMHostHealthCheck(LLMHostBaseModel):
 
 
 class SAMLLMHostSpec(LLMHostBaseModel, AbstractSAMOwnedSpecBase):
-    """Smarter API LLMHost Manifest LLMHost.spec."""
+    """The ``spec`` of an LLMHost manifest: the model, the server that runs it, and the resources that it needs."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    model: SAMLLMHostModel = Field(..., description=f"{class_identifier}.model[object]: what is served.")
-    engine: SAMLLMHostEngineConfig = Field(..., description=f"{class_identifier}.engine[object]: the inference server.")
+    model: SAMLLMHostModel = Field(..., description="The model to serve, and the source of its weights.")
+    engine: SAMLLMHostEngineConfig = Field(..., description="The inference server that runs the model.")
     compute: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.compute[str]: the LLMHostCompute that the LLMHost runs on, e.g. gpu_l4_1x. "
+            "The LLMHostCompute that the LLMHost runs on, e.g. gpu_l4_1x. "
             "Defaults to the cheapest one that its resources fit."
         ),
     )
     resources: SAMLLMHostResources = Field(
-        default_factory=SAMLLMHostResources, description=f"{class_identifier}.resources[object]: compute."
+        default_factory=SAMLLMHostResources, description="The GPUs, CPU and memory of each replica."
     )
     storage: SAMLLMHostStorage = Field(
-        default_factory=SAMLLMHostStorage, description=f"{class_identifier}.storage[object]: the model volume."
+        default_factory=SAMLLMHostStorage, description="The volume that holds the model's weights."
     )
-    network: SAMLLMHostNetwork = Field(
-        default_factory=SAMLLMHostNetwork, description=f"{class_identifier}.network[object]: reachability."
-    )
+    network: SAMLLMHostNetwork = Field(default_factory=SAMLLMHostNetwork, description="How clients reach the LLMHost.")
     scaling: SAMLLMHostScaling = Field(
-        default_factory=SAMLLMHostScaling, description=f"{class_identifier}.scaling[object]: replicas."
+        default_factory=SAMLLMHostScaling, description="The number of replicas that serve the model."
     )
     healthCheck: SAMLLMHostHealthCheck = Field(
-        default_factory=SAMLLMHostHealthCheck, description=f"{class_identifier}.healthCheck[object]: probes."
+        default_factory=SAMLLMHostHealthCheck, description="The probes that decide when a replica is ready."
     )
 
     @model_validator(mode="after")

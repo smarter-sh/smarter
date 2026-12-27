@@ -1,5 +1,5 @@
 """
-Smarter API WebsearchPlugin Manifest Constants.
+Constants of the WebsearchPlugin manifest.
 
 .. note::
 

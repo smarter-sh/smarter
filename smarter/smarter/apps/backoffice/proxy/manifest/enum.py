@@ -1,4 +1,4 @@
-"""Smarter API Proxy Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of Proxies."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 

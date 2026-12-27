@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - Guardrail.spec.
+The ``spec`` section of a Guardrail manifest.
 
 A Guardrail protects the prompts of the LLMClients that list it in their ``spec.guardrails``.
 It checks the user's message before it is sent to the LLM (``stage: input``), the LLM's reply
@@ -115,72 +115,74 @@ def compile_flags(flags: list[str]) -> int:
 
 
 class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
-    """Smarter API Guardrail Manifest Guardrail.spec.config."""
+    """When a guardrail runs, how it detects a problem, and what it does with the text when it finds one."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".config"
 
     # --- when and what ---
     stage: Literal[tuple(SAMGuardrailStage.all())] = Field(  # type: ignore[valid-type]
         ...,
-        description=f"{class_identifier}.stage[str]: when the guardrail runs. One of: {SAMGuardrailStage.all()}.",
+        description=f"When the guardrail runs. One of: {SAMGuardrailStage.all()}.",
     )
     category: Literal[tuple(SAMGuardrailCategory.all())] = Field(  # type: ignore[valid-type]
         default=SAMGuardrailCategory.CUSTOM.value,
-        description=f"{class_identifier}.category[str]: the risk the guardrail addresses. One of: {SAMGuardrailCategory.all()}.",
+        description=f"The risk the guardrail addresses. One of: {SAMGuardrailCategory.all()}.",
     )
 
     # --- detection ---
     strategy: Literal[tuple(SAMGuardrailStrategy.all())] = Field(  # type: ignore[valid-type]
         ...,
-        description=f"{class_identifier}.strategy[str]: how the guardrail detects. One of: {SAMGuardrailStrategy.all()}.",
+        description=f"How the guardrail detects. One of: {SAMGuardrailStrategy.all()}.",
     )
     pattern: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.pattern[str]: the regex strategy's regular expression.",
+        description="The regular expression to search for. Only with the regex strategy.",
     )
     flags: Optional[list[str]] = Field(
         default_factory=lambda: ["IGNORECASE"],
-        description=f"{class_identifier}.flags[list]: the regex strategy's flags. Any of: {list(REGEX_FLAGS)}.",
+        description=f"The flags of the regular expression. Any of: {list(REGEX_FLAGS)}. Only with the regex strategy.",
     )
     keywords: Optional[list[str]] = Field(
         default_factory=list,
-        description=f"{class_identifier}.keywords[list]: the keyword strategy's words and phrases.",
+        description="The words and phrases to search for. Only with the keyword strategy.",
     )
     caseSensitive: bool = Field(
         default=False,
-        description=f"{class_identifier}.caseSensitive[bool]: whether the keyword strategy is case sensitive.",
+        description="Whether upper and lower case must match. Only with the keyword strategy.",
     )
     wholeWord: bool = Field(
         default=True,
-        description=f"{class_identifier}.wholeWord[bool]: whether the keyword strategy matches whole words only.",
+        description="Whether a keyword must match a whole word. Only with the keyword strategy.",
     )
     normalize: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.normalize[bool]: whether the regex, keyword and detector strategies also match the "
+            "Whether the regex, keyword and detector strategies also match the "
             "text as it reads with invisible characters removed, look-alike letters folded, and HTML entities, "
             "percent-encoding and base64 decoded. Defaults to true."
         ),
     )
     detectors: Optional[list[str]] = Field(
         default_factory=list,
-        description=f"{class_identifier}.detectors[list]: the detector strategy's detectors. Any of: {SAMGuardrailDetector.all()}.",
+        description=f"The built-in detectors to run. Any of: {SAMGuardrailDetector.all()}. Only with the detector strategy.",
     )
     referenceTexts: Optional[list[str]] = Field(
         default_factory=list,
-        description=f"{class_identifier}.referenceTexts[list]: the semantic strategy's examples of what to detect.",
+        description=(
+            "Examples of the text to detect, with which the text is compared by meaning. Only with the semantic "
+            "strategy."
+        ),
     )
     categories: Optional[list[str]] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.categories[list]: the moderation strategy's categories. Empty means all. "
-            f"Any of: {SAMGuardrailModerationCategory.all()}."
+            "The moderation strategy's categories. Empty means all. " f"Any of: {SAMGuardrailModerationCategory.all()}."
         ),
     )
     judgePrompt: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.judgePrompt[str]: the llm_judge strategy's prompt, with a {{text}} placeholder "
+            "The llm_judge strategy's prompt, with a {text} placeholder "
             "for the text to judge. Any other braces must be doubled, e.g. {{ and }}."
         ),
     )
@@ -189,18 +191,18 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
         ge=0.0,
         le=1.0,
         description=(
-            f"{class_identifier}.threshold[float]: the minimum confidence, from 0 to 1, at which the semantic, "
+            "The minimum confidence, from 0 to 1, at which the semantic, "
             "moderation and llm_judge strategies trigger. Defaults to 0.8."
         ),
     )
     model: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.model[str]: the model of the semantic, moderation and llm_judge strategies.",
+        description="The model of the semantic, moderation and llm_judge strategies.",
     )
     provider: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.provider[str]: the name of the Smarter LLM Provider that the semantic, moderation "
+            "The name of the Smarter LLM Provider that the semantic, moderation "
             "and llm_judge strategies call. Defaults to openai."
         ),
     )
@@ -208,50 +210,50 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
     # --- response ---
     action: Literal[tuple(SAMGuardrailAction.all())] = Field(  # type: ignore[valid-type]
         ...,
-        description=f"{class_identifier}.action[str]: what the guardrail does when it triggers. One of: {SAMGuardrailAction.all()}.",
+        description=f"What the guardrail does when it triggers. One of: {SAMGuardrailAction.all()}.",
     )
     replacement: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.replacement[str]: what redact and transform replace each match with. Defaults to "
+            "What redact and transform replace each match with. Defaults to "
             "[REDACTED], which an empty replacement also means. {label} is replaced with what matched, e.g. "
             "credit_card. For the regex strategy, transform may refer to groups, e.g. \\1."
         ),
     )
     message: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.message[str]: what block returns to the user, instead of the LLM's reply.",
+        description="The message that the user sees in place of the LLM's reply when the guardrail blocks a prompt.",
     )
     severity: int = Field(
         default=DEFAULT_SEVERITY,
         ge=1,
         le=5,
-        description=f"{class_identifier}.severity[int]: from 1 (low) to 5 (critical), for reporting and review.",
+        description="The severity of a violation, from 1 (low) to 5 (critical), for reports and reviews.",
     )
 
     # --- lifecycle ---
     mode: Literal[tuple(SAMGuardrailMode.all())] = Field(  # type: ignore[valid-type]
         default=SAMGuardrailMode.ENFORCE.value,
         description=(
-            f"{class_identifier}.mode[str]: enforce, to take the action, or monitor, to only record what the action "
-            "would have been."
+            "Whether the guardrail takes its action (enforce), or only records what the action would have been "
+            "(monitor)."
         ),
     )
     failClosed: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.failClosed[bool]: if true, block when the check itself fails, e.g. because the LLM "
-            "provider is unavailable. If false, the failure is recorded, and the prompt continues."
+            "Whether to block the prompt when the check itself fails, e.g. because the LLM provider is "
+            "unavailable. Otherwise the failure is recorded, and the prompt continues."
         ),
     )
     priority: int = Field(
         default=DEFAULT_PRIORITY,
         ge=0,
-        description=f"{class_identifier}.priority[int]: the order in which guardrails run. Lower runs first.",
+        description="The position of the guardrail in the order in which guardrails run. Lower numbers run first.",
     )
     isActive: bool = Field(
         default=True,
-        description=f"{class_identifier}.isActive[bool]: whether the guardrail runs.",
+        description="Whether the guardrail runs. An inactive guardrail is skipped.",
     )
 
     @field_validator("stage", mode="before")
@@ -486,10 +488,10 @@ class SAMGuardrailSpecConfig(AbstractSAMSpecBase):
 
 
 class SAMGuardrailSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Guardrail Manifest Guardrail.spec."""
+    """The ``spec`` of a Guardrail manifest, whose ``config`` defines the rule."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMGuardrailSpecConfig = Field(
-        ..., description=f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."
+        ..., description="When the guardrail runs, what it detects, and what it does then."
     )

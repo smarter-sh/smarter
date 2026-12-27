@@ -1,7 +1,11 @@
-"""Smarter API Manifest - Connection.metadata."""
+"""The ``metadata`` section of a connection manifest."""
 
 from smarter.apps.core.manifest.models import AbstractSAMMetadataBase
 
 
 class SAMConnectionCommonMetadata(AbstractSAMMetadataBase):
-    """Smarter API Connection Manifest - common Metadata class."""
+    """
+    The ``metadata`` of a connection.
+
+    An ApiPlugin or SqlPlugin names the connection in its ``spec.connection``.
+    """

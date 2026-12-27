@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMHostCompute.spec.
+The ``spec`` section of an LLMHostCompute manifest.
 
 An LLMHostCompute is a kind of node that LLMHosts run on, and the node group of those nodes:
 on AWS, one EKS managed node group of one instance type. Applying the manifest stores it; Smarter
@@ -60,54 +60,54 @@ class LLMHostComputeBaseModel(AbstractSAMSpecBase):
 
 
 class SAMLLMHostComputeGpu(LLMHostComputeBaseModel):
-    """Spec.node.gpu: the node's GPUs."""
+    """The GPUs of a node."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".node.gpu"
 
-    type: str = Field(..., description=f"{class_identifier}.type[str]: the GPU model, e.g. L4, A10G, H100-80GB.")
-    count: int = Field(..., ge=1, le=16, description=f"{class_identifier}.count[int]: the node's GPUs.")
-    memoryGb: int = Field(..., ge=1, description=f"{class_identifier}.memoryGb[int]: the memory of one GPU, in GB.")
+    type: str = Field(..., description="The GPU model, e.g. L4, A10G, H100-80GB.")
+    count: int = Field(..., ge=1, le=16, description="The number of GPUs of each node.")
+    memoryGb: int = Field(..., ge=1, description="The memory of one GPU, in GB.")
     resource: str = Field(
         default="nvidia.com/gpu",
-        description=f"{class_identifier}.resource[str]: the Kubernetes extended resource that advertises the GPUs.",
+        description="The Kubernetes extended resource that advertises the GPUs.",
     )
 
 
 class SAMLLMHostComputeNode(LLMHostComputeBaseModel):
-    """Spec.node: the kind of node."""
+    """The instance type of a node, and its CPUs, memory and GPUs."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".node"
 
-    instanceType: str = Field(..., description=f"{class_identifier}.instanceType[str]: e.g. g6.2xlarge.")
-    cpu: int = Field(..., ge=1, description=f"{class_identifier}.cpu[int]: the node's vCPUs.")
-    memoryGb: int = Field(..., ge=1, description=f"{class_identifier}.memoryGb[int]: the node's memory, in GiB.")
+    instanceType: str = Field(..., description="The cloud's instance type, e.g. g6.2xlarge.")
+    cpu: int = Field(..., ge=1, description="The number of vCPUs of the node.")
+    memoryGb: int = Field(..., ge=1, description="The memory of the node, in GiB.")
     gpu: Optional[SAMLLMHostComputeGpu] = Field(
-        default=None, description=f"{class_identifier}.gpu[object]: the node's GPUs. None for a CPU node."
+        default=None, description="The GPUs of the node. Omitted for a node without GPUs."
     )
     diskSizeGb: int = Field(
         default=DEFAULT_DISK_SIZE_GB,
         ge=20,
         description=(
-            f"{class_identifier}.diskSizeGb[int]: the node's root volume, for container images. Model weights "
-            "are on the LLMHosts' own volumes."
+            "The size of the node's root volume, in GiB, which holds the container images. The model weights are "
+            "on the LLMHosts' own volumes."
         ),
     )
     capacityType: str = Field(
         default="ON_DEMAND",
         pattern=r"^(ON_DEMAND|SPOT)$",
-        description=f"{class_identifier}.capacityType[str]: ON_DEMAND or SPOT.",
+        description="The purchase option of the instances: ON_DEMAND or SPOT.",
     )
     amiType: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.amiType[str]: e.g. AL2023_x86_64_NVIDIA. Defaults to the NVIDIA AMI for a GPU "
-            "node, else the standard AMI."
+            "The EKS AMI type of the node, e.g. AL2023_x86_64_NVIDIA. Defaults to the NVIDIA type for a node with"
+            " GPUs, and otherwise to the standard one."
         ),
     )
 
 
 class SAMLLMHostComputeNodeGroup(LLMHostComputeBaseModel):
-    """Spec.nodeGroup: the node group of the nodes."""
+    """The node group that Smarter creates for the nodes, and its limits."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".nodeGroup"
 
@@ -115,42 +115,45 @@ class SAMLLMHostComputeNodeGroup(LLMHostComputeBaseModel):
         default=DEFAULT_MAX_NODES,
         ge=1,
         le=MAX_NODES,
-        description=f"{class_identifier}.maxNodes[int]: the most nodes that Smarter adds to the node group.",
+        description="The largest number of nodes to which Smarter scales the node group.",
     )
     subnetIds: list[str] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.subnetIds[list]: the node group's subnets. Defaults to the platform's. One "
+            "The node group's subnets. Defaults to the platform's. One "
             "subnet keeps the nodes in one availability zone, with the LLMHosts' model volumes."
         ),
     )
 
 
 class SAMLLMHostComputeCost(LLMHostComputeBaseModel):
-    """Spec.cost: the price of one node, from which LLMHosts' costs are reported."""
+    """The price of a node, from which Smarter estimates the cost of each LLMHost."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".cost"
 
     perHour: Optional[Decimal] = Field(
         default=None,
         ge=0,
-        description=f"{class_identifier}.perHour[decimal]: the cost per hour of one node, e.g. its on-demand price.",
+        description="The price of one node per hour, e.g. its on-demand price.",
     )
-    currency: str = Field(default=DEFAULT_CURRENCY, description=f"{class_identifier}.currency[str]: e.g. USD.")
+    currency: str = Field(default=DEFAULT_CURRENCY, description="The ISO 4217 code of the price's currency, e.g. USD.")
 
 
 class SAMLLMHostComputeSpec(LLMHostComputeBaseModel, AbstractSAMOwnedSpecBase):
-    """Smarter API LLMHostCompute Manifest LLMHostCompute.spec."""
+    """The ``spec`` of an LLMHostCompute manifest: the node, its node group and its price."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    node: SAMLLMHostComputeNode = Field(..., description=f"{class_identifier}.node[object]: the kind of node.")
+    node: SAMLLMHostComputeNode = Field(
+        ..., description="The instance type of each node, and its CPUs, memory and GPUs."
+    )
     nodeGroup: SAMLLMHostComputeNodeGroup = Field(
         default_factory=SAMLLMHostComputeNodeGroup,
-        description=f"{class_identifier}.nodeGroup[object]: the node group of the nodes.",
+        description="The node group that Smarter creates for the nodes, and its limits.",
     )
     cost: SAMLLMHostComputeCost = Field(
-        default_factory=SAMLLMHostComputeCost, description=f"{class_identifier}.cost[object]: for reporting."
+        default_factory=SAMLLMHostComputeCost,
+        description="The price of a node, from which Smarter estimates the cost of each LLMHost.",
     )
 
 

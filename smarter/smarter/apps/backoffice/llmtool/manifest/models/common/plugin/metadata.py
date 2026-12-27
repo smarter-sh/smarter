@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.metadata."""
+"""The ``metadata`` section of a plugin manifest."""
 
 from pydantic import Field, field_validator
 from smarter_types import SAMPluginClasses
@@ -7,9 +7,12 @@ from smarter.apps.core.manifest.models import AbstractSAMMetadataBase
 
 
 class SAMPluginCommonMetadata(AbstractSAMMetadataBase):
-    """Smarter API Plugin Manifest - common Metadata class."""
+    """The ``metadata`` of a plugin.
 
-    pluginClass: str = Field(..., description=f"The class of the plugin. one of: {SAMPluginClasses.all()}")
+    An LLMClient lists the plugin by ``name`` in its ``spec.plugins``.
+    """
+
+    pluginClass: str = Field(..., description=f"The class of the plugin. One of: {SAMPluginClasses.all()}.")
 
     @field_validator("pluginClass")
     def validate_plugin_class(cls, v: str) -> str:

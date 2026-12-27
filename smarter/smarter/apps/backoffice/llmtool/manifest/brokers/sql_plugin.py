@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API SqlPlugin Manifest handler."""
+"""The broker of the kind SqlPlugin, which applies and describes its manifests."""
 
 from typing import TYPE_CHECKING, Optional, Type
 

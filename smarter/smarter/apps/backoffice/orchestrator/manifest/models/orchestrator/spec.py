@@ -47,13 +47,13 @@ class SAMOrchestratorHarnessRoute(BaseModel):
     utterances: list[Utterance] = Field(
         default_factory=list,
         max_length=MAX_UTTERANCES,
-        description="Example prompts that this LLMClient answers.",
+        description="Examples of the prompts that this LLMClient should answer.",
     )
     threshold: float = Field(
         default=DEFAULT_ROUTE_THRESHOLD,
         ge=0,
         le=1,
-        description="The similarity to one of the utterances that an objective must reach.",
+        description="The similarity to one of the utterances that an objective must reach, from 0 to 1.",
     )
     fallback: bool = Field(
         default=False, description="Whether this LLMClient answers the objectives that match no route."
@@ -102,16 +102,14 @@ def parse_routes(configs: Sequence[tuple[str, JsonValue]]) -> list[SAMOrchestrat
 
 
 class SAMOrchestratorHarnessConfig(BaseModel):
-    """A single LLMClient (Harness) membership within the Orchestrator.
+    """
+    One of the LLMClients of an Orchestrator, and its role.
 
-    Mirrors smarter.apps.backoffice.orchestrator.models.OrchestratorHarness. The
-    llmClientName is a reference by name, not by primary key, resolved at
-    apply time: in accountNumber's account if given, which may be another
-    account, e.g. a department's, otherwise the nearest of the owner's account
-    tree (ADR-036, ADR-037).
+    ``llmClientName`` is resolved when the manifest is applied: in the account of ``accountNumber`` if it is given,
+    and otherwise to the nearest LLMClient of that name in the owner's account tree (ADR-036, ADR-037).
     """
 
-    llmClientName: str = Field(description="Name of an existing LLMClient to attach as a Harness.")
+    llmClientName: str = Field(description="The name of the LLMClient.")
     accountNumber: Optional[str] = Field(
         default=None,
         description=(
@@ -126,15 +124,20 @@ class SAMOrchestratorHarnessConfig(BaseModel):
             "or tool_caller. The supervisor strategy needs a planner, and the router strategy a router."
         ),
     )
-    executionOrder: int = Field(default=0, ge=0, description="Relative ordering for sequential/supervisor strategies.")
-    isActive: bool = Field(
-        default=True, description="Whether this LLMClient's membership in the Orchestrator is active."
+    executionOrder: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "The position of the LLMClient in the order in which they run. Used by the sequential and supervisor "
+            "strategies."
+        ),
     )
+    isActive: bool = Field(default=True, description="Whether the LLMClient takes part. An inactive one is skipped.")
     config: SmarterDictType = Field(
         default_factory=dict,
         description=(
-            "Per-membership overrides (e.g. temperature, system prompt fragment, tool allowlist). In the "
-            "semantic_router strategy, it is also the LLMClient's route: utterances, a list of example prompts that "
+            "Settings that apply to the LLMClient only in this Orchestrator, e.g. its temperature. In the "
+            "semantic_router strategy, they include the LLMClient's route: utterances, a list of example prompts that "
             "it answers; threshold, the similarity to one of them that an objective must reach, from 0 to 1, "
             f"{DEFAULT_ROUTE_THRESHOLD} by default; and fallback, true for the one LLMClient that answers the "
             "objectives that match no route."
@@ -146,11 +149,11 @@ class SAMOrchestratorHarnessConfig(BaseModel):
 
 
 class SAMOrchestratorSpecConfig(BaseModel):
-    """Spec block for an Orchestrator SAM manifest.
+    """
+    The LLMClients of an Orchestrator, and the strategy that coordinates them.
 
-    Mirrors smarter.apps.backoffice.orchestrator.models.Orchestrator. Consumed by the
-    manifest controller to create/update the corresponding Orchestrator
-    model instance and its OrchestratorHarness memberships.
+    Some strategies require particular roles: ``supervisor`` a planner, and ``router`` a router. ``voting`` and
+    ``debate`` require at least two LLMClients.
     """
 
     strategy: OrchestrationStrategy = Field(
@@ -162,12 +165,14 @@ class SAMOrchestratorSpecConfig(BaseModel):
             "harnesses."
         ),
     )
-    maxIterations: int = Field(default=10, ge=1, description="Upper bound on orchestration loop iterations.")
-    isActive: bool = Field(default=True, description="Whether the Orchestrator is active.")
+    maxIterations: int = Field(
+        default=10, ge=1, description="The largest number of iterations before the Orchestrator stops."
+    )
+    isActive: bool = Field(default=True, description="Whether the Orchestrator can be run.")
     harnesses: list[SAMOrchestratorHarnessConfig] = Field(
         ...,
         min_length=1,
-        description="LLMClients (Harnesses) that participate in this Orchestrator.",
+        description="The LLMClients that work together, and the role of each.",
     )
 
     @field_validator("harnesses")
@@ -218,12 +223,12 @@ class SAMOrchestratorSpecConfig(BaseModel):
 
 
 class SAMOrchestratorSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Orchestrator Manifest Orchestrator.spec."""
+    """The ``spec`` of an Orchestrator manifest, whose ``config`` lists the LLMClients and their strategy."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMOrchestratorSpecConfig = Field(
-        ..., description=f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."
+        ..., description="The LLMClients that work together, and the strategy that coordinates them."
     )
 
 

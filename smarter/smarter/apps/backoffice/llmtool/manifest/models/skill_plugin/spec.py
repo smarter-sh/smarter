@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - SkillPlugin.spec.
+The ``spec`` section of a SkillPlugin manifest.
 
 A SkillPlugin's ``spec.skillData`` contains an Agent Skill, either verbatim or by reference.
 
@@ -70,14 +70,14 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class SkillSource(SmarterBasePydanticModel):
-    """Smarter API - SkillPlugin.spec.skillData.source: the remote location of a skill."""
+    """The URL from which Smarter downloads a skill."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source"
 
     url: str = Field(
         ...,
         description=(
-            f"{class_identifier}.url[str]: the https URL of the skill. Either a GitHub URL of a skill directory "
+            "The https URL of the skill. Either a GitHub URL of a skill directory "
             "(e.g. https://github.com/anthropics/skills/tree/main/skills/pdf) or of a SKILL.md file, or any https "
             "URL of a SKILL.md file. The skill and its bundled files are retrieved when the manifest is applied."
         ),
@@ -101,7 +101,7 @@ class SkillSource(SmarterBasePydanticModel):
 
 class SkillData(SmarterBasePydanticModel):
     """
-    Smarter API - SkillPlugin.spec.skillData: an Agent Skill.
+    An Agent Skill, either written in the manifest or downloaded from a URL.
 
     Exactly one of ``skill`` or ``source`` is required.
     """
@@ -111,19 +111,19 @@ class SkillData(SmarterBasePydanticModel):
     skill: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.skill[str]: the verbatim contents of a SKILL.md file: YAML frontmatter, "
+            "The verbatim contents of a SKILL.md file: YAML frontmatter, "
             "containing at least 'name' and 'description', followed by Markdown instructions. Use a YAML literal "
             "block scalar (|) to preserve the Markdown exactly. See https://agentskills.io/specification"
         ),
     )
     source: Optional[SkillSource] = Field(
         default=None,
-        description=f"{class_identifier}.source[obj]: the remote location of the skill, in lieu of 'skill'.",
+        description="The URL from which Smarter downloads the skill. Give either source or skill.",
     )
     resources: Optional[dict[str, Optional[str]]] = Field(
         default=None,
         description=(
-            f"{class_identifier}.resources[obj]: the skill's bundled files, e.g. references/, scripts/ and assets/, "
+            "The skill's bundled files, e.g. references/, scripts/ and assets/, "
             "keyed by their path relative to the skill root, as SKILL.md refers to them. Only valid with 'skill'."
         ),
     )
@@ -153,11 +153,11 @@ class SkillData(SmarterBasePydanticModel):
 
 
 class SAMSkillPluginSpec(SAMPluginCommonSpec):
-    """Smarter API Manifest - SkillPlugin.spec."""
+    """The ``spec`` of a SkillPlugin manifest: the plugin fields, and the skill."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     skillData: SkillData = Field(
         ...,
-        description=f"{class_identifier}.skillData[obj]: the Agent Skill that the {MANIFEST_KIND} provides to the LLM.",
+        description=f"The Agent Skill that the {MANIFEST_KIND} provides to the LLM.",
     )

@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API ApiPlugin Manifest handler."""
+"""The broker of the kind ApiPlugin, which applies and describes its manifests."""
 
 from typing import TYPE_CHECKING, Optional, Type
 

@@ -1,15 +1,15 @@
 {
   "$defs": {
     "SAMDependency": {
-      "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
+      "description": "A reference to a dependent resource, in the ``status.dependencies`` of a manifest.\n\nA resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if\nthe LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``\nreturns the Guardrail with the dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. To delete the Guardrail,\nfirst remove it from the LLMClient's manifest, or delete the LLMClient.\n\nThe list contains only the resources that the caller may read. A deletion can therefore fail although the list is\nempty, because a resource in another account refers to this one.\n\n**Fields**\n\n- ``kind``: the dependent resource's SAM kind.\n- ``name``: the dependent resource's name.",
       "properties": {
         "kind": {
-          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "description": "The dependent resource's SAM kind, e.g. LLMClient. Read only.",
           "title": "Kind",
           "type": "string"
         },
         "name": {
-          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "description": "The dependent resource's name, e.g. support_bot. Read only.",
           "title": "Name",
           "type": "string"
         }
@@ -22,15 +22,15 @@
       "type": "object"
     },
     "SAMLLMClientCustomDomain": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.customDomain.",
+      "description": "The custom domain on which an LLMClient is served.",
       "properties": {
         "aws_hosted_zone_id": {
-          "description": "LLMClient.spec.configuration.customDomain.aws_hosted_zone_id[str]. Required. The AWS hosted zone ID for this domain name. Example: Z08678681MEAGNEVHT5I8",
+          "description": "The id of the domain's AWS Route53 hosted zone, e.g. Z0123456789ABCDEFGHIJ.",
           "title": "Aws Hosted Zone Id",
           "type": "string"
         },
         "domain_name": {
-          "description": "LLMClient.spec.configuration.customDomain.domain_name[str]. Required. The domain name. Example: example.com",
+          "description": "The domain name, e.g. example.com.",
           "title": "Domain Name",
           "type": "string"
         }
@@ -43,7 +43,7 @@
       "type": "object"
     },
     "SAMLLMClientMetadata": {
-      "description": "Smarter API LLMClient Manifest - Metadata class.",
+      "description": "The ``metadata`` of an LLMClient.\n\nIts ``name`` is part of the URL at which the LLMClient is deployed.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -75,11 +75,11 @@
               "type": "null"
             }
           ],
-          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "description": "The purpose of the resource, in fewer than 255 characters.",
           "title": "Description"
         },
         "name": {
-          "description": "The camelCase name of the manifest resource",
+          "description": "The name of the resource, in snake case, e.g. support_bot. At most 50 characters.",
           "title": "Name",
           "type": "string"
         },
@@ -95,7 +95,7 @@
               "type": "null"
             }
           ],
-          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "description": "Labels for categorizing and finding resources. Example: ['support', 'english'].",
           "title": "Tags"
         },
         "version": {
@@ -107,7 +107,7 @@
               "type": "null"
             }
           ],
-          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "description": "The author's own version of the manifest, as a semantic version, e.g. 0.1.0.",
           "title": "Version"
         }
       },
@@ -120,7 +120,7 @@
       "type": "object"
     },
     "SAMLLMClientSpec": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.",
+      "description": "The ``spec`` of an LLMClient manifest: its settings, and the tools and guardrails that it uses.",
       "properties": {
         "apiKey": {
           "anyOf": [
@@ -132,12 +132,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.apiKey[str]. Optional. The name of the API key that this llmclient uses for authentication. Example: 'my_api_key'. API keys are only necessary for llmclients that are not public facing. This is the name of the API key that is used to authenticate the llmclient with the Smarter API. API keys are issued by an administrator of the Smarter installation and are used to authenticate the llmclient with the Smarter API.",
+          "description": "The name of the API key that this llmclient uses for authentication. Example: 'my_api_key'. API keys are only necessary for llmclients that are not public facing. This is the name of the API key that is used to authenticate the llmclient with the Smarter API. API keys are issued by an administrator of the Smarter installation and are used to authenticate the llmclient with the Smarter API.",
           "title": "Apikey"
         },
         "config": {
           "$ref": "#/$defs/SAMLLMClientSpecConfig",
-          "description": "LLMClient.spec.config[object]. The configuration for the LLMClient."
+          "description": "The LLMClient's prompt, look, authentication and optional features."
         },
         "extensions": {
           "anyOf": [
@@ -152,7 +152,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.extensions[list]. Optional. The slugs of the Extensions whose tools the LLMClient offers the LLM. Example: ['weather', 'calculator']. Extensions are Python packages that a platform administrator installs; each must be installed, enabled and available to your account. See https://docs.smarter.sh/ for more information.",
+          "description": "The slugs of the Extensions whose tools the LLMClient offers the LLM. Example: ['weather', 'calculator']. Extensions are Python packages that a platform administrator installs; each must be installed, enabled and available to your account. See https://docs.smarter.sh/ for more information.",
           "title": "Extensions"
         },
         "guardrails": {
@@ -168,7 +168,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.guardrails[list]. Optional. The names of the Guardrails that protect the LLMClient's prompts. Example: ['pii_redaction_input', 'prompt_injection_keyword_input']. Each must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. Input guardrails run on the user's message before it is sent to the LLM, and output guardrails on the LLM's reply before it is returned to the user, in order of their priority. Experimental.",
+          "description": "The names of the Guardrails that protect the LLMClient's prompts. Example: ['pii_redaction_input', 'prompt_injection_keyword_input']. Each must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. Input guardrails run on the user's message before it is sent to the LLM, and output guardrails on the LLM's reply before it is returned to the user, in order of their priority. Experimental.",
           "title": "Guardrails"
         },
         "mcpClients": {
@@ -184,7 +184,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.mcpClients[list]. Optional. The names of the MCPClients whose MCP servers' tools the LLMClient offers the LLM. Example: ['deepwiki']. Each must be an MCPClient that you own, or that is shared with you. Experimental.",
+          "description": "The names of the MCPClients whose MCP servers' tools the LLMClient offers the LLM. Example: ['deepwiki']. Each must be an MCPClient that you own, or that is shared with you. Experimental.",
           "title": "Mcpclients"
         },
         "plugins": {
@@ -200,7 +200,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.plugins[list]. Optional. The names of existing plugins (Plugin, ApiPlugin, SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the LLMClient offers the LLM. Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
+          "description": "The names of existing plugins (Plugin, ApiPlugin, SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the LLMClient offers the LLM. Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
           "title": "Plugins"
         },
         "sharing": {
@@ -233,7 +233,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.vectorsearches[list]. Optional. The names of the Vectorsearches that the LLMClient offers the LLM, each as a tool that searches the documents of its Vectorstore. Example: ['stackademy_handbook']. Each must be a Vectorsearch that you own, or that is shared with you. The LLM calls one with a search query of its own, and answers from the passages that it returns.",
+          "description": "The names of the Vectorsearches that the LLMClient offers the LLM, each as a tool that searches the documents of its Vectorstore. Example: ['stackademy_handbook']. Each must be a Vectorsearch that you own, or that is shared with you. The LLM calls one with a search query of its own, and answers from the passages that it returns.",
           "title": "Vectorsearches"
         }
       },
@@ -244,7 +244,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfig": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
+      "description": "The settings of an LLMClient.\n\n``prompt``, which is required, configures the LLMClient. The rest is optional: ``styles`` is the look of its chat,\n``authentication`` how it recognizes the users of the application that embeds it, and ``feedback`` how people say\nwhether they like its answers, ``interview`` the survey or quiz that starts each chat, ``experiment`` an A/B\ntest of its prompt settings, and ``profile`` the profiles of its visitors' tastes, learned from their likes.\n\nManifests written before the split have their settings directly in ``spec.config``. Apply\nrejects them, with an error that says where each setting belongs now. See\n:meth:`smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.raise_for_unknown_keys`.",
       "properties": {
         "actions": {
           "anyOf": [
@@ -256,7 +256,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.actions[object]. Optional. Things that the LLM may do outside the chat, through the channels that the platform's operator set up, e.g. send an email to the addresses that the manifest gives. The LLM writes only what each one says. Without it, the LLM takes no actions."
+          "description": "Things that the LLM may do outside the chat, through the channels that the platform's operator set up, e.g. send an email to the addresses that the manifest gives. The LLM writes only what each one says. Without it, the LLM takes no actions."
         },
         "agents": {
           "anyOf": [
@@ -268,7 +268,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.agents[object]. Optional. Other LLMClients that the LLM may ask a question, each as a tool, e.g. a department's assistant. Each answers as its owner, with its own tools, guardrails and budgets, and is charged for its answer. Without it, the LLM asks no other LLMClient."
+          "description": "Other LLMClients that the LLM may ask a question, each as a tool, e.g. a department's assistant. Each answers as its owner, with its own tools, guardrails and budgets, and is charged for its answer. Without it, the LLM asks no other LLMClient."
         },
         "approval": {
           "anyOf": [
@@ -280,7 +280,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.approval[object]. Optional. Tool calls that an approver of the account must allow before they run, and who the approvers are. The prompt waits for the decision, and finishes when it comes. Without it, the account's admins approve the calls that the tools' own resources require them to."
+          "description": "Tool calls that an approver of the account must allow before they run, and who the approvers are. The prompt waits for the decision, and finishes when it comes. Without it, the account's admins approve the calls that the tools' own resources require them to."
         },
         "authentication": {
           "anyOf": [
@@ -292,7 +292,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.authentication[object]. Optional. How the deployed LLMClient recognizes the users of the application that embeds its chat, so that each has chat sessions of their own. Without it, every chat session is anonymous."
+          "description": "How the deployed LLMClient recognizes the users of the application that embeds its chat, so that each has chat sessions of their own. Without it, every chat session is anonymous."
         },
         "compaction": {
           "anyOf": [
@@ -304,7 +304,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.compaction[object]. Optional. How a long conversation is kept within what the LLM may read: the results of old tool calls are cleared, then the older turns are summarized, and the requests send the summary in their place, with the latest turns word for word. Without it, compaction is on, with its defaults and the platform's budget of tokens."
+          "description": "How a long conversation is kept within what the LLM may read: the results of old tool calls are cleared, then the older turns are summarized, and the requests send the summary in their place, with the latest turns word for word. Without it, compaction is on, with its defaults and the platform's budget of tokens."
         },
         "experiment": {
           "anyOf": [
@@ -316,7 +316,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.experiment[object]. Optional. An A/B test of the LLMClient: its prompt settings, the control, against variants that change some of them, side by side or split between chat sessions. Smarter reports which people liked better, and never applies the winner itself."
+          "description": "An A/B test of the LLMClient: its prompt settings, the control, against variants that change some of them, side by side or split between chat sessions. Smarter reports which people liked better, and never applies the winner itself."
         },
         "feedback": {
           "anyOf": [
@@ -328,7 +328,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.feedback[object]. Optional. How the people who chat with the LLMClient say whether they like an answer. Without it, the chat doesn't ask."
+          "description": "How the people who chat with the LLMClient say whether they like an answer. Without it, the chat doesn't ask."
         },
         "interview": {
           "anyOf": [
@@ -340,7 +340,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.interview[str]. Optional. The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
+          "description": "The name of an Interview, a survey or a quiz, that the chat holds with each person before it chats freely. Smarter asks its steps, and the LLM chats once it is over.",
           "title": "Interview"
         },
         "media": {
@@ -353,7 +353,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.media[object]. Optional. Images, speech, transcription and attachments: lets the LLM create or edit an image and read a text aloud, and adds a microphone and file attachments to the chat. The manifest chooses each one's settings. Without it, the LLM makes no media, and the chat takes no recordings or files."
+          "description": "Images, speech, transcription and attachments: lets the LLM create or edit an image and read a text aloud, and adds a microphone and file attachments to the chat. The manifest chooses each one's settings. Without it, the LLM makes no media, and the chat takes no recordings or files."
         },
         "memory": {
           "anyOf": [
@@ -365,7 +365,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.memory[object]. Optional. Facts that a visitor tells the LLMClient, which it remembers in their later chat sessions. Only visitors whose page says that they agreed to it are remembered. Without it, Smarter remembers nothing between chat sessions."
+          "description": "Facts that a visitor tells the LLMClient, which it remembers in their later chat sessions. Only visitors whose page says that they agreed to it are remembered. Without it, Smarter remembers nothing between chat sessions."
         },
         "profile": {
           "anyOf": [
@@ -377,11 +377,11 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.profile[object]. Optional. A profile of each visitor's tastes, learned from their likes and dislikes, that the LLMClient uses to choose what it shows them next. Only visitors whose page says that they agreed to it are profiled. Without it, Smarter keeps no profiles."
+          "description": "A profile of each visitor's tastes, learned from their likes and dislikes, that the LLMClient uses to choose what it shows them next. Only visitors whose page says that they agreed to it are profiled. Without it, Smarter keeps no profiles."
         },
         "prompt": {
           "$ref": "#/$defs/SAMLLMClientSpecConfigPrompt",
-          "description": "LLMClient.spec.configuration.prompt[object]. Required. The LLMClient's LLM provider, model and system prompt, the text of its chat, and where it is published."
+          "description": "The LLMClient's LLM provider, model and system prompt, the text of its chat, and where it is published."
         },
         "styles": {
           "anyOf": [
@@ -393,7 +393,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.styles[object]. Optional. The look of the LLMClient's chat, in the Smarter workbench and on every page that embeds it: its logo, background image, fonts and colors. See https://docs.smarter.sh/smarter-resources/llmclient/styles.html"
+          "description": "The look of the LLMClient's chat, in the Smarter workbench and on every page that embeds it: its logo, background image, fonts and colors. See https://docs.smarter.sh/smarter-resources/llmclient/styles.html"
         }
       },
       "required": [
@@ -403,7 +403,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigActions": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.\n\nExample::\n\n    actions:\n      email:\n        to:\n          - registrar@example.com\n        subjectPrefix: \"[Stackademy]\"\n      slack:\n        channel: registrar\n      maxPerConversation: 3",
+      "description": "The actions that the LLM may take on its own: sending an email, or posting to Slack.\n\nExample::\n\n    actions:\n      email:\n        to:\n          - registrar@example.com\n        subjectPrefix: \"[Stackademy]\"\n      slack:\n        channel: registrar\n      maxPerConversation: 3",
       "properties": {
         "email": {
           "anyOf": [
@@ -415,11 +415,11 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.actions.email[object]. Optional. Lets the LLM send an email, whose subject and text it writes, to the addresses that the manifest gives, through the platform's email service."
+          "description": "Lets the LLM send an email, whose subject and text it writes, to the addresses that the manifest gives, through the platform's email service."
         },
         "maxPerConversation": {
           "default": 3,
-          "description": "LLMClient.spec.config.actions.maxPerConversation[int]. Optional. How many actions the LLM may take in one conversation, of every kind together. A call past it is refused. 3 by default, at most 20. Example: 1.",
+          "description": "How many actions the LLM may take in one conversation, of every kind together. A call past it is refused. 3 by default, at most 20. Example: 1.",
           "maximum": 20,
           "minimum": 1,
           "title": "Maxperconversation",
@@ -435,24 +435,24 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.actions.slack[object]. Optional. Lets the LLM post a message, whose text it writes, to the Slack channel that the manifest gives, one of those that the platform's operator allows."
+          "description": "Lets the LLM post a message, whose text it writes, to the Slack channel that the manifest gives, one of those that the platform's operator allows."
         }
       },
       "title": "SAMLLMClientSpecConfigActions",
       "type": "object"
     },
     "SAMLLMClientSpecConfigActionsEmail": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.email.\n\nExample::\n\n    email:\n      to:\n        - registrar@example.com\n      subjectPrefix: \"[Stackademy]\"",
+      "description": "The recipients of the emails that the LLM may send.\n\nExample::\n\n    email:\n      to:\n        - registrar@example.com\n      subjectPrefix: \"[Stackademy]\"",
       "properties": {
         "subjectPrefix": {
           "default": "",
-          "description": "LLMClient.spec.config.actions.email.subjectPrefix[str]. Optional. Text that starts the subject of every email, before the LLM's, at most 60 characters. Example: '[Stackademy]'.",
+          "description": "Text that starts the subject of every email, before the LLM's, at most 60 characters. Example: '[Stackademy]'.",
           "maxLength": 60,
           "title": "Subjectprefix",
           "type": "string"
         },
         "to": {
-          "description": "LLMClient.spec.config.actions.email.to[list]. Required. The addresses that every email goes to. The LLM can't change them. Example: ['registrar@example.com'].",
+          "description": "The addresses that every email goes to. The LLM can't change them. Example: ['registrar@example.com'].",
           "items": {
             "format": "email",
             "type": "string"
@@ -469,10 +469,10 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigActionsSlack": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.actions.slack.\n\nThe channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, which the operator lists:\nthe bot token is the platform's, so a manifest can't choose where it posts.\n\nExample::\n\n    slack:\n      channel: registrar",
+      "description": "The Slack channel to which the LLM may post.\n\nThe channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, which the operator lists:\nthe bot token is the platform's, so a manifest can't choose where it posts.\n\nExample::\n\n    slack:\n      channel: registrar",
       "properties": {
         "channel": {
-          "description": "LLMClient.spec.config.actions.slack.channel[str]. Required. The Slack channel, by name, with or without its #, that every message goes to. It must be one of the channels that the platform's operator allows. The LLM can't change it. Example: 'registrar'.",
+          "description": "The Slack channel, by name, with or without its #, that every message goes to. It must be one of the channels that the platform's operator allows. The LLM can't change it. Example: 'registrar'.",
           "maxLength": 80,
           "minLength": 1,
           "title": "Channel",
@@ -486,10 +486,10 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigAgents": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.agents.\n\nExample::\n\n    agents:\n      llmClients:\n        - name: stackademy_registrar\n      maxPerConversation: 3",
+      "description": "The LLMClients that this one can call as tools, and how often.\n\nExample::\n\n    agents:\n      llmClients:\n        - name: stackademy_registrar\n      maxPerConversation: 3",
       "properties": {
         "llmClients": {
-          "description": "LLMClient.spec.config.agents.llmClients[list]. Required. The LLMClients that the LLM may ask, each as a tool, at most 10. Each answers with its own tools, guardrails and budgets, and is charged for its answer.",
+          "description": "The LLMClients that the LLM may ask, each as a tool, at most 10. Each answers with its own tools, guardrails and budgets, and is charged for its answer.",
           "items": {
             "$ref": "#/$defs/SAMLLMClientSpecConfigAgentsLLMClient"
           },
@@ -500,7 +500,7 @@
         },
         "maxPerConversation": {
           "default": 3,
-          "description": "LLMClient.spec.config.agents.maxPerConversation[int]. Optional. How many questions the LLM may ask the LLMClients in one conversation, all of them together. A question past it is refused. 3 by default, at most 20. Example: 5.",
+          "description": "How many questions the LLM may ask the LLMClients in one conversation, all of them together. A question past it is refused. 3 by default, at most 20. Example: 5.",
           "maximum": 20,
           "minimum": 1,
           "title": "Maxperconversation",
@@ -514,7 +514,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigAgentsLLMClient": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.agents.llmClients[].\n\nExample::\n\n    - name: stackademy_registrar\n      description: Knows the course catalog, and which courses have seats left.",
+      "description": "Another LLMClient, which this one can call as a tool.\n\nExample::\n\n    - name: stackademy_registrar\n      description: Knows the course catalog, and which courses have seats left.",
       "properties": {
         "accountNumber": {
           "anyOf": [
@@ -526,7 +526,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.agents.llmClients.accountNumber[str]. Optional. The account that the LLMClient belongs to, e.g. a department's, which this LLMClient's owner must be able to read. Example: '2718-2818-0002'.",
+          "description": "The account that the LLMClient belongs to, e.g. a department's, which this LLMClient's owner must be able to read. Example: '2718-2818-0002'.",
           "title": "Accountnumber"
         },
         "description": {
@@ -540,11 +540,11 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.agents.llmClients.description[str]. Optional. What the LLM reads about the LLMClient, to decide when to ask it. The LLMClient's own description by default. Example: 'Knows which courses have seats left.'",
+          "description": "What the LLM reads about the LLMClient, to decide when to ask it. The LLMClient's own description by default. Example: 'Knows which courses have seats left.'",
           "title": "Description"
         },
         "name": {
-          "description": "LLMClient.spec.config.agents.llmClients.name[str]. Required. The name of the LLMClient that the LLM may ask. Without accountNumber, the nearest LLMClient of that name in the owner's account tree. Example: 'stackademy_registrar'.",
+          "description": "The name of the LLMClient that the LLM may ask. Without accountNumber, the nearest LLMClient of that name in the owner's account tree. Example: 'stackademy_registrar'.",
           "minLength": 1,
           "title": "Name",
           "type": "string"
@@ -557,10 +557,10 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigApproval": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.approval.\n\nExample::\n\n    approval:\n      tools:\n        - issue_refund\n        - send_*\n      approvers:\n        - jane_doe\n      expiresAfterHours: 24",
+      "description": "The tool calls that wait for a person's approval, and who can give it.\n\nExample::\n\n    approval:\n      tools:\n        - issue_refund\n        - send_*\n      approvers:\n        - jane_doe\n      expiresAfterHours: 24",
       "properties": {
         "approvers": {
-          "description": "LLMClient.spec.config.approval.approvers[list]. Optional. The usernames of the users of the LLMClient's account who may approve or deny its calls. Without them, the account's admins may. Nobody approves their own request. Example: ['jane_doe'].",
+          "description": "The usernames of the users of the LLMClient's account who may approve or deny its calls. Without them, the account's admins may. Nobody approves their own request. Example: ['jane_doe'].",
           "items": {
             "type": "string"
           },
@@ -569,14 +569,14 @@
         },
         "expiresAfterHours": {
           "default": 24,
-          "description": "LLMClient.spec.config.approval.expiresAfterHours[int]. Optional. How long a request waits for an approver before it expires, and its call is denied. 24 by default, at most 720. Example: 4.",
+          "description": "How long a request waits for an approver before it expires, and its call is denied. 24 by default, at most 720. Example: 4.",
           "maximum": 720,
           "minimum": 1,
           "title": "Expiresafterhours",
           "type": "integer"
         },
         "tools": {
-          "description": "LLMClient.spec.config.approval.tools[list]. Optional. Glob patterns of the names of the tools whose every call waits for an approver, whatever resource offers them: a plugin's name, an Extension's or an MCP server's tool. Example: ['issue_refund', 'send_*'].",
+          "description": "Glob patterns of the names of the tools whose every call waits for an approver, whatever resource offers them: a plugin's name, an Extension's or an MCP server's tool. Example: ['issue_refund', 'send_*'].",
           "items": {
             "type": "string"
           },
@@ -588,7 +588,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigAuthentication": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.authentication.\n\nExample::\n\n    authentication:\n      mode: optional\n      secret: my_chat_signing_secret\n\nor, with an identity provider::\n\n    authentication:\n      mode: required\n      issuer: https://login.example.com/\n      audience: my-application",
+      "description": "How an LLMClient identifies the people who chat with it.\n\nExample::\n\n    authentication:\n      mode: optional\n      secret: my_chat_signing_secret\n\nor, with an identity provider::\n\n    authentication:\n      mode: required\n      issuer: https://login.example.com/\n      audience: my-application",
       "properties": {
         "audience": {
           "anyOf": [
@@ -600,7 +600,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.authentication.audience[str]. Optional. The audience of your users' tokens, their aud claim, e.g. your application's client id with the identity provider. A token for anyone else is refused. Required with issuer. Example: my-application.",
+          "description": "The audience of your users' tokens, their aud claim, e.g. your application's client id with the identity provider. A token for anyone else is refused. Required with issuer. Example: my-application.",
           "title": "Audience"
         },
         "issuer": {
@@ -613,12 +613,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.authentication.issuer[str]. Optional. The https url of the identity provider that issues your users' tokens, exactly as it is in their iss claim. Smarter reads the provider's public keys from its OpenID Connect configuration. Requires audience. Example: https://login.example.com/.",
+          "description": "The https url of the identity provider that issues your users' tokens, exactly as it is in their iss claim. Smarter reads the provider's public keys from its OpenID Connect configuration. Requires audience. Example: https://login.example.com/.",
           "title": "Issuer"
         },
         "mode": {
           "default": "anonymous",
-          "description": "LLMClient.spec.config.authentication.mode[str]. Optional. anonymous, the default: every chat session is anonymous. optional: a session is authenticated if the page that embeds the chat says who its user is, and anonymous otherwise. required: the chat answers only users whom the page identifies. Example: optional.",
+          "description": "How the chat treats people who are not signed in. anonymous, the default: every chat session is anonymous. optional: a session is authenticated if the page that embeds the chat says who its user is, and anonymous otherwise. required: the chat answers only users whom the page identifies. Example: optional.",
           "enum": [
             "anonymous",
             "optional",
@@ -637,7 +637,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.authentication.secret[str]. Optional. The name of the Secret that your application's backend signs its users' tokens with, with the HS256 algorithm. Its value is at least 32 characters. Set either secret or issuer, unless mode is anonymous. Example: my_chat_signing_secret.",
+          "description": "The name of the Secret that your application's backend signs its users' tokens with, with the HS256 algorithm. Its value is at least 32 characters. Set either secret or issuer, unless mode is anonymous. Example: my_chat_signing_secret.",
           "title": "Secret"
         }
       },
@@ -645,17 +645,17 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigCompaction": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.compaction.\n\nExample::\n\n    compaction:\n      maxContextTokens: 64000\n      threshold: 0.8\n      keepRecentTurns: 2\n      model: gpt-5-mini\n      instructions: Keep every course code and price that the student asked about.",
+      "description": "When the earlier turns of a long conversation are summarized, and by which model.\n\nExample::\n\n    compaction:\n      maxContextTokens: 64000\n      threshold: 0.8\n      keepRecentTurns: 2\n      model: gpt-5-mini\n      instructions: Keep every course code and price that the student asked about.",
       "properties": {
         "clearToolResults": {
           "default": true,
-          "description": "LLMClient.spec.config.compaction.clearToolResults[bool]. Optional. Clears the results of old tool calls before anything is summarized: the LLM reads that the result was cleared, and may call the tool again. False keeps them until their turns are summarized. True by default. Example: false.",
+          "description": "Clears the results of old tool calls before anything is summarized: the LLM reads that the result was cleared, and may call the tool again. False keeps them until their turns are summarized. True by default. Example: false.",
           "title": "Cleartoolresults",
           "type": "boolean"
         },
         "enabled": {
           "default": true,
-          "description": "LLMClient.spec.config.compaction.enabled[bool]. Optional. Compacts a long conversation before it passes the budget: the results of old tool calls are cleared, then the older turns are summarized. False cuts the oldest turns instead, without a summary. True by default. Example: false.",
+          "description": "Compacts a long conversation before it passes the budget: the results of old tool calls are cleared, then the older turns are summarized. False cuts the oldest turns instead, without a summary. True by default. Example: false.",
           "title": "Enabled",
           "type": "boolean"
         },
@@ -671,12 +671,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.compaction.instructions[str]. Optional. What the summaries must keep, in addition to what every summary keeps: the person's goals, the facts and numbers they gave, the decisions, and what is still open. Example: 'Keep every course code and price that the student asked about.'",
+          "description": "What the summaries must keep, in addition to what every summary keeps: the person's goals, the facts and numbers they gave, the decisions, and what is still open. Example: 'Keep every course code and price that the student asked about.'",
           "title": "Instructions"
         },
         "keepRecentTurns": {
           "default": 2,
-          "description": "LLMClient.spec.config.compaction.keepRecentTurns[int]. Optional. How many of the latest turns (a person's message, and everything that answers it) a compaction keeps word for word, with their tool results. Fewer are kept when they alone pass the budget. 2 by default, at most 20. Example: 3.",
+          "description": "How many of the latest turns (a person's message, and everything that answers it) a compaction keeps word for word, with their tool results. Fewer are kept when they alone pass the budget. 2 by default, at most 20. Example: 3.",
           "maximum": 20,
           "minimum": 1,
           "title": "Keeprecentturns",
@@ -694,7 +694,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.compaction.maxContextTokens[int]. Optional. The most tokens of the conversation that one request sends the LLM. More keeps more of a long chat word for word, and costs more per prompt. The model's context window, less its answer's tokens, is the most that it can be. The platform's SMARTER_LLM_MAX_CONTEXT_TOKENS by default. At least 2000. Example: 64000.",
+          "description": "The most tokens of the conversation that one request sends the LLM. More keeps more of a long chat word for word, and costs more per prompt. The model's context window, less its answer's tokens, is the most that it can be. The platform's SMARTER_LLM_MAX_CONTEXT_TOKENS by default. At least 2000. Example: 64000.",
           "title": "Maxcontexttokens"
         },
         "model": {
@@ -709,12 +709,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.compaction.model[str]. Optional. The model that writes the summaries, one of the LLMClient's Provider's models, e.g. a smaller and cheaper one. The LLMClient's own model by default. Example: 'gpt-5-mini'.",
+          "description": "The model that writes the summaries, one of the LLMClient's Provider's models, e.g. a smaller and cheaper one. The LLMClient's own model by default. Example: 'gpt-5-mini'.",
           "title": "Model"
         },
         "threshold": {
           "default": 0.8,
-          "description": "LLMClient.spec.config.compaction.threshold[float]. Optional. The share of maxContextTokens at which the conversation is compacted. 0.8 by default, from 0.5 to 0.95. Example: 0.75.",
+          "description": "The share of maxContextTokens at which the conversation is compacted. 0.8 by default, from 0.5 to 0.95. Example: 0.75.",
           "maximum": 0.95,
           "minimum": 0.5,
           "title": "Threshold",
@@ -725,10 +725,10 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigExperiment": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.\n\nExample::\n\n    experiment:\n      name: luna_vs_sol\n      mode: split\n      variants:\n        - name: b\n          weight: 50\n          prompt:\n            defaultModel: gpt-6-sol\n            defaultTemperature: 0.3",
+      "description": "An A/B test, which compares variants of the LLMClient's prompt settings.\n\nExample::\n\n    experiment:\n      name: luna_vs_sol\n      mode: split\n      variants:\n        - name: b\n          weight: 50\n          prompt:\n            defaultModel: gpt-6-sol\n            defaultTemperature: 0.3",
       "properties": {
         "mode": {
-          "description": "LLMClient.spec.config.experiment.mode[str]. Required. 'sideBySide': a share of the person's messages get two answers, the control's and a variant's, unnamed and in random order, and the person picks the better one. 'split': each new chat session is answered by the control or one variant, chosen by the variants' weights, and keeps it.",
+          "description": "'sideBySide': a share of the person's messages get two answers, the control's and a variant's, unnamed and in random order, and the person picks the better one. 'split': each new chat session is answered by the control or one variant, chosen by the variants' weights, and keeps it.",
           "enum": [
             "sideBySide",
             "split"
@@ -737,7 +737,7 @@
           "type": "string"
         },
         "name": {
-          "description": "LLMClient.spec.config.experiment.name[str]. Required. The experiment's name. A new name starts a new experiment, whose results are counted from the start, and the old experiment's results stay readable. Example: luna_vs_sol.",
+          "description": "The experiment's name. A new name starts a new experiment, whose results are counted from the start, and the old experiment's results stay readable. Example: luna_vs_sol.",
           "maxLength": 50,
           "title": "Name",
           "type": "string"
@@ -752,10 +752,10 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.sideBySide[object]. Optional, side by side only. How many messages get two answers."
+          "description": "How many messages are answered twice. Only with a side-by-side experiment."
         },
         "variants": {
-          "description": "LLMClient.spec.config.experiment.variants[list]. Required. The variants that the control is compared with. Side by side, each sampled message compares the control with one of them, chosen at random.",
+          "description": "The variants that the control is compared with. Side by side, each sampled message compares the control with one of them, chosen at random.",
           "items": {
             "$ref": "#/$defs/SAMLLMClientSpecConfigExperimentVariant"
           },
@@ -773,7 +773,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigExperimentPrompt": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.variants.prompt.\n\nThe settings of ``spec.config.prompt`` that a variant changes. Every setting that it leaves out is the control's.\n\nExample::\n\n    prompt:\n      defaultModel: gpt-6-sol\n      defaultTemperature: 0.3",
+      "description": "The prompt settings that a variant of an experiment changes.\n\nThe settings of ``spec.config.prompt`` that a variant changes. Every setting that it leaves out is the control's.\n\nExample::\n\n    prompt:\n      defaultModel: gpt-6-sol\n      defaultTemperature: 0.3",
       "properties": {
         "defaultMaxTokens": {
           "anyOf": [
@@ -786,7 +786,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultMaxTokens[int]. Optional. The most tokens of the variant's answers. Example: 1024.",
+          "description": "The most tokens of the variant's answers. Example: 1024.",
           "title": "Defaultmaxtokens"
         },
         "defaultModel": {
@@ -799,7 +799,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultModel[str]. Optional. The variant's model. Example: gpt-6-sol.",
+          "description": "The variant's model. Example: gpt-6-sol.",
           "title": "Defaultmodel"
         },
         "defaultSystemRole": {
@@ -813,7 +813,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultSystemRole[str]. Optional. The variant's system prompt, in place of the control's whole system prompt.",
+          "description": "The variant's system prompt, in place of the control's whole system prompt.",
           "title": "Defaultsystemrole"
         },
         "defaultTemperature": {
@@ -828,7 +828,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.variants.prompt.defaultTemperature[float]. Optional. The variant's temperature. Example: 0.3.",
+          "description": "The variant's temperature. Example: 0.3.",
           "title": "Defaulttemperature"
         },
         "provider": {
@@ -841,7 +841,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.variants.prompt.provider[str]. Optional. The variant's LLM provider. Example: openai.",
+          "description": "The variant's LLM provider. Example: openai.",
           "title": "Provider"
         }
       },
@@ -849,11 +849,11 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigExperimentSideBySide": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.sideBySide.\n\nExample::\n\n    sideBySide:\n      percent: 10",
+      "description": "How many messages of a side-by-side experiment are answered twice.\n\nExample::\n\n    sideBySide:\n      percent: 10",
       "properties": {
         "percent": {
           "default": 10,
-          "description": "LLMClient.spec.config.experiment.sideBySide.percent[int]. Optional. The share of a person's messages, in percent, that get two answers to choose from. Each of them costs about twice as much as a message with one answer. 10 by default. Example: 10.",
+          "description": "The share of a person's messages, in percent, that get two answers to choose from. Each of them costs about twice as much as a message with one answer. 10 by default. Example: 10.",
           "maximum": 100,
           "minimum": 1,
           "title": "Percent",
@@ -864,17 +864,17 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigExperimentVariant": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.experiment.variants.\n\nExample::\n\n    - name: b\n      weight: 50\n      prompt:\n        defaultModel: gpt-6-sol",
+      "description": "One variant of an experiment, and its share of the conversations.\n\nExample::\n\n    - name: b\n      weight: 50\n      prompt:\n        defaultModel: gpt-6-sol",
       "properties": {
         "name": {
-          "description": "LLMClient.spec.config.experiment.variants.name[str]. Required. The variant's name, which the report shows. Any name but 'a', the control's. Example: b.",
+          "description": "The variant's name, which the report shows. Any name but 'a', the control's. Example: b.",
           "maxLength": 50,
           "title": "Name",
           "type": "string"
         },
         "prompt": {
           "$ref": "#/$defs/SAMLLMClientSpecConfigExperimentPrompt",
-          "description": "LLMClient.spec.config.experiment.variants.prompt[object]. Required. The settings of spec.config.prompt that the variant changes: provider, defaultModel, defaultSystemRole, defaultTemperature and defaultMaxTokens."
+          "description": "The settings of spec.config.prompt that the variant changes: provider, defaultModel, defaultSystemRole, defaultTemperature and defaultMaxTokens."
         },
         "weight": {
           "anyOf": [
@@ -888,7 +888,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.experiment.variants.weight[int]. Required in a split experiment, and not used side by side. The share of new chat sessions, in percent, that the variant answers. The control answers the rest. Example: 50.",
+          "description": "The percentage of new chat sessions that the variant answers. The control answers the rest. Only in a split experiment. Example: 50.",
           "title": "Weight"
         }
       },
@@ -900,17 +900,17 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigFeedback": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.feedback.\n\nExample::\n\n    feedback:\n      buttons: true\n      swipe: true",
+      "description": "How a person rates the LLM's answers.\n\nExample::\n\n    feedback:\n      buttons: true\n      swipe: true",
       "properties": {
         "buttons": {
           "default": false,
-          "description": "LLMClient.spec.config.feedback.buttons[bool]. Optional. Shows a like and a dislike button beneath each of the LLM's answers. False by default. Example: true.",
+          "description": "Shows a like and a dislike button beneath each of the LLM's answers. False by default. Example: true.",
           "title": "Buttons",
           "type": "boolean"
         },
         "swipe": {
           "default": false,
-          "description": "LLMClient.spec.config.feedback.swipe[bool]. Optional. Lets people drag one of the LLM's answers to the right to like it, or to the left to dislike it, with a finger or a pen. A mouse's drag selects text, so a device whose main pointer is a mouse shows the buttons instead. Turn on buttons too, for the people who use a screen reader on a phone. False by default. Example: true.",
+          "description": "Lets people drag one of the LLM's answers to the right to like it, or to the left to dislike it, with a finger or a pen. A mouse's drag selects text, so a device whose main pointer is a mouse shows the buttons instead. Turn on buttons too, for the people who use a screen reader on a phone. False by default. Example: true.",
           "title": "Swipe",
           "type": "boolean"
         }
@@ -919,7 +919,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigMedia": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      attachments: {}\n      maxPerConversation: 3",
+      "description": "The images, speech, transcription and attachments of a chat.\n\nExample::\n\n    media:\n      images:\n        size: 1024x1024\n        quality: low\n      speech:\n        voice: alloy\n      transcription: {}\n      attachments: {}\n      maxPerConversation: 3",
       "properties": {
         "attachments": {
           "anyOf": [
@@ -931,7 +931,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.attachments[object]. Optional. Lets the person attach files to their messages: images, which the LLM sees, and documents and recordings, whose text it reads."
+          "description": "Lets the person attach files to their messages: images, which the LLM sees, and documents and recordings, whose text it reads."
         },
         "images": {
           "anyOf": [
@@ -943,11 +943,11 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.images[object]. Optional. Lets the LLM create an image, or edit an image that the person uploaded or that it created, from a description that it writes."
+          "description": "Lets the LLM create an image, or edit an image that the person uploaded or that it created, from a description that it writes."
         },
         "maxPerConversation": {
           "default": 3,
-          "description": "LLMClient.spec.config.media.maxPerConversation[int]. Optional. How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions and attachments don't count. 3 by default, at most 20. Example: 5.",
+          "description": "How many images and recordings the LLM may make in one conversation, of every kind together. A call past it is refused. Transcriptions and attachments don't count. 3 by default, at most 20. Example: 5.",
           "maximum": 20,
           "minimum": 1,
           "title": "Maxperconversation",
@@ -963,7 +963,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.speech[object]. Optional. Lets the LLM read a text that it writes aloud, as a recording that the chat plays."
+          "description": "Lets the LLM read a text that it writes aloud, as a recording that the chat plays."
         },
         "transcription": {
           "anyOf": [
@@ -975,18 +975,18 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.transcription[object]. Optional. Adds a microphone to the chat, whose recording becomes the text of the person's message."
+          "description": "Adds a microphone to the chat, whose recording becomes the text of the person's message."
         }
       },
       "title": "SAMLLMClientSpecConfigMedia",
       "type": "object"
     },
     "SAMLLMClientSpecConfigMediaAttachments": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.attachments.\n\nIt lets the person attach files to their messages. The LLM sees an image, which takes a model that reads images, and\nreads the text of a document: a PDF, an office document, an email, or any file of text, e.g. a CSV, SQL or Python\nfile. With ``transcription``, it also reads what is said in a recording.\n\nExample::\n\n    attachments:\n      maxPerConversation: 50",
+      "description": "The files that a person can attach to a message.\n\nIt lets the person attach files to their messages. The LLM sees an image, which takes a model that reads images, and\nreads the text of a document: a PDF, an office document, an email, or any file of text, e.g. a CSV, SQL or Python\nfile. With ``transcription``, it also reads what is said in a recording.\n\nExample::\n\n    attachments:\n      maxPerConversation: 50",
       "properties": {
         "maxPerConversation": {
           "default": 50,
-          "description": "LLMClient.spec.config.media.attachments.maxPerConversation[int]. Optional. How many files the person may attach in one conversation. 50 by default, at most 200. Example: 50.",
+          "description": "How many files the person may attach in one conversation. 50 by default, at most 200. Example: 50.",
           "maximum": 200,
           "minimum": 1,
           "title": "Maxperconversation",
@@ -997,11 +997,11 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigMediaImages": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.images.\n\nExample::\n\n    images:\n      model: gpt-image-2\n      size: 1024x1024\n      quality: low",
+      "description": "The model, size and quality of the images that the LLM creates.\n\nExample::\n\n    images:\n      model: gpt-image-2\n      size: 1024x1024\n      quality: low",
       "properties": {
         "model": {
           "default": "gpt-image-2",
-          "description": "LLMClient.spec.config.media.images.model[str]. Optional. The image model, one that the provider lists. Example: 'gpt-image-2'.",
+          "description": "The image model, one that the provider lists. Example: 'gpt-image-2'.",
           "maxLength": 255,
           "minLength": 1,
           "title": "Model",
@@ -1019,12 +1019,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.images.provider[str]. Optional. The Provider that creates the images, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+          "description": "The Provider that creates the images, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
           "title": "Provider"
         },
         "quality": {
           "default": "low",
-          "description": "LLMClient.spec.config.media.images.quality[str]. Optional. The quality of every image: low, medium, high, or auto. A higher quality takes longer, and costs more. Example: 'low'.",
+          "description": "The quality of every image: low, medium, high, or auto. A higher quality takes longer, and costs more. Example: 'low'.",
           "enum": [
             "auto",
             "low",
@@ -1036,7 +1036,7 @@
         },
         "size": {
           "default": "1024x1024",
-          "description": "LLMClient.spec.config.media.images.size[str]. Optional. The size of every image: 1024x1024, 1536x1024 (landscape), 1024x1536 (portrait), or auto, the model's choice. Example: '1024x1024'.",
+          "description": "The size of every image: 1024x1024, 1536x1024 (landscape), 1024x1536 (portrait), or auto, the model's choice. Example: '1024x1024'.",
           "enum": [
             "auto",
             "1024x1024",
@@ -1051,11 +1051,11 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigMediaSpeech": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.speech.\n\nExample::\n\n    speech:\n      model: gpt-audio-mini\n      voice: alloy",
+      "description": "The model and voice that read a text aloud.\n\nExample::\n\n    speech:\n      model: gpt-audio-mini\n      voice: alloy",
       "properties": {
         "model": {
           "default": "gpt-audio-mini",
-          "description": "LLMClient.spec.config.media.speech.model[str]. Optional. A chat model that answers with audio, one that the provider lists. Example: 'gpt-audio-mini'.",
+          "description": "A chat model that answers with audio, one that the provider lists. Example: 'gpt-audio-mini'.",
           "maxLength": 255,
           "minLength": 1,
           "title": "Model",
@@ -1073,12 +1073,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.speech.provider[str]. Optional. The Provider that reads the texts aloud, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+          "description": "The Provider that reads the texts aloud, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
           "title": "Provider"
         },
         "voice": {
           "default": "alloy",
-          "description": "LLMClient.spec.config.media.speech.voice[str]. Optional. The voice, one of the model's. Example: 'alloy'.",
+          "description": "The voice, one of the model's. Example: 'alloy'.",
           "maxLength": 255,
           "minLength": 1,
           "title": "Voice",
@@ -1089,11 +1089,11 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigMediaTranscription": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.media.transcription.\n\nIt adds a microphone to the chat. The person's recording is turned into text, which they can read and change\nbefore they send it.\n\nExample::\n\n    transcription:\n      model: gpt-transcribe",
+      "description": "The model that converts a person's speech to text.\n\nIt adds a microphone to the chat. The person's recording is turned into text, which they can read and change\nbefore they send it.\n\nExample::\n\n    transcription:\n      model: gpt-transcribe",
       "properties": {
         "model": {
           "default": "gpt-transcribe",
-          "description": "LLMClient.spec.config.media.transcription.model[str]. Optional. The transcription model, one that the provider lists. Example: 'gpt-transcribe'.",
+          "description": "The transcription model, one that the provider lists. Example: 'gpt-transcribe'.",
           "maxLength": 255,
           "minLength": 1,
           "title": "Model",
@@ -1111,7 +1111,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.config.media.transcription.provider[str]. Optional. The Provider that transcribes the recordings, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
+          "description": "The Provider that transcribes the recordings, one that speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'.",
           "title": "Provider"
         }
       },
@@ -1119,17 +1119,17 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigMemory": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.memory.\n\nExample::\n\n    memory:\n      enabled: true\n      maxMemories: 50",
+      "description": "What an LLMClient remembers about a person between conversations.\n\nExample::\n\n    memory:\n      enabled: true\n      maxMemories: 50",
       "properties": {
         "enabled": {
           "default": false,
-          "description": "LLMClient.spec.config.memory.enabled[bool]. Optional. Lets the LLM remember facts that a visitor tells it, and read them in the visitor's later chat sessions. Smarter remembers a visitor only when the page that embeds the chat says that they agreed to it. False by default. Example: true.",
+          "description": "Lets the LLM remember facts that a visitor tells it, and read them in the visitor's later chat sessions. Smarter remembers a visitor only when the page that embeds the chat says that they agreed to it. False by default. Example: true.",
           "title": "Enabled",
           "type": "boolean"
         },
         "maxMemories": {
           "default": 50,
-          "description": "LLMClient.spec.config.memory.maxMemories[int]. Optional. How many of a visitor's facts, the newest, the LLM reads in each prompt. Older facts are deleted when a new one is saved. 50 by default, at most 200. Example: 20.",
+          "description": "How many of a visitor's facts, the newest, the LLM reads in each prompt. Older facts are deleted when a new one is saved. 50 by default, at most 200. Example: 20.",
           "maximum": 200,
           "minimum": 1,
           "title": "Maxmemories",
@@ -1140,16 +1140,16 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigProfile": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.profile.\n\nExample::\n\n    profile:\n      enabled: true\n      retentionDays: 90\n      rankedTools:\n        - generate_image",
+      "description": "What an LLMClient learns about each person's preferences, and for how long it keeps it.\n\nExample::\n\n    profile:\n      enabled: true\n      retentionDays: 90\n      rankedTools:\n        - generate_image",
       "properties": {
         "enabled": {
           "default": false,
-          "description": "LLMClient.spec.config.profile.enabled[bool]. Optional. Builds a profile of each visitor's tastes from their likes and dislikes, and uses it to choose what the LLMClient shows them next. Smarter profiles a visitor only when the page that embeds the chat says that they agreed to it. Needs spec.config.feedback's buttons or swipe. False by default. Example: true.",
+          "description": "Builds a profile of each visitor's tastes from their likes and dislikes, and uses it to choose what the LLMClient shows them next. Smarter profiles a visitor only when the page that embeds the chat says that they agreed to it. Needs spec.config.feedback's buttons or swipe. False by default. Example: true.",
           "title": "Enabled",
           "type": "boolean"
         },
         "rankedTools": {
-          "description": "LLMClient.spec.config.profile.rankedTools[list]. Optional. The names of tools whose parameters the profile ranks, in addition to the tools that only read, e.g. an MCP tool that creates an image. The LLM is told which values a visitor liked, and chooses for itself. Example: ['generate_image'].",
+          "description": "The names of tools whose parameters the profile ranks, in addition to the tools that only read, e.g. an MCP tool that creates an image. The LLM is told which values a visitor liked, and chooses for itself. Example: ['generate_image'].",
           "items": {
             "type": "string"
           },
@@ -1159,7 +1159,7 @@
         },
         "retentionDays": {
           "default": 90,
-          "description": "LLMClient.spec.config.profile.retentionDays[int]. Optional. How many days after a visitor's last visit Smarter keeps their profile. 90 by default, at most 730. Example: 30.",
+          "description": "How many days after a visitor's last visit Smarter keeps their profile. 90 by default, at most 730. Example: 30.",
           "maximum": 730,
           "minimum": 1,
           "title": "Retentiondays",
@@ -1170,7 +1170,7 @@
       "type": "object"
     },
     "SAMLLMClientSpecConfigPrompt": {
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.prompt.\n\nWhat the LLMClient is and does: its LLM provider, model and system prompt, the text of its chat\n(its name, welcome message, example prompts and placeholder), and where it is published.",
+      "description": "The model and system prompt of an LLMClient, the text of its chat, and where it is published.\n\nWhat the LLMClient is and does: its LLM provider, model and system prompt, the text of its chat\n(its name, welcome message, example prompts and placeholder), and where it is published.",
       "properties": {
         "allowedOrigins": {
           "anyOf": [
@@ -1184,7 +1184,7 @@
               "type": "null"
             }
           ],
-          "description": "LLMClient.spec.configuration.prompt.allowed_origins[list[str]]. Optional. The origins of the web pages that may call this llmclient from a browser, with the @smarter.sh/ui-chat React component, in addition to those that the Smarter installation allows. An origin is a scheme, a host and an optional port, without a path or a wildcard. Example: ['https://www.example.com', 'http://localhost:5173'].",
+          "description": "The origins of the web pages that may call this llmclient from a browser, with the @smarter.sh/ui-chat React component, in addition to those that the Smarter installation allows. An origin is a scheme, a host and an optional port, without a path or a wildcard. Example: ['https://www.example.com', 'http://localhost:5173'].",
           "title": "Allowedorigins"
         },
         "appAssistant": {
@@ -1197,7 +1197,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.app_assistant[str]. Optional. The assistant name of the llmclient. Example: 'Joe'. This is the fictitious assistant name that will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "The name of the assistant, which the chat shows beside its answers. Example: 'Joe'.",
           "title": "Appassistant"
         },
         "appExamplePrompts": {
@@ -1213,7 +1213,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.app_example_prompts[list]. Optional. A list of example prompts to add to new prompt sessions. These are intended to be brief, and the list is assumed to include only a few examples. Example: ['How do I get a refund?', 'What is the return policy?']. These are intended to help the user to understand the llmclient's capabilities. These will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "A few short prompts that the chat suggests at the start of a conversation, to show what the LLMClient can do. Example: ['How do I get a refund?', 'What is the return policy?'].",
           "title": "Appexampleprompts"
         },
         "appFileAttachment": {
@@ -1226,7 +1226,7 @@
             }
           ],
           "default": true,
-          "description": "LLMClient.spec.configuration.prompt.app_file_attachment[bool]. Optional. Whether the llmclient supports file attachments. Defaults to True. When it is True, a file attachment button is displayed in the prompt input box of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "Whether the LLMClient accepts file attachments, for clients that read this setting. Smarter Chat reads config.media.attachments instead. Defaults to true.",
           "title": "Appfileattachment"
         },
         "appInfoUrl": {
@@ -1239,7 +1239,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.app_info_url[str]. Optional. The custom info URL of the llmclient. This is a user control button located on the right-hand side of the header of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "The URL of a page about the LLMClient, for clients that show a link to one.",
           "title": "Appinfourl"
         },
         "appName": {
@@ -1252,7 +1252,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.app_name[str]. Optional. The name of the llmclient. Example: 'Sales Support LLMClient'. This is the name that will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "The name of the application, which the chat shows. Example: 'Sales Support'.",
           "title": "Appname"
         },
         "appPlaceholder": {
@@ -1265,7 +1265,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.app_placeholder[str]. Optional. The text placeholder added to the prompt input box for all new prompt sessions. Example: 'ask me anything...'. The place holder will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "The text that the message box shows while it is empty. Example: 'Ask me anything...'",
           "title": "Appplaceholder"
         },
         "appWelcomeMessage": {
@@ -1278,7 +1278,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.app_welcome_message[str]. Optional. The welcome message of the llmclient. Example: 'Welcome to Smarter's sales support llmclient!' The welcome messages will appear as the first assistant message in each message list from the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+          "description": "The message with which the chat greets the person. Example: 'Hello! How can I help you with your order?'",
           "title": "Appwelcomemessage"
         },
         "customDomain": {
@@ -1291,7 +1291,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.custom_domain[str]. Optional. The custom domain to use for the llmclient. Example: example.com"
+          "description": "The custom domain on which the LLMClient is published, e.g. example.com."
         },
         "defaultMaxTokens": {
           "anyOf": [
@@ -1304,7 +1304,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.default_max_tokens[int]. Optional. The default max tokens to use for the llmclient. This defaults to 2048.\nThe max tokens is an integer value that controls the maximum number of tokens in the llmclient's response. The maximum number of tokens is the sum of the tokens in the prompt and the tokens in the response. The maximum number of tokens varies by provider. Refer to vendor documentation as this value routinely changes as new models are released.",
+          "description": "The largest number of tokens in each of the LLM's answers. The most that a model accepts is in its provider's documentation. Defaults to 2048.",
           "title": "Defaultmaxtokens"
         },
         "defaultModel": {
@@ -1317,7 +1317,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.default_model[str]. Optional. The default model to use for the llmclient. This changes routinely and is currently defaults to gpt-6-luna",
+          "description": "The model that answers. Defaults to gpt-6-luna.",
           "title": "Defaultmodel"
         },
         "defaultReasoningEffort": {
@@ -1338,7 +1338,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.default_reasoning_effort[str]. Optional. How much a reasoning model reasons before it answers: none, minimal, low, medium, high or xhigh. When it is not set, the model reasons at its own default effort. Each model supports some of these values, and models that don't reason, e.g. gpt-4o, support none of them: an effort that the model doesn't support is left out, with a warning in the chat's sandbox mode. Some models use function tools only with none, e.g. gpt-6-luna, so the requests that offer the llmclient's tools use none, and the final answer uses this effort. A reasoning model ignores defaultTemperature at any effort but none. Example: high.",
+          "description": "How much a reasoning model reasons before it answers: none, minimal, low, medium, high or xhigh. When it is not set, the model reasons at its own default effort. Each model supports some of these values, and models that don't reason, e.g. gpt-4o, support none of them: an effort that the model doesn't support is left out, with a warning in the chat's sandbox mode. Some models use function tools only with none, e.g. gpt-6-luna, so the requests that offer the llmclient's tools use none, and the final answer uses this effort. A reasoning model ignores defaultTemperature at any effort but none. Example: high.",
           "title": "Defaultreasoningeffort"
         },
         "defaultSystemRole": {
@@ -1352,7 +1352,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.default_system_role[str]. Optional. The default system prompt to use for the llmclient. This defaults to the following value:\nYou are a helpful llmclient. When given the opportunity to utilize function calling, you should always do so. This will allow you to provide the best possible responses to the user. If you are unable to provide a response, you should prompt the user for more information. If you are still unable to provide a response, you should inform the user that you are unable to help them at this time..\nThe system prompt is the first message in the conversation and is used to set the context for the llmclient. It is sent with every prompt, so its tokens count towards every turn's cost. The maximum length of the system prompt is 32768 characters.",
+          "description": "The system prompt: the instructions that tell the LLM who it is and how to answer. It is sent with every message, so its tokens count towards the cost of each one. At most 32768 characters. Defaults to:\nYou are a helpful llmclient. When given the opportunity to utilize function calling, you should always do so. This will allow you to provide the best possible responses to the user. If you are unable to provide a response, you should prompt the user for more information. If you are still unable to provide a response, you should inform the user that you are unable to help them at this time.",
           "title": "Defaultsystemrole"
         },
         "defaultTemperature": {
@@ -1367,7 +1367,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.default_temperature[float]. Optional. The default temperature to use for the llmclient. This defaults to 1.0.\nThe temperature is a floating point value between 0 and 1 that controls the randomness of the llmclient's responses. A value of 0 means that the llmclient will always choose the most likely response, while a value of 1 means that the llmclient will choose a random response. Low values work better for information retrieval tasks, while high values work better for creative tasks.",
+          "description": "How much the LLM's answers vary, from 0 to 1. Low values suit factual answers, and high values suit creative ones. Defaults to 1.0.",
           "title": "Defaulttemperature"
         },
         "deployed": {
@@ -1380,7 +1380,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.deployed[bool]. Optional. Whether the llmclient is deployed. Deployed means that the llmclient is available for use outside the Smarter Prompt Engineer Workbench, at its own url. true deploys it and false undeploys it, as smarter deploy and smarter undeploy do. Leave it out to keep the llmclient's deployed state as it is, e.g. when a deployed llmclient's manifest is applied again.",
+          "description": "Whether the llmclient is deployed. Deployed means that the llmclient is available for use outside the Smarter Prompt Engineer Workbench, at its own url. true deploys it and false undeploys it, as smarter deploy and smarter undeploy do. Leave it out to keep the llmclient's deployed state as it is, e.g. when a deployed llmclient's manifest is applied again.",
           "title": "Deployed"
         },
         "provider": {
@@ -1393,12 +1393,12 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.provider[str]. Optional. The provider to use for the llmclient.",
+          "description": "The name of the Provider whose LLM answers, e.g. openai.",
           "title": "Provider"
         },
         "staffOnly": {
           "default": false,
-          "description": "LLMClient.spec.configuration.prompt.staff_only[bool]. Optional. Whether only the platform's own staff may see and use the llmclient: the staff users of the Smarter account that runs the platform, not the admins of other accounts. Defaults to False. A staff-only llmclient is in no other user's lists, workbench or apis, including at its deployed url, and only the platform's staff may apply one. Use it for an llmclient whose tools read what only staff may see, e.g. one with the smarter_operations MCPClient, of the MCPServer's staff-only tools.",
+          "description": "Whether only the platform's own staff may see and use the llmclient: the staff users of the Smarter account that runs the platform, not the admins of other accounts. Defaults to False. A staff-only llmclient is in no other user's lists, workbench or apis, including at its deployed url, and only the platform's staff may apply one. Use it for an llmclient whose tools read what only staff may see, e.g. one with the smarter_operations MCPClient, of the MCPServer's staff-only tools.",
           "title": "Staffonly",
           "type": "boolean"
         },
@@ -1412,7 +1412,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.spec.configuration.prompt.subdomain[str]. Optional. The subdomain to use for the llmclient for published public urls. Example: https://<subdomain>.3141-5926-5359.api.example.com",
+          "description": "The first label of the hostname at which the LLMClient is published. Example: support, in https://support.3141-5926-5359.api.example.com.",
           "title": "Subdomain"
         }
       },
@@ -1421,7 +1421,7 @@
     },
     "SAMLLMClientSpecConfigStyles": {
       "additionalProperties": false,
-      "description": "Smarter API LLMClient Manifest LLMClient.spec.config.styles.\n\nThe look of Smarter Chat for this LLMClient. Every setting is optional. See the module's docstring.",
+      "description": "The colors, fonts and spacing of an LLMClient's chat.\n\nThe look of Smarter Chat for this LLMClient. Every setting is optional. See the module's docstring.",
       "properties": {
         "appBackgroundImageSize": {
           "anyOf": [
@@ -1438,7 +1438,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.appBackgroundImageSize[str]. Optional. How the background image fills the conversation: 'cover' (the default) fills it and crops the image's edges, 'contain' shows the whole image, and 'auto' shows the image at its own size, repeated like tiles.",
+          "description": "How the background image fills the conversation: 'cover' (the default) fills it and crops the image's edges, 'contain' shows the whole image, and 'auto' shows the image at its own size, repeated like tiles.",
           "title": "Appbackgroundimagesize"
         },
         "appBackgroundImageUrl": {
@@ -1451,7 +1451,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.appBackgroundImageUrl[str]. Optional. The url of an image that is displayed behind the conversation. Choose a quiet image, so that the messages stay readable, or tint it with a semi-transparent messageList.backgroundColor. Example: 'https://cdn.example.com/images/background.png'.",
+          "description": "The url of an image that is displayed behind the conversation. Choose a quiet image, so that the messages stay readable, or tint it with a semi-transparent messageList.backgroundColor. Example: 'https://cdn.example.com/images/background.png'.",
           "title": "Appbackgroundimageurl"
         },
         "appLogoUrl": {
@@ -1464,7 +1464,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.appLogoUrl[str]. Optional. The url of the LLMClient's logo, a square image that is displayed in a circle at the left of the chat's header, and on the LLMClient's card in the web console. chatscope's Avatar. Example: 'https://cdn.example.com/images/logo.png'.",
+          "description": "The url of the LLMClient's logo, a square image that is displayed in a circle at the left of the chat's header, and on the LLMClient's card in the web console. chatscope's Avatar. Example: 'https://cdn.example.com/images/logo.png'.",
           "title": "Applogourl"
         },
         "assistantAvatarUrl": {
@@ -1477,7 +1477,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.assistantAvatarUrl[str]. Optional. The url of a small square picture, displayed in a circle beside each of the assistant's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/assistant.png'.",
+          "description": "The url of a small square picture, displayed in a circle beside each of the assistant's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/assistant.png'.",
           "title": "Assistantavatarurl"
         },
         "borderRadius": {
@@ -1490,7 +1490,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.borderRadius[str]. Optional. How round the corners of the message bubbles and of the message input box are. '0' is square. chatscope's $default-border-radius. Example: '0.7em' (the default) or '18px'.",
+          "description": "How round the corners of the message bubbles and of the message input box are. '0' is square. chatscope's $default-border-radius. Example: '0.7em' (the default) or '18px'.",
           "title": "Borderradius"
         },
         "buttons": {
@@ -1503,7 +1503,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.buttons[object]. Optional. The chat's buttons."
+          "description": "The chat's buttons."
         },
         "conversationHeader": {
           "anyOf": [
@@ -1515,7 +1515,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.conversationHeader[object]. Optional. The bar at the top of the chat."
+          "description": "The bar at the top of the chat."
         },
         "fontFamily": {
           "anyOf": [
@@ -1527,7 +1527,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.fontFamily[str]. Optional. The chat's fonts, the first that the visitor's browser has, in order. chatscope's $default-font-family. Example: '\"Fredoka\", system-ui, sans-serif'.",
+          "description": "The chat's fonts, the first that the visitor's browser has, in order. chatscope's $default-font-family. Example: '\"Fredoka\", system-ui, sans-serif'.",
           "title": "Fontfamily"
         },
         "fontSize": {
@@ -1540,7 +1540,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.fontSize[str]. Optional. The size of the chat's text, of which every other size is a proportion. chatscope's $main-container-font-size. Example: '16px' or '1.1rem'.",
+          "description": "The size of the chat's text, of which every other size is a proportion. chatscope's $main-container-font-size. Example: '16px' or '1.1rem'.",
           "title": "Fontsize"
         },
         "googleFont": {
@@ -1553,7 +1553,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.googleFont[str]. Optional. The name of a font from https://fonts.google.com, which the chat downloads. When fontFamily is not set, the chat uses this font. Example: 'Fredoka'.",
+          "description": "The name of a font from https://fonts.google.com, which the chat downloads. When fontFamily is not set, the chat uses this font. Example: 'Fredoka'.",
           "title": "Googlefont"
         },
         "incomingMessage": {
@@ -1566,7 +1566,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.incomingMessage[object]. Optional. The assistant's message bubbles, on the left."
+          "description": "The assistant's message bubbles, on the left."
         },
         "mainContainer": {
           "anyOf": [
@@ -1578,7 +1578,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.mainContainer[object]. Optional. The frame around the whole chat."
+          "description": "The frame around the whole chat."
         },
         "messageInput": {
           "anyOf": [
@@ -1590,7 +1590,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageInput[object]. Optional. The box in which the user types."
+          "description": "The box in which the user types."
         },
         "messageList": {
           "anyOf": [
@@ -1602,7 +1602,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageList[object]. Optional. The area that holds the conversation."
+          "description": "The area that holds the conversation."
         },
         "outgoingMessage": {
           "anyOf": [
@@ -1614,7 +1614,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.outgoingMessage[object]. Optional. The user's message bubbles, on the right."
+          "description": "The user's message bubbles, on the right."
         },
         "typingIndicator": {
           "anyOf": [
@@ -1626,7 +1626,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.typingIndicator[object]. Optional. The indicator that the assistant is answering."
+          "description": "The indicator that the assistant is answering."
         },
         "userAvatarUrl": {
           "anyOf": [
@@ -1638,7 +1638,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.userAvatarUrl[str]. Optional. The url of a small square picture, displayed in a circle beside each of the user's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/user.png'.",
+          "description": "The url of a small square picture, displayed in a circle beside each of the user's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/user.png'.",
           "title": "Useravatarurl"
         }
       },
@@ -1646,15 +1646,15 @@
       "type": "object"
     },
     "SAMLLMClientStatus": {
-      "description": "Smarter API LLMClient Manifest - Status class.",
+      "description": "The owner of an LLMClient, whether it is deployed, and the URLs at which it answers.",
       "properties": {
         "accountNumber": {
-          "description": "LLMClient.status.account_number: The account owner of this LLMClient. Read only.",
+          "description": "The account number of the LLMClient's owner. Read only.",
           "title": "Accountnumber",
           "type": "string"
         },
         "created": {
-          "description": "The date in which this resource was created. Read only.",
+          "description": "When the resource was created. Read only.",
           "format": "date-time",
           "title": "Created",
           "type": "string"
@@ -1668,16 +1668,16 @@
               "type": "null"
             }
           ],
-          "description": "LLMClient.status.customUrl: The custom URL for this LLMClient. Read only.",
+          "description": "The URL at which the LLMClient answers on its custom domain, if it has a verified one. Read only.",
           "title": "Customurl"
         },
         "defaultHost": {
-          "description": "LLMClient.status.defaultHost: The default host URL for this LLMClient. Read only.",
+          "description": "The hostname of the LLMClient on the platform's own domain. Read only.",
           "title": "Defaulthost",
           "type": "string"
         },
         "defaultUrl": {
-          "description": "LLMClient.status.defaultUrl: The default URL for this LLMClient. Read only.",
+          "description": "The URL at which the LLMClient answers on the platform's own domain once it is deployed. Read only.",
           "title": "Defaulturl",
           "type": "string"
         },
@@ -1694,67 +1694,67 @@
             }
           ],
           "default": null,
-          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "description": "The resources that refer to this one. It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.",
           "title": "Dependencies"
         },
         "deployed": {
-          "description": "LLMClient.status.deployed: Whether this LLMClient is currently deployed. Read only.",
+          "description": "Whether the LLMClient is deployed. Read only.",
           "title": "Deployed",
           "type": "boolean"
         },
         "dnsVerificationStatus": {
-          "description": "LLMClient.status.dnsVerificationStatus: The DNS verification status for this LLMClient. Read only.",
+          "description": "Whether the DNS records of the LLMClient's hostname have been verified. Read only.",
           "title": "Dnsverificationstatus",
           "type": "string"
         },
         "hostname": {
-          "description": "LLMClient.status.hostname: The hostname for this LLMClient. Read only.",
+          "description": "The hostname in use: that of the custom domain or defaultHost when the LLMClient is deployed, and otherwise sandboxHost. Read only.",
           "title": "Hostname",
           "type": "string"
         },
         "modified": {
-          "description": "The date in which this resource was most recently changed. Read only.",
+          "description": "When the resource was last changed. Read only.",
           "format": "date-time",
           "title": "Modified",
           "type": "string"
         },
         "recordLocator": {
-          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "description": "The resource's unique identifier in Smarter's reports and logs. Read only.",
           "title": "Recordlocator",
           "type": "string"
         },
         "sandboxHost": {
-          "description": "LLMClient.status.sandboxHost: The sandbox host URL for this LLMClient. Read only.",
+          "description": "The hostname of the web console, where the LLMClient can be tested before it is deployed. Read only.",
           "title": "Sandboxhost",
           "type": "string"
         },
         "sandboxUrl": {
-          "description": "LLMClient.status.sandboxUrl: The sandbox URL for this LLMClient. Read only.",
+          "description": "The URL of the LLMClient's test page in the web console. Read only.",
           "title": "Sandboxurl",
           "type": "string"
         },
         "url": {
-          "description": "LLMClient.status.url: The URL for this LLMClient. Read only.",
+          "description": "The URL in use: customUrl or defaultUrl when the LLMClient is deployed, and otherwise sandboxUrl. Read only.",
           "title": "Url",
           "type": "string"
         },
         "urlChatConfig": {
-          "description": "LLMClient.status.urlChatConfig: The prompt config URL for this LLMClient. Read only.",
+          "description": "The URL of the API from which the chat reads its configuration. Read only.",
           "title": "Urlchatconfig",
           "type": "string"
         },
         "urlChatapp": {
-          "description": "LLMClient.status.urlChatapp: The chatapp URL for this LLMClient. Read only.",
+          "description": "Deprecated. The URL of the LLMClient's chat page in the web console. Read only.",
           "title": "Urlchatapp",
           "type": "string"
         },
         "urlLLMClient": {
-          "description": "LLMClient.status.urlLLMClient: The llmclient URL for this LLMClient. Read only.",
+          "description": "The URL of the API to which the chat sends prompts. Read only.",
           "title": "Urlllmclient",
           "type": "string"
         },
         "username": {
-          "description": "LLMClient.status.username: The Smarter user who created this LLMClient. Read only.",
+          "description": "The username of the LLMClient's owner. Read only.",
           "title": "Username",
           "type": "string"
         }
@@ -1795,7 +1795,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.buttons.color[str]. Optional. The color of the send and attach buttons' icons, on the message input. The header's buttons use conversationHeader.color, or this color if it is not set. chatscope's $button-color. Example: '#6ea9d7'.",
+          "description": "The color of the send and attach buttons' icons, on the message input. The header's buttons use conversationHeader.color, or this color if it is not set. chatscope's $button-color. Example: '#6ea9d7'.",
           "title": "Color"
         }
       },
@@ -1816,7 +1816,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.conversationHeader.backgroundColor[str]. Optional. The header's background color. chatscope's $conversation-header-bg-color. Example: '#1b1f3b'.",
+          "description": "The header's background color. chatscope's $conversation-header-bg-color. Example: '#1b1f3b'.",
           "title": "Backgroundcolor"
         },
         "borderColor": {
@@ -1829,7 +1829,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.conversationHeader.borderColor[str]. Optional. The color of the line under the header. chatscope's $conversation-header-border-bottom. Example: '#ff5733'.",
+          "description": "The color of the line under the header. chatscope's $conversation-header-border-bottom. Example: '#ff5733'.",
           "title": "Bordercolor"
         },
         "color": {
@@ -1842,7 +1842,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.conversationHeader.color[str]. Optional. The color of the LLMClient's name, and of the header's buttons: new chat, show or hide the Console, sandbox or production, and Docs. Choose a color that contrasts with backgroundColor. chatscope's $conversation-header-user-name-color. Example: '#ffffff'.",
+          "description": "The color of the LLMClient's name, and of the header's buttons: new chat, show or hide the Console, sandbox or production, and Docs. Choose a color that contrasts with backgroundColor. chatscope's $conversation-header-user-name-color. Example: '#ffffff'.",
           "title": "Color"
         },
         "infoColor": {
@@ -1855,7 +1855,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.conversationHeader.infoColor[str]. Optional. The color of the line under the name, which names the LLM provider and model. chatscope's $conversation-header-info-color. Example: '#c0c4e0'.",
+          "description": "The color of the line under the name, which names the LLM provider and model. chatscope's $conversation-header-info-color. Example: '#c0c4e0'.",
           "title": "Infocolor"
         }
       },
@@ -1876,7 +1876,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.mainContainer.backgroundColor[str]. Optional. The color behind the whole chat. chatscope's $main-container-bg-color. Example: '#ffffff'.",
+          "description": "The color behind the whole chat. chatscope's $main-container-bg-color. Example: '#ffffff'.",
           "title": "Backgroundcolor"
         },
         "borderColor": {
@@ -1889,7 +1889,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.mainContainer.borderColor[str]. Optional. The color of the line around the chat. chatscope's $main-container-border. Example: '#ff5733'.",
+          "description": "The color of the line around the chat. chatscope's $main-container-border. Example: '#ff5733'.",
           "title": "Bordercolor"
         },
         "color": {
@@ -1902,7 +1902,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.mainContainer.color[str]. Optional. The default text color of the chat. chatscope's $main-container-color. Example: '#212121'.",
+          "description": "The default text color of the chat. chatscope's $main-container-color. Example: '#212121'.",
           "title": "Color"
         }
       },
@@ -1923,7 +1923,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.message.backgroundColor[str]. Optional. The bubble's color. chatscope's $message-content-incoming-bg-color and $message-content-outgoing-bg-color. Example: '#c6e3fa'.",
+          "description": "The bubble's color. chatscope's $message-content-incoming-bg-color and $message-content-outgoing-bg-color. Example: '#c6e3fa'.",
           "title": "Backgroundcolor"
         },
         "borderColor": {
@@ -1936,7 +1936,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.message.borderColor[str]. Optional. The color of a thin line around the bubble, which has none by default. Example: '#6ea9d7'.",
+          "description": "The color of a thin line around the bubble, which has none by default. Example: '#6ea9d7'.",
           "title": "Bordercolor"
         },
         "color": {
@@ -1949,7 +1949,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.message.color[str]. Optional. The color of the text in the bubble. chatscope's $message-content-incoming-color and $message-content-outgoing-color. Example: '#212121'.",
+          "description": "The color of the text in the bubble. chatscope's $message-content-incoming-color and $message-content-outgoing-color. Example: '#212121'.",
           "title": "Color"
         },
         "linkColor": {
@@ -1962,7 +1962,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.message.linkColor[str]. Optional. The color of links in the bubble. Example: '#0b57d0'.",
+          "description": "The color of links in the bubble. Example: '#0b57d0'.",
           "title": "Linkcolor"
         }
       },
@@ -1983,7 +1983,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageInput.backgroundColor[str]. Optional. The color of the strip around the box. chatscope's $message-input-bg-color. Example: '#ffffff'.",
+          "description": "The color of the strip around the box. chatscope's $message-input-bg-color. Example: '#ffffff'.",
           "title": "Backgroundcolor"
         },
         "borderColor": {
@@ -1996,7 +1996,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageInput.borderColor[str]. Optional. The color of the line above the box. chatscope's $chat-container-message-input-border-top. Example: '#d1dbe3'.",
+          "description": "The color of the line above the box. chatscope's $chat-container-message-input-border-top. Example: '#d1dbe3'.",
           "title": "Bordercolor"
         },
         "color": {
@@ -2009,7 +2009,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageInput.color[str]. Optional. The color of the text that the user types. chatscope's $message-input-content-editor-color. Example: '#212121'.",
+          "description": "The color of the text that the user types. chatscope's $message-input-content-editor-color. Example: '#212121'.",
           "title": "Color"
         },
         "editorBackgroundColor": {
@@ -2022,7 +2022,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageInput.editorBackgroundColor[str]. Optional. The color of the box itself. chatscope's $message-input-content-editor-wrapper-bg-color. Example: '#c6e3fa'.",
+          "description": "The color of the box itself. chatscope's $message-input-content-editor-wrapper-bg-color. Example: '#c6e3fa'.",
           "title": "Editorbackgroundcolor"
         },
         "placeholderColor": {
@@ -2035,7 +2035,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageInput.placeholderColor[str]. Optional. The color of the placeholder, the hint in the empty box (spec.config.prompt.appPlaceholder). chatscope's $message-input-placeholder-color. Example: '#9e9e9e'.",
+          "description": "The color of the placeholder, the hint in the empty box (spec.config.prompt.appPlaceholder). chatscope's $message-input-placeholder-color. Example: '#9e9e9e'.",
           "title": "Placeholdercolor"
         }
       },
@@ -2056,7 +2056,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageList.backgroundColor[str]. Optional. The color of the conversation's background. Over a background image, use a semi-transparent color, such as 'rgba(255, 255, 255, 0.6)', which tints the image. chatscope's $message-list-bg-color. Example: '#f6fbff'.",
+          "description": "The color of the conversation's background. Over a background image, use a semi-transparent color, such as 'rgba(255, 255, 255, 0.6)', which tints the image. chatscope's $message-list-bg-color. Example: '#f6fbff'.",
           "title": "Backgroundcolor"
         },
         "color": {
@@ -2069,7 +2069,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.messageList.color[str]. Optional. The color of text in the conversation outside of the messages, such as the typing indicator's. chatscope's $message-list-color. Example: '#212121'.",
+          "description": "The color of text in the conversation outside of the messages, such as the typing indicator's. chatscope's $message-list-color. Example: '#212121'.",
           "title": "Color"
         }
       },
@@ -2090,7 +2090,7 @@
             }
           ],
           "default": null,
-          "description": "LLMClient.styles.typingIndicator.color[str]. Optional. The color of the text and of the animated dots. chatscope's $typing-indicator-text-color and $typing-indicator-dot-bg-color. Example: '#6ea9d7'.",
+          "description": "The color of the text and of the animated dots. chatscope's $typing-indicator-text-color and $typing-indicator-dot-bg-color. Example: '#6ea9d7'.",
           "title": "Color"
         }
       },
@@ -2098,29 +2098,29 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - LLMClient.",
+  "description": "The manifest of an LLMClient: an AI application, made of an LLM, its instructions and its tools.",
   "externalDocs": {
     "description": "The documentation of LLMClient.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-llmclient.html"
   },
   "properties": {
     "apiVersion": {
-      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "description": "The version of the manifest's format: smarter.sh/v1.",
       "title": "Apiversion",
       "type": "string"
     },
     "kind": {
-      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "description": "The kind of resource that the manifest declares.",
       "title": "Kind",
       "type": "string"
     },
     "metadata": {
       "$ref": "#/$defs/SAMLLMClientMetadata",
-      "description": "LLMClient.metadata[obj]: Required, the LLMClient metadata."
+      "description": "The name, description, version, tags and annotations of the LLMClient."
     },
     "spec": {
       "$ref": "#/$defs/SAMLLMClientSpec",
-      "description": "LLMClient.spec[obj]: Required, the LLMClient specification."
+      "description": "The settings of the LLMClient."
     },
     "status": {
       "anyOf": [
@@ -2132,7 +2132,7 @@
         }
       ],
       "default": null,
-      "description": "LLMClient.status[obj]: Optional, Read-only. Stateful status information about the LLMClient."
+      "description": "What Smarter reports about the LLMClient. Read only: it is ignored when a manifest is applied."
     }
   },
   "required": [

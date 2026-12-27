@@ -1,4 +1,4 @@
-"""Smarter API Plugin Manifest."""
+"""The manifest of an ApiPlugin."""
 
 from typing import ClassVar
 
@@ -7,7 +7,6 @@ from pydantic import Field
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import (
     SAMPluginCommon,
 )
-from smarter.lib.manifest.enum import SAMKeys
 
 from .const import (
     MANIFEST_KIND,
@@ -18,11 +17,11 @@ MODULE_IDENTIFIER = MANIFEST_KIND
 
 
 class SAMApiPlugin(SAMPluginCommon):
-    """Smarter API Manifest - ApiPlugin Model."""
+    """The manifest of an ApiPlugin: a tool with which an LLM calls a web API."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     spec: SAMApiPluginSpec = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.SPEC.value}[obj]: Required, the {MANIFEST_KIND} specification.",
+        description=f"The settings of the {MANIFEST_KIND}.",
     )

@@ -6,7 +6,7 @@ from smarter.lib.manifest.enum import SmarterEnumAbstract
 
 
 class DbEngines(SmarterEnumAbstract):
-    """SQL database engine enumeration."""
+    """The database engines to which a SqlConnection can connect."""
 
     POSTGRES = "django.db.backends.postgresql"
     MYSQL = "django.db.backends.mysql"
@@ -17,7 +17,7 @@ class DbEngines(SmarterEnumAbstract):
 
 
 class DBMSAuthenticationMethods(Enum):
-    """SQL database authentication methods enumeration."""
+    """How a SqlConnection reaches and authenticates to its server: directly, over SSH, or with LDAP."""
 
     NONE = "none"
     TCPIP = "tcpip"

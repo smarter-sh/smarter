@@ -4,7 +4,7 @@ from smarter.lib.manifest.enum import SmarterEnumAbstract
 
 
 class AuthMethods(SmarterEnumAbstract):
-    """Authentication method enumeration."""
+    """How Smarter authenticates to an API: not at all, or with a basic, token or OAuth credential."""
 
     NONE = "none"
     BASIC = "basic"

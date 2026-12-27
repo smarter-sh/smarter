@@ -1,5 +1,5 @@
 # pylint: disable=W0718,C0302
-"""Smarter API FileLibraryPlugin Manifest handler (ADR-040)."""
+"""The broker of the kind FileLibraryPlugin, which applies and describes its manifests (ADR-040)."""
 
 from typing import Optional, Type
 

@@ -4,7 +4,7 @@ from smarter.lib.manifest.enum import SmarterEnumAbstract
 
 
 class SAMApiPluginSpecApiData(SmarterEnumAbstract):
-    """Spec.apiData."""
+    """The keys of ``spec.apiData`` in an ApiPlugin manifest."""
 
     ENDPOINT = "endpoint"
     PARAMETERS = "parameters"

@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - MCPClient.spec.
+The ``spec`` section of an MCPClient manifest.
 
 An MCPClient connects Smarter to a remote `Model Context Protocol <https://modelcontextprotocol.io>`_
 (MCP) server. When an LLMClient lists the MCPClient in its ``spec.mcpClients``, the server's
@@ -128,7 +128,7 @@ def validate_endpoint_url(url: str) -> str:
 
 class SAMMCPClientOAuthConfig(AbstractSAMSpecBase):
     """
-    Smarter API MCPClient Manifest MCPClient.spec.config.oauth: how Smarter authorizes an oauth2 MCPClient.
+    The OAuth settings with which Smarter obtains access to an MCP server.
 
     The console's Authorize action runs the MCP authorization specification's flow: OAuth 2.1 with PKCE, the
     server's protected resource metadata (RFC 9728) and its authorization server's metadata (RFC 8414), and tokens
@@ -140,24 +140,18 @@ class SAMMCPClientOAuthConfig(AbstractSAMSpecBase):
 
     scope: Optional[str] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.scope[str]: the scopes to request, separated by spaces. By default, those that the "
-            "MCP server asks for."
-        ),
+        description=("The scopes to request, separated by spaces. By default, those that the " "MCP server asks for."),
     )
     clientId: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.clientId[str]: the client id that the authorization server issued to Smarter, for a "
+            "The client id that the authorization server issued to Smarter, for a "
             "server without Dynamic Client Registration. By default, Smarter registers itself."
         ),
     )
     clientSecret: Optional[str] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.clientSecret[str]: the name of the Smarter Secret that holds clientId's client "
-            "secret, if it has one."
-        ),
+        description=("The name of the Smarter Secret that holds clientId's client " "secret, if it has one."),
     )
 
     @field_validator("scope", "clientId", "clientSecret")
@@ -180,7 +174,7 @@ class SAMMCPClientOAuthConfig(AbstractSAMSpecBase):
 
 
 class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
-    """Smarter API MCPClient Manifest MCPClient.spec.config."""
+    """The address of an MCP server, the credential for it, and which of its tools are offered to the LLM."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".config"
 
@@ -188,34 +182,34 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     transport: Literal[tuple(SAMMCPClientTransport.supported())] = Field(  # type: ignore[valid-type]
         default=SAMMCPClientTransport.HTTP.value,
         description=(
-            f"{class_identifier}.transport[str]: the MCP transport. One of: "
+            "The MCP transport. One of: "
             f"{SAMMCPClientTransport.supported()}. http is Streamable HTTP, and sse is the legacy "
             "HTTP+SSE transport."
         ),
     )
     endpointUrl: str = Field(
         ...,
-        description=f"{class_identifier}.endpointUrl[str]: the https URL of the MCP server's endpoint.",
+        description="The https URL of the MCP server's endpoint.",
     )
     headers: Optional[dict[str, str]] = Field(
         default_factory=dict,
         description=(
-            f"{class_identifier}.headers[dict]: optional, non-secret HTTP headers to send to the MCP "
-            "server. Credentials belong in a Smarter Secret, via credentials."
+            "Additional HTTP headers to send to the MCP server. They are not encrypted, so a credential belongs "
+            "in a Secret, which credentials names."
         ),
     )
     timeout: int = Field(
         default=DEFAULT_TIMEOUT,
         ge=1,
         le=MAX_TIMEOUT,
-        description=f"{class_identifier}.timeout[int]: seconds to wait for the MCP server to connect and respond.",
+        description="The number of seconds to wait for the MCP server to connect and respond.",
     )
 
     # --- auth ---
     authType: Literal[tuple(SAMMCPClientAuthType.all())] = Field(  # type: ignore[valid-type]
         default=SAMMCPClientAuthType.NONE.value,
         description=(
-            f"{class_identifier}.authType[str]: how to authenticate with the MCP server. One of: "
+            "How to authenticate with the MCP server. One of: "
             f"{SAMMCPClientAuthType.all()}. oauth2 sends an OAuth access token as a bearer token: one that "
             "Smarter obtains and refreshes when the owner authorizes the MCPClient in the console, or one that "
             "the credentials Secret holds."
@@ -223,28 +217,25 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     )
     credentials: Optional[str] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.credentials[str]: the name of the Smarter Secret containing the credential. "
-            "Required unless authType is none."
-        ),
+        description=("The name of the Smarter Secret containing the credential. " "Required unless authType is none."),
     )
     oauth: Optional[SAMMCPClientOAuthConfig] = Field(
         default=None,
         description=(
-            f"{class_identifier}.oauth[object]: for authType oauth2, how Smarter authorizes the MCPClient when its "
+            "For authType oauth2, how Smarter authorizes the MCPClient when its "
             "owner chooses Authorize in the console. Optional: without it, Smarter registers itself and requests "
             "the scopes that the server asks for."
         ),
     )
     apiKeyHeader: Optional[str] = Field(
         default=DEFAULT_API_KEY_HEADER,
-        description=f"{class_identifier}.apiKeyHeader[str]: the HTTP header that carries an api_key credential.",
+        description="The HTTP header that carries the API key. Only with an api_key credential.",
     )
 
     sendUserId: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.sendUserId[bool]: tell the MCP server who the chat's signed-in user is, with the "
+            "Tell the MCP server who the chat's signed-in user is, with the "
             "X-Smarter-User-ID header of each tool call and resource read. The server's tools are then offered to the "
             "LLM only in authenticated sessions. Turn it on only for a server that you trust with your users' ids."
         ),
@@ -254,25 +245,24 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     allowedTools: Optional[list[str]] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.allowedTools[list]: glob patterns of the tool names to offer the LLM, "
+            "Glob patterns of the tool names to offer the LLM, "
             "e.g. search_* . Empty means all of the tools that the server advertises."
         ),
     )
     allowedResources: Optional[list[str]] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.allowedResources[list]: glob patterns of the resource URIs that the LLM "
-            "may read, e.g. docs://example.com/* . Empty means none."
+            "Glob patterns of the resource URIs that the LLM " "may read, e.g. docs://example.com/* . Empty means none."
         ),
     )
     includeInstructions: bool = Field(
         default=True,
-        description=f"{class_identifier}.includeInstructions[bool]: add the MCP server's instructions to the system prompt.",
+        description="Whether to add the MCP server's own instructions to the system prompt.",
     )
     pinTools: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.pinTools[bool]: offer the LLM a tool, and the server's instructions, only in a "
+            "Offer the LLM a tool, and the server's instructions, only in a "
             "definition that was approved. The first definitions that Smarter reads are approved on sight; a tool "
             "whose description, schema or hints change later, or a new tool, waits for the owner's approval."
         ),
@@ -280,14 +270,14 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     requireConfirmation: Optional[list[str]] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.requireConfirmation[list]: glob patterns of the tool names that run only after the "
+            "Glob patterns of the tool names that run only after the "
             "user allows each call, e.g. create_* . Smarter pauses the prompt and asks; a denied call never runs."
         ),
     )
     requireApproval: Optional[list[str]] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.requireApproval[list]: glob patterns of the tool names whose every call waits for an "
+            "Glob patterns of the tool names whose every call waits for an "
             "approver of the LLMClient's account, e.g. delete_* . The prompt waits until an approver allows or denies "
             "the call in the web console, or the request expires; a denied call never runs. The LLMClient's "
             "spec.config.approval says who the approvers are."
@@ -296,7 +286,7 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     confirmDestructive: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.confirmDestructive[bool]: also ask the user before each call of a tool that the "
+            "Also ask the user before each call of a tool that the "
             "server doesn't mark read-only (readOnlyHint), or marks destructive (destructiveHint). The hints come "
             "from the server, so they can only add tools to requireConfirmation, never remove one."
         ),
@@ -306,7 +296,7 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
         ge=0,
         le=MAX_CACHE_TTL,
         description=(
-            f"{class_identifier}.cacheTtl[int]: seconds to cache the MCP server's tools, instructions and "
+            "Seconds to cache the MCP server's tools, instructions and "
             "capabilities, and the results of its read-only tools and resource reads. 0 disables caching."
         ),
     )
@@ -314,14 +304,14 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     # --- lifecycle ---
     isActive: bool = Field(
         default=True,
-        description=f"{class_identifier}.isActive[bool]: whether LLMClients use this {MANIFEST_KIND}.",
+        description="Whether the tools of the MCP server are offered to LLMClients.",
     )
     priority: int = Field(
         default=DEFAULT_PRIORITY,
         ge=0,
         description=(
-            f"{class_identifier}.priority[int]: the order in which an LLMClient's {MANIFEST_KIND}s are "
-            "offered to the LLM. Lower runs first."
+            "The position of the MCPClient in the order in which an LLMClient's MCPClients are offered to the "
+            "LLM. Lower numbers come first."
         ),
     )
 
@@ -407,10 +397,11 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
 
 
 class SAMMCPClientSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API MCPClient Manifest MCPClient.spec."""
+    """The ``spec`` of an MCPClient manifest, whose ``config`` defines the connection."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMMCPClientSpecConfig = Field(
-        ..., description=f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."
+        ...,
+        description="The address of the MCP server, the credential for it, and which of its tools are offered to the LLM.",
     )

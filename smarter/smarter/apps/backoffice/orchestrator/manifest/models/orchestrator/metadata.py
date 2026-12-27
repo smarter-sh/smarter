@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Orchestrator.metadata."""
+"""The ``metadata`` section of an Orchestrator manifest."""
 
 import os
 from typing import ClassVar
@@ -15,6 +15,6 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMOrchestratorMetadata(AbstractSAMMetadataBase):
-    """Smarter API Orchestrator Manifest - Metadata class."""
+    """The ``metadata`` of an Orchestrator: the name and description of a team of LLMClients."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

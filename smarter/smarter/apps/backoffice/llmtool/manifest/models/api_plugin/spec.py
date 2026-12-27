@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.spec."""
+"""The ``spec`` section of an ApiPlugin manifest."""
 
 import os
 from typing import Any, ClassVar, List, Optional, Union
@@ -35,7 +35,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class ApiData(SmarterBasePydanticModel):
-    """Smarter API - apiData class."""
+    """The HTTP request that an ApiPlugin sends, and the parameters that the LLM supplies for it."""
 
     endpoint: str = Field(
         ...,
@@ -49,20 +49,20 @@ class ApiData(SmarterBasePydanticModel):
     )
     method: str = Field(
         default="GET",
-        description="The HTTP method to use for the API request. Default is 'GET'.",
+        description="The HTTP method of the request. Defaults to GET.",
         max_length=10,
     )
     urlParams: Optional[List[UrlParam]] = Field(
         default=None,
-        description="A list of URL parameters to be included in the API request. Example: {'city': 'San Francisco'}",
+        description="The parameters of the request's query string. Example: [{'key': 'units', 'value': 'metric'}].",
     )
     headers: Optional[List[RequestHeader]] = Field(
         default=None,
-        description="A list of JSON dict containing headers to be sent with the API request. Example: {'Authorization': 'Bearer <token>'}",
+        description="The HTTP headers of the request. Example: [{'name': 'Accept', 'value': 'application/json'}].",
     )
     body: Optional[Union[SmarterDictType, list[Any]]] = Field(
         default=None,
-        description="Any valid JSON object containing the body of the API request, if applicable.",
+        description="The JSON body of the request, if it has one.",
     )
     parameters: List[Parameter] = Field(
         ...,
@@ -74,12 +74,14 @@ class ApiData(SmarterBasePydanticModel):
     )
     testValues: Optional[List[TestValue]] = Field(
         default=None,
-        description="A JSON dict containing test values for each parameter. Example: {'city': 'San Francisco'}",
+        description=(
+            "The value that each parameter takes in a test. Example: [{'name': 'city', 'value': 'San " "Francisco'}]."
+        ),
     )
     limit: Optional[int] = Field(
         default=100,
         gt=1,
-        description="The maximum number of records to return from the API. Default is 100.",
+        description="The largest number of records to return to the LLM. Defaults to 100.",
     )
 
     @field_validator("endpoint")
@@ -121,18 +123,16 @@ class ApiData(SmarterBasePydanticModel):
 
 
 class SAMApiPluginSpec(SAMPluginCommonSpec):
-    """Smarter API Manifest ApiConnection.spec."""
+    """The ``spec`` of an ApiPlugin manifest: the ApiConnection to use, and the request to send."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     connection: str = Field(
         ...,
-        description=f"{class_identifier}.connection[str]: the name of an existing ApiConnection to use for the {MANIFEST_KIND}",
+        description="The name of the ApiConnection through which the request is sent.",
     )
 
-    apiData: ApiData = Field(
-        ..., description=f"{class_identifier}.apiData[obj]: the ApiData to use for the {MANIFEST_KIND}"
-    )
+    apiData: ApiData = Field(..., description="The request to send, and the parameters that the LLM supplies for it.")
 
     @model_validator(mode="after")
     def validate_connection(self):

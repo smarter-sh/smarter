@@ -1,5 +1,5 @@
 # pylint: disable=W0718,C0302
-"""Smarter API StaticPlugin Manifest handler."""
+"""The broker of the kind StaticPlugin, which applies and describes its manifests."""
 
 from datetime import datetime, timezone
 from typing import Optional, Type

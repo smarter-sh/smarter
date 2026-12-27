@@ -1,4 +1,4 @@
-"""Smarter API Manifest - LLMHostCompute.metadata."""
+"""The ``metadata`` section of an LLMHostCompute manifest."""
 
 import os
 from typing import ClassVar
@@ -14,6 +14,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMLLMHostComputeMetadata(AbstractSAMMetadataBase):
-    """Smarter API LLMHostCompute Manifest - Metadata class."""
+    """The ``metadata`` of an LLMHostCompute.
+
+    An LLMHost names the compute in its ``spec.compute``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - ApiConnection.spec."""
+"""The ``spec`` section of an ApiConnection manifest."""
 
 import os
 from typing import ClassVar, Optional
@@ -27,7 +27,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class ApiConnection(SmarterBasePydanticModel):
-    """Smarter API - generic API Connection class."""
+    """The address of a web API, and the credential, timeout and proxy with which Smarter calls it."""
 
     baseUrl: str = Field(
         ...,
@@ -35,38 +35,38 @@ class ApiConnection(SmarterBasePydanticModel):
     )
     apiKey: Optional[str] = Field(
         None,
-        description="The API key for authentication, if required.",
+        description="The name of the Secret that holds the API key, if the API requires one.",
     )
     authMethod: str = Field(
         "none",
-        description="The authentication method to use. Example: 'Basic Auth', 'Token Auth'.",
+        description=f"How Smarter authenticates to the API. One of: {AuthMethods.all()}.",
     )
     timeout: int = Field(
         30,
-        description="The timeout for the API request in seconds. Default is 30 seconds.",
+        description="The number of seconds to wait for a response. Defaults to 30.",
         ge=1,
     )
 
     # Proxy fields
     proxyProtocol: Optional[str] = Field(
         None,
-        description="The protocol of the proxy connection. Example: 'http', 'https'.",
+        description="The protocol of the network proxy: http or https.",
     )
     proxyHost: Optional[str] = Field(
         None,
-        description="The remote host of the proxy connection.",
+        description="The hostname of the network proxy through which requests are sent.",
     )
     proxyPort: Optional[int] = Field(
         None,
-        description="The port of the proxy connection.",
+        description="The port of the network proxy.",
     )
     proxyUsername: Optional[str] = Field(
         None,
-        description="The username for the proxy connection.",
+        description="The username for the network proxy.",
     )
     proxyPassword: Optional[str] = Field(
         None,
-        description="The password for the proxy connection.",
+        description="The name of the Secret that holds the password for the network proxy.",
     )
 
     @field_validator("baseUrl")
@@ -184,10 +184,10 @@ class ApiConnection(SmarterBasePydanticModel):
 
 
 class SAMApiConnectionSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Api Connection Manifest ApiConnection.spec."""
+    """The ``spec`` of an ApiConnection manifest, which holds the ``connection`` settings."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     connection: ApiConnection = Field(
-        ..., description=f"{class_identifier}.connection[obj]: the connection settings of the {MANIFEST_KIND}"
+        ..., description="The address of the API, and the credential, timeout and proxy with which to call it."
     )

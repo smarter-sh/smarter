@@ -1,5 +1,5 @@
 """
-Smarter API ImageSearchPlugin Manifest Constants.
+Constants of the ImageSearchPlugin manifest.
 
 .. note::
 

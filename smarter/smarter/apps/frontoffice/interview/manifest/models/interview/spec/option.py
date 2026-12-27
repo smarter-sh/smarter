@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Interview.spec.steps[].options[], written as an object: an order's item."""
+"""An option of an Interview's step that is written as an object, because it has a price."""
 
 from typing import Any, ClassVar, Optional
 
@@ -12,25 +12,22 @@ from .base import MODULE_IDENTIFIER, SAMInterviewSpecPart, answer_texts
 
 
 class SAMInterviewSpecOption(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.steps[].options[], written as an object, with a price."""
+    """One of the options of a step, written as an object because it has a price."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".steps.options"
 
-    text: str = Field(..., description=f"{class_identifier}.text[str]: the option.")
+    text: str = Field(..., description="The text of the option, which the person sees.")
     price: Optional[float] = Field(
         default=None,
         ge=0,
         le=MAX_PRICE,
-        description=f"{class_identifier}.price[float]: what one of it costs, in order.currency. Only for mode: order.",
+        description="What one of it costs, in order.currency. Only for mode: order.",
     )
     maxQuantity: Optional[int] = Field(
         default=None,
         ge=1,
         le=MAX_QUANTITY,
-        description=(
-            f"{class_identifier}.maxQuantity[int]: how many of it the person may order. Defaults to 1. "
-            "Only for mode: order."
-        ),
+        description=("How many of it the person may order. Defaults to 1. " "Only for mode: order."),
     )
 
     @field_validator("text", mode="before")

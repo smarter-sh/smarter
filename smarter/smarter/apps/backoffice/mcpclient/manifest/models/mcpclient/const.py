@@ -1,4 +1,4 @@
-"""Smarter API MCPClient Manifest Constants."""
+"""Constants of the MCPClient manifest."""
 
 from smarter_types import SAMKinds
 

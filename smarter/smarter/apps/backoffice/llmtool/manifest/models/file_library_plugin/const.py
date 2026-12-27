@@ -1,4 +1,4 @@
-"""Smarter API FileLibraryPlugin Manifest Constants."""
+"""Constants of the FileLibraryPlugin manifest."""
 
 from smarter_types import SAMKinds
 

@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.compaction.
+The ``spec.config.compaction`` section of an LLMClient manifest.
 
 How a long conversation is kept within what the LLM may read. Every request sends the whole conversation again, so
 each prompt of a long chat costs more than the one before, and a long enough chat no longer fits in the model's
@@ -65,7 +65,7 @@ MAXIMUM_MODEL_NAME_LENGTH = 255
 
 class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.compaction.
+    When the earlier turns of a long conversation are summarized, and by which model.
 
     Example::
 
@@ -82,7 +82,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
     enabled: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.enabled[bool]. Optional. Compacts a long conversation before it passes the budget: "
+            "Compacts a long conversation before it passes the budget: "
             "the results of old tool calls are cleared, then the older turns are summarized. False cuts the oldest "
             "turns instead, without a summary. True by default. Example: false."
         ),
@@ -92,7 +92,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
         ge=MINIMUM_CONTEXT_TOKENS,
         le=MAXIMUM_CONTEXT_TOKENS,
         description=(
-            f"{class_identifier}.maxContextTokens[int]. Optional. The most tokens of the conversation that one "
+            "The most tokens of the conversation that one "
             "request sends the LLM. More keeps more of a long chat word for word, and costs more per prompt. The "
             "model's context window, less its answer's tokens, is the most that it can be. The platform's "
             f"SMARTER_LLM_MAX_CONTEXT_TOKENS by default. At least {MINIMUM_CONTEXT_TOKENS}. Example: 64000."
@@ -103,7 +103,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
         ge=MINIMUM_THRESHOLD,
         le=MAXIMUM_THRESHOLD,
         description=(
-            f"{class_identifier}.threshold[float]. Optional. The share of maxContextTokens at which the conversation "
+            "The share of maxContextTokens at which the conversation "
             f"is compacted. {DEFAULT_THRESHOLD} by default, from {MINIMUM_THRESHOLD} to {MAXIMUM_THRESHOLD}. "
             "Example: 0.75."
         ),
@@ -113,7 +113,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_KEEP_RECENT_TURNS,
         description=(
-            f"{class_identifier}.keepRecentTurns[int]. Optional. How many of the latest turns (a person's message, "
+            "How many of the latest turns (a person's message, "
             "and everything that answers it) a compaction keeps word for word, with their tool results. Fewer are "
             f"kept when they alone pass the budget. {DEFAULT_KEEP_RECENT_TURNS} by default, at most "
             f"{MAXIMUM_KEEP_RECENT_TURNS}. Example: 3."
@@ -122,7 +122,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
     clearToolResults: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.clearToolResults[bool]. Optional. Clears the results of old tool calls before "
+            "Clears the results of old tool calls before "
             "anything is summarized: the LLM reads that the result was cleared, and may call the tool again. False "
             "keeps them until their turns are summarized. True by default. Example: false."
         ),
@@ -132,7 +132,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_MODEL_NAME_LENGTH,
         description=(
-            f"{class_identifier}.model[str]. Optional. The model that writes the summaries, one of the LLMClient's "
+            "The model that writes the summaries, one of the LLMClient's "
             "Provider's models, e.g. a smaller and cheaper one. The LLMClient's own model by default. Example: "
             "'gpt-5-mini'."
         ),
@@ -142,7 +142,7 @@ class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_INSTRUCTIONS_LENGTH,
         description=(
-            f"{class_identifier}.instructions[str]. Optional. What the summaries must keep, in addition to what "
+            "What the summaries must keep, in addition to what "
             "every summary keeps: the person's goals, the facts and numbers they gave, the decisions, and what is "
             "still open. Example: 'Keep every course code and price that the student asked about.'"
         ),

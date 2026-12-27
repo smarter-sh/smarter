@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Catalog.metadata."""
+"""The ``metadata`` section of a Catalog manifest."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMCatalogMetadata(AbstractSAMMetadataBase):
-    """Smarter API Catalog Manifest - Metadata class."""
+    """The ``metadata`` of a Catalog.
+
+    An Interview names the catalog in its ``spec.order.catalog``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

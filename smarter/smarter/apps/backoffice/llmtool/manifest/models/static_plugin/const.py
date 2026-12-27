@@ -1,4 +1,4 @@
-"""Smarter API Plugin Manifest Constants."""
+"""Constants of the StaticPlugin manifest."""
 
 from smarter_types import SAMKinds
 

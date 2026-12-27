@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API Manifest handler."""
+"""The brokers of the kinds ApiConnection and SqlConnection."""
 
 from smarter.lib.manifest.broker import SAMBrokerError
 

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.status."""
+"""The read-only ``status`` section of a plugin manifest."""
 
 import os
 from typing import ClassVar
@@ -15,14 +15,14 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMPluginCommonStatus(AbstractSAMStatusBase):
-    """Smarter API Plugin Manifest - Status class."""
+    """The owner of a plugin, as ``smarter describe`` reports it."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.account_number: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )

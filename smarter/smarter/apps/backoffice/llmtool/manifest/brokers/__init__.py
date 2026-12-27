@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API SqlPlugin Manifest handler."""
+"""The brokers of the kinds of plugin."""
 
 from rest_framework import serializers
 

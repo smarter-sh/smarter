@@ -1,4 +1,4 @@
-"""Smarter API LLMHostCompute Manifest Constants."""
+"""Constants of the LLMHostCompute manifest."""
 
 from smarter_types import SAMKinds
 

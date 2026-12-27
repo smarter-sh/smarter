@@ -1,4 +1,4 @@
-"""Smarter API MCPClient Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of MCPClients."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 

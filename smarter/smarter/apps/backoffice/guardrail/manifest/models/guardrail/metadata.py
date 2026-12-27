@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Guardrail.metadata."""
+"""The ``metadata`` section of a Guardrail manifest."""
 
 import os
 from typing import ClassVar
@@ -15,6 +15,11 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMGuardrailMetadata(AbstractSAMMetadataBase):
-    """Smarter API Guardrail Manifest - Metadata class."""
+    """
+    The ``metadata`` of a Guardrail.
+
+    An LLMClient or Proxy lists the guardrail by ``name`` in its
+    ``spec.guardrails``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

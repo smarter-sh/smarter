@@ -53,7 +53,5 @@ class SAMSecretMetadata(AbstractSAMMetadataBase):
 
     name: str = Field(
         ...,
-        description=(
-            f"{class_identifier}.name[str]. Required. The name of the secret. snake_case, no spaces, no special characters."
-        ),
+        description="The name of the Secret, in snake case, by which other manifests refer to it.",
     )

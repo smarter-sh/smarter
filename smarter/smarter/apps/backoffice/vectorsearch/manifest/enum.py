@@ -1,4 +1,4 @@
-"""Smarter API Vectorsearch Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of Vectorsearches."""
 
 # from smarter.lib.manifest.enum import SmarterEnumAbstract
 

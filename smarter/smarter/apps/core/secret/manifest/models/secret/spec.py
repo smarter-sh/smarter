@@ -89,11 +89,11 @@ class SAMSecretSpecConfig(AbstractSAMSpecBase):
 
     value: str = Field(
         ...,
-        description=(f"{class_identifier}.value[str]. Required. The unencrypted value of the {MANIFEST_KIND}."),
+        description="The credential, in plain text. Smarter encrypts it, and masks it in every response.",
     )
     expiration_date: Optional[datetime] = Field(
         default=None,
-        description=(f"{class_identifier}.expiration_date[str]. Optional. The expiration date of the {MANIFEST_KIND}."),
+        description="When the credential expires, as a date or a time. A time without a time zone is in UTC.",
     )
 
     @field_validator("expiration_date")
@@ -148,5 +148,5 @@ class SAMSecretSpec(AbstractSAMOwnedSpecBase):
 
     config: SAMSecretSpecConfig = Field(
         ...,
-        description=(f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."),
+        description="The credential, and the date on which it expires.",
     )

@@ -1,4 +1,4 @@
-"""Smarter API Connection Manifest Constants."""
+"""Constants of the ApiConnection manifest."""
 
 from smarter_types import SAMKinds
 

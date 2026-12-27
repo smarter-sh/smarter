@@ -55,15 +55,15 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     )
     description: Optional[str] = Field(
         None,
-        description="A brief description of the Provider.",
+        description="A short description of the vendor and its models.",
     )
     base_url: Optional[str] = Field(
         None,
-        description="The base URL for the Provider's API.",
+        description="The base URL of the vendor's API, e.g. https://api.openai.com/v1/.",
     )
     api_key: Optional[str] = Field(
         None,
-        description="The name of the Smarter Secret containing the API key to use for verification tests.",
+        description="The name of the Secret that holds the API key for the vendor's API.",
     )
     api: Literal["openai-chat-completions", "anthropic-messages"] = Field(
         default="openai-chat-completions",
@@ -74,35 +74,35 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     )
     connectivity_test_path: Optional[str] = Field(
         default="",
-        description="The URL path to test connectivity with the Provider's API.",
+        description="The path, below base_url, that Smarter requests to test the connection.",
     )
     logo: Optional[str] = Field(
         None,
-        description="The logo of the Provider.",
+        description="The URL of the vendor's logo.",
     )
     website_url: Optional[str] = Field(
         None,
-        description="The website_url URL of the Provider.",
+        description="The URL of the vendor's website.",
     )
     contact_email: Optional[EmailStr] = Field(
         None,
-        description="The contact email of the Provider.",
+        description="The email address for general questions to the vendor.",
     )
     support_email: Optional[EmailStr] = Field(
         None,
-        description="The support email of the Provider.",
+        description="The email address of the vendor's technical support.",
     )
     terms_of_service_url: Optional[str] = Field(
         None,
-        description="The terms of service URL of the Provider.",
+        description="The URL of the vendor's terms of service.",
     )
     docs_url: Optional[str] = Field(
         None,
-        description="The documentation URL of the Provider.",
+        description="The URL of the vendor's API documentation.",
     )
     privacy_policy_url: Optional[str] = Field(
         None,
-        description="The privacy policy URL of the Provider.",
+        description="The URL of the vendor's privacy policy.",
     )
 
     @field_validator("name")
@@ -266,5 +266,5 @@ class SAMProviderSpec(AbstractSAMOwnedSpecBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     provider: SAMProviderSpecProvider = Field(
-        ..., description=f"{class_identifier}.provider[obj]: the spec for the {MANIFEST_KIND}"
+        ..., description="The vendor, its API, and the Secret that holds the API key for it."
     )

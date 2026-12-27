@@ -63,7 +63,7 @@ class SAMCustomDomainSpecConfig(AbstractSAMSpecBase):
     domainName: str = Field(
         ...,
         description=(
-            f"{class_identifier}.domainName[str]. Required. The domain name, e.g. 'llmclients.example.com'. "
+            "The domain name, e.g. 'llmclients.example.com'. "
             "It cannot be changed once the domain has been registered."
         ),
     )
@@ -108,5 +108,5 @@ class SAMCustomDomainSpec(AbstractSAMOwnedSpecBase):
 
     config: SAMCustomDomainSpecConfig = Field(
         ...,
-        description=f"{class_identifier}.config[object]. Required. The configuration of the {MANIFEST_KIND}.",
+        description="The domain name that the organization delegates to Smarter.",
     )

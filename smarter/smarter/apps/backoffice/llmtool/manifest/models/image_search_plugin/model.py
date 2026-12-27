@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - ImageSearchPlugin.
+The manifest of an ImageSearchPlugin.
 
 .. note::
 
@@ -14,7 +14,6 @@ from pydantic import Field
 from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import (
     SAMPluginCommon,
 )
-from smarter.lib.manifest.enum import SAMKeys
 
 from .const import MANIFEST_KIND
 from .spec import SAMImageSearchPluginSpec
@@ -23,11 +22,11 @@ MODULE_IDENTIFIER = MANIFEST_KIND
 
 
 class SAMImageSearchPlugin(SAMPluginCommon):
-    """Smarter API Manifest - ImageSearchPlugin Model."""
+    """The manifest of an ImageSearchPlugin: a tool that searches the web for images."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     spec: SAMImageSearchPluginSpec = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.SPEC.value}[obj]: Required, the {MANIFEST_KIND} specification.",
+        description=f"The settings of the {MANIFEST_KIND}.",
     )

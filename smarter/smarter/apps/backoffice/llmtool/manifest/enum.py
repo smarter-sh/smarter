@@ -1,5 +1,5 @@
 """
-Smarter API Plugin Manifest - enumerated datatypes.
+Enumerations of the keys and values in the manifests of plugins.
 
 The classes of plugin, the values of a manifest's ``metadata.pluginClass``, are smarter-types'
 :class:`smarter_types.SAMPluginClasses`.
@@ -12,7 +12,7 @@ from smarter.lib.manifest.enum import SmarterEnumAbstract
 # Enums for describing possible manifest key values
 ###############################################################################
 class SAMPluginCommonSpecSelectorKeyDirectiveValues(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Selector keys enumeration."""
+    """The values of ``spec.selector.directive``: when a plugin's tool is offered to the LLM."""
 
     # Smarter handler applied key word search
     SEARCHTERMS = "search_terms"
@@ -25,14 +25,14 @@ class SAMPluginCommonSpecSelectorKeyDirectiveValues(SmarterEnumAbstract):
 # Enums for manifest keys in error handlers and other on-screen messages
 ###############################################################################
 class SAMPluginCommonMetadataKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Metadata keys enumeration."""
+    """The keys of ``metadata`` that only a plugin's manifest has."""
 
     PLUGIN_CLASS = "pluginClass"
 
 
 class SAMPluginSpecKeys(SmarterEnumAbstract):
     """
-    Smarter API Plugin Spec keys enumeration.
+    The keys of ``spec`` in a plugin's manifest.
 
     Each kind of plugin's own data key, e.g. ``sqlData``, is in smarter-types' table of plugins,
     :meth:`smarter_types.SAMKinds.plugins`, and :attr:`smarter.apps.backoffice.llmtool.plugin.base.state.PluginBase.data_key`
@@ -47,14 +47,14 @@ class SAMPluginSpecKeys(SmarterEnumAbstract):
 
 
 class SAMPluginCommonSpecSelectorKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Selector keys enumeration."""
+    """The keys of ``spec.selector`` in a plugin's manifest."""
 
     DIRECTIVE = "directive"
     SEARCHTERMS = "searchTerms"
 
 
 class SAMPluginCommonSpecPromptKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Prompt keys enumeration."""
+    """The keys of ``spec.prompt`` in a plugin's manifest."""
 
     PROVIDER = "provider"
     SYSTEMROLE = "systemRole"
@@ -64,13 +64,13 @@ class SAMPluginCommonSpecPromptKeys(SmarterEnumAbstract):
 
 
 class SAMStaticPluginSpecDataKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``spec.data`` in a StaticPlugin manifest."""
 
     STATIC = "staticData"
 
 
 class SAMSqlPluginSpecDataKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys that hold the data of a SqlPlugin."""
 
     DESCRIPTION = "description"
     SQL = "sqlData"
@@ -80,13 +80,13 @@ class SAMSqlPluginSpecDataKeys(SmarterEnumAbstract):
 # ApiConnection Spec keys
 ###############################################################################
 class SAMApiConnectionSpecKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``spec`` in an ApiConnection manifest."""
 
     CONNECTION = "connection"
 
 
 class SAMApiConnectionSpecConnectionKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``spec.connection`` in an ApiConnection manifest."""
 
     BASE_URL = "baseUrl"
     API_KEY = "apiKey"
@@ -100,7 +100,7 @@ class SAMApiConnectionSpecConnectionKeys(SmarterEnumAbstract):
 
 
 class SAMApiConnectionStatusKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``status`` in an ApiConnection manifest."""
 
     CONNECTION_STRING = "connection_string"
     IS_VALID = "is_valid"
@@ -110,13 +110,13 @@ class SAMApiConnectionStatusKeys(SmarterEnumAbstract):
 # SqlConnection Spec keys
 ###############################################################################
 class SAMSqlConnectionSpecKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``spec`` in a SqlConnection manifest."""
 
     CONNECTION = "connection"
 
 
 class SAMSqlConnectionSpecConnectionKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``spec.connection`` in a SqlConnection manifest."""
 
     DB_ENGINE = "dbEngine"
     AUTHENTICATION_METHOD = "authenticationMethod"
@@ -142,7 +142,7 @@ class SAMSqlConnectionSpecConnectionKeys(SmarterEnumAbstract):
 
 
 class SAMSqlConnectionStatusKeys(SmarterEnumAbstract):
-    """Smarter API Plugin Spec Data keys enumeration."""
+    """The keys of ``status`` in a SqlConnection manifest."""
 
     CONNECTION_STRING = "connection_string"
     IS_VALID = "is_valid"

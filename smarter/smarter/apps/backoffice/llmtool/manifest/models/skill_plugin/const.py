@@ -1,5 +1,5 @@
 """
-Smarter API PluginData Skill Connection Manifest Constants.
+Constants of the SkillPlugin manifest.
 
 .. note::
 
