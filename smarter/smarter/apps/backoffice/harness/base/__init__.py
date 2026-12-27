@@ -62,7 +62,7 @@ class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, Provid
 
     def personalization_paused(self) -> bool:
         """
-        Whether the prompt must not be personalized for its visitor, even though they have a profile.
+        Return whether the prompt must not be personalized for its visitor, even though they have a profile.
 
         A mixin overrides it, e.g. the harness's Interviews, whose questions are the same for everyone. See
         :mod:`smarter.apps.backoffice.visitor.personalization`.

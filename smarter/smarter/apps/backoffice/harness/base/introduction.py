@@ -35,9 +35,7 @@ def example_prompts_message(prompts: Optional[list[str]]) -> str:
     It is the message that Smarter Chat displays after the welcome message.
 
     :param prompts: The LLMClient's example prompts.
-    :type prompts: Optional[list[str]]
     :returns: The message, or an empty string if there are no example prompts.
-    :rtype: str
     """
     if not prompts:
         return ""
@@ -49,9 +47,7 @@ def llmclient_welcome_message(llmclient: Optional[PromptLLMClient]) -> str:
     Return an LLMClient's welcome message.
 
     :param llmclient: The LLMClient, or None.
-    :type llmclient: Optional[PromptLLMClient]
     :returns: The welcome message, or an empty string if it has none.
-    :rtype: str
     """
     welcome_message = getattr(llmclient, "app_welcome_message", None) if llmclient else None
     if not isinstance(welcome_message, str):
@@ -64,9 +60,7 @@ def llmclient_example_prompts(llmclient: Optional[PromptLLMClient]) -> list[str]
     Return an LLMClient's example prompts.
 
     :param llmclient: The LLMClient, or None.
-    :type llmclient: Optional[PromptLLMClient]
     :returns: The example prompts that are strings, or an empty list.
-    :rtype: list[str]
     """
     example_prompts = getattr(llmclient, "app_example_prompts", None) if llmclient else None
     if not isinstance(example_prompts, list):
@@ -85,12 +79,9 @@ def introduction_messages(
     as assistant messages, which is the introduction that Smarter Chat displays.
 
     :param llmclient: The LLMClient, or None.
-    :type llmclient: Optional[PromptLLMClient]
     :param system_role: The system role that answers the session, in place of the LLMClient's, e.g. that of the
         variant of its A/B test that answers it, or None for the LLMClient's.
-    :type system_role: Optional[str]
     :returns: The messages.
-    :rtype: list[SmarterThreadMessage]
     """
     default_system_role = get_date_time_string()
     if system_role:

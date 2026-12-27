@@ -47,20 +47,24 @@ logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class ResponsesMixin(CompactionMixin):
-    """Charge, record and add to the thread each response that the LLM returns."""
+    """
+    Charges and records each response that the LLM returns, and adds it to the thread.
+
+    :meth:`handle_response` charges a response and sends the ``chat_response`` signal, and
+    :meth:`append_openai_response` adds its message to the thread. :meth:`append_openai_error_response` adds an error in
+    place of an answer.
+    """
 
     def append_openai_response(self, response: ChatCompletion) -> None:
         """
-        Append the OpenAI-compatible response message to the internal message list.
+        Add the message of the LLM's response to the thread.
 
-        2025-06-20: updated to use model_dump_json() to ensure compatibility with Pydantic v2.
-        2025-10-02: updated to validate that the response message is indeed a ChatCompletionMessage.
+        The message keeps the size of the request that produced it, from which later requests estimate their tokens. A
+        message that calls tools also keeps its token counts, because a call that the person must allow runs in a later
+        prompt.
 
-        :param response: The OpenAI-compatible prompt completion response.
-        :type response: ChatCompletion
-
-        :returns: None
-        :rtype: None
+        :param response: The LLM's response.
+        :raises SmarterConfigurationError: If the response's message is not a ``ChatCompletionMessage``.
         """
         logger.debug("called.")
         response_message = response.choices[0].message
@@ -78,34 +82,25 @@ class ResponsesMixin(CompactionMixin):
 
     def append_openai_error_response(self, response: ChatCompletion, e: Optional[Exception] = None) -> None:
         """
-        Append an error message to the internal message list based on the OpenAI response.
+        Add a provider's error to the thread, as a message that the chat displays in place of an answer.
 
-        :param response: The OpenAI prompt completion response containing the error.
-        :type response: ChatCompletion
+        If the error's text contains the provider's error object, only its message is shown. On a platform in debug
+        mode, a note with the stack trace is added too, which the chat displays in sandbox mode only.
 
-        :returns: None
-        :rtype: None
+        :param response: A response whose message is the error's text.
+        :param e: The exception that the provider's client raised, whose class the note names.
+        :raises SmarterConfigurationError: If the response's message is not a ``ChatCompletionMessage``.
         """
 
         def extract_json_objects(text) -> Optional[SmarterDictType]:
             """
-            Evaluate the text to attempt to extract any JSON objects that may be present.
+            Return the first Python or JSON object in an error's text, if there is one.
 
-            This is useful for extracting json error information that might exist inside of the error messages.
+            A provider's client raises an exception whose text contains the error object, e.g.
+            ``Error code: 404 - {'error': {'message': 'The model does not exist.'}}``.
 
-            Find all curly-brace blocks (non-greedy) and attempt to parse
-            them as JSON objects.
-
-            example: a string like this:
-
-                'Error code: 404 - {
-                    'error': {
-                        'message': 'The model `gpt-not-a-valid-model` does not exist or you do not have access to it.',
-                        'type': 'invalid_request_error',
-                        'param': None,
-                        'code': 'model_not_found'
-                    }
-                }'
+            :param text: The exception's text.
+            :returns: The object, or None if the text contains none that can be read.
             """
 
             candidates = re.findall(r"{.*}", text, re.DOTALL)
@@ -157,12 +152,10 @@ class ResponsesMixin(CompactionMixin):
     @staticmethod
     def provider_error_text(error_object: SmarterDictType) -> Optional[str]:
         """
-        The message of an LLM provider's error object, e.g. ``{'error': {'message': '...'}}``.
+        Return the message of an LLM provider's error object.
 
-        :param error_object: The error object that the provider returned.
-        :type error_object: SmarterDictType
+        :param error_object: The error object, e.g. ``{"error": {"message": "The model does not exist."}}``.
         :returns: The error's message, or None if it has none.
-        :rtype: Optional[str]
         """
         error = error_object.get("error")
         if not isinstance(error, dict):
@@ -176,11 +169,10 @@ class ResponsesMixin(CompactionMixin):
 
     def provider_record_locator(self) -> str:
         """
-        Return the record locator of the Provider that a charge is billed to.
+        Return the record locator of the prompt's Provider, to which its tokens are charged.
 
-        :returns: The Provider's record locator.
-        :rtype: str
-        :raises SmarterValueError: If the Provider is not set.
+        :returns: The record locator.
+        :raises SmarterValueError: If the harness has no Provider.
         """
         if self.provider is None:
             raise SmarterValueError(f"{self.formatted_class_name}: provider is required to insert a charge.")
@@ -188,10 +180,13 @@ class ResponsesMixin(CompactionMixin):
 
     def handle_response(self) -> None:
         """
-        Handle internal billing, and append messages to the response for prompt completion and the billing summary.
+        Charge the current request's response, record it, and send the ``chat_response`` signal.
 
-        :returns: None
-        :rtype: None
+        The tokens are charged to the Provider, the LLMClient and the user who pays, and a note states them. The
+        response is kept with its request, from which the prompt's final response and its journal entry are made.
+
+        :raises SmarterValueError: If the response, its token counts or the prompt is missing.
+        :raises SmarterIlligalInvocationError: If the response that is to be recorded is missing.
         """
         logger.debug("iteration: %s", self.iteration)
 

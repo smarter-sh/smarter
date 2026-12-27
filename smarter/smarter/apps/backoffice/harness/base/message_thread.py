@@ -44,22 +44,25 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class MessageThread(AttachmentsMixin):
-    """Starts a session's message thread, and reads the user's message from a request."""
+    """
+    Builds the message thread of a new session, and reads the user's message from a request.
+
+    :meth:`get_message_thread` returns the messages with which a session starts, and :meth:`get_input_text_prompt` the
+    text of the user's message.
+    """
 
     def messages_set_is_new(
         self, messages: list[SmarterThreadMessage], is_new: bool = False
     ) -> list[SmarterThreadMessage]:
         """
-        Set the is_new flag for all messages in the message thread.
+        Return a copy of a thread, whose messages are all marked as new, or all as not new.
 
-        This is used to
-        track which messages are new and which have already been processed.
+        The mark, ``smarter_is_new``, says which messages the current prompt added. Smarter returns only those to the
+        chat, which already has the others.
 
-        This affects the treatment of messages in Smarter Chat, where new messages
-        are styled differently.
-
-        :param messages: The list of messages to set the is_new flag for.
-        :type messages: list[SmarterThreadMessage]
+        :param messages: The messages, which are not modified.
+        :param is_new: Whether to mark them as new.
+        :returns: The marked messages.
         """
         retval = []
         for message in messages:
@@ -90,9 +93,7 @@ class MessageThread(AttachmentsMixin):
         :raises SmarterValueError: If the request body is invalid, or has no user message.
 
         :param data: The incoming data containing the message thread.
-        :type data: SmarterDictType
         :returns: The initialized message thread.
-        :rtype: list[SmarterThreadMessage]
         """
         llmclient = self.prompt.llmclient if self.prompt else None
         request_body = get_request_body(data=data)
@@ -138,15 +139,9 @@ class MessageThread(AttachmentsMixin):
         logged, never their content.
 
         :param client_message_thread: The messages that the client sent.
-        :type client_message_thread: list[SmarterThreadMessage]
         :param system_role: The LLMClient's system role, without the date and time.
-        :type system_role: Optional[str]
         :param welcome_message: The LLMClient's welcome message.
-        :type welcome_message: str
         :param example_prompts: The LLMClient's example prompts.
-        :type example_prompts: list[str]
-        :returns: None
-        :rtype: None
         """
         latest_user_index = -1
         for index, message in enumerate(client_message_thread):
@@ -194,17 +189,11 @@ class MessageThread(AttachmentsMixin):
 
     def get_input_text_prompt(self, data: SmarterDictType) -> str:
         """
-        Extract the input text prompt from the incoming data.
+        Return the text of the person's message in a request.
 
-        This method
-        validates that the input text is present and is a string.
-
-        :raises SmarterValueError: If the input text is missing or invalid.
-
-        :param data: The incoming data containing the input text.
-        :type data: SmarterDictType
-        :returns: The input text prompt.
-        :rtype: str
+        :param data: The body of the request.
+        :returns: The body's ``input_text``, or else the content of its latest user message.
+        :raises SmarterValueError: If the body is invalid, or the message has no text.
         """
         request_body = get_request_body(data=data)
         _, input_text = parse_request(request_body)

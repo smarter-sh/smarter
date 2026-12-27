@@ -119,7 +119,6 @@ class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
         :param provider_api: The api that sends the request, e.g. a side-by-side variant's Provider's. None for the
             prompt's own Provider's, :attr:`provider_api`.
         :returns: The LLM's response.
-        :rtype: ChatCompletion
         :raises Exception: The provider's error, when it rejects the request for another reason,
             e.g. its tools, which :meth:`create_first_completion` handles.
         """
@@ -221,7 +220,6 @@ class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
         :param none_is_for_tools: Whether the request's reasoning_effort 'none' is there for its tools.
         :returns: Whether the request may be sent again. False when the rejection is about something
             else, or about the tools, which :meth:`create_first_completion` handles.
-        :rtype: bool
         """
         model = str(self.model)
         parameter = rejection.parameter
@@ -305,7 +303,6 @@ class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
 
         :param completions_kwargs: The keyword arguments of ``openai.chat.completions.create()``.
         :returns: The LLM's response.
-        :rtype: ChatCompletion
         :raises Exception: The provider's error, when it rejects the request for another reason.
         """
         offered_tools = completions_kwargs.get(_InternalKeys.TOOLS_KEY) or []
@@ -340,9 +337,9 @@ class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
         offered_tools: list[SmarterDictType],
     ) -> Optional[ChatCompletion]:
         """
-        Send a request with tools again, changed to what its rejection says, as :meth:`create_first_completion`.
+        Send a request with tools again, changed to what its rejection says.
 
-        explains.
+        See :meth:`create_first_completion` for the changes that are tried.
 
         :param rejection: The provider's rejection of the request, a 400 or a 404.
         :param completions_kwargs: The rejected request.
@@ -403,20 +400,16 @@ class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
         rejected_effort: Optional[str],
     ) -> ChatCompletion:
         """
-        Send a request with tools again, with reasoning_effort 'none', after the model rejected its tools at another.
+        Send a request again with reasoning_effort 'none', after the model rejected its tools at another effort.
 
-        effort.
-
-        When the retry succeeds, the model is added to :data:`TOOLS_REQUIRE_NO_REASONING_MODELS`
-        if it rejected its tools at its default effort, or to
-        :data:`TOOLS_REJECT_REASONING_EFFORT_MODELS` if at the LLMClient's. When the model doesn't
-        support 'none', the request is sent without its tools, by :meth:`retry_without_tools`.
+        When the retry succeeds, the model is added to :data:`TOOLS_REQUIRE_NO_REASONING_MODELS` if it rejected its
+        tools at its default effort, or to :data:`TOOLS_REJECT_REASONING_EFFORT_MODELS` if at the LLMClient's. When the
+        model doesn't support 'none', the request is sent without its tools, by :meth:`retry_without_tools`.
 
         :param completions_kwargs: The rejected request. reasoning_effort is set in it.
         :param offered_tools: The request's tools.
-        :param rejected_effort: The reasoning_effort that the model rejected tools at, or None for its default.
+        :param rejected_effort: The reasoning_effort at which the model rejected the tools, or None for its default.
         :returns: The LLM's response.
-        :rtype: ChatCompletion
         :raises Exception: The provider's error, when it rejects the retry for another reason.
         """
         model = str(self.model)
@@ -450,19 +443,16 @@ class CompletionsMixin(ModelWarningsMixin, AttachmentsMixin):
         self, completions_kwargs: SmarterDictType, offered_tools: list[SmarterDictType]
     ) -> ChatCompletion:
         """
-        Send a request again without its tools, after the model rejected them with reasoning_effort 'none', or.
+        Send a request again without its tools, after the model rejected them at every reasoning effort.
 
-        altogether.
-
-        Such a model can't use function tools on v1/chat/completions at any reasoning effort. It is
-        added to :data:`TOOLS_UNSUPPORTED_MODELS`, so that later requests leave out their tools
-        before they are sent, and a smarter message names the tools that were left out. The request
-        is sent at the LLMClient's own reasoning effort, if it sets one.
+        Such a model can't use function tools on v1/chat/completions at all. It is added to
+        :data:`TOOLS_UNSUPPORTED_MODELS`, so that later requests leave out their tools before they are sent, and a
+        smarter message names the tools that were left out. The request is sent at the LLMClient's own reasoning effort,
+        if it sets one.
 
         :param completions_kwargs: The rejected request. Its tools are removed from it.
         :param offered_tools: The request's tools.
         :returns: The LLM's response.
-        :rtype: ChatCompletion
         :raises Exception: The provider's error, when it rejects the request without tools too.
         """
         base_logger.warning(

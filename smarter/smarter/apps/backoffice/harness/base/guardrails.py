@@ -65,13 +65,14 @@ logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 class GuardrailsMixin(SmarterHarnessBase):
     """
-    Run the LLMClient's guardrails on the user's message, on each tool call's arguments, on each tool's result, and on.
+    Run the LLMClient's guardrails at each point where text enters or leaves the LLM.
 
-    the LLM's final reply.
+    The guardrails are those listed in the LLMClient manifest's ``spec.guardrails``. They screen:
 
-    The guardrails are those listed in the LLMClient manifest's ``spec.guardrails``. See
-    :meth:`handle_input_guardrails`, :meth:`handle_arguments_guardrails`, :meth:`handle_tool_guardrails` and
-    :meth:`handle_output_guardrails`.
+    - the user's message, in :meth:`handle_input_guardrails`;
+    - the arguments of each tool call, in :meth:`handle_arguments_guardrails`;
+    - the result of each tool, in :meth:`handle_tool_guardrails`;
+    - the LLM's final reply, in :meth:`handle_output_guardrails`.
     """
 
     guardrail_pipeline: Optional[GuardrailPipeline] = None
@@ -104,7 +105,7 @@ class GuardrailsMixin(SmarterHarnessBase):
     @contextmanager
     def charged_guardrail_calls(self, llmclient_locator: str) -> Generator[None]:
         """
-        Journal and charge the guardrails' LLM calls made within the context, e.g. an LLM judge's.
+        Journal and charge the guardrails' LLM calls that are made inside the ``with`` block, e.g. an LLM judge's.
 
         Each is charged to its Guardrail, the Provider that it called, the LLMClient, and the user, the account and the
         Smarter API key that a completion of the prompt is charged to. See
@@ -112,6 +113,7 @@ class GuardrailsMixin(SmarterHarnessBase):
         prompt.
 
         :param llmclient_locator: The LLMClient's record locator.
+        :yields: Nothing.
         """
         with metered_usage() as meter:
             try:
