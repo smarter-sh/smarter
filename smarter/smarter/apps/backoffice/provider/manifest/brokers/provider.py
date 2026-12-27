@@ -6,7 +6,7 @@ A Provider is an LLM vendor's api that Smarter sends prompts to (see
 :class:`~smarter.apps.backoffice.provider.models.Provider`). :class:`SAMProviderBroker` translates between its manifest
 and its database row:
 
-- ``apply`` creates or updates the Provider from the manifest;
+- ``apply`` creates or updates the Provider from the manifest, and requests its verification;
 - ``describe`` returns the Provider as a manifest, with its API key masked;
 - ``get`` lists the account's Providers that the user may read;
 - ``delete`` removes a Provider that nothing depends on.
@@ -21,6 +21,7 @@ from urllib.parse import urljoin
 
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest
+from django.utils import timezone
 
 from smarter.apps.backoffice.provider.manifest.enum import SAMProviderSpecKeys
 from smarter.apps.backoffice.provider.manifest.models.provider.const import (
@@ -37,7 +38,11 @@ from smarter.apps.backoffice.provider.manifest.models.provider.spec import (
 from smarter.apps.backoffice.provider.manifest.models.provider.status import (
     SAMProviderStatus,
 )
-from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.models import (
+    Provider,
+    ProviderStatus,
+    ProviderVerification,
+)
 from smarter.apps.backoffice.provider.serializers import ProviderSerializer
 from smarter.apps.core.account.membership import valid_resource_owners_for_user
 from smarter.apps.core.account.models import User, UserProfile
@@ -87,6 +92,28 @@ MAX_RESULTS = 1000
 """The most Providers that a list should return.
 
 Nothing reads it: :meth:`SAMProviderBroker.get` returns them all.
+"""
+
+
+VERIFIED_FIELDS = frozenset(
+    {
+        "api",
+        "api_key",
+        "base_url",
+        "connectivity_test_path",
+        "contact_email",
+        "docs_url",
+        "logo",
+        "privacy_policy_url",
+        "support_email",
+        "terms_of_service_url",
+        "website_url",
+    }
+)
+"""
+The Provider's fields that its verification checks.
+
+A change to any of them makes the last verification out of date.
 """
 
 
@@ -257,7 +284,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             support_email_verified=self.provider.support_email_verified,
             tos_accepted_at=self.provider.tos_accepted_at,
             tos_accepted_by=self.provider.tos_accepted_by.email if self.provider.tos_accepted_by else None,
-            can_activate=True,
+            can_activate=self.provider.can_activate,
         )
 
         provider_model = SAMProvider(
@@ -363,10 +390,10 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         spec_provider = SAMProviderSpecProvider(
             name="acme_llm_company",
             description="Leading provider of innovative LLM solutions.",
-            base_url="https://api.acme-llm.com",
-            api_key="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            base_url="https://api.acme-llm.com/v1/",
+            api_key="acme_api_key",
             api="openai-chat-completions",
-            connectivity_test_path="https://api.acme-llm.com/api/v1/ping",
+            connectivity_test_path="/models",
             logo="https://www.acme-llm.com/assets/logo.png",
             website_url="https://www.acme-llm.com",
             contact_email="contact@acme-llm.com",
@@ -460,8 +487,11 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         Create or update the Provider that the manifest describes, for the cli's ``apply`` command.
 
         ``apiKey`` names a Secret that the user owns. If the manifest has none, the Provider keeps its key. The fields
-        that a manifest can't change, e.g. ``is_active`` and ``status``, are ignored: a new Provider is unverified and
-        inactive.
+        that a manifest can't change, e.g. ``is_active`` and ``status``, are ignored.
+
+        A new Provider is inactive until it is verified. ``apply`` requests that verification, which runs in a Celery
+        task and activates a Provider that passes: see :meth:`_request_verification`. The superuser who applies the
+        manifest vouches for its email addresses, and accepts the vendor's terms of service.
 
         .. code-block:: yaml
 
@@ -478,6 +508,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 baseUrl: https://api.acme-llm.com/v1/
                 apiKey: acme_api_key # the name of a Secret
                 api: openai-chat-completions
+                connectivityTestPath: /models
 
         :param request: The api request.
         :param args: Unused.
@@ -515,7 +546,8 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         # the manifest's api key is the name of a Secret, rather than the Secret itself.
         api_key_name = data.pop(SAMProviderSpecKeys.API_KEY.value, None)
         api_key = self._get_api_key_secret(api_key_name, command)
-        self._save_provider(data, readonly_fields, api_key, command)
+        changed_fields = self._save_provider(data, readonly_fields, api_key, command)
+        self._request_verification(changed_fields)
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
 
@@ -546,14 +578,17 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         readonly_fields: list[str],
         api_key: Optional[Secret],
         command: SmarterJournalCliCommands,
-    ) -> None:
+    ) -> list[str]:
         """
         Copy the manifest's editable fields to the provider, creating it if needed, then save it and its tags.
+
+        It also records the acceptances that the verification checks: see :meth:`_record_acceptances`.
 
         :param data: The manifest's fields, as the Django ORM names them. The read-only fields are removed from it.
         :param readonly_fields: The fields that a manifest cannot change.
         :param api_key: The provider's api key Secret, or None to keep the provider's.
         :param command: The cli command, for the error.
+        :returns: The names of the fields whose values changed.
         :raises SAMProviderBrokerError: If the provider cannot be saved.
         """
         try:
@@ -562,20 +597,65 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 data.pop(field, None)
             if self.provider is None:
                 self._provider = Provider(user_profile=self.user_profile)
-            for key, value in data.items():
-                setattr(self.provider, key, value)
-            if not isinstance(self.provider, Provider):
+            provider = self.provider
+            if not isinstance(provider, Provider):
                 raise SAMProviderBrokerError("Provider is not set", thing=self.kind, command=command)
             if api_key:
-                self.provider.api_key = api_key
-            self.provider.save()
-            self.provider.tags.set(tags)
+                data[SAMProviderSpecKeys.API_KEY.value] = api_key
+            changed_fields = self.assign_changed_fields(provider, data)
+            self._record_acceptances(provider, changed_fields)
+            provider.save()
+            provider.tags.set(tags)
         except Exception as e:
             raise SAMProviderBrokerError(
                 f"Failed to apply {self.kind} {self.provider if isinstance(self.provider, Provider) else None}",
                 thing=self.kind,
                 command=command,
             ) from e
+        return changed_fields
+
+    def _record_acceptances(self, provider: Provider, changed_fields: list[str]) -> None:
+        """
+        Record that the user vouches for the provider's email addresses, and accepts the vendor's terms of service.
+
+        Nothing else can record them for a Provider that a manifest creates, and it can't be verified without them. An
+        existing date is kept until the address, or the url of the terms, changes.
+
+        :param provider: The provider, which is not saved.
+        :param changed_fields: The names of the fields that the manifest changed.
+        """
+        now = timezone.now()
+        if provider.contact_email_verified is None or "contact_email" in changed_fields:
+            provider.contact_email_verified = now if provider.contact_email else None
+        if provider.support_email_verified is None or "support_email" in changed_fields:
+            provider.support_email_verified = now if provider.support_email else None
+        accept_terms = not provider.tos_accepted or "terms_of_service_url" in changed_fields
+        if accept_terms and isinstance(self.user, User):
+            provider.tos_accepted_at = now
+            provider.tos_accepted_by = self.user
+
+    def _request_verification(self, changed_fields: list[str]) -> None:
+        """
+        Request the provider's verification, unless its last one still holds or an admin has disabled the provider.
+
+        A verified provider is verified again only when a field that the verification checks has changed. The results of
+        its earlier checks are then deleted, because they describe the old values. A provider that is deprecated,
+        suspended or flagged keeps its status: verifying it would only mark it as failed.
+
+        :param changed_fields: The names of the fields that the manifest changed.
+        """
+        provider = self.provider
+        if provider is None:
+            return
+        if provider.is_deprecated or provider.is_suspended or provider.is_flagged:
+            logger.warning("%s is deprecated, suspended or flagged, so it is not verified.", provider.name)
+            return
+        changed_checks = VERIFIED_FIELDS.intersection(changed_fields)
+        if changed_checks:
+            ProviderVerification.objects.filter(provider=provider).delete()
+        elif provider.status == ProviderStatus.VERIFIED:
+            return
+        provider.verify()
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """

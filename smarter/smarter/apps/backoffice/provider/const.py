@@ -78,9 +78,15 @@ Like the API keys, they are bootstrap secrets: ``manage.py initialize_bootstrap_
 platform's bootstrap-secrets files, owned by the Smarter admin, who owns the built-in Providers.
 """
 
+ANTHROPIC_API_HOST = "api.anthropic.com"
+"""The host of Anthropic's api."""
+
+ANTHROPIC_VERSION = "2023-06-01"
+"""The version of Anthropic's api, which its models and billing endpoints require in ``anthropic-version``."""
+
 BUILTIN_PROVIDER_HOSTS = frozenset(
     {
-        "api.anthropic.com",
+        ANTHROPIC_API_HOST,
         "api.cohere.ai",
         "api.cohere.com",
         "api.fireworks.ai",

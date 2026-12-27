@@ -28,6 +28,7 @@ from django.core.files.base import ContentFile
 from django.utils import timezone
 
 from smarter.apps.backoffice.provider.const import (
+    ANTHROPIC_VERSION,
     BUILTIN_PROVIDER_ADMIN_API_KEY_SECRET_NAMES,
     BUILTIN_PROVIDER_API_KEY_SECRET_NAMES,
     GOOGLE_MAPS_API_KEY_SECRET_NAME,
@@ -66,9 +67,6 @@ CONTEXT_WINDOW_KEYS = (
     "context_window",
 )
 """The keys with which the vendors' model listings report a model's context window, in tokens."""
-
-ANTHROPIC_VERSION = "2023-06-01"
-"""The Anthropic API version that the models api requires, in its anthropic-version header."""
 
 
 def bearer_auth_headers(api_key: str) -> dict[str, str]:
@@ -593,7 +591,7 @@ class Command(SmarterCommand):
                 "description": "Anthropic provides advanced AI models and APIs.",
                 "base_url": "https://api.anthropic.com/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "chat/completions",
+                "connectivity_test_path": "models",
                 "website_url": "https://www.anthropic.com/",
                 "terms_of_service_url": "https://privacy.claude.com/en/articles/9190861-terms-of-service-updates/",
                 "privacy_policy_url": "https://privacy.claude.com/en/",
@@ -619,7 +617,7 @@ class Command(SmarterCommand):
                 "description": "Cohere provides advanced AI models and APIs.",
                 "base_url": "https://api.cohere.ai/compatibility/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "chat/completions",
+                "connectivity_test_path": "models",
                 "website_url": "https://www.cohere.com/",
                 "terms_of_service_url": "https://www.cohere.com/terms-of-service",
                 "privacy_policy_url": "https://www.cohere.com/privacy",
@@ -642,7 +640,7 @@ class Command(SmarterCommand):
                 "description": "Fireworks provides advanced AI models and APIs.",
                 "base_url": "https://api.fireworks.ai/inference/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "chat/completions",
+                "connectivity_test_path": "models",
                 "website_url": "https://www.fireworks.ai/",
                 "terms_of_service_url": "https://fireworks.ai/terms-of-service",
                 "privacy_policy_url": "https://fireworks.ai/privacy-policy",
@@ -665,7 +663,8 @@ class Command(SmarterCommand):
                 "description": "Google AI provides a range of AI and machine learning services.",
                 "base_url": "https://generativelanguage.googleapis.com/v1beta/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "prompt/completions",
+                # Gemini's own models endpoint takes no bearer token. Its OpenAI-compatible one does.
+                "connectivity_test_path": "openai/models",
                 "website_url": "https://ai.google.com/",
                 "terms_of_service_url": "https://cloud.google.com/terms/",
                 "privacy_policy_url": "https://policies.google.com/privacy",
@@ -718,7 +717,7 @@ class Command(SmarterCommand):
                 "description": "Meta AI provides a range of AI and machine learning services.",
                 "base_url": "https://api.meta.ai/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "responses",
+                "connectivity_test_path": "models",
                 "website_url": "https://ai.meta.com/",
                 "terms_of_service_url": "https://ai.meta.com/terms/",
                 "privacy_policy_url": "https://ai.meta.com/privacy/",
@@ -742,7 +741,7 @@ class Command(SmarterCommand):
                 "user_profile": self.user_profile,
                 "base_url": "https://api.mistral.ai/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "conversations",
+                "connectivity_test_path": "models",
                 "website_url": "https://mistral.ai/",
                 "terms_of_service_url": "https://legal.mistral.ai/terms/",
                 "privacy_policy_url": "https://legal.mistral.ai/terms/privacy-policy/",
@@ -765,7 +764,7 @@ class Command(SmarterCommand):
                 "description": "OpenAI provides advanced AI models and APIs.",
                 "base_url": "https://api.openai.com/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "prompt/completions",
+                "connectivity_test_path": "models",
                 "website_url": "https://www.openai.com/",
                 "terms_of_service_url": "https://openai.com/policies/terms-of-use/",
                 "privacy_policy_url": "https://openai.com/policies/privacy-policy/",
@@ -788,7 +787,7 @@ class Command(SmarterCommand):
                 "description": "TogetherAI provides advanced AI models and APIs.",
                 "base_url": "https://api.together.xyz/v1/",
                 "default_model": DEFAULT_MODEL,
-                "connectivity_test_path": "chat/completions",
+                "connectivity_test_path": "models",
                 "website_url": "https://www.together.ai/",
                 "terms_of_service_url": "https://www.together.ai/terms-of-service/",
                 "privacy_policy_url": "https://docs.together.ai/docs/privacy-and-security",

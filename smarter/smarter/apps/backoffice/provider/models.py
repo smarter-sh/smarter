@@ -49,7 +49,12 @@ from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.typing import SmarterDictType
 
-from .const import VERIFICATION_LEAD_TIME, VERIFICATION_LIFETIME
+from .const import (
+    ANTHROPIC_API_HOST,
+    ANTHROPIC_VERSION,
+    VERIFICATION_LEAD_TIME,
+    VERIFICATION_LIFETIME,
+)
 from .manifest.enum import ProviderModelEnum
 from .signals import (
     provider_activated,
@@ -189,7 +194,7 @@ class ProviderVerificationTypes(models.TextChoices):
     """A user accepted the vendor's terms of service, on a recorded date."""
 
     PRODUCTION_API_KEY = "production_api_key", "Production API Key"
-    """The environment holds the Provider's production API key: see :meth:`Provider.production_api_key`."""
+    """The Provider has an API key, in the environment or in its Secret: see :meth:`Provider.resolve_api_key`."""
 
 
 class ProviderModelVerificationTypes(models.TextChoices):
@@ -439,13 +444,28 @@ class Provider(MetaDataWithOwnershipModel):
             )
         return api_key if not mask else "********"
 
+    def resolve_api_key(self) -> Optional[str]:
+        """
+        Return the API key that authenticates Smarter's requests to the Provider.
+
+        It is the production API key, when the environment holds one (see :meth:`production_api_key`), or else the value
+        of the Secret in :attr:`api_key`. The key is returned unmasked, so it must never be logged.
+
+        :returns: The key, or None if the Provider has neither.
+        """
+        try:
+            return self.production_api_key(mask=False)
+        except SmarterConfigurationError:
+            if self.api_key:
+                return self.api_key.get_secret()
+        return None
+
     @property
     def authorization_header(self) -> SmarterDictType:
         """
         Return the headers that authenticate a request to the provider's api, in the form that its api takes.
 
-        The key is the production api key, when the environment holds one, or else the Provider's Secret. Each api
-        authenticates its own way, e.g. OpenAI's with a bearer token, so the headers come from the Provider's
+        The key comes from :meth:`resolve_api_key`. Each api authenticates its own way, e.g. OpenAI's with a bearer token, so the headers come from the Provider's
         :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi`.
 
         :returns: The headers, or an empty dictionary when the Provider has no api key.
@@ -455,12 +475,7 @@ class Provider(MetaDataWithOwnershipModel):
             build_provider_api,
         )
 
-        api_key: Optional[str] = None
-        try:
-            api_key = self.production_api_key(mask=False)
-        except SmarterConfigurationError:
-            if self.api_key:
-                api_key = self.api_key.get_secret()
+        api_key = self.resolve_api_key()
         if not api_key:
             return {}
         provider_api = build_provider_api(self.api, self.base_url, api_key)
@@ -502,11 +517,35 @@ class Provider(MetaDataWithOwnershipModel):
             return rfc1034_compliant_str(self.name)
         return None
 
+    @property
+    def connectivity_test_url(self) -> str:
+        """
+        Return the url that :meth:`test_connectivity` requests: :attr:`connectivity_test_path`, below :attr:`base_url`.
+
+        A leading slash in the path doesn't remove the path of the base url, as :func:`urllib.parse.urljoin` would.
+
+        .. code-block:: python
+
+            provider.base_url  # https://api.openai.com/v1/
+            provider.connectivity_test_path  # /models
+            provider.connectivity_test_url  # https://api.openai.com/v1/models
+
+        :returns: The url, or the base url itself if the Provider has no connectivity test path.
+        :raises SmarterValueError: If the Provider has no base url.
+        """
+        if not self.base_url:
+            raise SmarterValueError("base_url is not set for this provider.")
+        path = (self.connectivity_test_path or "").lstrip("/")
+        if not path:
+            return self.base_url
+        base_url = self.base_url.rstrip("/")
+        return f"{base_url}/{path}"
+
     def test_connectivity(self) -> bool:
         """
-        Test the Provider's API and its API key, with a GET of :attr:`connectivity_test_path`.
+        Test the Provider's API and its API key, with a GET of :attr:`connectivity_test_url`.
 
-        The path is joined to :attr:`base_url`, and may be an absolute url. The request goes through
+        The request goes through
         :func:`~smarter.apps.backoffice.provider.egress.provider_http_client`, so a custom Provider's host is called
         through the tool worker (ADR-038). A Provider without an API key is called without authentication.
 
@@ -516,9 +555,7 @@ class Provider(MetaDataWithOwnershipModel):
         # pylint: disable=import-outside-toplevel
         from .egress import provider_http_client
 
-        if not self.base_url:
-            raise SmarterValueError("base_url is not set for this provider.")
-        url = urllib.parse.urljoin(self.base_url, self.connectivity_test_path)
+        url = self.connectivity_test_url
         headers: SmarterDictType = {}
         if self.api_key is not None:
             logger.info(
@@ -527,6 +564,10 @@ class Provider(MetaDataWithOwnershipModel):
                 url,
             )
             headers = self.authorization_header
+            if urllib.parse.urlsplit(url).hostname == ANTHROPIC_API_HOST:
+                # Anthropic's models endpoint refuses a request without this header, even from a Provider that speaks
+                # Anthropic's OpenAI-compatible api, whose own headers don't include it.
+                headers.setdefault("anthropic-version", ANTHROPIC_VERSION)
         else:
             logger.info(
                 "verifying API connectivity for %s with URL: %s",

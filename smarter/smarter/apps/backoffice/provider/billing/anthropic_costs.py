@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderBilledApiKey,
 )
+from smarter.apps.backoffice.provider.const import ANTHROPIC_VERSION
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
@@ -43,9 +44,6 @@ VENDOR = "anthropic"
 
 BASE_URL = "https://api.anthropic.com/v1/organizations"
 """The base url of Anthropic's Admin api."""
-
-ANTHROPIC_VERSION = "2023-06-01"
-"""The version of Anthropic's api, which every request must send in its ``anthropic-version`` header."""
 
 PAGE_LIMIT = 31
 """Daily buckets per page: the most that the reports allow."""

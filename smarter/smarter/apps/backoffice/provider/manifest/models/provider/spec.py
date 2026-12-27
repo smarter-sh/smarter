@@ -80,7 +80,10 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     )
     connectivity_test_path: Optional[str] = Field(
         default="",
-        description="The path, below base_url, that Smarter requests to test the connection.",
+        description=(
+            "The path, below base_url, that Smarter requests to test the connection and the API key, e.g. /models. "
+            "It must answer a GET request with status 200."
+        ),
     )
     logo: Optional[str] = Field(
         None,
@@ -158,14 +161,15 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     @field_validator("connectivity_test_path")
     def validate_connectivity_test_path(cls, v):
         """
-        Give ``connectivity_test_path`` leading and trailing slashes, and require a valid URL path.
+        Give ``connectivity_test_path`` a leading slash, and require a valid URL path.
+
+        A trailing slash is kept, but never added: most vendors answer 404 to ``/models/``.
 
         :param v: The connectivity test path.
-        :returns: The path, with leading and trailing slashes, or None if it is empty.
+        :returns: The path, with a leading slash, or None if it is empty.
         :raises SAMValidationError: If the path is not a valid URL path.
         """
         v = SmarterValidator.leading_slash(v)
-        v = SmarterValidator.trailing_slash(v)  # type: ignore
         if v is None or SmarterValidator.is_valid_url_path(v):
             return v
         raise SAMValidationError(f"Invalid connectivity test path: {v}. Must be a valid URL path.")

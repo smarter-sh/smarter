@@ -26905,7 +26905,7 @@
               }
             ],
             "default": "",
-            "description": "The path, below base_url, that Smarter requests to test the connection.",
+            "description": "The path, below base_url, that Smarter requests to test the connection and the API key, e.g. /models. It must answer a GET request with status 200.",
             "title": "Connectivity Test Path"
           },
           "contact_email": {

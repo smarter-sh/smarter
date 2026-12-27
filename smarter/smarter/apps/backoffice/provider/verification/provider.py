@@ -7,10 +7,13 @@ activates a Provider that passes or deactivates one that fails. It stops at the 
 
 1. the API answers, and accepts the API key;
 2. the Provider has a logo;
-3. its contact email address and its support email address are verified;
+3. its contact email address and its support email address have a date on which they were verified;
 4. its website, terms of service, documentation and privacy policy urls each return the page they should;
 5. the terms of service were accepted;
-6. the environment holds a production API key.
+6. it has an API key.
+
+The logo, the email addresses and the urls are optional in a manifest: the check of one that the Provider doesn't have
+passes.
 
 Each check is a function of its own. It records its result as a
 :class:`~smarter.apps.backoffice.provider.models.ProviderVerification`, and is skipped while its last success is still
@@ -60,8 +63,7 @@ def verify_provider_api_connectivity(provider: Provider, **kwargs) -> bool:
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
-    :raises SmarterValueError: If the Provider has no base url.
+    :returns: True if the check passes, or a previous success is still valid. False if the Provider has no base url.
     """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.API_CONNECTIVITY
@@ -69,7 +71,7 @@ def verify_provider_api_connectivity(provider: Provider, **kwargs) -> bool:
     if provider_verification.is_valid:
         return True
 
-    success = provider.test_connectivity()
+    success = bool(provider.base_url) and provider.test_connectivity()
 
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
@@ -77,14 +79,16 @@ def verify_provider_api_connectivity(provider: Provider, **kwargs) -> bool:
 
 def verify_provider_logo(provider: Provider, **kwargs) -> bool:
     """
-    Check that the Provider has a logo, whose file name ends in ``.png``, ``.jpg``, ``.jpeg`` or ``.svg``.
+    Check that the file name of the Provider's logo ends in ``.png``, ``.jpg``, ``.jpeg`` or ``.svg``.
 
     The file itself is not read.
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.logo:
+        return True
 
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.LOGO
@@ -92,22 +96,22 @@ def verify_provider_logo(provider: Provider, **kwargs) -> bool:
     if provider_verification.is_valid:
         return True
 
-    success = provider.logo is not None
-    if not (provider.logo.name or "").endswith((".png", ".jpg", ".jpeg", ".svg")):
-        success = False
-
+    logo_name = provider.logo.name or ""
+    success = logo_name.endswith((".png", ".jpg", ".jpeg", ".svg"))
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
 
 def verify_provider_contact_email(provider: Provider, **kwargs) -> bool:
     """
-    Check that the Provider has a contact email address, and a date on which it was verified.
+    Check that the Provider's contact email address has a date on which it was verified.
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.contact_email:
+        return True
 
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.CONTACT_EMAIL
@@ -115,19 +119,21 @@ def verify_provider_contact_email(provider: Provider, **kwargs) -> bool:
     if provider_verification.is_valid:
         return True
 
-    success = provider.contact_email is not None and provider.contact_email_verified is not None
+    success = provider.contact_email_verified is not None
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
 
 def verify_provider_support_email(provider: Provider, **kwargs) -> bool:
     """
-    Check that the Provider has a support email address, and a date on which it was verified.
+    Check that the Provider's support email address has a date on which it was verified.
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.support_email:
+        return True
 
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.SUPPORT_EMAIL
@@ -135,7 +141,7 @@ def verify_provider_support_email(provider: Provider, **kwargs) -> bool:
     if provider_verification.is_valid:
         return True
 
-    success = provider.support_email is not None and provider.support_email_verified is not None
+    success = provider.support_email_verified is not None
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
@@ -146,15 +152,18 @@ def verify_provider_website_url(provider: Provider, **kwargs) -> bool:
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.website_url:
+        return True
+
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.WEBSITE_URL
     )
     if provider_verification.is_valid:
         return True
 
-    success = provider.website_url is not None and test_web_page(provider.website_url, test_str="")
+    success = test_web_page(provider.website_url, test_str="")
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
@@ -167,17 +176,18 @@ def verify_provider_terms_of_service_url(provider: Provider, **kwargs) -> bool:
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.terms_of_service_url:
+        return True
+
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.TOS_URL
     )
     if provider_verification.is_valid:
         return True
 
-    success = provider.terms_of_service_url is not None and test_web_page(
-        provider.terms_of_service_url, test_str="Terms of Service"
-    )
+    success = test_web_page(provider.terms_of_service_url, test_str="Terms of Service")
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
@@ -190,15 +200,18 @@ def verify_provider_docs_url(provider: Provider, **kwargs) -> bool:
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.docs_url:
+        return True
+
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.DOCS_URL
     )
     if provider_verification.is_valid:
         return True
 
-    success = provider.docs_url is not None and test_web_page(provider.docs_url, test_str="Documentation")
+    success = test_web_page(provider.docs_url, test_str="Documentation")
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
@@ -211,17 +224,18 @@ def verify_provider_privacy_policy_url(provider: Provider, **kwargs) -> bool:
 
     :param provider: The Provider.
     :param kwargs: Unused.
-    :returns: True if the check passes, or a previous success is still valid.
+    :returns: True if the check passes, a previous success is still valid, or the Provider has none.
     """
+    if not provider.privacy_policy_url:
+        return True
+
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.PRIVACY_POLICY_URL
     )
     if provider_verification.is_valid:
         return True
 
-    success = provider.privacy_policy_url is not None and test_web_page(
-        provider.privacy_policy_url, test_str="Privacy Policy"
-    )
+    success = test_web_page(provider.privacy_policy_url, test_str="Privacy Policy")
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
@@ -247,15 +261,13 @@ def verify_provider_tos_accepted(provider: Provider, **kwargs) -> bool:
 
 def verify_provider_production_api_key(provider: Provider, **kwargs) -> bool:
     """
-    Check that the environment holds the Provider's production API key, and that it isn't empty.
+    Check that the Provider has an API key, in the environment or in its Secret, and that it isn't empty.
 
-    The key is not tried. See :meth:`~smarter.apps.backoffice.provider.models.Provider.production_api_key`.
+    The key is not tried. See :meth:`~smarter.apps.backoffice.provider.models.Provider.resolve_api_key`.
 
     :param provider: The Provider.
     :param kwargs: Unused.
     :returns: True if the check passes, or a previous success is still valid.
-    :raises SmarterConfigurationError: If the environment variable is not set, which ends the verification with an error
-        instead of recording a failure.
     """
     provider_verification = get_provider_verification_for_type(
         provider=provider, verification_type=ProviderVerificationTypes.PRODUCTION_API_KEY
@@ -263,7 +275,7 @@ def verify_provider_production_api_key(provider: Provider, **kwargs) -> bool:
     if provider_verification.is_valid:
         return True
 
-    success = provider.production_api_key() is not None and len(provider.production_api_key()) > 0
+    success = bool(provider.resolve_api_key())
     set_provider_verification(provider_verification=provider_verification, is_successful=success)
     return success
 
@@ -279,9 +291,6 @@ def verify_provider(provider_id, **kwargs):
 
     :param provider_id: The Provider's id.
     :param kwargs: Unused.
-    :raises SmarterValueError: If the Provider has no base url.
-    :raises SmarterConfigurationError: If the environment has no production API key for the Provider. The Provider then
-        keeps its status, and the Celery task that called this function retries it.
     """
     try:
         provider = Provider.objects.get(id=provider_id)
