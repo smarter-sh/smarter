@@ -1,5 +1,23 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The AWS settings: credentials, region, the EKS cluster and the node groups of LLMHosts."""
+"""
+Configure the platform's access to AWS, and verify on startup that it works.
+
+The platform uses AWS for DNS records, TLS certificates, S3 storage, the CDN and the Kubernetes cluster (EKS). boto3
+finds the credentials itself, from the first of these sources that has them. In order of preference, they should come
+from:
+
+1. the IAM role of the pod's Kubernetes ServiceAccount (IRSA), in a deployed environment. AWS rotates these credentials
+   automatically, and nothing stores them.
+2. an AWS profile, in local development. See :attr:`AwsSettings.aws_profile`.
+3. a static key pair, which is supported but logs a security warning, because it doesn't expire. See
+   :data:`STATIC_AWS_KEY_PAIR_WARNING`.
+
+:func:`aws_credentials_work` asks AWS whether it accepts the credentials. The result,
+:attr:`AwsSettings.aws_is_configured`, determines, for example, whether media files are stored in S3 or on the local
+disk. Without AWS, the platform runs but can't deploy LLMClients.
+
+The module only determines the configuration. Code that calls AWS belongs in :mod:`smarter.apps.core.infrastructure`.
+"""
 
 import re
 import time
@@ -144,15 +162,20 @@ The egress proxy of a new node may not be ready yet when a pod starts, so a netw
 
 AWS_NETWORK_ERRORS = (BotocoreConnectionError, HTTPClientError)
 """
-The exceptions that indicate that AWS is unreachable, as opposed to rejecting the credentials.
+The exceptions that indicate a network problem, and not that AWS rejected the credentials.
 
-botocore's ``ConnectionError`` includes proxy, endpoint and connection timeout errors, and ``HTTPClientError`` includes
-read timeouts.
+The ``ConnectionError`` of botocore includes proxy, endpoint and connection timeout errors, and ``HTTPClientError``
+includes read timeouts.
 """
 
 
 class SmarterAwsUnreachableError(SmarterConfigurationError):
-    """Raised when AWS is unreachable, so that its credentials can't be verified."""
+    """
+    Indicates that AWS can't be reached, so that it isn't known whether the credentials are valid.
+
+    It differs from credentials that AWS rejects, because it is often temporary. A deployed pod exits when this
+    exception is raised, and Kubernetes restarts it.
+    """
 
 
 def aws_session_with_credentials() -> Optional[tuple[boto3.Session, str]]:
@@ -250,7 +273,12 @@ def aws_credentials_work() -> bool:
 
 
 class AwsSettings(BaseModel):
-    """The AWS credentials and region, the cloud provider, and the Kubernetes cluster."""
+    """
+    Declare the AWS credentials and region, the cloud provider, and the Kubernetes cluster.
+
+    The credentials and the region have the names that the AWS tools use, without the prefix ``SMARTER_``, e.g.
+    ``AWS_REGION``. An existing AWS configuration of a computer or a pod therefore applies to Smarter as well.
+    """
 
     _aws_is_configured: Optional[bool] = PrivateAttr(default=None)
     """The cached value of :attr:`aws_is_configured`, or None if it hasn't been determined yet."""
@@ -276,10 +304,10 @@ class AwsSettings(BaseModel):
     @before_field_validator("aws_profile")
     def validate_aws_profile(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`aws_profile`.
+        Replace an empty :attr:`aws_profile` with the default.
 
         :param v: The value.
-        :returns: The profile, or the default if the value is empty.
+        :returns: The profile. If the value is empty, it is the default, or None if there is no default.
         """
         if v in THE_EMPTY_SET:
             if field_default(cls, "aws_profile") == DEFAULT_MISSING_VALUE:
@@ -311,7 +339,7 @@ class AwsSettings(BaseModel):
     @before_field_validator("aws_access_key_id")
     def validate_aws_access_key_id(cls, v: Optional[SecretStr], values: ValidationInfo) -> Optional[SecretStr]:
         """
-        Validate :attr:`aws_access_key_id`.
+        Verify the format of :attr:`aws_access_key_id`, and ignore it if a profile is set.
 
         :param v: The value.
         :param values: The validation context, which contains :attr:`aws_profile`.
@@ -364,7 +392,7 @@ class AwsSettings(BaseModel):
     @before_field_validator("aws_secret_access_key")
     def validate_aws_secret_access_key(cls, v: Optional[SecretStr], values: ValidationInfo) -> Optional[SecretStr]:
         """
-        Validate :attr:`aws_secret_access_key`.
+        Verify the format of :attr:`aws_secret_access_key`, and ignore it if a profile is set.
 
         :param v: The value.
         :param values: The validation context, which contains :attr:`aws_profile`.
@@ -412,7 +440,7 @@ class AwsSettings(BaseModel):
     @before_field_validator("aws_regions")
     def validate_aws_regions(cls, v: Optional[Union[List[str], str]]) -> List[str]:
         """
-        Validate :attr:`aws_regions`.
+        Split :attr:`aws_regions` into a list, or use all commercial regions if it is empty.
 
         :param v: A list, or a comma-separated string.
         :returns: The regions, or the default if the value is empty.
@@ -433,18 +461,21 @@ class AwsSettings(BaseModel):
         title="AWS Region",
     )
     """
-    The AWS region of the platform's resources.
+    The AWS region that contains the platform's resources, e.g. ``us-east-1``.
+
+    It is required for all features that use AWS. It must be the region of the Kubernetes cluster.
 
     Environment variable: ``AWS_REGION``
 
     :type: Optional[str]
     :default: None
+    :raises SmarterValueError: If the region isn't one of the :attr:`aws_regions`.
     """
 
     @before_field_validator("aws_region")
     def validate_aws_region(cls, v: Optional[str], values: ValidationInfo, **kwargs) -> Optional[str]:
         """
-        Validate :attr:`aws_region`.
+        Verify that :attr:`aws_region` is one of the :attr:`aws_regions`.
 
         :param v: The value.
         :param values: The validation context, which contains :attr:`aws_regions`.
@@ -522,7 +553,9 @@ class AwsSettings(BaseModel):
     @before_field_validator("platform_cloud_provider")
     def validate_platform_cloud_provider(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_cloud_provider`.
+        Convert :attr:`platform_cloud_provider` to lower case.
+
+        The name itself is not verified.
 
         :param v: The value.
         :returns: The provider in lower case, or the default if the value is empty.
@@ -556,7 +589,7 @@ class AwsSettings(BaseModel):
     @before_field_validator("subsystem_k8s_cluster_name")
     def validate_subsystem_k8s_cluster_name(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`subsystem_k8s_cluster_name`.
+        Convert an empty value or a placeholder of :attr:`subsystem_k8s_cluster_name` to None.
 
         :param v: The value.
         :returns: The name, or None if the value is empty or a placeholder.
@@ -614,7 +647,7 @@ class AwsSettings(BaseModel):
     @before_field_validator("app_llmhost_node_subnet_ids")
     def validate_app_llmhost_node_subnet_ids(cls, v: Optional[Union[List[str], str]]) -> List[str]:
         """
-        Validate :attr:`app_llmhost_node_subnet_ids`.
+        Split :attr:`app_llmhost_node_subnet_ids` into a list.
 
         :param v: A list, or a comma-separated string.
         :returns: The subnets.

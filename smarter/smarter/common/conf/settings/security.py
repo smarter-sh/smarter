@@ -1,5 +1,24 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The security settings: the superuser, encryption keys, trusted proxies and rate limits."""
+"""
+Configure the superuser, the encryption keys, the trusted proxies and the rate limits.
+
+These settings protect the platform and its users' data. The most important ones are two keys, both of which an operator
+must set in a deployed environment and keep for the lifetime of the platform:
+
+- ``DJANGO_SECRET_KEY`` signs sessions and tokens. If it changes, all users are signed out.
+- ``SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY`` encrypts the values of Secrets. If it is lost, they can't be recovered.
+
+To create a value for each of them, run:
+
+.. code-block:: console
+
+    python -c "import secrets; print(secrets.token_urlsafe(64))"
+    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+If a key is missing, the process generates a random one, so that a new installation works immediately in local
+development. The functions at the beginning of this module generate and validate the keys. No error message contains a
+key.
+"""
 
 import base64
 import binascii
@@ -37,12 +56,11 @@ SERVICE_TYPE_VARIABLE = "SERVICE_TYPE"
 
 def is_tool_worker() -> bool:
     """
-    Return whether the process is a worker without a database, which has neither a Django secret key nor a Fernet key.
+    Return whether the process is a worker that has no database.
 
-    (ADR-038).
-
-    The function reads the environment variable, because it is called while the settings are validated, before
-    ``database_unavailable`` has a value.
+    Such a worker runs code that the platform doesn't control, and has neither a Django secret key nor a Fernet key
+    (ADR-038). The function reads the environment variable, because it is called while the settings are validated,
+    before ``database_unavailable`` has a value.
 
     :returns: True if ``SMARTER_DATABASE_UNAVAILABLE`` is true.
     """
@@ -187,7 +205,18 @@ def validated_fernet_keys(v: Optional[object], name: str) -> Optional[SecretStr]
 
 
 class SecuritySettings(BaseModel):
-    """The superuser, encryption keys, trusted proxies and rate limits."""
+    """
+    Declare the superuser, the encryption keys, the trusted proxies and the rate limits.
+
+    A key has the type ``SecretStr``, so its value doesn't appear in the log. To use one, call ``get_secret_value()``:
+
+    .. code-block:: python
+
+        from cryptography.fernet import Fernet
+        from smarter.common.conf import smarter_settings
+
+        fernet = Fernet(smarter_settings.platform_fernet_encryption_key.get_secret_value())
+    """
 
     platform_admin_username: str = Field(
         "admin",
@@ -196,7 +225,7 @@ class SecuritySettings(BaseModel):
         title="Administrator Username",
     )
     """
-    The username of the superuser.
+    The username of the superuser, i.e. the person who administers the entire platform.
 
     ``manage.py initialize_platform`` creates the superuser. Its option ``--username`` takes precedence.
 
@@ -210,7 +239,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("platform_admin_username")
     def validate_platform_admin_username(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_admin_username`.
+        Replace an empty :attr:`platform_admin_username` with the default.
 
         :param v: The value.
         :returns: The username, or the default if the value is empty.
@@ -244,7 +273,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("platform_admin_password")
     def validate_platform_admin_password(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`platform_admin_password`.
+        Convert an empty value or a placeholder of :attr:`platform_admin_password` to None.
 
         :param v: The value.
         :returns: The password, or None if the value is empty or a placeholder.
@@ -265,18 +294,22 @@ class SecuritySettings(BaseModel):
         title="Fernet Encryption Key",
     )
     """
-    The Fernet key that encrypts Smarter Secrets: 32 bytes in URL-safe base64.
+    The key that encrypts the values of Secrets in the database: 32 bytes in URL-safe base64.
+
+    Back it up separately from the database. Without the key, neither the platform nor anyone else can decrypt the
+    Secrets, and with both, anyone can.
 
     Environment variable: ``SMARTER_PLATFORM_FERNET_ENCRYPTION_KEY``
 
     :type: SecretStr
-    :default: A random key. See :func:`generated_fernet_encryption_key`.
+    :default: A random key, which is different in each process. See :func:`generated_fernet_encryption_key`.
+    :raises SmarterValueError: If the value isn't a Fernet key.
     """
 
     @before_field_validator("platform_fernet_encryption_key")
     def validate_platform_fernet_encryption_key(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`platform_fernet_encryption_key`.
+        Verify that :attr:`platform_fernet_encryption_key` is 32 bytes in URL-safe base64.
 
         :param v: The value.
         :returns: The key, or the default if the value is None.
@@ -335,7 +368,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("app_llmtool_tool_call_encryption_keys")
     def validate_app_llmtool_tool_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
         """
-        Validate :attr:`app_llmtool_tool_call_encryption_keys`.
+        Verify each key in :attr:`app_llmtool_tool_call_encryption_keys`.
 
         :param v: The keys, separated by commas.
         :returns: The keys, or None if the value is empty.
@@ -372,7 +405,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("app_llmtool_extension_call_encryption_keys")
     def validate_app_llmtool_extension_call_encryption_keys(cls, v: Optional[object]) -> Optional[SecretStr]:
         """
-        Validate :attr:`app_llmtool_extension_call_encryption_keys`.
+        Verify each key in :attr:`app_llmtool_extension_call_encryption_keys`.
 
         :param v: The keys, separated by commas.
         :returns: The keys, or None if the value is empty.
@@ -458,7 +491,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("platform_internal_ip_prefixes")
     def validate_platform_internal_ip_prefixes(cls, v: Optional[List[str]]) -> List[str]:
         """
-        Validate :attr:`platform_internal_ip_prefixes`.
+        Split :attr:`platform_internal_ip_prefixes` into a list.
 
         :param v: A list, or a comma-separated string.
         :returns: The prefixes, or the default if the value is empty.
@@ -479,21 +512,24 @@ class SecuritySettings(BaseModel):
         title="Django Secret Key",
     )
     """
-    Django's ``SECRET_KEY``, which signs sessions, cookies and tokens.
+    The key with which Django signs sessions, cookies and tokens, its ``SECRET_KEY``.
 
-    It is required in a deployed environment. See :attr:`django_secret_key_is_set`.
+    Anyone who has the key can forge a session. It must be the same in every pod, and is required in a deployed
+    environment. See :meth:`~smarter.common.conf.settings.Settings.require_django_secret_key`.
 
     Environment variable: ``DJANGO_SECRET_KEY``
 
     :type: Optional[SecretStr]
-    :default: A random key. See :func:`generated_django_secret_key`.
+    :default: A random key, which is different in each process. See :func:`generated_django_secret_key`.
     :raises SmarterConfigurationError: If the value isn't a string.
     """
 
     @before_field_validator("django_secret_key")
     def validate_secret_key(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`django_secret_key`.
+        Convert :attr:`django_secret_key` to a ``SecretStr``.
+
+        Its strength is not verified.
 
         :param v: The value.
         :returns: The key, or the default if the value is None.
@@ -519,13 +555,11 @@ class SecuritySettings(BaseModel):
         title="Anonymous Throttle Rate",
     )
     """
-    The rate limit of each IP address that sends unauthenticated requests, e.g. ``120/minute``, or ``none`` for no.
-
-    limit.
+    The maximum rate of unauthenticated requests from each IP address, e.g. ``120/minute``.
 
     It applies to the views of Django REST Framework and to the api of deployed LLMClients, e.g. from a web page that
     embeds Smarter Chat. The platform answers further requests with ``429 Too Many Requests`` and a ``Retry-After``
-    header. See :mod:`smarter.lib.django.throttling`.
+    header. The value ``none`` disables the limit. See :mod:`smarter.lib.django.throttling`.
 
     Environment variable: ``SMARTER_APP_API_THROTTLE_RATE_ANON``
 
@@ -537,7 +571,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("app_api_throttle_rate_anon")
     def validate_app_api_throttle_rate_anon(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`app_api_throttle_rate_anon`.
+        Verify that :attr:`app_api_throttle_rate_anon` is a valid rate, or disable the limit.
 
         :param v: The value.
         :returns: The rate, the default if the value is empty, or None if there is no limit.
@@ -552,10 +586,11 @@ class SecuritySettings(BaseModel):
         title="User Throttle Rate",
     )
     """
-    The rate limit of each authenticated user, e.g. ``600/minute``, or ``none`` for no limit.
+    The maximum rate of requests from each authenticated user, e.g. ``600/minute``.
 
     It applies to the views of Django REST Framework and to the api of deployed LLMClients. The platform answers further
-    requests with ``429 Too Many Requests`` and a ``Retry-After`` header. See :mod:`smarter.lib.django.throttling`.
+    requests with ``429 Too Many Requests`` and a ``Retry-After`` header. The value ``none`` disables the limit. See
+    :mod:`smarter.lib.django.throttling`.
 
     Environment variable: ``SMARTER_APP_API_THROTTLE_RATE_USER``
 
@@ -567,7 +602,7 @@ class SecuritySettings(BaseModel):
     @before_field_validator("app_api_throttle_rate_user")
     def validate_app_api_throttle_rate_user(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`app_api_throttle_rate_user`.
+        Verify that :attr:`app_api_throttle_rate_user` is a valid rate, or disable the limit.
 
         :param v: The value.
         :returns: The rate, the default if the value is empty, or None if there is no limit.

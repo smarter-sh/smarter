@@ -1,8 +1,11 @@
 """
-Detection of the platform's source code repository.
+Determine the source code repository that the platform was cloned from.
 
-The web console links to the repository that the code was cloned from, so that a fork links to its own workflows and
-badges. The Docker image has no ``.git`` directory, and uses :data:`DEFAULT_REPOSITORY_URL`.
+The web console links to the repository, e.g. to its workflows and their status badges. If somebody runs a fork, the
+links refer to the fork.
+
+The url is read from the git remotes of the working copy. The Docker image contains no ``.git`` directory, so a deployed
+platform uses :data:`DEFAULT_REPOSITORY_URL`.
 """
 
 import re
@@ -15,26 +18,37 @@ from smarter.common.const import REPO_ROOT
 from smarter.lib import logging
 
 DEFAULT_REPOSITORY_URL = "https://github.com/smarter-sh/smarter"
-"""The repository that is used if there is no ``.git`` directory, as in the Docker image."""
+"""The repository of The Smarter Project, which is used if the remotes can't be read."""
 
 logger = logging.getSmarterLogger(__name__)
 
-GIT_TIMEOUT = 2  # seconds. git answers instantly, or not at all.
+GIT_TIMEOUT = 2
+"""The number of seconds to wait for git, which reads only a local file and normally responds immediately."""
 
 # git@github.com:smarter-sh/smarter.git
 SCP_LIKE_REMOTE = re.compile(r"^(?:[\w.-]+@)?(?P<host>[\w.-]+):(?P<path>(?!//)[^\s]+)$")
+"""
+Matches the short form of an ssh url, ``[user@]host:path``, e.g. ``git@github.com:smarter-sh/smarter.git``.
+
+:mod:`urllib` can't parse this form, because it has no scheme.
+"""
 
 
 def normalize_remote_url(remote: str) -> Optional[str]:
     """
-    Convert the url of a git remote to an https url.
+    Convert the url of a git remote to an https url that a browser can open.
 
-    Both forms of ssh url are supported, ``git@github.com:org/repo.git`` and ``ssh://git@github.com/org/repo``.
-    Credentials, the port of an ssh url, a trailing ``.git`` and a trailing slash are removed, so that a token in the
-    url can't reach the browser.
+    .. code-block:: python
+
+        normalize_remote_url("git@github.com:org/repo.git")               # "https://github.com/org/repo"
+        normalize_remote_url("ssh://git@github.com:22/org/repo.git")      # "https://github.com/org/repo"
+        normalize_remote_url("https://user:token@example.com/org/repo/")  # "https://example.com/org/repo"
+
+    Credentials are removed, because the web console sends the url to the browser, and a remote can contain an access
+    token.
 
     :param remote: The url of the remote.
-    :returns: The https url, or None if the remote isn't on a server, e.g. a local path.
+    :returns: The https url, or None if the remote isn't on a server, e.g. a path in the file system.
     """
     remote = remote.strip()
     match = SCP_LIKE_REMOTE.match(remote)
@@ -58,12 +72,12 @@ def normalize_remote_url(remote: str) -> Optional[str]:
 
 def parse_git_remotes(output: str) -> Optional[str]:
     """
-    Return the https url of a repository from the output of ``git remote -v``.
+    Extract the url of the repository from the output of ``git remote -v``.
 
-    The ``origin`` remote takes precedence over the others.
+    A working copy can have several remotes. ``origin``, the one that it was cloned from, takes precedence.
 
-    :param output: The output, whose lines have the format ``<name> <url> (fetch|push)``.
-    :returns: The https url, or None if no remote has one.
+    :param output: The output. Its lines have the format ``<name> <url> (fetch|push)``.
+    :returns: The https url, or None if no remote is on a server.
     """
     fetch_remotes: list[tuple[str, str]] = []
     for line in output.splitlines():
@@ -81,10 +95,12 @@ def parse_git_remotes(output: str) -> Optional[str]:
 @cache
 def get_repository_url() -> str:
     """
-    Return the https url of the platform's source code repository.
+    Return the url of the repository that the platform was cloned from.
 
-    :returns: The url from ``git remote -v``, without credentials, or :data:`DEFAULT_REPOSITORY_URL` if it can't be
-        determined.
+    git is executed only once per process, and the result is cached.
+
+    :returns: The https url, without credentials. It is :data:`DEFAULT_REPOSITORY_URL` if git isn't installed, the code
+        isn't in a git repository, or no remote is on a server.
     """
     try:
         result = subprocess.run(  # nosec B603 B607

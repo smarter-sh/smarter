@@ -1,4 +1,11 @@
-"""Diagnostic information about the running process."""
+"""
+Collect technical information about the running process, for troubleshooting.
+
+When a deployment misbehaves, the first questions are which versions it runs, how long it has been up, and whether it is
+short of memory. :func:`get_diagnostics` answers them from within the process, without access to its container.
+:meth:`smarter_settings.to_json() <smarter.common.conf.settings.Settings.to_json>` includes the result with the
+platform's settings.
+"""
 
 import os
 import platform  # library to view information about the server host this module runs on
@@ -14,12 +21,25 @@ from smarter.lib.typing import SmarterDictType
 
 def get_diagnostics() -> SmarterDictType:
     """
-    Return diagnostic information about the running process.
+    Return a snapshot of the process, its host and its Python installation.
 
-    The information covers the operating system, Python and its installed packages, memory, CPU, threads, open files and
-    network connections.
+    The result has the following structure:
 
-    :returns: The information, as a nested dictionary.
+    - ``created_at``: the time of the snapshot.
+    - ``environment``:
+
+      - ``platform``: the operating system, and the id, working directory, start time and uptime of the process.
+      - ``python``: the version of Python, the installed packages with their versions, and the names of the loaded
+        modules.
+      - ``resources``: the memory and CPU usage, open files and threads of the process, and the usage of the disk.
+      - ``network``: the network connections of the process.
+
+    .. note::
+
+        The function takes at least 0.1 seconds, because it measures the CPU usage over that interval, and it lists all
+        installed packages. Don't call it in every request.
+
+    :returns: The snapshot, as a nested dictionary that can be serialized as JSON.
     """
 
     def get_installed_packages():

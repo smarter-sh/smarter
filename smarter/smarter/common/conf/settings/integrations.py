@@ -1,5 +1,22 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The credentials of the third-party services that the platform integrates with."""
+"""
+Configure the external services that the platform connects to.
+
+Each service is optional. If its credentials aren't set, the feature that depends on it is unavailable, and the rest of
+the platform is unaffected:
+
+- **Google and GitHub**, ``subsystem_social_auth_*``: Users sign in with an existing account instead of a password.
+- **GitHub**, ``github_token``: SkillPlugins load skills from repositories, and staff submit bug reports.
+- **Slack**, ``subsystem_slack_*``: LLMClients post messages, Kubernetes jobs report their results, and the dashboard
+  shows the latest activity.
+- **Account Manager**, ``account_manager_api_key``: A multitenant platform verifies the subscriptions of its users.
+
+The keys of LLM providers, such as OpenAI, are in :mod:`smarter.common.conf.settings.llm`. The settings here belong to
+the platform. A credential of an account, e.g. for its own database, is a Secret resource instead.
+
+All credentials have the type :class:`pydantic.SecretStr`, whose value isn't visible in the log. ``HeldBy`` states which
+kinds of pod need a credential, and the others don't receive it. See :mod:`smarter.common.conf.credentials`.
+"""
 
 import warnings
 from typing import Annotated, List, Optional
@@ -19,7 +36,23 @@ from smarter.common.exceptions import SmarterConfigurationError
 
 
 class IntegrationSettings(BaseModel):
-    """The credentials of third-party services: Account Manager, GitHub, Slack, Stripe and the social login providers."""
+    """
+    Declare the credentials and options of the external services that the platform connects to.
+
+    :class:`~smarter.common.conf.settings.Settings` inherits this class, so all fields are available from
+    ``smarter_settings``. An optional credential that isn't set is None:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        token = smarter_settings.github_token
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token.get_secret_value()}"
+
+    The social login credentials, which have the default ``SET-ME-PLEASE``, are the exception. Use
+    :func:`~smarter.common.conf.env.is_missing_value` to determine whether one is set.
+    """
 
     account_manager_api_key: Annotated[Optional[SecretStr], HeldBy(SmarterKubernetesPodKinds.API)] = Field(
         None,
@@ -28,13 +61,15 @@ class IntegrationSettings(BaseModel):
         title="Account Manager API Key",
     )
     """
-    The api key of the platform for Account Manager.
+    The api key with which the platform authenticates itself to Account Manager.
 
-    When a user signs in to a multitenant platform, the platform requests the status of the user's subscription from
-    Account Manager, and authenticates with this key in the header ``Authorization: Platform <key>``. The
-    ``create_platform_api_key`` management command of Account Manager creates the key. Account Manager accepts requests
-    without a key unless its Waffle switch ``require_platform_key`` is on. See
-    :py:mod:`smarter.apps.core.account.auth.multitenant`.
+    Account Manager is a separate application that manages the subscriptions of a multitenant platform. When a user
+    signs in, the platform requests the status of the user's subscription from it, and sends this key in the header
+    ``Authorization: Platform <key>``. See :py:mod:`smarter.apps.core.account.auth.multitenant`.
+
+    To create a key, run the management command ``create_platform_api_key`` in Account Manager. Account Manager accepts
+    requests without a key unless its Waffle switch ``require_platform_key`` is on. A platform that isn't multitenant
+    doesn't need this setting.
 
     Environment variable: ``SMARTER_ACCOUNT_MANAGER_API_KEY``
 
@@ -46,10 +81,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("account_manager_api_key")
     def validate_account_manager_api_key(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`account_manager_api_key`.
+        Convert an empty value or a placeholder of :attr:`account_manager_api_key` to None.
 
         :param v: The value.
-        :returns: The value, or None if the value is empty or a placeholder.
+        :returns: The key, or None.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
@@ -83,7 +118,9 @@ class IntegrationSettings(BaseModel):
       ``public_repo``, whose owner is the author of the issue. See
       :py:func:`smarter.apps.backoffice.mcpserver.services.github.bug_reports.create_bug_report`.
 
-    Environment variable: ``GITHUB_TOKEN``
+    It is unrelated to signing in with GitHub, which uses :attr:`subsystem_social_auth_github_key`.
+
+    Environment variable: ``GITHUB_TOKEN``, without the prefix ``SMARTER_``
 
     :type: Optional[SecretStr]
     :default: None
@@ -93,10 +130,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("github_token")
     def validate_github_token(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`github_token`.
+        Convert an empty value or a placeholder of :attr:`github_token` to None.
 
         :param v: The value.
-        :returns: The value, or None if the value is empty or a placeholder.
+        :returns: The token, or None.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
@@ -115,7 +152,11 @@ class IntegrationSettings(BaseModel):
         title="Google OAuth2 Key",
     )
     """
-    The OAuth client id with which users sign in with Google.
+    The client id of the platform's OAuth application at Google, with which users sign in with their Google account.
+
+    Create an OAuth client of the type "Web application" in the `Google Cloud console
+    <https://console.cloud.google.com/auth/clients>`__. It provides this id and the secret,
+    :attr:`subsystem_social_auth_google_oauth2_secret`. Both must be set.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GOOGLE_OAUTH2_KEY``
 
@@ -127,10 +168,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_social_auth_google_oauth2_key")
     def validate_subsystem_social_auth_google_oauth2_key(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`subsystem_social_auth_google_oauth2_key`.
+        Verify the type of :attr:`subsystem_social_auth_google_oauth2_key`.
 
         :param v: The value.
-        :returns: The value, or the default if the value is empty.
+        :returns: The client id, or the placeholder if there is no value.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_google_oauth2_key"):
@@ -147,7 +188,10 @@ class IntegrationSettings(BaseModel):
         title="Google OAuth2 Secret",
     )
     """
-    The OAuth client secret with which users sign in with Google.
+    The client secret of the platform's OAuth application at Google.
+
+    It proves to Google that a sign-in request comes from the platform. It belongs to the client id in
+    :attr:`subsystem_social_auth_google_oauth2_key`.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET``
 
@@ -159,10 +203,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_social_auth_google_oauth2_secret")
     def validate_subsystem_social_auth_google_oauth2_secret(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`subsystem_social_auth_google_oauth2_secret`.
+        Verify the type of :attr:`subsystem_social_auth_google_oauth2_secret`.
 
         :param v: The value.
-        :returns: The value, or the default if the value is empty.
+        :returns: The client secret, or the placeholder if there is no value.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_google_oauth2_secret") is not None:
@@ -179,7 +223,10 @@ class IntegrationSettings(BaseModel):
         title="GitHub OAuth2 Key",
     )
     """
-    The OAuth client id with which users sign in with GitHub.
+    The client id of the platform's OAuth application at GitHub, with which users sign in with their GitHub account.
+
+    Create an OAuth app in the `developer settings <https://github.com/settings/developers>`__ of GitHub. It provides
+    this id and the secret, :attr:`subsystem_social_auth_github_secret`. Both must be set.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GITHUB_KEY``
 
@@ -191,10 +238,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_social_auth_github_key")
     def validate_subsystem_social_auth_github_key(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`subsystem_social_auth_github_key`.
+        Verify the type of :attr:`subsystem_social_auth_github_key`.
 
         :param v: The value.
-        :returns: The value, or the default if the value is empty.
+        :returns: The client id, or the placeholder if there is no value.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_github_key") is not None:
@@ -212,7 +259,10 @@ class IntegrationSettings(BaseModel):
         title="GitHub OAuth2 Secret",
     )
     """
-    The OAuth client secret with which users sign in with GitHub.
+    The client secret of the platform's OAuth application at GitHub.
+
+    It proves to GitHub that a sign-in request comes from the platform. It belongs to the client id in
+    :attr:`subsystem_social_auth_github_key`.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GITHUB_SECRET``
 
@@ -224,10 +274,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_social_auth_github_secret")
     def validate_subsystem_social_auth_github_secret(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`subsystem_social_auth_github_secret`.
+        Verify the type of :attr:`subsystem_social_auth_github_secret`.
 
         :param v: The value.
-        :returns: The value, or the default if the value is empty.
+        :returns: The client secret, or the placeholder if there is no value.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_github_secret") is not None:
@@ -259,10 +309,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_social_auth_linkedin_oauth2_key")
     def validate_subsystem_social_auth_linkedin_oauth2_key(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`subsystem_social_auth_linkedin_oauth2_key`.
+        Verify the type of :attr:`subsystem_social_auth_linkedin_oauth2_key`.
 
         :param v: The value.
-        :returns: The value, or the default if the value is empty.
+        :returns: The client id, or the placeholder if there is no value.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_linkedin_oauth2_key") is not None:
@@ -293,10 +343,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_social_auth_linkedin_oauth2_secret")
     def validate_subsystem_social_auth_linkedin_oauth2_secret(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`subsystem_social_auth_linkedin_oauth2_secret`.
+        Verify the type of :attr:`subsystem_social_auth_linkedin_oauth2_secret`.
 
         :param v: The value.
-        :returns: The value, or the default if the value is empty.
+        :returns: The client secret, or the placeholder if there is no value.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_linkedin_oauth2_secret") is not None:
@@ -347,10 +397,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_slack_bot_token")
     def validate_subsystem_slack_bot_token(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`subsystem_slack_bot_token`.
+        Convert an empty value or a placeholder of :attr:`subsystem_slack_bot_token` to None.
 
         :param v: The value.
-        :returns: The value, or None if the value is empty or a placeholder.
+        :returns: The token, or None.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
@@ -389,10 +439,12 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_slack_activity_channel")
     def validate_subsystem_slack_activity_channel(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`subsystem_slack_activity_channel`.
+        Remove a leading ``#`` from :attr:`subsystem_slack_activity_channel`.
+
+        Slack's api expects the name without it.
 
         :param v: The value.
-        :returns: The name of the channel, without ``#``, or its id, or None if the value is empty or a placeholder.
+        :returns: The name or id of the channel, or None if the value is empty or a placeholder.
         :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
@@ -433,10 +485,13 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_slack_action_channels")
     def validate_subsystem_slack_action_channels(cls, v: Optional[List[str]]) -> List[str]:
         """
-        Validate :attr:`subsystem_slack_action_channels`.
+        Split :attr:`subsystem_slack_action_channels` into a list, and normalize the names.
+
+        A leading ``#`` is removed, and the names are converted to lower case, so that ``#Registrar`` in the
+        configuration permits ``registrar`` in a manifest.
 
         :param v: A list, or a comma-separated string.
-        :returns: The names of the channels in lower case, without ``#``.
+        :returns: The names of the channels.
         :raises SmarterConfigurationError: If the value isn't a list of strings.
         """
         if v in THE_EMPTY_SET:
@@ -476,10 +531,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("subsystem_slack_app_token")
     def validate_subsystem_slack_app_token(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`subsystem_slack_app_token`.
+        Convert an empty value or a placeholder of :attr:`subsystem_slack_app_token` to None.
 
         :param v: The value.
-        :returns: The value, or None if the value is empty or a placeholder.
+        :returns: The token, or None.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
@@ -512,10 +567,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("stripe_live_secret_key")
     def validate_stripe_live_secret_key(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`stripe_live_secret_key`.
+        Verify the type of :attr:`stripe_live_secret_key`.
 
         :param v: The value.
-        :returns: The value, or the default, with a deprecation warning, if the value is None.
+        :returns: The value. If it is None, a deprecation warning is issued, and the placeholder is returned.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v is None:
@@ -552,10 +607,10 @@ class IntegrationSettings(BaseModel):
     @before_field_validator("stripe_test_secret_key")
     def validate_stripe_test_secret_key(cls, v: Optional[SecretStr]) -> SecretStr:
         """
-        Validate :attr:`stripe_test_secret_key`.
+        Verify the type of :attr:`stripe_test_secret_key`.
 
         :param v: The value.
-        :returns: The value, or the default, with a deprecation warning, if the value is None.
+        :returns: The value. If it is None, a deprecation warning is issued, and the placeholder is returned.
         :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v is None:

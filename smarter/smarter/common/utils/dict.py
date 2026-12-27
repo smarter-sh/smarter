@@ -1,4 +1,14 @@
-"""Functions that sort and compare dictionaries."""
+"""
+Sort dictionaries, and determine whether one contains another.
+
+:func:`recursive_sort_dict` makes output with many keys readable and comparable, such as the settings of the platform.
+
+The other two functions check whether a large dictionary contains the expected items, regardless of what else it
+contains. They differ in how they treat lists:
+
+- :func:`dict_is_contained_in` requires that a list is identical.
+- :func:`dict_is_subset` accepts a list that has additional items, or a different order.
+"""
 
 from smarter.lib import logging
 
@@ -7,16 +17,16 @@ logger = logging.getSmarterLogger(__name__)
 
 def recursive_sort_dict(d):
     """
-    Return a copy of a dictionary with its keys sorted, including those of nested dictionaries.
-
-    Dictionaries inside lists aren't sorted.
+    Sort a dictionary by key, at every level.
 
     .. code-block:: python
 
-        recursive_sort_dict({"b": 2, "a": {"d": 4, "c": 3}})  # {"a": {"c": 3, "d": 4}, "b": 2}
+        recursive_sort_dict({"b": 2, "a": {"d": 4, "c": 3}})
+        # {"a": {"c": 3, "d": 4}, "b": 2}
 
-    :param d: The dictionary.
-    :returns: The sorted copy.
+    :param d: The dictionary. Its keys must be comparable with each other, e.g. all strings.
+    :returns: A sorted copy. Lists, and any dictionaries that they contain, keep their order.
+    :raises TypeError: If the keys can't be compared, e.g. strings and integers.
     """
     logger.debug("called")
     return {k: recursive_sort_dict(v) if isinstance(v, dict) else v for k, v in sorted(d.items())}
@@ -24,18 +34,20 @@ def recursive_sort_dict(d):
 
 def dict_is_contained_in(dict1, dict2):
     """
-    Return whether every key and value of a dictionary is also in another one, including nested dictionaries.
+    Return whether a dictionary contains all items of another one.
 
-    Lists must be equal. To compare lists as subsets, use :func:`dict_is_subset`.
+    Nested dictionaries are compared in the same way. All other values, including lists, must be equal.
 
     .. code-block:: python
 
-        dict_is_contained_in({"a": {"b": 1}}, {"a": {"b": 1, "c": 2}})  # True
-        dict_is_contained_in({"a": [1]}, {"a": [1, 2]})                 # False
+        account = {"name": "jane", "address": {"city": "Vancouver", "country": "Canada"}, "roles": ["admin", "user"]}
 
-    :param dict1: The dictionary whose items are looked up.
-    :param dict2: The dictionary that is searched.
-    :returns: True if ``dict2`` contains ``dict1``.
+        dict_is_contained_in({"address": {"city": "Vancouver"}}, account)  # True
+        dict_is_contained_in({"roles": ["admin"]}, account)                # False: the lists differ
+
+    :param dict1: The items to look for.
+    :param dict2: The dictionary to search.
+    :returns: True if ``dict2`` contains every item of ``dict1``.
     """
     logger.debug("called")
     for key, value in dict1.items():
@@ -52,19 +64,23 @@ def dict_is_contained_in(dict1, dict2):
 
 def dict_is_subset(small, big) -> bool:
     """
-    Return whether a dictionary or list is a subset of another one, including nested dictionaries and lists.
+    Return whether a dictionary or list contains all items of another one, regardless of the order of lists.
 
-    The order of list items is ignored.
+    Nested dictionaries and lists are compared in the same way. A dictionary in a list matches if any dictionary in the
+    other list contains its items.
 
     .. code-block:: python
 
-        big = {"name": "Alice", "roles": ["admin", "user"]}
-        dict_is_subset({"roles": ["user"]}, big)   # True
-        dict_is_subset({"roles": ["guest"]}, big)  # False
+        account = {"name": "jane", "roles": ["admin", "user"], "keys": [{"id": 1, "active": True}]}
 
-    :param small: The dictionary or list whose items are looked up.
-    :param big: The dictionary or list that is searched.
-    :returns: True if ``small`` is a subset of ``big``.
+        dict_is_subset({"roles": ["user"]}, account)     # True
+        dict_is_subset({"keys": [{"id": 1}]}, account)   # True
+        dict_is_subset({"roles": ["guest"]}, account)    # False
+
+    :param small: The items to look for.
+    :param big: The dictionary or list to search.
+    :returns: True if ``big`` contains every item of ``small``. Two values that are neither dictionaries nor lists must
+        be equal.
     """
     logger.debug("called")
     if isinstance(small, dict) and isinstance(big, dict):

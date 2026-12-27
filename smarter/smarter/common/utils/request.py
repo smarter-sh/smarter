@@ -1,4 +1,14 @@
-"""Authentication status of Django and Django REST Framework requests."""
+"""
+Determine whether the user of a request is signed in.
+
+In a view that Django serves, ``request.user.is_authenticated`` is sufficient. Middleware and shared code can't rely on
+it, because they also handle requests that have no ``user`` attribute, e.g. because the authentication middleware hasn't
+run yet, as well as the request classes of Django REST Framework. :func:`is_authenticated_request` handles all of these
+cases, and returns False instead of raising an exception.
+
+It is a convenience for decisions such as whether to log or throttle a request. The permission classes and decorators of
+a view control access.
+"""
 
 import random
 from typing import TYPE_CHECKING, Optional, Union
@@ -13,17 +23,19 @@ if TYPE_CHECKING:
 
 logger = logging.getSmarterLogger(__name__)
 RequestType = Union["HttpRequest", "Request", "ASGIRequest"]
+"""The request classes of Django and Django REST Framework."""
 
 
 def is_authenticated_request(request: Optional[RequestType]) -> bool:
     """
-    Return whether the user of a request is authenticated.
+    Return whether the user of a request is signed in.
 
-    The result is cached for each combination of method, path and username.
+    The result is cached in Redis for ``smarter_settings.subsystem_cache_expiration`` seconds, for each combination of
+    HTTP method, path and username. A change to the user's authentication within that time isn't detected.
 
     :param request: The request, or None.
-    :returns: True if ``request.user.is_authenticated`` is True. False if it isn't, or if the value isn't a request or
-        has no user.
+    :returns: True if the request has a user who is authenticated. False if it has none, or if the value isn't a
+        request.
     """
     # pylint: disable=import-outside-toplevel
     from cache_results import cache_results
@@ -41,7 +53,8 @@ def _is_authenticated_request_cache_key(request: Optional[RequestType]) -> str:
     """
     Return the cache key for :func:`is_authenticated_request`.
 
-    A value that isn't a request gets a random key, so that its result isn't reused.
+    The key consists of the method, path and username. A value that isn't a request has none of these, and receives a
+    random key, so that unrelated values don't share a result.
 
     :param request: The request, or None.
     :returns: The cache key.
@@ -63,12 +76,12 @@ def _is_authenticated_request_cache_key(request: Optional[RequestType]) -> str:
 
 def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
     """
-    Return whether the user of a request is authenticated, without using the cache.
+    Determine whether the user of a request is signed in, without the cache.
 
-    Exceptions are logged and not raised.
+    An unexpected exception is logged, and the user is considered unauthenticated.
 
     :param request: The request, or None.
-    :returns: True if ``request.user.is_authenticated`` is True.
+    :returns: True if ``request.user.is_authenticated`` is true.
     """
     # pylint: disable=import-outside-toplevel
     from django.core.handlers.asgi import ASGIRequest
@@ -112,14 +125,15 @@ def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
 
 def _unauthenticated_request_result(request: RequestType, retval: bool) -> bool:
     """
-    Log the properties of an unauthenticated request, and return the result for it.
+    Log why a request may be unauthenticated, and return the result for it.
 
-    The log contains the request's ``SMARTER_IS_INTERNAL_API_REQUEST`` flag, and the first four characters of its
-    ``Authorization`` header, i.e. the beginning of the scheme's name.
+    The DEBUG messages state whether the request is an internal one, and whether it has an ``Authorization`` header.
+    Only the first four characters of the header are logged, which belong to the name of the scheme, e.g. ``Bear`` for
+    ``Bearer``, and not to the credentials.
 
     :param request: The request.
     :param retval: The value of ``request.user.is_authenticated``.
-    :returns: ``retval`` if the request has headers, or else False.
+    :returns: ``retval``, or False if the request has no headers.
     """
     if hasattr(request, SMARTER_IS_INTERNAL_API_REQUEST):
         logger.debug(

@@ -1,5 +1,27 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The branding of the organization that operates the platform."""
+"""
+Replace the name, contact details, links and logo of Smarter with those of the organization that operates the platform.
+
+Anyone can host Smarter for their own users, who should see the operator's identity and not that of The Smarter Project.
+The templates and the web console therefore contain no names or addresses. They read these settings, which appear in:
+
+- the web console, through its session api, and the templates, through
+  :func:`~smarter.apps.core.platform.context_processors.branding`
+- emails, e.g. the welcome email and its signature
+- the previews that search engines and social networks show of the platform's pages
+- the Account of the platform's administrator, which ``manage.py create_smarter_admin`` creates from the address, time
+  zone and currency
+
+The defaults are either those of The Smarter Project or placeholders such as ``123 Main St``. An operator should set at
+least the following values:
+
+.. code-block:: console
+
+    SMARTER_PLATFORM_BRANDING_PRODUCT_NAME=Acme AI Platform
+    SMARTER_PLATFORM_BRANDING_CORPORATE_NAME=Acme Corporation
+    SMARTER_PLATFORM_BRANDING_SUPPORT_EMAIL=support@example.com
+    SMARTER_PLATFORM_BRANDING_PRIMARY_CONTACT=Jane Smith
+"""
 
 import zoneinfo
 from typing import Optional
@@ -21,9 +43,17 @@ from smarter.lib.django.validators import SmarterValidator
 
 class BrandingSettings(BaseModel):
     """
-    The name, address, contact details, links and logo of the organization that operates the platform.
+    Declare the identity of the organization that operates the platform.
 
-    They appear in the web console, in emails and in the documentation.
+    Every field has a default, and most of them are plain text for display. An empty value is replaced with the default,
+    because Kubernetes and docker-compose pass an unset variable as an empty string. The exception is
+    :attr:`platform_branding_address2`, which can be empty.
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        subject = f"Welcome to {smarter_settings.platform_branding_product_name}"
     """
 
     platform_branding_app_name: str = Field(
@@ -33,7 +63,7 @@ class BrandingSettings(BaseModel):
         title="Branding App Name",
     )
     """
-    The name that precedes the names of the Django apps in the admin and the web console.
+    The name that precedes the names of the Django apps in the Django admin and the web console.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_APP_NAME``
 
@@ -45,7 +75,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_app_name")
     def validate_platform_branding_app_name(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_app_name`.
+        Replace an empty :attr:`platform_branding_app_name` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -64,7 +94,7 @@ class BrandingSettings(BaseModel):
         title="Branding Product Name",
     )
     """
-    The name of the product.
+    The name of the product, as users see it in the web console, in emails and on the pages of deployed LLMClients.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_PRODUCT_NAME``
 
@@ -76,7 +106,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_product_name")
     def validate_platform_branding_product_name(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_product_name`.
+        Replace an empty :attr:`platform_branding_product_name` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -95,7 +125,10 @@ class BrandingSettings(BaseModel):
         title="Branding Product Description",
     )
     """
-    A description of the product in one sentence, which is also used in page metadata.
+    A description of the product in one sentence.
+
+    Search engines and social networks show it in the previews of the platform's pages, because the templates use it as
+    page metadata.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_PRODUCT_DESCRIPTION``
 
@@ -107,7 +140,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_product_description")
     def validate_platform_branding_product_description(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_product_description`.
+        Replace an empty :attr:`platform_branding_product_description` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -126,7 +159,11 @@ class BrandingSettings(BaseModel):
         title="Branding CDN URL",
     )
     """
-    The CDN of the product's static assets, e.g. its logo and Open Graph image.
+    The content delivery network that serves the logo and the Open Graph image.
+
+    The Open Graph image is the picture that social networks display with a link to the platform. It must be located at
+    ``/cms/img/smarter_og_image.png``, and the logo at ``/images/logo/smarter-crop.png``. This CDN is separate from that
+    of the platform's own static files.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_CDN_URL``
 
@@ -137,7 +174,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_cdn_url")
     def validate_platform_branding_cdn_url(cls, v: Optional[HttpUrl]) -> HttpUrl:
         """
-        Validate :attr:`platform_branding_cdn_url`.
+        Replace an empty :attr:`platform_branding_cdn_url` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -153,7 +190,7 @@ class BrandingSettings(BaseModel):
         title="Branding Documentation URL",
     )
     """
-    The documentation site of the product.
+    The documentation site, to which the web console, Smarter Chat and the App Builder link.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_DOCS_URL``
 
@@ -164,7 +201,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_docs_url")
     def validate_platform_branding_docs_url(cls, v: Optional[HttpUrl]) -> HttpUrl:
         """
-        Validate :attr:`platform_branding_docs_url`.
+        Replace an empty :attr:`platform_branding_docs_url` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -180,7 +217,9 @@ class BrandingSettings(BaseModel):
         title="Branding Blog URL",
     )
     """
-    The blog of the product.
+    The blog, from which the dashboard of the web console shows the latest posts.
+
+    It must be a WordPress site, because the dashboard reads it through the WordPress REST api.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_BLOG_URL``
 
@@ -191,7 +230,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_blog_url")
     def validate_platform_branding_blog_url(cls, v: Optional[HttpUrl]) -> HttpUrl:
         """
-        Validate :attr:`platform_branding_blog_url`.
+        Replace an empty :attr:`platform_branding_blog_url` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -207,7 +246,9 @@ class BrandingSettings(BaseModel):
         title="Branding Corporate Name",
     )
     """
-    The name of the organization.
+    The name of the organization that operates the platform.
+
+    It appears in the copyright notice, and is the company name of the platform administrator's Account.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_CORPORATE_NAME``
 
@@ -219,7 +260,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_corporate_name")
     def validate_platform_branding_corporate_name(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_corporate_name`.
+        Replace an empty :attr:`platform_branding_corporate_name` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -240,7 +281,9 @@ class BrandingSettings(BaseModel):
         title="Branding Support Phone Number",
     )
     """
-    The phone number of the support team.
+    The telephone number at which users can reach support.
+
+    The default is a placeholder. The number also becomes the telephone number of the platform administrator's Account.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_SUPPORT_PHONE_NUMBER``
 
@@ -252,7 +295,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_support_phone_number")
     def validate_platform_branding_support_phone_number(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_support_phone_number`.
+        Replace an empty :attr:`platform_branding_support_phone_number` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -272,7 +315,11 @@ class BrandingSettings(BaseModel):
         title="Branding Support Email",
     )
     """
-    The email address of the support team.
+    The email address at which users can reach support.
+
+    The platform shows it in emails, and in the responses to clients that it has blocked, so that a user who is blocked
+    by mistake knows whom to contact. An operator should always set it, because the default belongs to the author of
+    Smarter.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_SUPPORT_EMAIL``
 
@@ -284,7 +331,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_support_email")
     def validate_platform_branding_support_email(cls, v: Optional[EmailStr]) -> EmailStr:
         """
-        Validate :attr:`platform_branding_support_email`.
+        Verify the format of :attr:`platform_branding_support_email`, or return the default if it is empty.
 
         :param v: The value.
         :returns: The email address, or the default if the value is empty.
@@ -307,7 +354,10 @@ class BrandingSettings(BaseModel):
         title="Branding Address",
     )
     """
-    The first line of the postal address.
+    The first line of the postal address of the organization.
+
+    The address is available to the web console and to templates, and is also that of the platform administrator's
+    Account. The defaults are placeholders.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_ADDRESS1``
 
@@ -319,7 +369,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_address1")
     def validate_branding_address(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_address1`.
+        Replace an empty :attr:`platform_branding_address1` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -340,7 +390,7 @@ class BrandingSettings(BaseModel):
         title="Branding Address Line 2",
     )
     """
-    The second line of the postal address.
+    The second line of the postal address, or None if there isn't one.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_ADDRESS2``
 
@@ -352,7 +402,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_address2")
     def validate_platform_branding_address2(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`platform_branding_address2`.
+        Convert an empty :attr:`platform_branding_address2` to None, so that it is omitted from the address.
 
         :param v: The value.
         :returns: The value, or None if it is empty.
@@ -385,7 +435,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_city")
     def validate_platform_branding_city(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_city`.
+        Replace an empty :attr:`platform_branding_city` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -418,7 +468,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_state")
     def validate_platform_branding_state(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_state`.
+        Replace an empty :attr:`platform_branding_state` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -451,7 +501,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_postal_code")
     def validate_platform_branding_postal_code(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_postal_code`.
+        Replace an empty :attr:`platform_branding_postal_code` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -484,7 +534,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_country")
     def validate_platform_branding_country(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_country`.
+        Replace an empty :attr:`platform_branding_country` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -505,7 +555,7 @@ class BrandingSettings(BaseModel):
         title="Branding Currency",
     )
     """
-    The currency of the organization, as an ISO 4217 code.
+    The currency of the platform administrator's Account, as an ISO 4217 code.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_CURRENCY``
 
@@ -517,7 +567,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_currency")
     def validate_platform_branding_currency(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_currency`.
+        Replace an empty :attr:`platform_branding_currency` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -538,7 +588,7 @@ class BrandingSettings(BaseModel):
         title="Branding Timezone",
     )
     """
-    The time zone of the organization, as an IANA name, e.g. ``America/Los_Angeles``.
+    The time zone of the platform administrator's Account, as an IANA name, e.g. ``America/Los_Angeles``.
 
     It is also the time zone of the platform administrator's Account.
 
@@ -552,7 +602,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_timezone")
     def validate_platform_branding_timezone(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_timezone`.
+        Verify that :attr:`platform_branding_timezone` is an IANA time zone, or return the default if it is empty.
 
         :param v: The value.
         :returns: The time zone, or the default if the value is empty.
@@ -580,7 +630,7 @@ class BrandingSettings(BaseModel):
         title="Branding Contact URL",
     )
     """
-    The contact page of the organization.
+    The contact page, to which emails and the App Builder link.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_CONTACT_URL``
 
@@ -591,7 +641,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_contact_url")
     def validate_platform_branding_contact_url(cls, v: Optional[HttpUrl]) -> Optional[HttpUrl]:
         """
-        Validate :attr:`platform_branding_contact_url`.
+        Replace an empty :attr:`platform_branding_contact_url` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -607,7 +657,7 @@ class BrandingSettings(BaseModel):
         title="Branding Primary Contact",
     )
     """
-    The name of the technical contact, who signs the welcome email.
+    The name of the person who signs the welcome email and the invitation to Slack.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_PRIMARY_CONTACT``
 
@@ -619,7 +669,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_primary_contact")
     def validate_platform_branding_primary_contact(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_primary_contact`.
+        Replace an empty :attr:`platform_branding_primary_contact` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -640,7 +690,7 @@ class BrandingSettings(BaseModel):
         title="Branding Support Hours",
     )
     """
-    The hours in which the support team is available.
+    The hours in which support is available, as text to display, including the time zone.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_SUPPORT_HOURS``
 
@@ -652,7 +702,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_support_hours")
     def validate_platform_branding_support_hours(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_branding_support_hours`.
+        Replace an empty :attr:`platform_branding_support_hours` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -684,7 +734,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_url_facebook")
     def validate_platform_branding_url_facebook(cls, v: Optional[HttpUrl]) -> Optional[HttpUrl]:
         """
-        Validate :attr:`platform_branding_url_facebook`.
+        Replace an empty :attr:`platform_branding_url_facebook` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -700,7 +750,7 @@ class BrandingSettings(BaseModel):
         title="Branding URL Twitter",
     )
     """
-    The X (Twitter) profile of the organization.
+    The X (formerly Twitter) profile of the organization, to which emails link.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_URL_TWITTER``
 
@@ -711,7 +761,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_url_twitter")
     def validate_platform_branding_url_twitter(cls, v: Optional[HttpUrl]) -> Optional[HttpUrl]:
         """
-        Validate :attr:`platform_branding_url_twitter`.
+        Replace an empty :attr:`platform_branding_url_twitter` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -727,7 +777,7 @@ class BrandingSettings(BaseModel):
         title="Branding URL LinkedIn",
     )
     """
-    The LinkedIn profile of the organization.
+    The LinkedIn profile of the organization, to which emails link.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_URL_LINKEDIN``
 
@@ -738,7 +788,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_url_linkedin")
     def validate_platform_branding_url_linkedin(cls, v: Optional[HttpUrl]) -> Optional[HttpUrl]:
         """
-        Validate :attr:`platform_branding_url_linkedin`.
+        Replace an empty :attr:`platform_branding_url_linkedin` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -754,7 +804,7 @@ class BrandingSettings(BaseModel):
         title="Branding URL Slack",
     )
     """
-    The invitation link of the Slack workspace.
+    The invitation link of the community's Slack workspace.
 
     The welcome email contains it, as does the invitation that is sent two days later.
 
@@ -767,7 +817,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_url_slack")
     def validate_platform_branding_url_slack(cls, v: Optional[HttpUrl]) -> Optional[HttpUrl]:
         """
-        Validate :attr:`platform_branding_url_slack`.
+        Replace an empty :attr:`platform_branding_url_slack` with the default.
 
         :param v: The value.
         :returns: The value, or the default if it is empty.
@@ -795,7 +845,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_logo")
     def validate_platform_branding_logo(cls, v: Optional[AnyUrl]) -> AnyUrl:
         """
-        Validate :attr:`platform_branding_logo`.
+        Verify that :attr:`platform_branding_logo` isn't None.
 
         :param v: The value.
         :returns: The url.
@@ -812,7 +862,9 @@ class BrandingSettings(BaseModel):
         title="Marketing Site URL",
     )
     """
-    The marketing site of the organization.
+    The public website of the organization, as opposed to the web console.
+
+    The links to legal information, plans and support in the web console's footer lead to it.
 
     Environment variable: ``SMARTER_PLATFORM_BRANDING_MARKETING_SITE_URL``
 
@@ -823,7 +875,7 @@ class BrandingSettings(BaseModel):
     @before_field_validator("platform_branding_marketing_site_url")
     def validate_platform_branding_marketing_site_url(cls, v: Optional[HttpUrl]) -> HttpUrl:
         """
-        Validate :attr:`platform_branding_marketing_site_url`.
+        Return :attr:`platform_branding_marketing_site_url` unchanged.
 
         :param v: The value.
         :returns: The url.
@@ -834,7 +886,7 @@ class BrandingSettings(BaseModel):
     @classmethod
     def derive_branding_defaults(cls, data: object) -> object:
         """
-        Derive the defaults of :attr:`platform_branding_logo` and :attr:`platform_branding_marketing_site_url`.
+        Derive the logo from the CDN's url, and the marketing site from the root domain, unless they are set.
 
         :param data: The input data.
         :returns: The data, including the derived defaults.

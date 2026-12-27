@@ -1,5 +1,26 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings that identify a platform: its environment, domain and kind of pod."""
+"""
+Identify the platform: its environment, its domain and the kind of pod that runs the process.
+
+One code base serves several environments, e.g. ``local``, ``alpha`` and ``prod``, and one Docker image serves several
+kinds of pod, e.g. the web server and the Celery workers. The settings in this module state which of them the current
+process is. Most other settings depend on them:
+
+- :attr:`PlatformSettings.environment` and :attr:`PlatformSettings.platform_root_domain` determine the domains, urls and
+  names of cloud resources. See :mod:`smarter.common.conf.settings.domains`.
+- :attr:`PlatformSettings.service_type` determines which credentials a process may have, and whether it uses the
+  database and AWS. See :mod:`smarter.common.conf.credentials`.
+
+An operator of a new platform sets at least these values:
+
+.. code-block:: console
+
+    SMARTER_ENVIRONMENT=prod
+    SMARTER_PLATFORM_ROOT_DOMAIN=example.com
+    SMARTER_PLATFORM_SUBDOMAIN=console
+
+The web console is then located at ``https://console.example.com/``.
+"""
 
 import re
 from functools import cached_property
@@ -16,12 +37,24 @@ from smarter.common.conf.util import (
 from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError
 
-# One DNS label: lowercase letters, digits and hyphens, neither first nor last a hyphen.
 DNS_LABEL_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+"""Matches one DNS label: up to 63 lower case letters, digits and hyphens, without a hyphen at the beginning or end."""
 
 
 class PlatformSettings(BaseModel):
-    """The environment and domain of the platform, the kind of pod, and the resources that all apps share."""
+    """
+    Declare the environment, the domain and the kind of pod, and the resources that all apps share.
+
+    The groups of settings that depend on these fields inherit this class, e.g.
+    :class:`~smarter.common.conf.settings.domains.DomainSettings`. In other code, use ``smarter_settings``:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        if smarter_settings.environment_is_local:
+            ...
+    """
 
     subsystem_logging_loki_url: str = Field(
         "",
@@ -30,13 +63,12 @@ class PlatformSettings(BaseModel):
         title="Loki URL",
     )
     """
-    The url of the `Loki <https://grafana.com/oss/loki/>`__ server that stores the logs of the platform's pods for six.
+    The url of the Loki server that stores the logs of the platform's pods.
 
-    months.
-
-    The Helm chart sets it to the Loki Service in the namespace of the platform. The staff-only log tools of the
-    MCPServer query it through :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.logs``. If it is
-    empty, as in local development, these tools report that no log store exists.
+    `Loki <https://grafana.com/oss/loki/>`__ preserves the logs for six months, whereas Kubernetes deletes the log of a
+    pod with the pod. The Helm chart sets this url to the Loki Service in the namespace of the platform. The staff-only
+    log tools of the MCPServer query it through :data:`smarter.apps.core.infrastructure.services.infrastructure`
+    ``.logs``. If it is empty, as in local development, these tools report that no log store exists.
 
     Environment variable: ``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``
 
@@ -52,13 +84,12 @@ class PlatformSettings(BaseModel):
         title="Overrides File",
     )
     """
-    The path of a YAML file that maps the names of Django settings to values, which override those in.
+    The path of a YAML file whose values override Django settings.
 
-    ``smarter.settings``.
-
-    :mod:`smarter.settings.utils.overrides` reads the file on startup. The file is optional. In docker-compose, the path
-    is that of the repository's ``overrides/`` folder. The Helm chart mounts no file, and specifies overrides as
-    ``DJANGO_*`` variables in its ``env``.
+    The file maps the names of settings in ``smarter.settings`` to values. It allows an operator to change any Django
+    setting without building an image. :mod:`smarter.settings.utils.overrides` reads it on startup, if it exists. In
+    docker-compose, the path is that of the repository's ``overrides/`` folder. The Helm chart mounts no file, and
+    specifies overrides as ``DJANGO_*`` variables in its ``env``.
 
     Environment variable: ``SMARTER_OVERRIDES_FILE``
 
@@ -114,7 +145,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("service_type")
     def validate_service_type(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`service_type`.
+        Convert :attr:`service_type` to lower case, and verify that it is a known kind of pod.
 
         :param v: The value.
         :returns: The kind in lower case, or None if the value is empty.
@@ -134,7 +165,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("subsystem_logging_loki_url")
     def validate_subsystem_logging_loki_url(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`subsystem_logging_loki_url`.
+        Remove a trailing slash from :attr:`subsystem_logging_loki_url`, and verify its scheme.
 
         :param v: The value.
         :returns: The url without a trailing slash, or an empty string.
@@ -154,11 +185,11 @@ class PlatformSettings(BaseModel):
         title="Deployment Environment",
     )
     """
-    The environment in which the platform runs, one of.
+    The environment in which the platform runs, e.g. ``local``, ``alpha`` or ``prod``.
 
-    :attr:`SmarterEnvironments.all <smarter.common.const.SmarterEnvironments.all>`.
-
-    The domains, urls, bucket names and Kubernetes namespace of the platform depend on it.
+    It is one of :attr:`SmarterEnvironments.all <smarter.common.const.SmarterEnvironments.all>`. The domains, urls,
+    bucket names and Kubernetes namespace of the platform depend on it. In the ``local`` environment, credentials have
+    defaults that match docker-compose. In all others, missing credentials prevent the platform from starting.
 
     Environment variable: ``SMARTER_ENVIRONMENT``
 
@@ -170,7 +201,9 @@ class PlatformSettings(BaseModel):
     @before_field_validator("environment")
     def validate_environment(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`environment`.
+        Replace an empty :attr:`environment` with the default.
+
+        The name itself is not verified.
 
         :param v: The value.
         :returns: The environment, or the default if the value is empty.
@@ -189,7 +222,10 @@ class PlatformSettings(BaseModel):
         title="Platform Subdomain",
     )
     """
-    The subdomain of the platform, e.g. ``console`` for ``console.example.com``.
+    The subdomain of the platform within the root domain, e.g. ``console`` for ``console.example.com``.
+
+    It allows the root domain to serve something else, e.g. the website of the organization. It is also part of the
+    domain of the api, ``api.console.example.com``, and of the Kubernetes namespace.
 
     Environment variable: ``SMARTER_PLATFORM_SUBDOMAIN``
 
@@ -223,7 +259,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("platform_region_subdomain")
     def validate_platform_region_subdomain(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`platform_region_subdomain`.
+        Verify that :attr:`platform_region_subdomain` can be part of a domain.
 
         :param v: The value.
         :returns: The region, or None if the value is empty.
@@ -264,7 +300,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("platform_journal_retention_months")
     def parse_platform_journal_retention_months(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`platform_journal_retention_months`.
+        Convert :attr:`platform_journal_retention_months` to an integer of at least 1.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -284,7 +320,10 @@ class PlatformSettings(BaseModel):
         title="Root Domain",
     )
     """
-    The root domain of the platform, from which its domains, urls and email addresses are derived.
+    The domain of the organization, from which the platform's domains, urls and email addresses are derived.
+
+    Its DNS must be managed by the cloud provider of the platform, because the platform creates DNS records for
+    LLMClients. The default is reserved for documentation, so a deployed platform logs a warning if it is unchanged.
 
     Environment variable: ``SMARTER_PLATFORM_ROOT_DOMAIN``
 
@@ -296,7 +335,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("platform_root_domain")
     def validate_platform_root_domain(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_root_domain`.
+        Replace an empty :attr:`platform_root_domain` with the default.
 
         :param v: The value.
         :returns: The domain, or the default if the value is empty.
@@ -331,7 +370,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("platform_settings_output")
     def validate_platform_settings_output(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`platform_settings_output`.
+        Convert the text of :attr:`platform_settings_output`, e.g. ``yes``, to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -369,7 +408,7 @@ class PlatformSettings(BaseModel):
     @before_field_validator("platform_shared_resource_identifier")
     def validate_platform_shared_resource_identifier(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`platform_shared_resource_identifier`.
+        Replace an empty :attr:`platform_shared_resource_identifier` with the default.
 
         :param v: The value.
         :returns: The identifier, or the default if the value is empty.
@@ -385,14 +424,24 @@ class PlatformSettings(BaseModel):
 
     @cached_property
     def protocol(self) -> str:
-        """The protocol of the platform's urls: ``https`` in a deployed environment, or ``http`` in the local one."""
+        """
+        The protocol of the platform's urls: ``https`` in a deployed environment, or ``http`` elsewhere.
+
+        :type: str
+        """
         if self.environment in SmarterEnvironments.aws_environments:
             return "https"
         return "http"
 
     @property
     def environment_is_local(self) -> bool:
-        """Whether the platform runs in the local environment."""
+        """
+        Whether the platform runs on a developer's computer.
+
+        Several requirements of a deployed environment don't apply there, e.g. HTTPS and credentials without defaults.
+
+        :type: bool
+        """
         return self.environment == SmarterEnvironments.LOCAL
 
 

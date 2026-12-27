@@ -1,4 +1,20 @@
-"""General-purpose functions: hashes, masking of sensitive values, encryption keys and boolean environment variables."""
+"""
+Functions for sensitive values, random strings and environment variables.
+
+**Masking for the log.** The web console displays the log to users, so it must not contain credentials or personal data.
+Mask such a value before you log it:
+
+- :func:`mask_email` for an email address or username.
+- :func:`mask_identifier` for a key or token.
+- :func:`mask_url_query` for a url that may contain the session key of a chat.
+
+**Generating values.** :func:`generate_fernet_encryption_key` creates a key for encryption. :func:`hash_factory` creates
+a random string, which isn't suitable for security purposes.
+
+**Inspecting the process.** :func:`bool_environment_variable` reads an environment variable before the platform's
+settings are loaded. Afterwards, use ``smarter_settings``. :func:`is_async_context` determines whether an event loop is
+running.
+"""
 
 import asyncio
 import hashlib
@@ -16,23 +32,31 @@ from smarter.lib import logging
 
 logger = logging.getSmarterLogger(__name__)
 
-LRU_MAXSIZE = 128  # Default max size for LRU caches in this module
+LRU_MAXSIZE = 128
+"""The number of environment variables whose values :func:`bool_environment_variable` caches."""
 
-#: Query parameters whose values grant access to something, and so are masked by :func:`mask_url_query`.
 SENSITIVE_QUERY_PARAMETERS: tuple[str, ...] = ("session_key",)
+"""The query parameters that grant access to something, whose values :func:`mask_url_query` therefore masks."""
 
 
 ENVIRONMENT_VARIABLE_PREFIX = "SMARTER_"
 """
 The prefix of Smarter's environment variables, e.g. ``SMARTER_PLATFORM_ROOT_DOMAIN``.
 
-The prefix doesn't change if the product is rebranded with ``SMARTER_PLATFORM_BRANDING_APP_NAME``.
-:func:`smarter.common.conf.env.get_env` accepts names with and without it.
+It distinguishes them from the variables of other software in the same container. The prefix is the same on every
+platform, including those with a different name in ``SMARTER_PLATFORM_BRANDING_APP_NAME``.
 """
 
 
 def is_async_context():
-    """Return whether the current thread is running an asyncio event loop."""
+    """
+    Return whether the calling code runs in an asyncio event loop.
+
+    Django doesn't permit synchronous database access there, and raises ``SynchronousOnlyOperation``. Code that can be
+    called from both synchronous and asynchronous code uses this function to avoid it.
+
+    :returns: True if the current thread is running an event loop.
+    """
     try:
         asyncio.get_running_loop()
         return True
@@ -44,9 +68,15 @@ def hash_factory(length: int = 16) -> str:
     """
     Return a random hexadecimal string.
 
-    The string isn't cryptographically secure. Use :mod:`secrets` for tokens and keys.
+    It is intended for identifiers that must be unique, such as the key of a journal entry or the names of resources in
+    the unit tests.
 
-    :param length: The length of the string, up to 64.
+    .. warning::
+
+        The string is predictable, because it is based on Python's :mod:`random` module. Use :mod:`secrets` for
+        passwords, tokens and any other value that must not be guessed.
+
+    :param length: The number of characters, up to 64. A short string is less likely to be unique.
     :returns: The string, e.g. ``a3f9c1e2b4d5f6a7``.
     """
     return hashlib.sha256(str(random.getrandbits(256)).encode("utf-8")).hexdigest()[:length]
@@ -54,18 +84,19 @@ def hash_factory(length: int = 16) -> str:
 
 def mask_email(email: Optional[str], mask_char: str = "*") -> str:
     """
-    Mask an email address for logging.
+    Mask an email address or username, so that it can be logged.
 
-    The domain and the first character of the local part stay visible, so that accounts can be distinguished in the log.
+    The first character and the domain stay visible, which is usually sufficient to distinguish accounts in the log. The
+    length of the result doesn't reveal that of the address.
 
     .. code-block:: python
 
         mask_email("jane.doe@example.com")  # "j****@example.com"
+        mask_email("jane")                  # "j****"
 
-    :param email: The email address.
+    :param email: The email address. A username without ``@`` is also accepted.
     :param mask_char: The character that replaces the others.
-    :returns: The masked address, or an empty string if ``email`` is empty. If the value has no ``@``, only its first
-        character stays visible.
+    :returns: The masked address, or an empty string if ``email`` is empty.
     """
     if not email:
         return ""
@@ -76,20 +107,22 @@ def mask_email(email: Optional[str], mask_char: str = "*") -> str:
 
 def mask_identifier(value: Optional[str], visible: int = 6, mask_char: str = "*") -> str:
     """
-    Mask all but the last characters of an identifier for logging.
+    Mask an identifier, so that it can be logged.
 
-    Use this function for values that grant access or identify a person, such as the session key of a chat. The visible
-    characters allow related log messages to be matched.
+    Use this function for a value that grants access to something, such as an api key, or that identifies a person. The
+    last characters stay visible, so that log messages that concern the same identifier can be matched. The length of
+    the result doesn't reveal that of the identifier.
 
     .. code-block:: python
 
-        mask_identifier("77846410f51045319bd666642e325c05")  # "****325c05"
+        mask_identifier("77846410f51045319bd666642e325c05")             # "****325c05"
+        mask_identifier("77846410f51045319bd666642e325c05", visible=2)  # "****05"
 
     :param value: The identifier.
     :param visible: The number of characters at the end that stay visible.
     :param mask_char: The character that replaces the others.
-    :returns: The masked identifier, or an empty string if ``value`` is empty. A value that isn't longer than
-        ``visible`` is masked entirely.
+    :returns: The masked identifier, or an empty string if ``value`` is empty. An identifier with no more than
+        ``visible`` characters is masked completely.
     """
     if not value:
         return ""
@@ -101,18 +134,19 @@ def mask_identifier(value: Optional[str], visible: int = 6, mask_char: str = "*"
 
 def mask_url_query(url: Optional[str]) -> str:
     """
-    Mask the values of the sensitive query parameters of a url for logging.
+    Mask the sensitive parameters in a url, so that it can be logged.
 
-    The sensitive parameters are :data:`SENSITIVE_QUERY_PARAMETERS`, e.g. the session key of a chat, which grants access
-    to the conversation. A url that has none of them is returned unchanged, without re-encoding its query string.
+    The parameters are those in :data:`SENSITIVE_QUERY_PARAMETERS`. For example, anyone who knows the session key of a
+    chat can read the conversation.
 
     .. code-block:: python
 
         mask_url_query("https://example.com/config/?session_key=77846410f51045319bd666642e325c05")
         # "https://example.com/config/?session_key=****325c05"
 
-    :param url: The url, or a path with a query string.
-    :returns: The masked url, or an empty string if ``url`` is empty.
+    :param url: The url, or only its path and query string.
+    :returns: The masked url, or an empty string if ``url`` is empty. A url without a sensitive parameter is returned
+        unchanged.
     """
     if not url:
         return ""
@@ -139,22 +173,26 @@ def mask_url_query(url: Optional[str]) -> str:
 @deprecated("Use Pydantic's ``SecretStr`` or other secure alternatives for string masking.")
 def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: int = 4, string_length: int = 12) -> str:
     """
-    Mask all but the last characters of a string.
+    Mask a string, except for its last characters.
 
     .. deprecated:: 0.10.0
-        Use Pydantic's ``SecretStr``, or :func:`mask_identifier` for logging.
+        Use :func:`mask_identifier` to log a value, and Pydantic's ``SecretStr`` to store one.
+
+    Unlike :func:`mask_identifier`, the result has up to ``string_length`` characters, and can therefore reveal the
+    length of a short string.
 
     .. code-block:: python
 
-        mask_string("supersecretpassword")                                    # "********word"
-        mask_string("supersecretpassword", mask_length=3, string_length=8)    # "*****ord"
-        mask_string("abc")                                                    # "************"
+        mask_string("supersecretpassword")                                  # "********word"
+        mask_string("supersecretpassword", mask_length=3, string_length=8)  # "*****ord"
+        mask_string("abc")                                                  # "************"
 
-    :param string: The string, or its UTF-8 bytes. A value of any other type is returned as a string, without masking.
+    :param string: The string, or its UTF-8 bytes. A value of any other type is converted to a string and is **not**
+        masked.
     :param mask_char: The character that replaces the others.
-    :param mask_length: The number of characters at the end that stay visible.
+    :param mask_length: The number of characters at the end that stay visible, despite its name.
     :param string_length: The maximum length of the result.
-    :returns: The masked string. A string that is shorter than twice ``mask_length`` is masked entirely.
+    :returns: The masked string. A string that is shorter than twice ``mask_length`` is masked completely.
     :raises ValueError: If ``mask_length`` or ``string_length`` is negative.
     """
     logger.debug("called")
@@ -187,9 +225,12 @@ def mask_string(string: Union[str, bytes], mask_char: str = "*", mask_length: in
 
 def generate_fernet_encryption_key() -> str:
     """
-    Generate a Fernet encryption key.
+    Generate a key for symmetric encryption with :class:`cryptography.fernet.Fernet`.
 
-    :returns: The key: 32 random bytes in URL-safe base64.
+    Smarter encrypts the values of Secrets, and the tool calls that it sends to workers, with such keys. Data can be
+    decrypted only with the key that encrypted it, so a generated key must be stored if the data is to be read again.
+
+    :returns: The key: 32 bytes from a cryptographically secure source, in URL-safe base64.
     """
     logger.debug("Generating new Fernet encryption key.")
     return Fernet.generate_key().decode("utf-8")
@@ -198,13 +239,17 @@ def generate_fernet_encryption_key() -> str:
 @lru_cache(maxsize=LRU_MAXSIZE)
 def bool_environment_variable(var_name: str, default: bool) -> bool:
     """
-    Return the value of an environment variable as a boolean.
+    Read an environment variable that turns something on or off.
 
-    The result is cached, so later changes to the variable have no effect.
+    Use this function only in code that runs before the platform's settings are loaded. Elsewhere, add a field to
+    ``smarter_settings``, which validates and documents it.
 
-    :param var_name: The name of the variable, with or without its ``SMARTER_`` prefix.
-    :param default: The value if the variable isn't set.
-    :returns: True if the variable is ``true``, ``1``, ``t``, ``y`` or ``yes``, in upper or lower case.
+    The value is cached for the lifetime of the process, so a later change to the variable has no effect.
+
+    :param var_name: The name of the variable. The prefix ``SMARTER_`` can be omitted.
+    :param default: The result if the variable isn't set.
+    :returns: True if the value is ``true``, ``1``, ``t``, ``y`` or ``yes``, regardless of case. Any other value is
+        False.
     """
     logger.debug("called")
     value = os.environ.get(var_name) or os.environ.get(f"{ENVIRONMENT_VARIABLE_PREFIX}{var_name}")

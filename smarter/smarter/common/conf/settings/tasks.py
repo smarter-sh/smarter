@@ -1,5 +1,20 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings of Celery queues, and of the tasks that deploy LLMClients and custom domains."""
+"""
+Configure the Celery queues, and the tasks that deploy LLMClients and custom domains.
+
+Work that takes longer than a web request should is performed by Celery workers. The platform has four queues, each with
+a worker of its own, for two reasons. A slow task doesn't delay unrelated ones, and code that the platform doesn't
+control runs without access to its credentials (ADR-038):
+
+- **Operational tasks**, such as saving the prompt history: :attr:`~TaskSettings.app_llmclient_tasks_celery_task_queue`
+- **Infrastructure tasks**, which create cloud resources and can take minutes:
+  :attr:`~TaskSettings.app_infrastructure_tasks_celery_task_queue`
+- **Tool calls** of an LLM: :attr:`~TaskSettings.app_tools_tasks_celery_task_queue`
+- **Tool calls of Extensions**, which are third-party code: :attr:`~TaskSettings.app_extensions_tasks_celery_task_queue`
+
+The last two queues are used only if :attr:`~TaskSettings.app_llmtool_tool_runner` is ``remote``. The Helm chart and
+docker-compose start the workers with the default names of the queues. If you change a name, change it there too.
+"""
 
 from typing import Literal, Optional, Union
 
@@ -15,7 +30,12 @@ from smarter.common.exceptions import SmarterConfigurationError
 
 
 class TaskSettings(BaseModel):
-    """The Celery queues, and the settings of the tasks that deploy LLMClients and custom domains."""
+    """
+    Declare the Celery queues, the retries of tasks, and the steps of a deployment.
+
+    Deploying an LLMClient creates a DNS record and a Kubernetes Ingress for its domain. An operator whose cluster
+    provides these in another way, e.g. with a wildcard DNS record, can turn off the individual steps.
+    """
 
     app_llmclient_tasks_create_dns_record: bool = Field(
         True,
@@ -23,9 +43,9 @@ class TaskSettings(BaseModel):
         title="LLMClient Tasks Create DNS Record",
     )
     """
-    Whether deploying an LLMClient creates an A record for its domain.
+    Whether deploying an LLMClient creates a DNS record (an A record) for its domain.
 
-    Set it to false if the DNS zone of the api contains a wildcard A record.
+    Set it to false if the DNS zone of the api contains a wildcard A record, which already covers all LLMClients.
 
     Environment variable: ``SMARTER_APP_LLMCLIENT_TASKS_CREATE_DNS_RECORD``
 
@@ -37,7 +57,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_llmclient_tasks_create_dns_record")
     def parse_app_llmclient_tasks_create_dns_record(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_llmclient_tasks_create_dns_record`.
+        Convert the text of :attr:`app_llmclient_tasks_create_dns_record` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -60,6 +80,9 @@ class TaskSettings(BaseModel):
     """
     Whether deploying an LLMClient creates a Kubernetes Ingress for its domain.
 
+    The Ingress routes requests for the domain to the platform. Without it, the LLMClient isn't accessible at its
+    domain, unless the cluster has another route for it.
+
     Environment variable: ``SMARTER_APP_LLMCLIENT_TASKS_CREATE_INGRESS_MANIFEST``
 
     :type: bool
@@ -70,7 +93,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_llmclient_tasks_create_ingress_manifest")
     def parse_app_llmclient_tasks_create_ingress_manifest(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_llmclient_tasks_create_ingress_manifest`.
+        Convert the text of :attr:`app_llmclient_tasks_create_ingress_manifest` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -107,7 +130,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_customdomain_tasks_create_cluster_issuer")
     def parse_app_customdomain_tasks_create_cluster_issuer(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_customdomain_tasks_create_cluster_issuer`.
+        Convert the text of :attr:`app_customdomain_tasks_create_cluster_issuer` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -129,7 +152,9 @@ class TaskSettings(BaseModel):
         ge=0,
     )
     """
-    The TTL, in seconds, of the DNS records of LLMClients.
+    The time to live, in seconds, of the DNS records of LLMClients.
+
+    DNS servers cache a record for this time, so a change to it takes effect with a corresponding delay.
 
     Environment variable: ``SMARTER_APP_LLMCLIENT_TASKS_DEFAULT_TTL``
 
@@ -141,7 +166,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_llmclient_tasks_default_ttl")
     def parse_app_llmclient_tasks_default_ttl(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_llmclient_tasks_default_ttl`.
+        Convert :attr:`app_llmclient_tasks_default_ttl` to an integer.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -158,7 +183,9 @@ class TaskSettings(BaseModel):
         title="LLMClient Tasks Celery Max Retries",
     )
     """
-    The maximum number of times that a Celery task is retried.
+    The number of times that a Celery task is repeated after it fails.
+
+    Many failures are temporary, e.g. those of a cloud service. After the last attempt, the task is considered failed.
 
     Environment variable: ``SMARTER_APP_LLMCLIENT_TASKS_CELERY_MAX_RETRIES``
 
@@ -170,7 +197,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_llmclient_tasks_celery_max_retries")
     def parse_app_llmclient_tasks_celery_max_retries(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_llmclient_tasks_celery_max_retries`.
+        Convert :attr:`app_llmclient_tasks_celery_max_retries` to an integer.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -186,7 +213,9 @@ class TaskSettings(BaseModel):
         title="LLMClient Tasks Celery Retry Backoff",
     )
     """
-    Whether the delay between the retries of a Celery task increases exponentially.
+    Whether the delay before a Celery task is repeated increases exponentially with each failure.
+
+    It gives an overloaded service time to recover.
 
     Environment variable: ``SMARTER_APP_LLMCLIENT_TASKS_CELERY_RETRY_BACKOFF``
 
@@ -198,7 +227,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_llmclient_tasks_celery_retry_backoff")
     def parse_app_llmclient_tasks_celery_retry_backoff(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_llmclient_tasks_celery_retry_backoff`.
+        Convert the text of :attr:`app_llmclient_tasks_celery_retry_backoff` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -231,7 +260,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_llmclient_tasks_celery_task_queue")
     def validate_app_llmclient_tasks_celery_task_queue(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`app_llmclient_tasks_celery_task_queue`.
+        Replace an empty :attr:`app_llmclient_tasks_celery_task_queue` with the default.
 
         :param v: The value.
         :returns: The name of the queue, or the default if the value is empty.
@@ -266,7 +295,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_infrastructure_tasks_celery_task_queue")
     def validate_app_infrastructure_tasks_celery_task_queue(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`app_infrastructure_tasks_celery_task_queue`.
+        Replace an empty :attr:`app_infrastructure_tasks_celery_task_queue` with the default.
 
         :param v: The value.
         :returns: The name of the queue, or the default if the value is empty.
@@ -303,7 +332,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_tools_tasks_celery_task_queue")
     def validate_app_tools_tasks_celery_task_queue(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`app_tools_tasks_celery_task_queue`.
+        Replace an empty :attr:`app_tools_tasks_celery_task_queue` with the default.
 
         :param v: The value.
         :returns: The name of the queue, or the default if the value is empty.
@@ -340,7 +369,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_extensions_tasks_celery_task_queue")
     def validate_app_extensions_tasks_celery_task_queue(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`app_extensions_tasks_celery_task_queue`.
+        Replace an empty :attr:`app_extensions_tasks_celery_task_queue` with the default.
 
         :param v: The value.
         :returns: The name of the queue, or the default if the value is empty.
@@ -379,7 +408,7 @@ class TaskSettings(BaseModel):
     @before_field_validator("app_tools_worker_queue")
     def validate_app_tools_worker_queue(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`app_tools_worker_queue`.
+        Convert an empty :attr:`app_tools_worker_queue` to None.
 
         :param v: The value.
         :returns: The name of the queue, or None if the value is empty.
@@ -397,9 +426,9 @@ class TaskSettings(BaseModel):
     @property
     def tool_worker_queue(self) -> str:
         """
-        The queue of a worker without a database: :attr:`app_tools_worker_queue`, or.
+        The queue that a worker without a database consumes.
 
-        :attr:`app_tools_tasks_celery_task_queue` if it isn't set.
+        It is :attr:`app_tools_worker_queue`, or :attr:`app_tools_tasks_celery_task_queue` if that isn't set.
 
         :type: str
         """

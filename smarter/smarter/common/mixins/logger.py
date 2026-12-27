@@ -1,7 +1,11 @@
 """
-The logger of the mixins.
+The logger of :mod:`smarter.common.mixins.middleware_mixin`.
 
-Once Django's apps are loaded, the ``MIDDLEWARE_LOGGING`` Waffle switch controls it.
+The Waffle switch ``MIDDLEWARE_LOGGING`` turns its messages on and off, so that an administrator can see how the
+middleware treats requests without restarting the platform.
+
+A switch is a database record, and requires that Django's apps are loaded. If they aren't when this module is imported,
+e.g. while Sphinx builds the documentation or ``collectstatic`` runs, the logger has no switch.
 """
 
 from django.apps import apps

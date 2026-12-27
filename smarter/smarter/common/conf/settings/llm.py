@@ -1,5 +1,22 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings of prompts, tools, Plugins, Extensions, App Builder and the MCPServer."""
+"""
+Configure how the platform calls LLMs and tools, and the features that are based on them.
+
+The settings limit cost and duration, and provide defaults for manifests that don't specify a value. They fall into
+these groups:
+
+- **Prompts**: the limits on tool calls, on the length of a conversation, and on the calls between LLMClients, e.g.
+  :attr:`~LLMSettings.max_tool_rounds` and :attr:`~LLMSettings.llm_max_context_tokens`.
+- **Defaults of the LLM**, ``llm_default_*``: the Provider, the model, the system prompt, the temperature and the length
+  of an answer.
+- **Tools**, ``app_llmtool_*``: Plugins, and the registry of Extensions.
+- **App Builder**, ``app_appbuilder_*``: its LLM, and the template of its projects.
+- **MCPServer**, ``app_mcpserver_*``: rate limits, and the networks with access to the operations endpoint.
+- **Retention**: the number of days after which the prompt history and inactive projects are deleted.
+
+The api keys of LLM providers aren't settings. They are Secrets, to which the Providers refer. See
+``bootstrap_secrets_dir`` in :mod:`smarter.common.conf.settings.platform`.
+"""
 
 from typing import Optional, Union
 
@@ -17,7 +34,11 @@ from smarter.common.utils.networks import normalized_networks
 
 
 class LLMSettings(BaseModel):
-    """The settings of prompts, tools, Plugins, Extensions, App Builder and the MCPServer."""
+    """
+    Declare the limits and defaults of prompts, tools, App Builder and the MCPServer.
+
+    A value in the manifest of an LLMClient or Plugin takes precedence over a default here.
+    """
 
     max_tool_rounds: int = Field(
         5,
@@ -42,7 +63,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("max_tool_rounds")
     def parse_max_tool_rounds(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`max_tool_rounds`.
+        Convert :attr:`max_tool_rounds` to an integer of at least 1.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -76,7 +97,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("agent_max_depth")
     def parse_agent_max_depth(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`agent_max_depth`.
+        Convert :attr:`agent_max_depth` to an integer of at least 0.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -111,7 +132,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_max_context_tokens")
     def parse_llm_max_context_tokens(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`llm_max_context_tokens`.
+        Convert :attr:`llm_max_context_tokens` to an integer of at least 2000.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -147,7 +168,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_default_context_window")
     def parse_llm_default_context_window(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`llm_default_context_window`.
+        Convert :attr:`llm_default_context_window` to an integer of at least 2000.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -182,7 +203,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("prompt_history_max_age")
     def parse_prompt_history_max_age(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`prompt_history_max_age`.
+        Convert :attr:`prompt_history_max_age` to an integer of at least 1.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -213,7 +234,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_appbuilder_project_max_age")
     def parse_app_appbuilder_project_max_age(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_appbuilder_project_max_age`.
+        Convert :attr:`app_appbuilder_project_max_age` to an integer of at least 0.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -302,7 +323,7 @@ class LLMSettings(BaseModel):
     )
     def validate_app_appbuilder_llm(cls, v: Optional[str], info: ValidationInfo) -> str:
         """
-        Validate the Provider, the model and the template of App Builder.
+        Replace an empty Provider, model or template of App Builder with the default.
 
         :param v: The value.
         :param info: The validation context, which contains the name of the field.
@@ -323,7 +344,10 @@ class LLMSettings(BaseModel):
         title="Plugin Max Data Results",
     )
     """
-    The maximum number of rows that a Plugin can return.
+    The maximum number of rows that a Plugin returns to the LLM.
+
+    The rows are part of the next request to the LLM, so a large result increases its cost, and can exceed the context
+    window of the model.
 
     Environment variable: ``SMARTER_APP_LLMTOOL_PLUGIN_MAX_DATA_RESULTS``
 
@@ -335,7 +359,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_llmtool_plugin_max_data_results")
     def parse_app_llmtool_plugin_max_data_results(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_llmtool_plugin_max_data_results`.
+        Convert :attr:`app_llmtool_plugin_max_data_results` to an integer.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -372,7 +396,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_llmtool_extension_registry_url")
     def validate_app_llmtool_extension_registry_url(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`app_llmtool_extension_registry_url`.
+        Verify that :attr:`app_llmtool_extension_registry_url` is an https url.
 
         :param v: The value.
         :returns: The url, or the default if the value is empty.
@@ -507,7 +531,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_mcpserver_operations_allowed_cidrs")
     def parse_app_mcpserver_operations_allowed_cidrs(cls, v: Optional[Union[str, list[str]]]) -> list[str]:
         """
-        Validate :attr:`app_mcpserver_operations_allowed_cidrs`.
+        Split :attr:`app_mcpserver_operations_allowed_cidrs`, and verify each network.
 
         :param v: A list, or a comma-separated string.
         :returns: The networks, in canonical form.
@@ -527,7 +551,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_mcpserver_rate_limit")
     def parse_app_mcpserver_rate_limit(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_mcpserver_rate_limit`.
+        Convert :attr:`app_mcpserver_rate_limit` to an integer of at least 0.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -540,7 +564,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_mcpserver_rate_limit_key")
     def parse_app_mcpserver_rate_limit_key(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_mcpserver_rate_limit_key`.
+        Convert :attr:`app_mcpserver_rate_limit_key` to an integer of at least 0.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -553,7 +577,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_mcpserver_rate_limit_unknown")
     def parse_app_mcpserver_rate_limit_unknown(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_mcpserver_rate_limit_unknown`.
+        Convert :attr:`app_mcpserver_rate_limit_unknown` to an integer of at least 0.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -566,7 +590,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("app_mcpserver_rate_limit_tool_calls")
     def parse_app_mcpserver_rate_limit_tool_calls(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`app_mcpserver_rate_limit_tool_calls`.
+        Convert :attr:`app_mcpserver_rate_limit_tool_calls` to an integer of at least 0.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -586,7 +610,9 @@ class LLMSettings(BaseModel):
         title="Default LLM Provider",
     )
     """
-    The name of the default Provider.
+    The name of the Provider that is used if none is specified, e.g. ``openai``.
+
+    A Provider of this name must exist. ``manage.py initialize_providers`` creates the built-in ones.
 
     Environment variable: ``SMARTER_LLM_DEFAULT_PROVIDER``
 
@@ -598,7 +624,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_default_provider")
     def validate_llm_default_provider(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`llm_default_provider`.
+        Replace an empty :attr:`llm_default_provider` with the default.
 
         :param v: The value.
         :returns: The name, or the default if the value is empty.
@@ -630,7 +656,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_default_model")
     def validate_llm_default_model(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`llm_default_model`.
+        Replace an empty :attr:`llm_default_model` with the default, and remove whitespace.
 
         :param v: The value.
         :returns: The name of the model, or the default if the value is empty.
@@ -668,7 +694,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_default_system_role")
     def validate_llm_default_system_role(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate :attr:`llm_default_system_role`.
+        Replace an empty :attr:`llm_default_system_role` with the default.
 
         :param v: The value.
         :returns: The system prompt, or the default if the value is empty.
@@ -702,7 +728,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_default_temperature")
     def validate_openai_default_temperature(cls, v: Optional[float]) -> float:
         """
-        Validate :attr:`llm_default_temperature`.
+        Convert :attr:`llm_default_temperature` to a float.
 
         :param v: The value.
         :returns: The temperature, or the default if the value is empty.
@@ -726,7 +752,9 @@ class LLMSettings(BaseModel):
         title="Default LLM Max Tokens",
     )
     """
-    The default maximum number of tokens in an answer of an LLM.
+    The maximum number of tokens in an answer of the LLM, if the manifest doesn't specify one.
+
+    A longer answer is cut off. For English text, a token corresponds to about four characters.
 
     Environment variable: ``SMARTER_LLM_DEFAULT_MAX_TOKENS``
 
@@ -738,7 +766,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("llm_default_max_tokens")
     def validate_openai_default_max_completion_tokens(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`llm_default_max_tokens`.
+        Convert :attr:`llm_default_max_tokens` to an integer.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -769,7 +797,7 @@ class LLMSettings(BaseModel):
     @before_field_validator("prompt_threads")
     def parse_prompt_threads(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`prompt_threads`.
+        Convert :attr:`prompt_threads` to an integer, and verify that it is positive.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.

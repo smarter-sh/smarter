@@ -1,4 +1,13 @@
-"""Construction of the absolute url of a request."""
+"""
+Determine the absolute url of a request, even if the request is incomplete.
+
+The url of a request identifies the LLMClient that it is addressed to, and appears in log messages and api responses.
+Django's ``request.build_absolute_uri()`` requires a host, and raises an exception if the request has none or if the
+host isn't permitted. This is the case for the requests that management commands and unit tests create.
+
+:func:`smarter_build_absolute_uri` uses Django's method where possible. Otherwise, it builds the url from the attributes
+that the request does have, and ultimately returns a placeholder. It doesn't fail because of an incomplete request.
+"""
 
 from typing import Optional
 from unittest.mock import Mock
@@ -15,10 +24,12 @@ def _get_host(request: "HttpRequest") -> str:
     """
     Return the host of a request.
 
-    The host comes from ``request.get_host()``, or else from ``HTTP_HOST`` or ``SERVER_NAME`` in ``request.META``.
+    The sources are, in this order, ``request.get_host()``, which validates the host, and the ``HTTP_HOST`` and
+    ``SERVER_NAME`` entries of ``request.META``.
 
     :param request: The request.
-    :returns: The host, or ``testserver`` if the request has none.
+    :returns: The host, including the port if there is one. It is ``testserver``, the host of Django's test client, if
+        the request has none.
     """
     try:
         # Try Django's get_host method first. works well except that
@@ -58,12 +69,12 @@ def _get_host(request: "HttpRequest") -> str:
 
 def _url_from_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
     """
-    Return the result of Django's ``request.build_absolute_uri()``.
+    Determine the url with Django's ``request.build_absolute_uri()``.
 
-    Exceptions are logged and not raised.
+    A failure, e.g. because the host isn't in ``ALLOWED_HOSTS``, is logged as a warning.
 
     :param request: The request.
-    :returns: The url, or None if the method isn't available, fails, or returns an empty value.
+    :returns: The url, or None if the request has no ``SERVER_NAME``, or if Django's method fails.
     """
     if hasattr(request, "build_absolute_uri") and getattr(request, "META", {}).get("SERVER_NAME") is not None:
         try:
@@ -81,12 +92,13 @@ def _url_from_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
 
 def _url_from_request_attributes(request: "HttpRequest") -> Optional[str]:
     """
-    Build the url of a request from its scheme, host and path.
+    Build the url from the scheme, host and path of a request.
 
-    Exceptions are logged and not raised.
+    It is used if Django's own method isn't available. A failure is logged at DEBUG level.
 
-    :param request: The request.
-    :returns: The url, or None if it can't be built or isn't valid.
+    :param request: The request. Missing attributes default to the scheme ``http``, the host ``testserver`` and the path
+        ``/``.
+    :returns: The url, or None if the result isn't a valid url.
     """
     try:
         scheme = getattr(request, "scheme", None) or getattr(request, "META", {}).get("wsgi.url_scheme", "http")
@@ -116,14 +128,11 @@ def _url_from_request_attributes(request: "HttpRequest") -> Optional[str]:
 
 def smarter_build_absolute_uri(request: "HttpRequest") -> Optional[str]:
     """
-    Return the absolute url of a request.
+    Return the absolute url of a request, including its query string.
 
-    Unlike Django's ``request.build_absolute_uri()``, this function also accepts incomplete requests, such as those of
-    unit tests, for which it builds the url from the attributes that are available.
-
-    :param request: A Django or Django REST Framework request, a mock, or None.
-    :returns: The url. It is ``http://testserver/mockpath/`` for a mock, and ``http://testserver/unknown/`` if the url
-        can't be determined.
+    :param request: A request of Django or Django REST Framework, a mock, or None.
+    :returns: The url, or one of two placeholders: ``http://testserver/mockpath/`` for a mock, and
+        ``http://testserver/unknown/`` if the url can't be determined, e.g. because the request is None.
     """
 
     if request is None:

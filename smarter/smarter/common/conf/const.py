@@ -1,4 +1,11 @@
-"""Constants of the configuration, some of which are read from the environment."""
+"""
+Define the constants that the configuration needs before the settings are created.
+
+They determine when a value is considered empty, which hosts belong to local development, and which paths the middleware
+must not block. When this module is imported, it also loads the ``.env`` file into the environment of the process, so
+that the settings can read it. If the process has no configuration at all, it prints a warning that refers to
+``.env.example``.
+"""
 
 import os
 import re
@@ -10,9 +17,20 @@ from smarter.common.const import SMARTER_LOCAL_PORT
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 
 THE_EMPTY_SET = [None, "", "NULL", "None", "none", "null"]
+"""
+The values that represent the absence of a value.
+
+An environment variable is always text, so an unset value can arrive as ``None`` or ``null``, e.g. from a Helm chart or
+a shell script. The validators replace all of these with the default of the setting. Placeholders are detected by
+:func:`~smarter.common.conf.env.is_missing_value`.
+"""
 
 DEFAULT_MISSING_VALUE = "SET-ME-PLEASE"
-"""The placeholder of a required value in ``.env.example``."""
+"""
+The placeholder in ``.env.example`` for a value that the operator must provide.
+
+A setting that still contains it is treated as unset. See :func:`~smarter.common.conf.env.is_missing_value`.
+"""
 
 LOCAL_HOSTS = [
     "localhost",
@@ -24,7 +42,11 @@ LOCAL_HOSTS = [
     # the host of Django's test client.
     "testserver",
 ]
-"""The hosts of a local development environment."""
+"""
+The hosts, with and without a port, at which the platform is accessible in local development.
+
+Django accepts requests for these hosts in addition to those for the platform's domain.
+"""
 
 SENSITIVE_FILES_AMNESTY_PATTERNS = (
     re.compile(r"^/$", re.IGNORECASE),
@@ -45,7 +67,12 @@ They are the home page, static files, the apis, the dashboard, the manifest and 
 ``/config/`` endpoint of an LLMClient, the sign-in page and the admin.
 """
 DOT_ENV_LOADED = load_dotenv()
-"""Whether a ``.env`` file was found and loaded."""
+"""
+Whether a ``.env`` file was found and loaded into the environment.
+
+It is usually True in local development and False in a container. A variable that is already set takes precedence over
+the one in the file.
+"""
 
 SERVICE_TYPE = str(os.environ.get("SERVICE_TYPE")).lower() if os.environ.get("SERVICE_TYPE") else None
 """

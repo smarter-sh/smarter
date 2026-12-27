@@ -1,8 +1,12 @@
 """
-Formatting of log messages with ANSI colors.
+Colors and banners for log messages.
+
+Smarter's log is read in a terminal and in the web console, both of which support ANSI color codes. Colors distinguish
+the origin of a message from its text, and draw attention to errors. :class:`SmarterFormattedText` contains the codes
+and the functions that apply them.
 
 This module doesn't import Django, so that modules that are loaded before Django is set up, such as
-:mod:`smarter.common.conf.settings`, can use it. :mod:`smarter.lib.logging` re-exports :class:`SmarterFormattedText`.
+:mod:`smarter.common.conf.settings`, can use it. Other modules import the class from :mod:`smarter.lib.logging`.
 """
 
 from typing import Union
@@ -15,18 +19,29 @@ class SmarterFormattedText:
     """
     ANSI color codes, and methods that format text, JSON and banners with them.
 
+    Each method resets the color at the end of its text, so that the text that follows isn't affected.
+
     .. code-block:: python
 
-        SmarterFormattedText.text("NOT_READY", SmarterFormattedText.DARK_RED)
+        logger.warning("status: %s", SmarterFormattedText.text("NOT_READY", SmarterFormattedText.DARK_RED))
     """
 
     BRIGHT_GREEN = "\033[92m"
+    """Bright green, for success."""
+
     REGULAR_GREEN = "\033[32m"
+    """Green, the color of JSON."""
+
     DARK_RED = "\033[31m"
+    """Dark red, for errors and for states that need attention."""
+
     BOLD_DARK_BLUE = "\033[1;34m"
+    """Bold dark blue."""
+
     DEFAULT = "\033[1;31m"
     """Bold dark red, the color of the logger name at the start of each log message."""
     RESET = "\033[0m"
+    """The code that restores the default color of the terminal."""
 
     @classmethod
     def text(cls, text: str, color_code: str = DEFAULT) -> str:

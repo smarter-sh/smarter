@@ -1,5 +1,24 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The domains, urls and bucket names of the platform."""
+"""
+Derive the domains, urls and bucket names of the platform from its root domain and environment.
+
+An operator configures only a few values, such as the root domain, and this module constructs all others from them, so
+that they are consistent throughout the platform, its cloud resources and its documentation. With the root domain
+``example.com`` and the default subdomain ``platform``, they are:
+
+==================  ======================================  ========================== Purpose             ``alpha``
+``prod`` ==================  ======================================  ========================== Web console
+``alpha.platform.example.com``          ``platform.example.com`` Api and LLMClients  ``alpha.api.platform.example.com``
+``api.platform.example.com`` CDN                 ``cdn.alpha.platform.example.com``      ``cdn.platform.example.com``
+==================  ======================================  ==========================
+
+A property whose name begins with ``environment_`` refers to the current environment, and one that begins with ``root_``
+refers to production, regardless of the current environment. In the local environment, the web console is located at
+``localhost:9357``. ``localhost`` can't have DNS records, so ``local.example.com`` represents the local environment
+where a real domain is required.
+
+Always use these properties, and never construct a domain in other code.
+"""
 
 from functools import cached_property
 from typing import List, Optional, Union
@@ -26,7 +45,19 @@ from .platform import PlatformSettings
 
 
 class DomainSettings(PlatformSettings):
-    """The domains, urls and bucket names, which are derived from the environment and the root domain."""
+    """
+    Declare the hosts that the platform serves, and derive its domains, urls and bucket names.
+
+    Only :attr:`allowed_hosts` and :attr:`api_schema` can be configured here. The others are read-only properties, which
+    are computed when they are first used:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        smarter_settings.environment_platform_url  # e.g. "https://platform.example.com/"
+        smarter_settings.environment_api_domain    # e.g. "api.platform.example.com"
+    """
 
     allowed_hosts: List[str] = Field(
         ["localhost", "testserver"],
@@ -69,7 +100,9 @@ class DomainSettings(PlatformSettings):
     @before_field_validator("allowed_hosts")
     def validate_allowed_hosts(cls, v: Optional[Union[List[str], str]]) -> List[str]:
         """
-        Validate :attr:`allowed_hosts`.
+        Split :attr:`allowed_hosts` into a list.
+
+        :meth:`add_platform_hosts` validates the hosts afterwards.
 
         :param v: A list, or a comma-separated string.
         :returns: The hosts, or the default if the value is empty.
@@ -85,7 +118,7 @@ class DomainSettings(PlatformSettings):
     @before_field_validator("api_schema")
     def validate_api_schema(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`api_schema`.
+        Convert :attr:`api_schema` to lower case, and verify that it is ``http`` or ``https``.
 
         :param v: The value.
         :returns: The scheme in lower case, or the default if the value is empty.
@@ -202,11 +235,14 @@ class DomainSettings(PlatformSettings):
     @cached_property
     def platform_host_subdomain(self) -> str:
         """
-        The subdomain that all of the platform's domains are based on: :attr:`platform_subdomain`, preceded by.
+        The part of the platform's domains that precedes the root domain.
 
-        :attr:`platform_region_subdomain` if it is set.
+        It is :attr:`platform_subdomain`, preceded by :attr:`platform_region_subdomain` if it is set. All domains of the
+        platform contain it.
 
         Example: ``platform``, or ``ca-central-1.console``
+
+        :type: str
         """
         if self.platform_region_subdomain:
             return f"{self.platform_region_subdomain}.{self.platform_subdomain}"
@@ -282,7 +318,11 @@ class DomainSettings(PlatformSettings):
 
     @cached_property
     def all_domains(self) -> List[str]:
-        """The root domain, and the domains of the web console and the api in every deployed environment, sorted."""
+        """
+        The domains of the web console and the api in all deployed environments, and the root domain, sorted.
+
+        :type: List[str]
+        """
         environments = [
             None,  # for root domains (no environment prefix)
             SmarterEnvironments.ALPHA,

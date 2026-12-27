@@ -1,4 +1,19 @@
-"""Decorators that convert a function's return value to snake case or camel case."""
+"""
+Decorators that convert the keys of a function's return value to camel case or snake case.
+
+They replace a conversion at the end of a function, and keep it from being forgotten if the function has several
+``return`` statements. For example, brokers build a manifest from a Django model, whose fields are in snake case, and
+return it in camel case:
+
+.. code-block:: python
+
+    @camel_case()
+    def django_orm_to_manifest_dict(self):
+        return {"system_role": self.llmclient.system_role}  # the caller receives {"systemRole": ...}
+
+The parentheses are required, because the decorators accept an argument. :mod:`smarter.common.utils.conversion` performs
+the conversion.
+"""
 
 from functools import wraps
 from typing import Any, Callable, ParamSpec
@@ -6,16 +21,17 @@ from typing import Any, Callable, ParamSpec
 from .conversion import to_camel_case, to_snake_case
 
 P = ParamSpec("P")
-"""The parameters of the decorated function, which its wrapper preserves for type checkers."""
+"""The parameters of the decorated function, so that type checkers validate the arguments of calls to it."""
 
 
 def snake_case(convert_values: bool = False):
     """
-    Convert the return value of a function to snake case.
+    Convert the names in a function's return value to snake case.
 
-    See :func:`~smarter.common.utils.conversion.to_snake_case`.
+    :func:`~smarter.common.utils.conversion.to_snake_case` describes the conversion. A return value that is neither a
+    string, a dictionary nor a list, such as None, isn't affected.
 
-    :param convert_values: Whether to also convert the string values of dictionaries and lists.
+    :param convert_values: Whether to also convert strings among the values of dictionaries and the items of lists.
     :returns: The decorator.
     """
 
@@ -35,11 +51,12 @@ def snake_case(convert_values: bool = False):
 
 def camel_case(convert_values: bool = False):
     """
-    Convert the return value of a function to camel case.
+    Convert the names in a function's return value to camel case.
 
-    See :func:`~smarter.common.utils.conversion.to_camel_case`.
+    :func:`~smarter.common.utils.conversion.to_camel_case` describes the conversion. A return value that is neither a
+    string, a dictionary nor a list, such as None, isn't affected.
 
-    :param convert_values: Whether to also convert the string values of dictionaries and lists.
+    :param convert_values: Whether to also convert strings among the values of dictionaries and the items of lists.
     :returns: The decorator.
     """
 

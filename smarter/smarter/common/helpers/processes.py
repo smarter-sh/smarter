@@ -1,9 +1,17 @@
 """
-Helpers for code that must run in only one of a server's worker processes.
+Execution of code in only one of a server's worker processes.
 
-With ``--workers``, Uvicorn imports the application in every worker process, so code that runs on import, such as the
-startup banner, runs once per worker. This module uses only the standard library, so that
-:mod:`smarter.common.conf.settings` can import it before Django is set up.
+Uvicorn's ``--workers`` option starts several processes, each of which imports the application. Code that runs on
+import, such as the startup banner or a warning about the configuration, would therefore run once per worker, and fill
+the log with copies. :func:`is_first_worker` lets such code run once:
+
+.. code-block:: python
+
+    if is_first_worker("startup-banner"):
+        print(startup_banner())
+
+The module uses only the standard library, so that :mod:`smarter.common.conf.settings` can import it before Django is
+set up.
 """
 
 import multiprocessing

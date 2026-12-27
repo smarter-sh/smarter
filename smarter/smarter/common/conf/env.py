@@ -1,4 +1,18 @@
-"""Functions that read, convert and inspect environment variables."""
+"""
+Read environment variables, and convert them to Python types.
+
+An environment variable is always text. The functions in this module handle the differences between that text and the
+value that the code needs:
+
+- :func:`get_env` returns a variable as the type of its default, e.g. ``"600"`` as 600.
+- :func:`is_missing_value` recognizes values that the operator hasn't set, including placeholders such as
+  ``SET-ME-PLEASE``.
+- :func:`unquoted` removes quotes that some tools preserve and others don't.
+- :func:`given_variables` lists the variables that configure a process, for the startup message in the log.
+
+New configuration belongs in :mod:`smarter.common.conf.settings`, whose fields are validated and documented.
+:func:`get_env` is for values that are needed before the settings exist.
+"""
 
 import os
 from collections.abc import Mapping
@@ -19,6 +33,12 @@ from .const import DEFAULT_MISSING_VALUE
 
 logger = logging.getSmarterLogger(__name__)
 VERBOSE_CONSOLE_OUTPUT = bool_environment_variable("SMARTER_PLATFORM_SETTINGS_OUTPUT", False)
+"""
+Whether :func:`get_env` prints each variable that it reads, with secrets masked.
+
+Set the environment variable ``SMARTER_PLATFORM_SETTINGS_OUTPUT`` to true to find out why a setting doesn't have the
+expected value.
+"""
 
 EnvValueType = Union[str, bool, int, float, list[str], SmarterDictType, None]
 """The types of value that :func:`get_env` can return."""
@@ -26,13 +46,19 @@ EnvValueType = Union[str, bool, int, float, list[str], SmarterDictType, None]
 
 def is_missing_value(value: Any) -> bool:
     """
-    Return whether a configuration value is missing.
+    Return whether the operator hasn't provided a configuration value.
 
-    A value is missing if it is None, empty, or a placeholder that begins with ``SET-ME``, such as those in
-    ``.env.example`` and the ``values.yaml`` file of the Helm chart.
+    .. code-block:: python
+
+        is_missing_value("SET-ME-PLEASE")  # True
+        is_missing_value("  ")             # True
+        is_missing_value("example.com")    # False
+
+    Any text that begins with ``SET-ME`` is a placeholder, such as those in ``.env.example`` and in the ``values.yaml``
+    file of the Helm chart. Without this check, a placeholder would be sent to a service as if it were a password.
 
     :param value: The value, which can be a :class:`pydantic.SecretStr`.
-    :returns: True if the value is missing.
+    :returns: True if the value is None, empty or a placeholder.
     """
     if isinstance(value, SecretStr):
         value = value.get_secret_value()
@@ -46,11 +72,17 @@ def unquoted(value: str) -> str:
     """
     Remove surrounding whitespace and one pair of matching quotes from a value.
 
-    Docker Compose and python-dotenv remove the quotes in ``.env``, e.g. in ``NAME="value"``, but ``make`` exports them
-    as part of the value.
+    The line ``NAME="value"`` in ``.env`` is interpreted differently by different tools. Docker Compose and
+    python-dotenv remove the quotes, but ``make`` exports them as part of the value. With this function, the platform
+    behaves the same in both cases.
+
+    .. code-block:: python
+
+        unquoted('"example.com"')  # "example.com"
+        unquoted('"example.com')   # '"example.com'
 
     :param value: The value of an environment variable.
-    :returns: The value without whitespace and quotes.
+    :returns: The value without surrounding whitespace and quotes.
     """
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
@@ -60,12 +92,12 @@ def unquoted(value: str) -> str:
 
 def read_environment_variable(var_name: str) -> Optional[str]:
     """
-    Return the value of an environment variable, whose name can have the ``SMARTER_`` prefix.
+    Return the text of an environment variable, whose name can have the prefix ``SMARTER_``.
 
-    The name without the prefix takes precedence.
+    If both ``DEBUG_MODE`` and ``SMARTER_DEBUG_MODE`` are set, the one without the prefix takes precedence.
 
     :param var_name: The name without the prefix, e.g. ``DEBUG_MODE``.
-    :returns: The value without surrounding whitespace and quotes, or None if the variable isn't set.
+    :returns: The value without surrounding whitespace and quotes, or None if neither variable is set.
     """
     value = os.environ.get(var_name)
     if not value:
@@ -76,7 +108,14 @@ def read_environment_variable(var_name: str) -> Optional[str]:
 
 
 def _cast_number(var_name: str, val: str, default: Union[int, float]) -> Union[int, float]:
-    """Convert a value to an integer or a float, or return the default and log a warning if it is invalid."""
+    """
+    Convert the text of an environment variable to a number, on behalf of :func:`cast_environment_value`.
+
+    :param var_name: The name of the variable, for the log message.
+    :param val: The text.
+    :param default: The default, whose type, int or float, is that of the result.
+    :returns: The number. If the text isn't one, a warning is logged and the default is returned.
+    """
     number_type = type(default)
     try:
         return number_type(val)
@@ -90,7 +129,14 @@ def _cast_number(var_name: str, val: str, default: Union[int, float]) -> Union[i
 
 
 def _cast_dict(var_name: str, val: str, default: SmarterDictType) -> SmarterDictType:
-    """Parse a JSON object, or return the default and log a warning if the value is invalid."""
+    """
+    Parse the text of an environment variable as a JSON object, on behalf of :func:`cast_environment_value`.
+
+    :param var_name: The name of the variable, for the log message.
+    :param val: The text.
+    :param default: The default.
+    :returns: The dictionary. If the text isn't a JSON object, a warning is logged and the default is returned.
+    """
     try:
         parsed = json.loads(val)
     except json.JSONDecodeError:
@@ -104,22 +150,29 @@ def _cast_dict(var_name: str, val: str, default: SmarterDictType) -> SmarterDict
 
 def cast_environment_value(var_name: str, val: Optional[str], default: EnvValueType) -> EnvValueType:
     """
-    Convert the value of an environment variable to the type of its default.
+    Convert the text of an environment variable to the type of its default.
 
-    These types are supported:
+    .. code-block:: python
 
-    - str: surrounding whitespace is removed.
-    - bool: ``true``, ``1``, ``t``, ``y`` and ``yes`` are True, in upper or lower case. Any other value is False.
-    - int and float.
-    - list: the value is split at commas.
-    - dict: the value is parsed as JSON.
+        cast_environment_value("TIMEOUT", "600", 30)       # 600
+        cast_environment_value("DEBUG", "yes", False)      # True
+        cast_environment_value("HOSTS", "a.com, b.com", [])  # ["a.com", "b.com"]
 
-    If the value can't be converted, a warning that doesn't include the value is logged, and the default is returned.
+    The type of the default determines the conversion:
+
+    - str: Surrounding whitespace is removed.
+    - bool: ``true``, ``1``, ``t``, ``y`` and ``yes`` are True, regardless of case. Any other value is False.
+    - int and float: The text is parsed as a number.
+    - list: The text is split at commas.
+    - dict: The text is parsed as a JSON object.
+
+    An invalid value doesn't raise an exception. A warning is logged, which contains the name of the variable but not
+    its value, and the default is returned.
 
     :param var_name: The name of the variable, for log messages.
-    :param val: The value, or None if the variable isn't set.
-    :param default: The default, which determines the type.
-    :return: The converted value, or the default if the value is missing or invalid.
+    :param val: The text, or None if the variable isn't set.
+    :param default: The default, which also determines the type of the result.
+    :returns: The converted value, or the default if the value is missing, a placeholder or invalid.
     """
     if val is None:
         return default
@@ -180,15 +233,21 @@ def get_env(
     var_name: str, default: EnvValueType = DEFAULT_MISSING_VALUE, is_secret: bool = False, is_required: bool = False
 ) -> EnvValueType:
     """
-    Return the value of an environment variable, converted to the type of its default.
+    Return an environment variable, converted to the type of its default.
 
-    See :func:`read_environment_variable` for the lookup, and :func:`cast_environment_value` for the conversion.
+    .. code-block:: python
 
-    :param var_name: The name of the variable, without the ``SMARTER_`` prefix.
-    :param default: The value if the variable isn't set or is invalid. It also determines the type of the result.
-    :param is_secret: Whether to mask the value in log messages.
+        get_env("CACHE_TIMEOUT", 600)  # an int, from CACHE_TIMEOUT or SMARTER_CACHE_TIMEOUT
+
+    Use this function only for a value that is needed before the settings are created. Otherwise, declare a field in
+    :mod:`smarter.common.conf.settings`.
+
+    :param var_name: The name of the variable, without the prefix ``SMARTER_``. See :func:`read_environment_variable`.
+    :param default: The result if the variable isn't set or is invalid. It also determines the type of the result, as
+        described in :func:`cast_environment_value`.
+    :param is_secret: Whether to mask the value in the output that :data:`VERBOSE_CONSOLE_OUTPUT` enables.
     :param is_required: Whether to log a warning if the variable isn't set.
-    :return: The converted value, or the default.
+    :returns: The converted value, or the default.
     """
     retval = read_environment_variable(var_name)
     if retval is None and is_required:
@@ -207,11 +266,12 @@ def get_env(
 
 def environment_variables(name: str, field: FieldInfo) -> list[str]:
     """
-    Return the environment variables that a setting is read from.
+    Return the names of the environment variables that can provide the value of a setting.
 
     :param name: The name of the setting, e.g. ``subsystem_smtp_password``.
-    :param field: The field of the setting.
-    :returns: The names in the field's ``validation_alias``, or else ``SMARTER_<NAME>``.
+    :param field: The definition of the setting, from ``Settings.model_fields``.
+    :returns: ``SMARTER_`` and the name of the setting in upper case, e.g. ``SMARTER_SUBSYSTEM_SMTP_PASSWORD``. A
+        setting with a ``validation_alias`` is read from that variable instead, e.g. ``GITHUB_TOKEN``.
     """
     alias = field.validation_alias
     if isinstance(alias, str):
@@ -225,11 +285,16 @@ def environment_variables(name: str, field: FieldInfo) -> list[str]:
 
 def is_given(environ: Mapping[str, str], variables: list[str]) -> bool:
     """
-    Return whether any of the given variables has a value in the environment.
+    Return whether at least one of several environment variables has a value.
 
-    :param environ: The environment of the process.
+    .. code-block:: python
+
+        is_given({"A": "SET-ME-PLEASE", "B": "x"}, ["A"])       # False
+        is_given({"A": "SET-ME-PLEASE", "B": "x"}, ["A", "B"])  # True
+
+    :param environ: The environment, usually ``os.environ``.
     :param variables: The names of the variables.
-    :returns: True if one of them has a value that isn't missing. See :func:`is_missing_value`.
+    :returns: True if one of them has a value that isn't missing, as defined by :func:`is_missing_value`.
     """
     for variable in variables:
         text = environ.get(variable, "")
@@ -240,13 +305,14 @@ def is_given(environ: Mapping[str, str], variables: list[str]) -> bool:
 
 def given_variables(settings_class: type[BaseModel], environ: Mapping[str, str]) -> list[str]:
     """
-    Return the environment variables that provide values for the settings.
+    Return the names of the environment variables that provide values for the settings.
 
-    The result contains only names, never values, and is therefore safe to log.
+    The platform logs them on startup, so that an operator can see which variables a pod received. The values aren't
+    included, so the result is safe to log.
 
-    :param settings_class: The class of the settings, :class:`smarter.common.conf.settings.Settings`.
-    :param environ: The environment of the process.
-    :returns: The names of the variables that have a value, sorted.
+    :param settings_class: The class of the settings, :class:`~smarter.common.conf.settings.Settings`.
+    :param environ: The environment, usually ``os.environ``.
+    :returns: The names, sorted. Variables that no setting reads, e.g. because of a spelling mistake, aren't included.
     """
     retval: list[str] = []
     for name, field in settings_class.model_fields.items():

@@ -21,10 +21,19 @@ from .processes import is_first_worker
 logger = logging.getSmarterLogger(__name__)
 
 ESC = "\033["
+"""The beginning of an ANSI escape sequence, to which the code of a color or style is appended."""
+
 RESET = f"{ESC}0m"
+"""The ANSI code that restores the default style of the terminal."""
+
 BOLD = f"{ESC}1m"
+"""The ANSI code for bold text, in which the title is printed."""
+
 GRAY = f"{ESC}38;5;245m"
+"""The ANSI code of the labels' color."""
+
 WHITE = f"{ESC}38;5;255m"
+"""The ANSI code of the title's color."""
 
 LOGO_GRADIENT = (202, 208, 214, 220)
 """The 256-color codes of the logo's orange-to-yellow gradient, from left to right."""
@@ -41,9 +50,16 @@ LOGO = (
 """The Smarter logo, an infinity symbol, in half-block characters."""
 
 LOGO_WIDTH = len(LOGO[0])
+"""The number of columns of :data:`LOGO`."""
+
 WORDMARK = "S  M  A  R  T  E  R".center(LOGO_WIDTH)
+"""The name below the logo, centered."""
+
 GUTTER = "   "
+"""The space between the logo and the configuration."""
+
 UNKNOWN = "unknown"
+"""The text that replaces a value that can't be determined."""
 
 
 def mask_url(url: str | None) -> str:
@@ -118,14 +134,26 @@ def _database_url() -> str:
 
 
 def _pydantic_version() -> str:
-    """Return the version of Pydantic."""
+    """
+    Return the version of Pydantic.
+
+    The import is deferred so that it can't prevent the module from loading.
+
+    :returns: The version, e.g. ``2.14.3``.
+    """
     import pydantic  # pylint: disable=import-outside-toplevel
 
     return pydantic.VERSION
 
 
 def _drf_version() -> str:
-    """Return the version of Django REST Framework."""
+    """
+    Return the version of Django REST Framework.
+
+    The import is deferred because it requires that Django is set up.
+
+    :returns: The version, e.g. ``3.16.1``.
+    """
     import rest_framework  # pylint: disable=import-outside-toplevel
 
     return rest_framework.VERSION

@@ -1,5 +1,21 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings of the database, from which Django's ``DATABASES`` is created."""
+"""
+Configure the connection to the platform's MariaDB or MySQL database.
+
+The database contains all resources, accounts, prompts and the journal. Django's ``DATABASES`` setting is derived from
+these settings in :mod:`smarter.settings.base.db`. The defaults match docker-compose, so local development needs no
+configuration.
+
+There are three database users, so that each process has only the permissions that it needs:
+
+- :attr:`~DatabaseSettings.subsystem_sql_user` is the user of the platform itself.
+- :attr:`~DatabaseSettings.subsystem_sql_root_username` is the administrator of the server, which only the
+  initialization and backup Jobs use.
+- A read-only user for the backup Job has the password :attr:`~DatabaseSettings.subsystem_sql_backup_password`.
+
+Some kinds of pod have no database at all, because they run code that the platform doesn't control.
+:attr:`~DatabaseSettings.database_unavailable` identifies them.
+"""
 
 from typing import Annotated, Optional, Union
 
@@ -28,7 +44,21 @@ from .security import is_tool_worker
 
 
 class DatabaseSettings(PlatformSettings):
-    """The settings of the platform's MariaDB or MySQL database."""
+    """
+    Declare the host, the credentials and the timeout of the platform's database.
+
+    The class also answers whether the current process uses the database. Check :attr:`connects_to_platform_database` in
+    code that also runs in the workers without a database:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        if smarter_settings.connects_to_platform_database:
+            ...
+
+    The databases of users' applications have settings of their own. See :mod:`smarter.common.conf.settings.storage`.
+    """
 
     subsystem_sql_root_username: str = Field(
         "root",
@@ -37,22 +67,22 @@ class DatabaseSettings(PlatformSettings):
         title="MySQL Root Username",
     )
     """
-    The administrator of the database server.
+    The username of the database server's administrator.
 
-    ``manage.py load_from_github --run_scripts`` passes the name to the scripts of a repository, e.g. to create the
-    database of Stackademy.
+    The platform itself doesn't need the administrator. ``manage.py load_from_github --run_scripts`` passes the name to
+    the scripts of a repository, e.g. to create the database of Stackademy.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SQL_ROOT_USERNAME``
 
     :type: str
     :default: ``"root"``
-    :raises SmarterConfigurationError: If the value is empty or not a string.
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("subsystem_sql_root_username")
     def validate_subsystem_sql_root_username(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`subsystem_sql_root_username`.
+        Replace an empty :attr:`subsystem_sql_root_username` with the default.
 
         :param v: The value.
         :returns: The username, or the default if the value is empty.
@@ -86,7 +116,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_root_password")
     def validate_subsystem_sql_root_password(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`subsystem_sql_root_password`.
+        Convert an empty value or a placeholder of :attr:`subsystem_sql_root_password` to None.
 
         :param v: The value.
         :returns: The password, or None if the value is empty or a placeholder.
@@ -125,7 +155,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_backup_password")
     def validate_subsystem_sql_backup_password(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
         """
-        Validate :attr:`subsystem_sql_backup_password`.
+        Convert an empty value or a placeholder of :attr:`subsystem_sql_backup_password` to None.
 
         :param v: The value.
         :returns: The password, or None if the value is empty or a placeholder.
@@ -146,7 +176,7 @@ class DatabaseSettings(PlatformSettings):
         title="MySQL Host",
     )
     """
-    The host of the database server.
+    The host name of the database server.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SQL_HOST``
 
@@ -158,7 +188,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_host")
     def validate_subsystem_sql_host(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`subsystem_sql_host`.
+        Replace an empty value or a placeholder of :attr:`subsystem_sql_host` with the default.
 
         :param v: The value.
         :returns: The host, or the default if the value is empty or a placeholder.
@@ -191,7 +221,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_port")
     def validate_subsystem_sql_port(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`subsystem_sql_port`.
+        Convert :attr:`subsystem_sql_port` to an integer, and verify its range.
 
         :param v: The value.
         :returns: The port, or the default if the value is empty.
@@ -208,7 +238,9 @@ class DatabaseSettings(PlatformSettings):
         title="MySQL Database",
     )
     """
-    The name of the database.
+    The name of the platform's database on the server.
+
+    The database and its user must exist before the platform starts. docker-compose and the Helm chart create them.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SQL_DATABASE``
 
@@ -220,7 +252,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_database")
     def validate_subsystem_sql_database(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`subsystem_sql_database`.
+        Replace an empty value or a placeholder of :attr:`subsystem_sql_database` with the default.
 
         :param v: The value.
         :returns: The name, or the default if the value is empty or a placeholder.
@@ -239,7 +271,9 @@ class DatabaseSettings(PlatformSettings):
         title="MySQL User",
     )
     """
-    The database user of the platform.
+    The database user with which the platform connects.
+
+    It needs all permissions on :attr:`subsystem_sql_database`, because Django's migrations create and change tables.
 
     Environment variable: ``SMARTER_SUBSYSTEM_SQL_USER``
 
@@ -251,7 +285,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_user")
     def validate_subsystem_sql_user(cls, v: Optional[str]) -> str:
         """
-        Validate :attr:`subsystem_sql_user`.
+        Replace an empty value or a placeholder of :attr:`subsystem_sql_user` with the default.
 
         :param v: The value.
         :returns: The username, or the default if the value is empty or a placeholder.
@@ -283,7 +317,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("subsystem_sql_password")
     def validate_subsystem_sql_password(cls, v: Optional[Union[SecretStr, str]]) -> Optional[SecretStr]:
         """
-        Validate :attr:`subsystem_sql_password`.
+        Convert an empty value or a placeholder of :attr:`subsystem_sql_password` to None.
 
         :param v: The value.
         :returns: The password, or None if the value is empty or a placeholder.
@@ -303,12 +337,12 @@ class DatabaseSettings(PlatformSettings):
     @classmethod
     def derive_database_defaults(cls, data: object) -> object:
         """
-        Derive the default of :attr:`subsystem_sql_password` in the local environment.
+        Use the password in docker-compose if the environment is local and the operator hasn't set one.
 
-        The restricted workers have no database, and receive no default.
+        The workers without a database receive no password, because they verify that they have no credentials.
 
-        :param data: The input data.
-        :returns: The data, including the derived default.
+        :param data: The input data of all settings, before validation.
+        :returns: The data, including the password. It is unchanged in a deployed environment.
         """
         if not has_field(cls, "environment"):
             return data
@@ -329,13 +363,12 @@ class DatabaseSettings(PlatformSettings):
         title="Database Read Timeout",
     )
     """
-    The timeout for sending a query to the database server and for receiving its response, in seconds, or 0 for no.
+    The number of seconds to wait for the answer to a query, or 0 to wait indefinitely.
 
-    timeout.
-
-    Without a timeout, a query that is never answered blocks a thread of the web server indefinitely, so the Helm chart
-    sets a timeout for the web server. It doesn't for other pods, because migrations and management commands can take
-    longer. The timeout for connecting is :data:`smarter.settings.base.db.DATABASE_CONNECT_TIMEOUT`.
+    The timeout applies both to sending a query and to receiving its result. Without one, a query that is never answered
+    blocks a thread of the web server forever, so the Helm chart sets a timeout for the web server. It doesn't for other
+    pods, because migrations and management commands can take longer. The timeout for connecting is
+    :data:`smarter.settings.base.db.DATABASE_CONNECT_TIMEOUT`.
 
     Environment variable: ``SMARTER_DATABASE_READ_TIMEOUT``
 
@@ -384,7 +417,7 @@ class DatabaseSettings(PlatformSettings):
     @before_field_validator("database_read_timeout")
     def parse_database_read_timeout(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`database_read_timeout`.
+        Convert :attr:`database_read_timeout` to an integer.
 
         :param v: The value.
         :returns: The number of seconds, or the default if the value is empty.

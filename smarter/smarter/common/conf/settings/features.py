@@ -1,5 +1,23 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings that enable the features of the platform, debugging and logging."""
+"""
+Turn features of the platform on and off, and configure debugging and logging.
+
+An operator doesn't always need the entire platform. For example, an instructor may want students to see only the
+resources that a course covers. For each kind of resource, a setting ``app_<name>_enable`` determines whether the web
+console serves its pages. All are on by default:
+
+.. code-block:: console
+
+    SMARTER_APP_GUARDRAIL_ENABLE=false
+
+A setting removes the pages of a resource, not the resource itself. Existing resources remain in the database, and
+LLMClients that use them continue to work.
+
+The web console's terminal is off by default, because it gives superusers a shell in the server's container.
+
+These settings apply when a process starts. Features that an administrator can turn on and off while the platform runs
+are Waffle switches. See :mod:`smarter.lib.django.waffle`.
+"""
 
 import logging
 from typing import Optional, Union
@@ -12,7 +30,12 @@ from smarter.common.exceptions import SmarterConfigurationError
 
 
 class FeatureSettings(BaseModel):
-    """The settings that enable the features of the platform, debugging and logging."""
+    """
+    Declare the settings that enable features, debugging and logging.
+
+    A boolean setting is True if the text of its environment variable is ``true``, ``1``, ``t``, ``y`` or ``yes``,
+    regardless of case. Any other text is False, including ``on``.
+    """
 
     debug_mode: bool = Field(
         False,
@@ -22,7 +45,8 @@ class FeatureSettings(BaseModel):
     """
     Whether debug mode is enabled.
 
-    In debug mode, the default of :attr:`log_level` is ``logging.DEBUG``.
+    It changes the default of :attr:`log_level` to ``logging.DEBUG``. DEBUG messages can contain the conversations of
+    users, so don't enable it permanently in production.
 
     Environment variable: ``SMARTER_DEBUG_MODE``
 
@@ -34,7 +58,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("debug_mode")
     def parse_debug_mode(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`debug_mode`.
+        Convert the text of :attr:`debug_mode`, e.g. ``yes``, to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -67,7 +91,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("dump_defaults")
     def parse_dump_defaults(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`dump_defaults`.
+        Convert the text of :attr:`dump_defaults`, e.g. ``yes``, to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -103,7 +127,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("developer_mode")
     def parse_developer_mode(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`developer_mode`.
+        Convert the text of :attr:`developer_mode`, e.g. ``yes``, to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -136,7 +160,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("app_console_manifest_dropzone_enable")
     def parse_app_console_manifest_dropzone_enable(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_console_manifest_dropzone_enable`.
+        Convert the text of :attr:`app_console_manifest_dropzone_enable` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -388,9 +412,10 @@ class FeatureSettings(BaseModel):
         title="Enable CustomDomain",
     )
     """
-    Whether the platform serves the CustomDomain pages, under ``/customdomain/``, and registers the manifest broker of.
+    Whether the platform supports custom domains.
 
-    the kind.
+    If it is False, the web console doesn't serve the CustomDomain pages, under ``/customdomain/``, and the broker of
+    the kind isn't registered, so a manifest of a CustomDomain can't be applied.
 
     Environment variable: ``SMARTER_APP_CUSTOMDOMAIN_ENABLE``
 
@@ -435,11 +460,11 @@ class FeatureSettings(BaseModel):
     )
     def parse_enable_sam_app(cls, v: Optional[Union[bool, str]], info: ValidationInfo) -> bool:
         """
-        Validate the settings that enable the app of a SAM resource, e.g. :attr:`app_guardrail_enable`.
+        Convert the text of a setting that enables the pages of a resource to a boolean.
 
         :param v: The value.
-        :param info: The validation context, which contains the name of the field.
-        :returns: The value, or the default if the value is empty.
+        :param info: The validation context, which contains the name of the field, e.g. ``app_guardrail_enable``.
+        :returns: The value, or the default of the field if the value is empty.
         :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         field_name = str(info.field_name)
@@ -471,7 +496,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("app_console_server_logs_enable")
     def parse_enabled_terminal_app(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_console_server_logs_enable`.
+        Convert the text of :attr:`app_console_server_logs_enable` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -511,7 +536,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("app_console_terminal_enable")
     def parse_app_console_terminal_enable(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`app_console_terminal_enable`.
+        Convert the text of :attr:`app_console_terminal_enable` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -551,7 +576,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("platform_static_files_on_cdn")
     def parse_platform_static_files_on_cdn(cls, v: Optional[Union[bool, str]]) -> bool:
         """
-        Validate :attr:`platform_static_files_on_cdn`.
+        Convert the text of :attr:`platform_static_files_on_cdn` to a boolean.
 
         :param v: The value.
         :returns: The value, or the default if the value is empty.
@@ -587,7 +612,7 @@ class FeatureSettings(BaseModel):
     @before_field_validator("log_level")
     def parse_log_level(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate :attr:`log_level`.
+        Convert the name or number in :attr:`log_level` to the number of a logging level.
 
         :param v: The value.
         :returns: The number of the logging level.
@@ -611,10 +636,10 @@ class FeatureSettings(BaseModel):
     @classmethod
     def derive_log_level(cls, data: object) -> object:
         """
-        Derive the default of :attr:`log_level` from :attr:`debug_mode`.
+        Set :attr:`log_level` to ``DEBUG`` in debug mode, or to ``INFO`` otherwise, unless the operator has set it.
 
-        :param data: The input data.
-        :returns: The data, including the derived default.
+        :param data: The input data of all settings, before validation.
+        :returns: The data, including the logging level.
         """
         if not isinstance(data, dict):
             return data
@@ -647,7 +672,11 @@ class FeatureSettings(BaseModel):
 
     @property
     def log_level_name(self) -> str:
-        """The name of :attr:`log_level`, e.g. ``INFO``."""
+        """
+        The name of :attr:`log_level`, e.g. ``INFO``, for display.
+
+        :type: str
+        """
         return logging.getLevelName(self.log_level)
 
 

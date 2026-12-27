@@ -1,8 +1,20 @@
 # pylint: disable=E1101
 """
-Constants of the platform.
+Constants that have the same value in every environment.
 
-A value that depends on the environment belongs in :mod:`smarter.common.conf.settings` instead.
+This module contains the values that several parts of the platform must agree on, such as the kinds of pod, the
+credentials that each kind has, and the paths of the source code. A value that an operator can configure, or that
+depends on the environment, belongs in :mod:`smarter.common.conf.settings` instead.
+
+The main objects are:
+
+- :class:`SmarterEnvironments`: the names of the environments, e.g. ``local`` and ``prod``
+- :class:`SmarterKubernetesPodKinds`: the kinds of pod that run the platform, e.g. the web server and the workers
+- :class:`SmarterPodCapabilities`: which kinds of pod have which credentials
+- :data:`VERSION`: the version of the platform
+
+The module doesn't import anything else from Smarter, so that every other module can import it, including those that run
+before Django is set up.
 """
 
 import importlib.util
@@ -11,38 +23,73 @@ from pathlib import Path
 from typing import Dict
 
 SMARTER_LOCAL_PORT = 9357
+"""The port of the web server in local development, i.e. of http://localhost:9357/."""
+
 SMARTER_ACCOUNT_NUMBER = "3141-5926-5359"
-# The platform admin's Account's name. It is a valid manifest name (snake_case), so that describe Account
-# returns the name that get Account lists, and applying the described manifest finds the same account.
+"""
+The number of the platform administrator's Account.
+
+This Account owns the resources that belong to the platform itself, e.g. the bootstrap Secrets.
+:mod:`smarter.apps.core.account.caching` finds it by this number, which is the same in every installation and isn't
+confidential.
+"""
+
 SMARTER_ADMIN_ACCOUNT_NAME = "smarter_admin_account"
+"""
+The name of the platform administrator's Account, which ``manage.py create_smarter_admin`` creates.
+
+It is in snake case, like the name of every resource in a manifest. The output of ``smarter describe account`` can
+therefore be applied as a manifest, and refers to the same Account.
+"""
+
 SMARTER_API_SUBDOMAIN = "api"
+"""The subdomain of the api and of deployed LLMClients, e.g. ``api`` in ``api.platform.example.com``."""
 
 
 SMARTER_CHAT_SESSION_KEY_NAME = "session_key"
 """
-The name of a chat's session key, as a field of the Prompt, a parameter of the chat api, and a browser cookie.
+The name of the session key, which identifies a conversation between a user and an LLMClient.
 
-The web console and Smarter Chat define the same constant, and the values must match.
+The key is a field of the Prompt model, a parameter of the chat api and a cookie of the browser, and all of them use
+this name. The web console and Smarter Chat define the same constant, and the values must match.
 """
 
-# This is a custom attribute that can be added to the request
-# to indicate that the request is an internal API request. This
-# is used to bypass DRF authentication and permission checks in the API views.
 SMARTER_IS_INTERNAL_API_REQUEST = "smarter_is_internal_api_request"
+"""
+The attribute that marks a request object as internal, i.e. as sent by a view of Smarter to Smarter's own api.
+
+The cli api doesn't require an API key for such a request, because its user is already signed in to the web console. A
+client can't forge the mark, since it is an attribute of the Python object and not part of the HTTP request. See
+:mod:`smarter.apps.core.account.mixins.request.mixin`.
+"""
 
 
-HERE = os.path.abspath(os.path.dirname(__file__))  # smarter/smarter/common
-PROJECT_ROOT = str(Path(HERE).parent)  # smarter/smarter
-PYTHON_ROOT = str(Path(PROJECT_ROOT).parent)  # smarter
-REPO_ROOT = str(Path(PYTHON_ROOT).parent)  # ./
+HERE = os.path.abspath(os.path.dirname(__file__))
+"""The path of the folder of this module, ``smarter/smarter/common``."""
+
+PROJECT_ROOT = str(Path(HERE).parent)
+"""The path of the ``smarter`` Python package, ``smarter/smarter``, which contains ``__version__.py``."""
+
+PYTHON_ROOT = str(Path(PROJECT_ROOT).parent)
+"""The path of the folder that contains ``manage.py`` and the ``smarter`` package, i.e. ``smarter``."""
+
+REPO_ROOT = str(Path(PYTHON_ROOT).parent)
+"""The path of the root of the Git repository.
+
+In a container, this is the home directory of the user.
+"""
 
 
 def load_version() -> Dict[str, str]:
     """
-    Load the platform's version module, without importing the ``smarter`` package.
+    Return the contents of ``smarter/__version__.py``, which is loaded by its path and not as part of the package.
 
-    :returns: The attributes of ``smarter/__version__.py``.
-    :raises ImportError: If the module can't be loaded.
+    .. code-block:: python
+
+        load_version()["__version__"]  # "9999.9999.9999.dev9999"
+
+    :returns: The names that the file defines, and their values.
+    :raises ImportError: If the file can't be loaded.
     """
     version_file_path = os.path.join(PROJECT_ROOT, "__version__.py")
     spec = importlib.util.spec_from_file_location("__version__", version_file_path)
@@ -54,20 +101,56 @@ def load_version() -> Dict[str, str]:
 
 
 VERSION = load_version()
+"""
+The contents of ``smarter/__version__.py``.
+
+``VERSION["__version__"]`` is the version of the platform, which the release workflow writes to the file. In a local
+checkout it is ``9999.9999.9999.dev9999``.
+"""
+
 AUTHOR = "Lawrence P. McDaniel - https://lawrencemcdaniel.com"
+"""The name and website of the author of Smarter."""
 
 
 # pylint: disable=too-few-public-methods
 class SmarterEnvironments:
-    """The environments that Smarter can run in."""
+    """
+    The names of the environments in which the platform can run.
+
+    An environment is a complete installation with its own domain, database and cloud resources.
+    ``smarter_settings.environment`` contains the name of the current one, which determines among others the url of the
+    platform. For example, ``alpha`` is located at ``alpha.platform.example.com``, and ``prod`` at
+    ``platform.example.com``.
+
+    .. code-block:: python
+
+        SmarterEnvironments.PROD in SmarterEnvironments.aws_environments  # True
+        SmarterEnvironments.LOCAL in SmarterEnvironments.aws_environments  # False
+    """
 
     LOCAL = "local"
+    """The development environment, which runs with docker-compose on the computer of a developer."""
+
     ALPHA = "alpha"
+    """A pre-release environment, for the first tests of a change after it is deployed."""
+
     BETA = "beta"
+    """A pre-release environment, for tests with a group of users."""
+
     NEXT = "next"
+    """A pre-release environment, for the next version."""
+
     PROD = "prod"
+    """The production environment.
+
+    Its urls don't contain the name of the environment.
+    """
+
     all = [LOCAL, ALPHA, BETA, NEXT, PROD]
+    """The names of all environments."""
+
     aws_environments = [ALPHA, BETA, NEXT, PROD]
+    """The names of the environments that run on AWS, i.e. all except :attr:`LOCAL`."""
 
 
 class SmarterKubernetesPodKinds:
@@ -80,15 +163,34 @@ class SmarterKubernetesPodKinds:
     """
 
     API = "api"
+    """The web server, which serves the web console, the api and deployed LLMClients."""
+
     WORKER = "worker"
+    """The Celery worker that runs most background tasks, e.g. writing the journal and sending emails."""
+
     WORKER_INFRASTRUCTURE = "worker-infrastructure"
+    """The Celery worker that runs the tasks that change cloud resources, e.g. creating DNS records and certificates."""
+
     BEAT = "beat"
+    """The Celery Beat scheduler, which queues the periodic tasks."""
+
     WORKER_TOOLS = "worker-tools"
+    """The Celery worker that executes the tool calls of LLMs, without access to the database."""
+
     WORKER_EXTENSIONS = "worker-extensions"
+    """The Celery worker that executes the tool calls of Extensions, without access to the database."""
+
     JOB_INIT = "job-init"
+    """The Job that initializes the platform during each deployment, with ``manage.py initialize_platform``."""
+
     JOB_MIGRATE = "job-migrate"
+    """The Job that applies the database migrations during each deployment."""
+
     JOB_BACKUP = "job-backup"
+    """The Job that backs up the database."""
+
     BASTION = "bastion"
+    """The pod from which an operator administers the database manually."""
 
     labels: Dict[str, str] = {
         API: "the api server",
@@ -256,11 +358,28 @@ class SmarterPodCapabilities:
 
 
 class SmarterHttpMethods:
-    """The HTTP methods that the Smarter api uses."""
+    """
+    The HTTP methods of requests to the Smarter api.
+
+    .. code-block:: python
+
+        "PATCH" in SmarterHttpMethods.all  # True
+    """
 
     GET = "GET"
+    """Reads a resource."""
+
     POST = "POST"
+    """Executes a command, or creates a resource."""
+
     PUT = "PUT"
+    """Replaces a resource."""
+
     PATCH = "PATCH"
+    """Changes individual fields of a resource."""
+
     DELETE = "DELETE"
+    """Deletes a resource."""
+
     all = [GET, POST, PUT, PATCH, DELETE]
+    """Every method of this class."""

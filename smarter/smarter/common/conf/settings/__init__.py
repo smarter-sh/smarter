@@ -79,10 +79,24 @@ class Settings(
     BaseSettings,
 ):
     """
-    The settings of the platform.
+    Combine all groups of settings, and validate them as a whole.
 
-    Use the shared instance, ``smarter_settings``, and prefer it to ``django.conf.settings`` where both have a value.
-    The settings are immutable, and secrets have the type ``SecretStr``. Each base class declares one group of settings.
+    Each base class declares one group, e.g. :class:`~smarter.common.conf.settings.email.EmailSettings`. Don't create an
+    instance. Use the shared one, ``smarter_settings``:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        smarter_settings.platform_root_domain  # e.g. "example.com"
+
+    Prefer it to ``django.conf.settings`` where both have a value, because its fields have types, and are documented.
+    The settings can't be changed after startup. A credential has the type ``SecretStr``, which doesn't reveal its value
+    in the log.
+
+    To add a setting, declare a field in the group to which it belongs, with a docstring, and a validator if an empty
+    value must be replaced. The field ``example_timeout`` is read from the environment variable
+    ``SMARTER_EXAMPLE_TIMEOUT``.
     """
 
     model_config = SettingsConfigDict(
@@ -519,6 +533,10 @@ def get_settings() -> Settings:
 
 
 smarter_settings = get_settings()
+"""The settings of the platform, from which all code reads its configuration.
+
+See :class:`Settings`.
+"""
 
 __all__ = [
     "smarter_settings",

@@ -1,5 +1,14 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""Information about the running software: versions, the source code repository and paths."""
+"""
+Report the versions, the source code repository and the directories of the running software.
+
+Unlike the other groups of settings, nothing here can be configured. The values are determined from the installed
+software, so that the web console, the api and support staff can state exactly what is running. This is needed, for
+example, to reproduce a bug, or to verify that a deployment was successful.
+
+A version that can't be determined is reported as text such as ``Unknown Django version``, because this information must
+never prevent the platform from starting.
+"""
 
 import os
 from functools import cached_property
@@ -12,33 +21,63 @@ from smarter.common.utils import get_repository_url, get_semantic_version
 
 
 class ProjectSettings(BaseModel):
-    """Information about the running software: versions, the source code repository and paths."""
+    """
+    Provide the versions, the source code repository and the directories of the running software.
+
+    The values are read-only properties of ``smarter_settings``:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        smarter_settings.version         # e.g. "1.4.0"
+        smarter_settings.django_version  # e.g. "6.0.11"
+
+    Each value is determined when it is first used, and then cached.
+    """
 
     @property
     def data_directory(self) -> str:
-        """The data directory in the container, ``/home/smarter_user/data``, which the Dockerfile creates."""
+        """
+        The directory in the container for files that the platform writes, ``/home/smarter_user/data``.
+
+        The Dockerfile creates it. It isn't persistent: its content is lost when the container is replaced.
+
+        :type: str
+        """
         return "/home/smarter_user/data"
 
     @property
     def is_using_dotenv_file(self) -> bool:
-        """Whether a ``.env`` file was loaded.
+        """
+        Whether a ``.env`` file was loaded, as is usual in local development.
 
-        This is usually the case only in a local development environment.
+        In a deployed environment, it is False, because the Helm chart sets the environment variables of the container.
+
+        :type: bool
         """
         return DOT_ENV_LOADED
 
     @cached_property
     def environment_variables(self) -> List[str]:
-        """The names of all environment variables of the process, without their values."""
+        """
+        The names of all environment variables of the process, for debugging.
+
+        The values aren't included, because some of them are credentials.
+
+        :type: List[str]
+        """
         return list(os.environ.keys())
 
     @cached_property
     def version(self) -> str:
         """
-        The version of the platform, e.g. ``0.13.35``.
+        The version of the platform, e.g. ``1.4.0``.
 
-        It is read from ``smarter/__version__.py``, which semantic-release updates on each release. Do not edit that
-        file.
+        semantic-release determines the version from the commits, and writes it to ``smarter/__version__.py`` on each
+        release. Don't edit that file. See :func:`~smarter.common.utils.version.get_semantic_version`.
+
+        :type: str
         """
         return get_semantic_version()
 
@@ -47,15 +86,22 @@ class ProjectSettings(BaseModel):
         """
         The https url of the source code repository, e.g. ``https://github.com/smarter-sh/smarter``.
 
-        It is that of the git remote ``origin``, so that a fork links to its own repository. In the Docker image, which
-        has no ``.git`` directory, it is :data:`~smarter.common.utils.repository.DEFAULT_REPOSITORY_URL`. See
-        :func:`smarter.common.utils.repository.get_repository_url`.
+        The web console links to it. It is that of the git remote ``origin``, so a fork links to its own repository. The
+        Docker image has no ``.git`` directory, and uses
+        :data:`~smarter.common.utils.repository.DEFAULT_REPOSITORY_URL`. See
+        :func:`~smarter.common.utils.repository.get_repository_url`.
+
+        :type: str
         """
         return get_repository_url()
 
     @cached_property
     def python_version(self) -> str:
-        """The version of Python, e.g. ``3.14.10``."""
+        """
+        The version of the Python interpreter, e.g. ``3.14.11``.
+
+        :type: str
+        """
         try:
             # pylint: disable=import-outside-toplevel
             import platform as sys_platform
@@ -67,7 +113,11 @@ class ProjectSettings(BaseModel):
 
     @cached_property
     def pydantic_version(self) -> str:
-        """The version of Pydantic, e.g. ``2.14.3``."""
+        """
+        The version of Pydantic, which validates the settings and the manifests, e.g. ``2.14.3``.
+
+        :type: str
+        """
         try:
             # pylint: disable=import-outside-toplevel
             import pydantic
@@ -79,7 +129,11 @@ class ProjectSettings(BaseModel):
 
     @cached_property
     def drf_version(self) -> str:
-        """The version of Django REST Framework, e.g. ``3.16.1``."""
+        """
+        The version of Django REST Framework, with which the api is implemented, e.g. ``3.16.1``.
+
+        :type: str
+        """
         try:
             # pylint: disable=import-outside-toplevel
             import rest_framework
@@ -92,9 +146,12 @@ class ProjectSettings(BaseModel):
     @cached_property
     def linux_distribution(self) -> str:
         """
-        The operating system and its version: the first two components of :func:`platform.platform`, e.g.
+        The name and version of the operating system, e.g. ``Linux 6.12.0``.
 
-        ``Linux 6.12.0``.
+        It consists of the first two components of :func:`platform.platform`. Despite the name of the property, it is
+        the version of the kernel, not that of a distribution. On a computer with macOS, it begins with ``macOS``.
+
+        :type: str
         """
         try:
             # pylint: disable=import-outside-toplevel
@@ -112,7 +169,11 @@ class ProjectSettings(BaseModel):
 
     @cached_property
     def django_version(self) -> str:
-        """The version of Django, e.g. ``6.0.10``."""
+        """
+        The version of Django, e.g. ``6.0.11``.
+
+        :type: str
+        """
         try:
             # pylint: disable=import-outside-toplevel
             import django
@@ -126,7 +187,13 @@ class ProjectSettings(BaseModel):
 
     @property
     def cache_path(self) -> str:
-        """The cache directory in the container, ``/home/smarter_user/.cache``, which the Dockerfile creates."""
+        """
+        The directory in the container for cached files, ``/home/smarter_user/.cache``.
+
+        The Dockerfile creates it. It is unrelated to Redis, in which the platform caches its data.
+
+        :type: str
+        """
         return "/home/smarter_user/.cache"
 
 

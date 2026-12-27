@@ -1,4 +1,26 @@
-"""General-purpose functions that are used throughout the platform."""
+"""
+General-purpose functions that any part of the platform can use.
+
+The package has no knowledge of Smarter's resources, and depends only on :mod:`smarter.lib` and Python packages, so that
+code at every level can import it. Before you write a helper function, check whether one of these modules already
+provides it:
+
+- :mod:`~smarter.common.utils.conversion` and :mod:`~smarter.common.utils.decorators`: camel case and snake case.
+- :mod:`~smarter.common.utils.dict`: sorting and comparing dictionaries.
+- :mod:`~smarter.common.utils.request`, :mod:`~smarter.common.utils.request_to_json` and
+  :mod:`~smarter.common.utils.uri`: Django requests.
+- :mod:`~smarter.common.utils.networks`: IP addresses and networks.
+- :mod:`~smarter.common.utils.rfc1034_compliance`: host names.
+- :mod:`~smarter.common.utils.redis_url`: Redis urls.
+- :mod:`~smarter.common.utils.utils`: random strings, encryption keys, and masking of sensitive values for the log.
+- :mod:`~smarter.common.utils.environment_settings`: logging of the configuration.
+- :mod:`~smarter.common.utils.file_handlers`: YAML and CSV files.
+- :mod:`~smarter.common.utils.diagnostics`, :mod:`~smarter.common.utils.version` and
+  :mod:`~smarter.common.utils.repository`: information about the running software.
+
+The most common functions can be imported from the package itself, e.g.
+``from smarter.common.utils import to_snake_case``.
+"""
 
 from .conversion import (
     ConvertibleCaseT,

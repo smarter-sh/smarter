@@ -18,17 +18,28 @@ from .processes import is_first_worker
 if TYPE_CHECKING:
     from smarter.lib.logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper
 
-#: Memory, in GiB, to recommend for each uvicorn worker: about 420 MB at rest, plus the
-#: threads and buffers of the requests it has in flight.
 MEMORY_GIB_PER_WORKER = 0.5
+"""
+The memory in GiB to recommend for each Uvicorn worker.
 
-#: Memory, in GiB, to recommend on top of the workers' share, for the server's parent
-#: process and short spikes.
+A worker uses about 420 MB when idle. The rest is for the threads and buffers of the requests that it processes.
+"""
+
 MEMORY_HEADROOM_GIB = 0.5
+"""
+The memory in GiB to recommend in addition to that of the workers.
+
+It is for the server's parent process and for short peaks.
+"""
 
 CGROUP_CPU_MAX = "/sys/fs/cgroup/cpu.max"
+"""The file in which Linux provides the CPU quota and period of a container, e.g. ``200000 100000`` for two cores."""
+
 CGROUP_MEMORY_MAX = "/sys/fs/cgroup/memory.max"
+"""The file in which Linux provides the memory limit of a container in bytes, or ``max`` if there is no limit."""
+
 PROC_MEMINFO = "/proc/meminfo"
+"""The file in which Linux provides the total memory of the host."""
 
 
 def cpu_limit() -> int:
