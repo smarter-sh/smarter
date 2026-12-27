@@ -1,22 +1,22 @@
 """
-Render an LLMHost's Kubernetes resources.
+Renders an LLMHost's Kubernetes resources.
 
-:func:`render_resources` is a pure function of a :class:`RenderContext`: it calls neither
-the database nor the cluster, so that what an LLMHost will create can be previewed, e.g.
-with :meth:`~smarter.apps.backoffice.llmhost.services.service.LLMHostService.plan`, and tested.
+:func:`render_resources` is a pure function of a :class:`RenderContext`: it calls neither the database nor the cluster,
+so that what an LLMHost will create can be previewed, e.g. with
+:meth:`~smarter.apps.backoffice.llmhost.services.service.LLMHostService.plan`, and tested.
 
 An LLMHost named ``llama`` with id 12 becomes, in the environment's namespace:
 
-- ``PersistentVolumeClaim/llmhost-12-llama-models``: the model volume, at /models. Its
-  PersistentVolume is provisioned by the storage class. Not created with ``storage.existingClaim``.
+- ``PersistentVolumeClaim/llmhost-12-llama-models``: the model volume, at /models. Its PersistentVolume is provisioned
+  by the storage class. Not created with ``storage.existingClaim``.
 - ``Secret/llmhost-12-llama``: the Hugging Face token and the API key, if any.
 - ``Deployment/llmhost-12-llama``: the inference server's pods.
 - ``Service/llmhost-12-llama``: port 80, inside the cluster.
 - ``Ingress/llmhost-12-llama``: with ``network.ingress``, HTTPS with a cert-manager certificate.
 
-Every resource is labeled ``smarter.sh/llmhost=llmhost-12-llama``, which is how they are
-observed and destroyed. The pods are also labeled ``smarter.sh/compute=<compute>``, and are
-scheduled only on the nodes of their compute's node group, by its label and taint.
+Every resource is labeled ``smarter.sh/llmhost=llmhost-12-llama``, which is how they are observed and destroyed. The
+pods are also labeled ``smarter.sh/compute=<compute>``, and are scheduled only on the nodes of their compute's node
+group, by its label and taint.
 """
 
 import math
@@ -47,19 +47,33 @@ from .engines import Engine, get_engine
 from .sources import MODELS_VOLUME, ResolvedModel, resolve_model
 
 SECRET_HF_TOKEN = "HF_TOKEN"
+"""The key of the Hugging Face token in the LLMHost's Kubernetes Secret."""
+
 SECRET_API_KEY = "API_KEY"
+"""The key of the API key in the LLMHost's Kubernetes Secret."""
+
 CONTAINER_NAME = "engine"
+"""The name of the inference server's container in its pod."""
 
 
 def dns_label(value: str) -> str:
-    """Return ``value`` as a DNS-1123 label: lower case alphanumerics and dashes."""
+    """
+    Convert a text into a DNS-1123 label: lower case alphanumerics and dashes.
+
+    .. code-block:: python
+
+        dns_label("Llama 3.1_8B")  # "llama-3-1-8b"
+
+    :param value: The text.
+    :returns: The label, which is not truncated.
+    """
     label = re.sub(r"[^a-z0-9-]+", "-", value.lower()).strip("-")
     return re.sub(r"-{2,}", "-", label)
 
 
 def resource_name(llmhost_id: int, name: str) -> str:
     """
-    The base name of an LLMHost's Kubernetes resources, e.g. llmhost-12-llama-3-1-8b.
+    Return the base name of an LLMHost's Kubernetes resources, e.g. llmhost-12-llama-3-1-8b.
 
     :param llmhost_id: The LLMHost's id, which makes the name unique.
     :param name: The LLMHost's name, converted to a DNS label.
@@ -71,7 +85,12 @@ def resource_name(llmhost_id: int, name: str) -> str:
 
 
 def label_selector(base_name: str) -> str:
-    """The label selector of an LLMHost's Kubernetes resources."""
+    """
+    Return the label selector of an LLMHost's Kubernetes resources.
+
+    :param base_name: The base name of the resources, from :func:`resource_name`.
+    :returns: The selector, e.g. ``smarter.sh/llmhost=llmhost-12-llama``.
+    """
     return f"{LABEL_LLMHOST}={base_name}"
 
 
@@ -109,17 +128,17 @@ class RenderContext:
 
     @property
     def engine(self) -> Engine:
-        """The engine of spec.engine.name."""
+        """Return the engine of spec.engine.name."""
         return get_engine(self.spec.engine.name)
 
     @property
     def model(self) -> ResolvedModel:
-        """The spec's model, resolved to where the engine loads it from."""
+        """Return the spec's model, resolved to where the engine loads it from."""
         return resolve_model(self.spec.model, self.base_name)
 
     @property
     def labels(self) -> dict[str, str]:
-        """The labels of every resource: its name, component, manager, LLMHost and account."""
+        """Return the labels of every resource: its name, component, manager, LLMHost and account."""
         return {
             "app.kubernetes.io/name": self.base_name,
             "app.kubernetes.io/component": "llmhost",
@@ -130,57 +149,57 @@ class RenderContext:
 
     @property
     def pod_labels(self) -> dict[str, str]:
-        """The pods' labels: :attr:`labels`, plus the compute's, if the LLMHost has one."""
+        """Return the pods' labels: :attr:`labels`, plus the compute's, if the LLMHost has one."""
         if not self.compute:
             return self.labels
         return {**self.labels, LABEL_COMPUTE: self.compute}
 
     @property
     def selector_labels(self) -> dict[str, str]:
-        """The labels that select the LLMHost's pods."""
+        """Return the labels that select the LLMHost's pods."""
         return {LABEL_LLMHOST: self.base_name}
 
     @property
     def volume_claim_name(self) -> str:
-        """The model volume's PersistentVolumeClaim: storage.existingClaim, else ``<base_name>-models``."""
+        """Return the model volume's PersistentVolumeClaim: storage.existingClaim, else ``<base_name>-models``."""
         return self.spec.storage.existingClaim or f"{self.base_name}-models"
 
     @property
     def secret_name(self) -> str:
-        """The name of the Secret with the Hugging Face token and the API key: the base name."""
+        """Return the name of the Secret with the Hugging Face token and the API key: the base name."""
         return self.base_name
 
     @property
     def tls_secret_name(self) -> str:
-        """The name of the Ingress' TLS Secret, which cert-manager creates."""
+        """Return the name of the Ingress' TLS Secret, which cert-manager creates."""
         return f"{self.base_name}-tls"
 
     @property
     def has_secret(self) -> bool:
-        """Whether the Secret has a Hugging Face token, or an API key."""
+        """Return whether the Secret has a Hugging Face token, or an API key."""
         return self.hf_token or self.api_key
 
     @property
     def endpoint(self) -> str:
-        """The base URL of the engine's API inside the cluster."""
+        """Return the base URL of the engine's API inside the cluster."""
         return f"http://{self.base_name}.{self.namespace}.svc.cluster.local{self.engine.openai_path}"
 
     @property
     def health_check_url(self) -> str:
-        """The URL of the engine's health check inside the cluster."""
+        """Return the URL of the engine's health check inside the cluster."""
         health_path = self.engine.health_path_for(self.spec)
         return f"http://{self.base_name}.{self.namespace}.svc.cluster.local{health_path}"
 
     @property
     def public_url(self) -> Optional[str]:
-        """The base URL of the engine's API at the Ingress, if any."""
+        """Return the base URL of the engine's API at the Ingress, if any."""
         if not self.spec.network.ingress or not self.hostname:
             return None
         return f"https://{self.hostname}{self.engine.openai_path}"
 
     def metadata(self, name: Optional[str] = None, annotations: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        A resource's metadata: its name, namespace, labels and annotations.
+        Return a resource's metadata: its name, namespace, labels and annotations.
 
         :param name: The resource's name. Defaults to the base name.
         :param annotations: The resource's annotations. Optional.
@@ -194,9 +213,11 @@ class RenderContext:
 
 
 def render_volume_claim(ctx: RenderContext) -> Optional[SmarterDictType]:
-    """The model volume.
+    """
+    Render the PersistentVolumeClaim of the model volume.
 
-    None with storage.existingClaim, which is mounted instead.
+    :param ctx: The render context.
+    :returns: The claim, or None with ``storage.existingClaim``, which is mounted instead.
     """
     storage = ctx.spec.storage
     if storage.existingClaim:
@@ -216,9 +237,13 @@ def render_volume_claim(ctx: RenderContext) -> Optional[SmarterDictType]:
 
 
 def render_secret(ctx: RenderContext, hf_token: Optional[str], api_key: Optional[str]) -> Optional[SmarterDictType]:
-    """The Secret with the Hugging Face token and the API key.
+    """
+    Render the Secret with the Hugging Face token and the API key.
 
-    None if there are neither.
+    :param ctx: The render context.
+    :param hf_token: The Hugging Face token, or None.
+    :param api_key: The API key, or None.
+    :returns: The Secret, or None if there are neither.
     """
     data = {}
     if hf_token:
@@ -238,7 +263,7 @@ def render_secret(ctx: RenderContext, hf_token: Optional[str], api_key: Optional
 
 def secret_env(ctx: RenderContext, variable: str, key: str) -> SmarterDictType:
     """
-    A container environment variable whose value is a key of the LLMHost's Secret.
+    Return a container environment variable whose value is a key of the LLMHost's Secret.
 
     :param ctx: The render context.
     :param variable: The environment variable's name.
@@ -250,7 +275,12 @@ def secret_env(ctx: RenderContext, variable: str, key: str) -> SmarterDictType:
 
 
 def render_container(ctx: RenderContext) -> SmarterDictType:
-    """The inference server's container."""
+    """
+    Render the inference server's container.
+
+    :param ctx: The render context.
+    :returns: The container: its image, arguments, environment, resources, volumes and probes.
+    """
     spec = ctx.spec
     engine = ctx.engine
     model = ctx.model
@@ -305,7 +335,12 @@ def render_container(ctx: RenderContext) -> SmarterDictType:
 
 
 def render_deployment(ctx: RenderContext) -> SmarterDictType:
-    """The Deployment of the inference server, which restarts and reschedules its pods."""
+    """
+    Render the Deployment of the inference server, which restarts and reschedules its pods.
+
+    :param ctx: The render context.
+    :returns: The Deployment. Its pods run only on the nodes of the LLMHost's compute.
+    """
     spec = ctx.spec
     resources = spec.resources
     node_selector = dict(resources.nodeSelector)
@@ -356,7 +391,12 @@ def render_deployment(ctx: RenderContext) -> SmarterDictType:
 
 
 def render_service(ctx: RenderContext) -> SmarterDictType:
-    """The Service, which reaches the ready pods inside the cluster, on port 80."""
+    """
+    Render the Service, which reaches the ready pods inside the cluster, on port 80.
+
+    :param ctx: The render context.
+    :returns: The Service.
+    """
     return {
         "apiVersion": "v1",
         "kind": "Service",
@@ -370,9 +410,13 @@ def render_service(ctx: RenderContext) -> SmarterDictType:
 
 
 def render_ingress(ctx: RenderContext) -> Optional[SmarterDictType]:
-    """The Ingress, with a cert-manager certificate, if network.ingress.
+    """
+    Render the Ingress, with a cert-manager certificate.
 
-    Mirrors the LLMClient Ingress.
+    It is like an LLMClient's.
+
+    :param ctx: The render context.
+    :returns: The Ingress, or None without ``network.ingress``.
     """
     if not ctx.spec.network.ingress or not ctx.hostname:
         return None
@@ -415,8 +459,9 @@ def render_resources(
     Render an LLMHost's Kubernetes resources, in the order in which they are applied.
 
     :param ctx: The render context.
-    :param hf_token: The Hugging Face token. Pass None to render a preview without secrets.
-    :param api_key: The API key. Pass None to render a preview without secrets.
+    :param hf_token: The Hugging Face token, or None to leave it out.
+    :param api_key: The API key, or None to leave it out.
+    :returns: The resources that the LLMHost needs, as Kubernetes API dicts.
     """
     resources = [
         render_volume_claim(ctx),

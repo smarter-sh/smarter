@@ -1,28 +1,23 @@
 """
-Node groups: the cloud's groups of identical nodes, one per.
+Manages the cloud's node groups, i.e. groups of identical nodes, one per LLMHostCompute.
 
-:class:`~smarter.apps.backoffice.llmhost.models.LLMHostCompute`.
+The service layer manages node groups only through :class:`NodeGroupBackend`, so that it can be tested with
+:class:`InMemoryNodeGroupBackend`, and so that another cloud is a new backend.
 
-The service layer manages node groups only through :class:`NodeGroupBackend`, so that it can be
-tested with :class:`InMemoryNodeGroupBackend`, and so that another cloud is a new backend.
+:class:`EKSNodeGroupBackend`, the default, manages EKS managed node groups of the platform's cluster,
+``smarter_settings.subsystem_k8s_cluster_name``:
 
-:class:`EKSNodeGroupBackend`, the default, manages EKS managed node groups of the platform's
-cluster, ``smarter_settings.subsystem_k8s_cluster_name``:
-
-- It creates a node group with the EKS API, starting at 0 nodes, and scales it up by raising
-  its desired size.
-- It removes a node by terminating that node's instance in the node group's Auto Scaling group,
-  and lowering its desired size, as the Kubernetes Cluster Autoscaler does. Lowering the desired
-  size alone would let the Auto Scaling group choose which instance to terminate, which could
-  be a busy one.
+- It creates a node group with the EKS API, starting at 0 nodes, and scales it up by raising its desired size.
+- It removes a node by terminating that node's instance in the node group's Auto Scaling group, and lowering its desired
+  size, as the Kubernetes Cluster Autoscaler does. Lowering the desired size alone would let the Auto Scaling group
+  choose which instance to terminate, which could be a busy one.
 - A node group's IAM role and subnets are ``smarter_settings.app_llmhost_node_role_arn`` and
-  ``smarter_settings.app_llmhost_node_subnet_ids`` if they are set, else those of the cluster's
-  first managed node group that Smarter did not create, i.e. the one that Smarter runs on.
+  ``smarter_settings.app_llmhost_node_subnet_ids`` if they are set, else those of the cluster's first managed node group
+  that Smarter did not create, i.e. the one that Smarter runs on.
 
-Smarter's IAM identity requires: ``eks:CreateNodegroup``, ``eks:DescribeNodegroup``,
-``eks:ListNodegroups``, ``eks:UpdateNodegroupConfig``, ``eks:DeleteNodegroup``,
-``eks:TagResource``, ``autoscaling:TerminateInstanceInAutoScalingGroup``, and
-``iam:PassRole`` on the node role.
+Smarter's IAM identity requires: ``eks:CreateNodegroup``, ``eks:DescribeNodegroup``, ``eks:ListNodegroups``,
+``eks:UpdateNodegroupConfig``, ``eks:DeleteNodegroup``, ``eks:TagResource``,
+``autoscaling:TerminateInstanceInAutoScalingGroup``, and ``iam:PassRole`` on the node role.
 """
 
 import copy
@@ -47,11 +42,21 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 NodeGroupStatus = LLMHostComputeNodeGroupStatus
 TAINT_EFFECTS = {"NoSchedule": "NO_SCHEDULE", "NoExecute": "NO_EXECUTE", "PreferNoSchedule": "PREFER_NO_SCHEDULE"}
+"""Amazon EKS's name of each effect of a Kubernetes taint."""
 
 
 @dataclass
 class NodeGroup:
-    """A node group, as the cloud reports it."""
+    """
+    A node group, as the cloud reports it.
+
+    :ivar name: Its name.
+    :ivar status: Its status, a :class:`~smarter.apps.backoffice.llmhost.models.compute.LLMHostComputeNodeGroupStatus`
+        value.
+    :ivar desired: Its desired size.
+    :ivar max_nodes: Its maximum size.
+    :ivar issues: The health issues that the cloud reports, each with its code and message.
+    """
 
     name: str
     status: str
@@ -61,16 +66,26 @@ class NodeGroup:
 
 
 class NodeGroupBackend(ABC):
-    """The operations that the service layer needs on the cloud's node groups."""
+    """
+    The operations that the service layer needs on the cloud's node groups.
+
+    They describe, create, scale and delete an LLMHostCompute's node group, and remove one of its nodes.
+    """
 
     @property
     @abstractmethod
     def ready(self) -> bool:
-        """Whether the cloud is reachable."""
+        """Return whether the cloud is reachable."""
 
     @abstractmethod
     def describe(self, compute: LLMHostCompute) -> Optional[NodeGroup]:
-        """Return the compute's node group, or None if it does not exist."""
+        """
+        Return the compute's node group.
+
+        :param compute: The LLMHostCompute.
+        :returns: The node group, or None if it does not exist.
+        :raises LLMHostComputeError: If the cloud refuses.
+        """
 
     @abstractmethod
     def create(self, compute: LLMHostCompute, desired: int) -> NodeGroup:
@@ -117,7 +132,17 @@ class NodeGroupBackend(ABC):
 
 
 def instance_id(provider_id: str) -> str:
-    """The EC2 instance id of a node's providerID, e.g. aws:///us-east-1a/i-0abc -> i-0abc."""
+    """
+    Return the EC2 instance id of a node.
+
+    .. code-block:: python
+
+        instance_id("aws:///us-east-1a/i-0abc")  # "i-0abc"
+
+    :param provider_id: The Node's ``spec.providerID``.
+    :returns: The instance id.
+    :raises LLMHostComputeError: If it is not that of an EC2 instance.
+    """
     instance = provider_id.rstrip("/").rsplit("/", 1)[-1]
     if not instance.startswith("i-"):
         raise LLMHostComputeError(f"{provider_id} is not the providerID of an EC2 instance.")
@@ -125,7 +150,16 @@ def instance_id(provider_id: str) -> str:
 
 
 class EKSNodeGroupBackend(NodeGroupBackend):
-    """EKS managed node groups of the platform's cluster."""
+    """
+    EKS managed node groups of the platform's cluster.
+
+    It creates its boto3 clients from the platform's AWS session, on first use. In unit tests it refuses to, because the
+    credentials are real, and node groups cost money.
+
+    :param cluster_name: The EKS cluster's name. Defaults to the platform's.
+    :param eks_client: A boto3 EKS client, e.g. a mock.
+    :param autoscaling_client: A boto3 Auto Scaling client, e.g. a mock.
+    """
 
     def __init__(self, cluster_name: Optional[str] = None, eks_client=None, autoscaling_client=None):
         self.cluster_name = cluster_name or smarter_settings.subsystem_k8s_cluster_name
@@ -134,6 +168,12 @@ class EKSNodeGroupBackend(NodeGroupBackend):
         self._defaults: Optional[tuple[str, list[str]]] = None
 
     def _session(self):
+        """
+        Return the AWS provider's boto3 session.
+
+        :returns: The session.
+        :raises LLMHostComputeError: In unit tests, or if the cloud provider isn't AWS, or isn't configured.
+        """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.infrastructure.providers.aws import AWSProvider
         from smarter.apps.core.infrastructure.services import infrastructure
@@ -153,27 +193,37 @@ class EKSNodeGroupBackend(NodeGroupBackend):
 
     @property
     def eks(self):
-        """The boto3 EKS client, created from the AWS provider's session on first use."""
+        """Return the boto3 EKS client, created from the AWS provider's session on first use."""
         if self._eks is None:
             self._eks = self._session().client("eks")
         return self._eks
 
     @property
     def autoscaling(self):
-        """The boto3 Auto Scaling client, created from the AWS provider's session on first use."""
+        """Return the boto3 Auto Scaling client, created from the AWS provider's session on first use."""
         if self._autoscaling is None:
             self._autoscaling = self._session().client("autoscaling")
         return self._autoscaling
 
     @property
     def ready(self) -> bool:
-        """Whether the cluster name is set and AWS is configured, so that node groups can be managed."""
+        """Return whether the cluster name is set and AWS is configured, so that node groups can be managed."""
         try:
             return bool(self.cluster_name) and self.eks is not None
         except LLMHostComputeError:
             return False
 
     def _call(self, operation: str, method: Callable[..., SmarterDictType], **kwargs) -> SmarterDictType:
+        """
+        Call the AWS api, and convert its errors.
+
+        :param operation: The operation's name, for the error message, e.g. ``eks:DescribeNodegroup``.
+        :param method: The boto3 client's method.
+        :param kwargs: The method's arguments.
+        :returns: The response.
+        :raises LLMHostComputeError: If the call fails, except for a ``ResourceNotFoundException``, which is raised as
+            it is.
+        """
         try:
             return method(**kwargs)
         except Exception as e:  # pylint: disable=broad-except
@@ -217,7 +267,15 @@ class EKSNodeGroupBackend(NodeGroupBackend):
         )
 
     def defaults(self) -> tuple[str, list[str]]:
-        """The node role and subnets of new node groups: from settings, else the platform's node group."""
+        """
+        Return the node role and the subnets of new node groups.
+
+        They are the ``app_llmhost_node_role_arn`` and ``app_llmhost_node_subnet_ids`` settings. Those that aren't set
+        are copied from the cluster's first node group whose name doesn't start with ``smarter-``, and cached.
+
+        :returns: The role's ARN, and the subnets' ids.
+        :raises LLMHostComputeError: If the cluster has no such node group, or AWS refuses.
+        """
         if self._defaults is not None:
             return self._defaults
         role = smarter_settings.app_llmhost_node_role_arn
@@ -369,7 +427,7 @@ class InMemoryNodeGroupBackend(NodeGroupBackend):
 
     @property
     def ready(self) -> bool:
-        """Whether the simulated cloud is reachable.
+        """Return whether the simulated cloud is reachable.
 
         Tests set it to simulate an outage.
         """
@@ -385,6 +443,11 @@ class InMemoryNodeGroupBackend(NodeGroupBackend):
         self._ready = value
 
     def _check(self) -> None:
+        """
+        Raise the error that :attr:`fail` simulates, if it is set.
+
+        :raises LLMHostComputeError: If :attr:`fail` is set, with its text.
+        """
         if self.fail:
             raise LLMHostComputeError(self.fail)
 
@@ -460,15 +523,20 @@ def configure_nodegroups(factory: Optional[Callable[[], NodeGroupBackend]]) -> N
     """
     Set the factory of the node group backend that :func:`get_nodegroups` returns.
 
-    Pass None to restore the default, :class:`EKSNodeGroupBackend`. Tests use this to install an
-    :class:`InMemoryNodeGroupBackend`.
+    Tests use it to install an :class:`InMemoryNodeGroupBackend`.
+
+    :param factory: A function that returns the backend, or None to restore the default, :class:`EKSNodeGroupBackend`.
     """
     global _nodegroup_factory  # pylint: disable=global-statement
     _nodegroup_factory = factory
 
 
 def get_nodegroups() -> NodeGroupBackend:
-    """Return the node group backend."""
+    """
+    Return the node group backend.
+
+    :returns: The backend of the factory that :func:`configure_nodegroups` set, else an :class:`EKSNodeGroupBackend`.
+    """
     if _nodegroup_factory is not None:
         return _nodegroup_factory()
     return EKSNodeGroupBackend()

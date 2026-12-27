@@ -1,16 +1,15 @@
 """
-Model discovery: find models to host, size their pods, and draft their manifests.
+Finds models to host, sizes their pods, and drafts their manifests.
 
 Catalogs are pluggable, so that discovery is not tied to one model hub:
 
 - :class:`BuiltinCatalog`: the example LLMHosts of the most popular open-weight models, which
-  ``manage.py initialize_platform`` applies for the Smarter admin from
-  https://github.com/smarter-sh/example-manifests. Offline, and ready to apply.
+  ``manage.py initialize_platform`` applies for the Smarter admin from https://github.com/smarter-sh/example-manifests.
+  Offline, and ready to apply.
 - :class:`HuggingFaceCatalog`: the Hugging Face Hub, through its public REST API.
 
-A new hub is a new :class:`ModelCatalog`, registered in :data:`CATALOGS`.
-:func:`draft_manifest` turns any catalog's :class:`ModelInfo` into an LLMHost manifest, sized
-by :func:`estimate_vram_gb` and :func:`recommend_resources`.
+A new hub is a new :class:`ModelCatalog`, registered in :data:`CATALOGS`. :func:`draft_manifest` turns any catalog's
+:class:`ModelInfo` into an LLMHost manifest, sized by :func:`estimate_vram_gb` and :func:`recommend_resources`.
 """
 
 import math
@@ -50,6 +49,10 @@ HF_TASKS = {
 }
 """The Hugging Face pipeline tag of each task."""
 EMBEDDING_PIPELINE_TAGS = frozenset(["feature-extraction", "sentence-similarity"])
+"""The Hugging Face pipeline tags of embedding models.
+
+A model with any other tag is taken to generate text.
+"""
 
 
 @dataclass
@@ -80,12 +83,20 @@ class ModelInfo:
     """A ready-made manifest, for built-in models."""
 
     def to_dict(self) -> SmarterDictType:
-        """The model's fields, as a dict."""
+        """
+        Return the model's fields, as a dict.
+
+        :returns: The fields, by name.
+        """
         return asdict(self)
 
 
 class ModelCatalog(ABC):
-    """A searchable collection of models."""
+    """
+    A searchable collection of models.
+
+    A subclass sets :attr:`name`, by which requests choose the catalog, and is registered in :data:`CATALOGS`.
+    """
 
     name: str
 
@@ -124,7 +135,11 @@ class BuiltinCatalog(ModelCatalog):
 
     @staticmethod
     def llmhosts() -> QuerySet:
-        """The Smarter admin's LLMHosts."""
+        """
+        Return the Smarter admin's LLMHosts.
+
+        :returns: The LLMHosts.
+        """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.account.caching import smarter_cached_objects
 
@@ -132,7 +147,12 @@ class BuiltinCatalog(ModelCatalog):
 
     @staticmethod
     def to_manifest(llmhost: LLMHost) -> SmarterDictType:
-        """An LLMHost's manifest, without its status."""
+        """
+        Return an LLMHost's manifest, without its status.
+
+        :param llmhost: The LLMHost.
+        :returns: The manifest.
+        """
         return {
             "apiVersion": SmarterApiVersions.V1,
             "kind": SmarterJournalThings.LLMHOST.value,
@@ -147,7 +167,11 @@ class BuiltinCatalog(ModelCatalog):
         }
 
     def manifests(self) -> list[SmarterDictType]:
-        """The example LLMHosts' manifests, sorted by name."""
+        """
+        Return the example LLMHosts' manifests, sorted by name.
+
+        :returns: The manifests.
+        """
         return [self.to_manifest(llmhost) for llmhost in self.llmhosts().order_by("name") if llmhost.spec]
 
     @staticmethod
@@ -217,14 +241,26 @@ class HubResponse(Protocol):
     status_code: int
 
     def json(self) -> Any:
-        """The response's parsed JSON body."""
+        """
+        Return the response's parsed JSON body.
+
+        :returns: The body.
+        """
 
 
 class HubSession(Protocol):
     """What :class:`HuggingFaceCatalog` uses of a session: a :class:`requests.Session`, or a fake in tests."""
 
     def get(self, url: str, *, params: Any = None, headers: Any = None, timeout: Any = None) -> HubResponse:
-        """Send a GET request."""
+        """
+        Send a GET request.
+
+        :param url: The url.
+        :param params: The query string's parameters.
+        :param headers: The request's headers.
+        :param timeout: How long to wait, in seconds.
+        :returns: The response.
+        """
 
 
 class HuggingFaceCatalog(ModelCatalog):
@@ -253,6 +289,14 @@ class HuggingFaceCatalog(ModelCatalog):
     def _get(
         self, path: str, params: Optional[Union[SmarterDictType, list[tuple[str, Any]]]] = None
     ) -> Union[SmarterDictType, list[Any]]:
+        """
+        Send a GET request to the Hub, with the access token if there is one.
+
+        :param path: The url's path, e.g. ``/api/models``.
+        :param params: The query string's parameters.
+        :returns: The response's parsed JSON body.
+        :raises LLMHostDiscoveryError: If the Hub is unavailable, or answers with an error, e.g. for a gated model.
+        """
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         try:
             response = self.session.get(f"{self.base_url}{path}", params=params, headers=headers, timeout=self.timeout)
@@ -268,12 +312,25 @@ class HuggingFaceCatalog(ModelCatalog):
 
     @staticmethod
     def _task(pipeline_tag: Optional[str]) -> str:
+        """
+        Return the task of a Hugging Face pipeline tag.
+
+        :param pipeline_tag: The tag, or None.
+        :returns: ``embedding`` for the tags of :data:`EMBEDDING_PIPELINE_TAGS`, else ``text-generation``.
+        """
         if pipeline_tag in EMBEDDING_PIPELINE_TAGS:
             return SAMLLMHostTask.EMBEDDING.value
         return SAMLLMHostTask.TEXT_GENERATION.value
 
     @staticmethod
     def _quantization(data: SmarterDictType, files: list[str]) -> str:
+        """
+        Infer a model's quantization, from its files, its tags, its id, or else the type of most of its weights.
+
+        :param data: The model, as ``/api/models`` returns it.
+        :param files: The names of its files.
+        :returns: The quantization, or ``none`` if it is unknown.
+        """
         tags = [str(t).lower() for t in data.get("tags", []) or []]
         if "gguf" in tags or any(f.lower().endswith(".gguf") for f in files):
             return SAMLLMHostQuantization.GGUF.value
@@ -367,7 +424,7 @@ class HuggingFaceCatalog(ModelCatalog):
 
     def context_window(self, repository: str, revision: str = "main") -> Optional[int]:
         """
-        The model's context window, from its config.json, if it is readable.
+        Return the model's context window, from its config.json, if it is readable.
 
         A multimodal model's ``text_config`` is read in place of the top-level config.
 
@@ -390,10 +447,18 @@ CATALOGS: dict[str, type[ModelCatalog]] = {
     BuiltinCatalog.name: BuiltinCatalog,
     HuggingFaceCatalog.name: HuggingFaceCatalog,
 }
+"""The model catalogs, by the name with which a request chooses one."""
 
 
 def get_catalog(name: str, **kwargs) -> ModelCatalog:
-    """Return the catalog named ``name``, e.g. huggingface."""
+    """
+    Return a new instance of a model catalog.
+
+    :param name: The catalog's name, e.g. ``huggingface`` or ``builtin``.
+    :param kwargs: The arguments of the catalog's class.
+    :returns: The catalog.
+    :raises LLMHostDiscoveryError: If there is no such catalog.
+    """
     try:
         return CATALOGS[name](**kwargs)
     except KeyError as e:
@@ -407,7 +472,7 @@ def weights_gb(
     parameter_count: Optional[int], quantization: str = SAMLLMHostQuantization.NONE.value
 ) -> Optional[float]:
     """
-    The size of a model's weights, at the quantization's bytes per parameter, or None if unknown.
+    Return the size of a model's weights, at the quantization's bytes per parameter, or None if unknown.
 
     :param parameter_count: The model's parameters, or None if unknown.
     :param quantization: The model's quantization, e.g. bf16.
@@ -424,10 +489,16 @@ def estimate_vram_gb(
     """
     Estimate the GPU memory that serving a model requires.
 
-    The weights, at the quantization's bytes per parameter, plus ``overhead`` for the KV cache,
-    activations and the CUDA context. It is a starting point, not a guarantee: long contexts
-    and many concurrent requests need more.
+    It is the weights, at the quantization's bytes per parameter, plus ``overhead`` for the KV cache, activations and
+    the CUDA context. It is a starting point, not a guarantee: long contexts and many concurrent requests need more.
 
+    .. code-block:: python
+
+        estimate_vram_gb(8_000_000_000, "bf16")  # 20
+
+    :param parameter_count: The model's parameters, or None if unknown.
+    :param quantization: The model's quantization, e.g. ``bf16``.
+    :param overhead: The factor by which the size of the weights is multiplied.
     :returns: Gigabytes, rounded up, or None if the parameter count is unknown.
     """
     size = weights_gb(parameter_count, quantization)
@@ -437,16 +508,28 @@ def estimate_vram_gb(
 
 
 def pod_cpu(gpu_count: int) -> str:
-    """The CPU that an inference server pod requests: two cores, plus two per GPU, or three on CPU, which fits a 4 vCPU node after the kubelet's and the DaemonSets' share."""
+    """
+    Return the CPU that an inference server's pod requests.
+
+    It is two cores, plus two per GPU. A pod without a GPU requests three, which fit a node with 4 vCPUs after the
+    kubelet's and the DaemonSets' share.
+
+    :param gpu_count: The number of GPUs that the pod requests.
+    :returns: The CPU, as a Kubernetes quantity.
+    """
     return str(2 + 2 * gpu_count) if gpu_count else "3"
 
 
 def pod_memory(size_gb: Optional[float], gpu_count: int) -> str:
     """
-    The memory that an inference server pod requests.
+    Return the memory that an inference server's pod requests.
 
-    The server reads the weights through host memory as it loads them, so the pod requests
-    their size plus headroom for the server itself, which on CPU also holds the KV cache.
+    The server reads the weights through host memory as it loads them, so the pod requests their size plus headroom for
+    the server itself, which on CPU also holds the KV cache.
+
+    :param size_gb: The size of the weights, in gigabytes, or None if unknown.
+    :param gpu_count: The number of GPUs that the pod requests.
+    :returns: The memory, as a Kubernetes quantity: at least 8Gi with a GPU, or 2Gi without.
     """
     size_gb = size_gb or 0
     if gpu_count:
@@ -456,7 +539,7 @@ def pod_memory(size_gb: Optional[float], gpu_count: int) -> str:
 
 def gpus_for(vram_gb: int, compute: LLMHostCompute) -> Optional[int]:
     """
-    The fewest of the compute's GPUs that fit ``vram_gb``, in powers of two for tensor parallelism, or None.
+    Return the fewest of the compute's GPUs that fit ``vram_gb``, in powers of two for tensor parallelism, or None.
 
     :param vram_gb: The GPU memory that the model requires, in gigabytes.
     :param compute: The LLMHostCompute whose nodes would serve the model.
@@ -536,7 +619,12 @@ def recommend_resources(
 
 
 def default_engine(info: ModelInfo) -> str:
-    """The engine that best serves a model: tei for embeddings, ollama for Ollama, llama_cpp for GGUF, else vllm."""
+    """
+    Return the engine that best serves a model.
+
+    :param info: The model, from a catalog.
+    :returns: ollama for a model of the Ollama library, tei for embeddings, llama_cpp for GGUF, else vllm.
+    """
     if info.source == SAMLLMHostModelSource.OLLAMA.value:
         return SAMLLMHostEngine.OLLAMA.value
     if info.task == SAMLLMHostTask.EMBEDDING.value:
@@ -581,15 +669,16 @@ def draft_manifest(
     """
     Draft an LLMHost manifest for a model.
 
-    Built-in models return their manifest. For others, the manifest is sized by
-    :func:`recommend_resources`; review it, especially resources and engine.args, before
-    applying it.
+    Built-in models return their own manifest, unless an engine or a name is given. For others, the manifest is sized by
+    :func:`recommend_resources`. Review it, especially ``resources`` and ``engine.args``, before applying it.
 
-    :param info: From a catalog.
+    :param info: The model, from a catalog.
     :param engine: The engine. Defaults to :func:`default_engine`.
     :param name: The LLMHost's name. Defaults to the repository's name.
-    :param token_secret: A Smarter Secret with a Hugging Face token, for gated models.
+    :param token_secret: The name of a Smarter Secret with a Hugging Face token. It is used only for a gated model.
     :param computes: The computes to choose from. Defaults to the built-in LLMHostComputes.
+    :returns: The manifest.
+    :raises LLMHostDiscoveryError: If no compute fits the model, or llama_cpp is to serve a model without a GGUF file.
     """
     if info.manifest and engine is None and name is None:
         return info.manifest

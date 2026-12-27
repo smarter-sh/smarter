@@ -1,4 +1,9 @@
-"""The read-only ``status`` section of an LLMHostCompute manifest."""
+"""
+The read-only ``status`` section of an LLMHostCompute manifest.
+
+The ``describe`` command returns it, as of the last reconcile of the node group. Smarter ignores the section in a
+manifest that is applied.
+"""
 
 import datetime
 import os
@@ -14,6 +19,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``LLMHostCompute.status``."""
 
 
 class SAMLLMHostComputeStatus(AbstractSAMStatusBase):

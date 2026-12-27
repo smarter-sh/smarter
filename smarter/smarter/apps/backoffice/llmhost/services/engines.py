@@ -1,16 +1,15 @@
 # pylint: disable=unused-argument
 """
-Inference engines: the servers that load an LLMHost's weights and expose an API.
+The inference engines, i.e. the servers that load an LLMHost's weights and expose an API.
 
-Each :class:`Engine` translates the engine-neutral ``spec.engine`` settings, e.g.
-``contextLength``, and a :class:`~smarter.apps.backoffice.llmhost.services.sources.ResolvedModel`, into
-its own container: image, command, arguments, environment and probes. ``spec.engine.args``
-and ``spec.engine.env`` are appended as they are, for everything else.
+Each :class:`Engine` translates the engine-neutral ``spec.engine`` settings, e.g. ``contextLength``, and a
+:class:`~smarter.apps.backoffice.llmhost.services.sources.ResolvedModel`, into its own container: image, command,
+arguments, environment and probes. ``spec.engine.args`` and ``spec.engine.env`` are appended as they are, for everything
+else.
 
-Secrets are never written into arguments. The renderer injects them as environment
-variables from the LLMHost's Kubernetes Secret: ``HF_TOKEN``, and the API key, as
-:attr:`Engine.api_key_env`. Engines that read the API key from an argument refer to the
-variable with Kubernetes' ``$(VAR)`` expansion.
+Secrets are never written into arguments. The renderer injects them as environment variables from the LLMHost's
+Kubernetes Secret: ``HF_TOKEN``, and the API key, as :attr:`Engine.api_key_env`. Engines that read the API key from an
+argument refer to the variable with Kubernetes' ``$(VAR)`` expansion.
 """
 
 import posixpath
@@ -38,6 +37,7 @@ from .sources import ResolvedModel
 API_KEY_ENV = "SMARTER_API_KEY"
 """The environment variable with the API key, for engines that take it as an argument."""
 HF_HOME = posixpath.join(MODELS_MOUNT_PATH, "huggingface")
+"""The Hugging Face libraries' folder, on the model volume, so that weights are downloaded once."""
 
 
 class Engine:
@@ -56,7 +56,13 @@ class Engine:
     """The environment variable that the engine reads its API key from."""
 
     def image(self, spec: SAMLLMHostSpec) -> str:
-        """The container image: spec.engine.image, or the official image for GPU or CPU nodes."""
+        """
+        Return the container image.
+
+        :param spec: The LLMHost's spec.
+        :returns: ``spec.engine.image``, else the engine's official image, for CPU nodes if the spec requests no GPU and
+            there is one.
+        """
         if spec.engine.image:
             return spec.engine.image
         if not spec.resources.gpuCount and self.name in DEFAULT_CPU_IMAGES:
@@ -65,7 +71,7 @@ class Engine:
 
     def container_port(self, spec: SAMLLMHostSpec) -> int:
         """
-        The port that the server listens on: spec.engine.port, else the engine's default.
+        Return the port that the server listens on: spec.engine.port, else the engine's default.
 
         :param spec: The LLMHost's spec.
         :returns: The port.
@@ -74,7 +80,7 @@ class Engine:
 
     def served_name(self, spec: SAMLLMHostSpec, default: str) -> str:
         """
-        The model name that clients send in their requests.
+        Return the model name that clients send in their requests.
 
         :param spec: The LLMHost's spec.
         :param default: The name to use when spec.model.servedName is not set.
@@ -84,7 +90,7 @@ class Engine:
 
     def command(self, spec: SAMLLMHostSpec, model: ResolvedModel) -> Optional[list[str]]:
         """
-        The command that overrides the image's entrypoint, if not None.
+        Return the command that overrides the image's entrypoint, if not None.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -94,7 +100,7 @@ class Engine:
 
     def model_args(self, spec: SAMLLMHostSpec, model: ResolvedModel, served_name: str) -> list[str]:
         """
-        The arguments that tell the engine which model to load.
+        Return the arguments that tell the engine which model to load.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -104,16 +110,25 @@ class Engine:
         return []
 
     def setting_args(self, spec: SAMLLMHostSpec) -> list[str]:
-        """The arguments of the common settings, e.g. contextLength."""
+        """
+        Return the arguments of the common settings, e.g. ``contextLength``.
+
+        :param spec: The LLMHost's spec.
+        :returns: The arguments: an empty list, unless the engine overrides it.
+        """
         return []
 
     def api_key_args(self) -> list[str]:
-        """The arguments that pass the API key, for engines that do not read it from the environment."""
+        """
+        Return the arguments that pass the API key, for engines that do not read it from the environment.
+
+        :returns: The arguments: an empty list, unless the engine overrides it.
+        """
         return []
 
     def args(self, spec: SAMLLMHostSpec, model: ResolvedModel, served_name: str, api_key: bool) -> list[str]:
         """
-        All the engine's arguments: the model's, the settings', the API key's, then spec.engine.args.
+        Return all the engine's arguments: the model's, the settings', the API key's, then spec.engine.args.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -131,25 +146,30 @@ class Engine:
 
     def env(self, spec: SAMLLMHostSpec, model: ResolvedModel) -> dict[str, str]:
         """
-        Environment variables, other than secrets.
+        Return the environment variables, other than secrets.
 
-        Spec.engine.env overrides them.
+        The variables of ``spec.engine.env`` override the engine's own.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
-        :returns: The variables.
+        :returns: The variables, by name.
         """
         hub_cache = posixpath.join(HF_HOME, "hub")
         env = {"HF_HOME": HF_HOME, "HF_HUB_CACHE": hub_cache, **spec.engine.env}
         return env
 
     def probe(self, spec: SAMLLMHostSpec) -> SmarterDictType:
-        """The handler of the startup and readiness probes."""
+        """
+        Return the handler of the startup and readiness probes.
+
+        :param spec: The LLMHost's spec.
+        :returns: The handler: a GET request of the health path, unless the engine overrides it.
+        """
         return {"httpGet": {"path": self.health_path_for(spec), "port": "http"}}
 
     def health_path_for(self, spec: SAMLLMHostSpec) -> str:
         """
-        The HTTP health path: spec.healthCheck.path, else the engine's.
+        Return the HTTP health path: spec.healthCheck.path, else the engine's.
 
         :param spec: The LLMHost's spec.
         :returns: The path.
@@ -157,7 +177,11 @@ class Engine:
         return spec.healthCheck.path or self.health_path
 
     def supports_api_key(self) -> bool:
-        """Whether the engine authenticates requests with an API key."""
+        """
+        Return whether the engine authenticates requests with an API key.
+
+        :returns: True if it does.
+        """
         return engine_supports_api_key(self.name)
 
 
@@ -174,14 +198,18 @@ def flag(args: list[str], name: str, value: Any) -> None:
 
 
 class VllmEngine(Engine):
-    """VLLM's OpenAI-compatible server."""
+    """
+    The vLLM engine: high-throughput serving on GPUs, with an OpenAI-compatible api.
+
+    It reads its API key from the environment.
+    """
 
     name = SAMLLMHostEngine.VLLM.value
     api_key_env = "VLLM_API_KEY"
 
     def model_args(self, spec, model, served_name):
         """
-        The model, served name, bind address and port, and revision of a remote model, as vLLM's flags.
+        Return the model, served name, bind address and port, and revision of a remote model, as vLLM's flags.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -197,7 +225,7 @@ class VllmEngine(Engine):
 
     def setting_args(self, spec):
         """
-        Spec.engine's context length, tensor parallelism, GPU memory utilization, dtype, concurrency and trustRemoteCode, as vLLM's flags.
+        Return the common settings, except the port, as vLLM's flags.
 
         :param spec: The LLMHost's spec.
         :returns: The arguments.
@@ -215,14 +243,18 @@ class VllmEngine(Engine):
 
 
 class TgiEngine(Engine):
-    """Hugging Face Text Generation Inference."""
+    """
+    The engine of Hugging Face's Text Generation Inference.
+
+    It has no API key, so a public Ingress needs ``network.allowUnauthenticated``.
+    """
 
     name = SAMLLMHostEngine.TGI.value
     port = 80
 
     def model_args(self, spec, model, served_name):
         """
-        The model id, bind address and port, and revision of a remote model, as TGI's flags.
+        Return the model id, bind address and port, and revision of a remote model, as TGI's flags.
 
         TGI has no served name.
 
@@ -240,7 +272,7 @@ class TgiEngine(Engine):
 
     def setting_args(self, spec):
         """
-        Spec.engine's context length, sharding, dtype, concurrency and trustRemoteCode, as TGI's flags.
+        Return the context length, sharding, dtype, concurrency and trustRemoteCode, as TGI's flags.
 
         :param spec: The LLMHost's spec.
         :returns: The arguments.
@@ -260,7 +292,11 @@ class TgiEngine(Engine):
 
 
 class SglangEngine(Engine):
-    """SGLang's server."""
+    """
+    The SGLang engine.
+
+    It takes its API key as an argument, which refers to an environment variable.
+    """
 
     name = SAMLLMHostEngine.SGLANG.value
     port = 30000
@@ -278,7 +314,7 @@ class SglangEngine(Engine):
 
     def model_args(self, spec, model, served_name):
         """
-        The model path, served name, bind address and port, and revision of a remote model, as SGLang's flags.
+        Return the model path, served name, bind address and port, and revision of a remote model, as SGLang's flags.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -294,7 +330,7 @@ class SglangEngine(Engine):
 
     def setting_args(self, spec):
         """
-        Spec.engine's context length, tensor parallelism, static memory fraction, dtype, concurrency and trustRemoteCode, as SGLang's flags.
+        Return the common settings, except the port, as SGLang's flags.
 
         :param spec: The LLMHost's spec.
         :returns: The arguments.
@@ -316,7 +352,11 @@ class SglangEngine(Engine):
 
 
 class LlamaCppEngine(Engine):
-    """Llama.cpp's llama-server, for GGUF models, on CPU or GPU."""
+    """
+    The engine of llama.cpp's llama-server, for GGUF models, on CPU or GPU.
+
+    It loads a single weights file, from the model volume or from the Hugging Face Hub.
+    """
 
     name = SAMLLMHostEngine.LLAMA_CPP.value
     port = 8080
@@ -324,7 +364,7 @@ class LlamaCppEngine(Engine):
 
     def model_args(self, spec, model, served_name):
         """
-        The local GGUF file, or the Hugging Face repository and file, and the alias, bind address and port, as llama-server's flags.
+        Return where llama-server loads the GGUF file from, its alias, and the bind address and port, as flags.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -342,7 +382,7 @@ class LlamaCppEngine(Engine):
 
     def setting_args(self, spec):
         """
-        Spec.engine's context size and parallelism, as llama-server's flags, and offload of every layer to the GPU, if the pod has one.
+        Return the context size, the parallelism, and the offload of layers to a GPU, as llama-server's flags.
 
         :param spec: The LLMHost's spec.
         :returns: The arguments.
@@ -357,7 +397,7 @@ class LlamaCppEngine(Engine):
 
     def env(self, spec, model):
         """
-        The base environment, plus ``LLAMA_CACHE`` on the model volume, where llama-server downloads models.
+        Return the base environment, plus ``LLAMA_CACHE`` on the model volume, where llama-server downloads models.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -381,11 +421,12 @@ class OllamaEngine(Engine):
     port = 11434
     health_path = "/"
     MODEL_ENV = "SMARTER_OLLAMA_MODEL"
+    """The environment variable with the model's Ollama tag, which the container's shell command and its probes read."""
 
     @staticmethod
     def tag(model: ResolvedModel) -> str:
         """
-        The Ollama tag.
+        Return the Ollama tag.
 
         Hugging Face GGUF repositories are pulled as hf.co/<repository>[:<quantization>].
 
@@ -401,7 +442,7 @@ class OllamaEngine(Engine):
 
     def served_name(self, spec, default):
         """
-        The model's Ollama tag, by which Ollama names models.
+        Return the model's Ollama tag, by which Ollama names models.
 
         :param spec: The LLMHost's spec.
         :param default: Unused.
@@ -427,7 +468,7 @@ class OllamaEngine(Engine):
 
     def env(self, spec, model):
         """
-        Ollama's environment: its bind address, models directory on the model volume, keep-alive, the model's tag, and the context length and concurrency, if set.
+        Return Ollama's environment: its address, its models folder, the model's tag, and the common settings.
 
         :param spec: The LLMHost's spec.
         :param model: The resolved model.
@@ -456,7 +497,11 @@ class OllamaEngine(Engine):
 
 
 class TeiEngine(Engine):
-    """Hugging Face Text Embeddings Inference."""
+    """
+    The engine of Hugging Face's Text Embeddings Inference, for embedding models, on CPU or GPU.
+
+    It reads its API key from the environment.
+    """
 
     name = SAMLLMHostEngine.TEI.value
     port = 80
@@ -464,7 +509,7 @@ class TeiEngine(Engine):
 
     def model_args(self, spec, model, served_name):
         """
-        The model id, bind address and port, and revision of a remote model, as TEI's flags.
+        Return the model id, bind address and port, and revision of a remote model, as TEI's flags.
 
         TEI has no served name.
 
@@ -482,7 +527,7 @@ class TeiEngine(Engine):
 
     def setting_args(self, spec):
         """
-        Spec.engine's concurrency and dtype, as TEI's flags.
+        Return the concurrency and dtype, as TEI's flags.
 
         :param spec: The LLMHost's spec.
         :returns: The arguments.
@@ -504,7 +549,7 @@ class CustomEngine(Engine):
 
     def image(self, spec):
         """
-        The container image: spec.engine.image, which is required.
+        Return the container image: spec.engine.image, which is required.
 
         :param spec: The LLMHost's spec.
         :returns: The image.
@@ -527,10 +572,17 @@ ENGINES: dict[str, Engine] = {
         CustomEngine(),
     )
 }
+"""The one instance of each engine, by its name in the manifest."""
 
 
 def get_engine(name: str) -> Engine:
-    """Return the engine named ``name``."""
+    """
+    Return the engine of a name.
+
+    :param name: The name, a :class:`~smarter.apps.backoffice.llmhost.manifest.enum.SAMLLMHostEngine` value.
+    :returns: The engine.
+    :raises LLMHostConfigurationError: If it is not supported.
+    """
     try:
         return ENGINES[name]
     except KeyError as e:

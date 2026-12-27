@@ -85,11 +85,15 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``LLMHost.spec``."""
 
 ALL_SOURCES = frozenset(SAMLLMHostModelSource.all())
+"""Every model source."""
+
 HF_AND_LOCAL = frozenset(
     [SAMLLMHostModelSource.HUGGINGFACE.value, *SAMLLMHostModelSource.local()],
 )
+"""The Hugging Face Hub, and the sources that are loaded from the model volume: every source but ``ollama``."""
 
 ENGINE_RULES: dict[str, SmarterDictType] = {
     # sources: the model sources that the engine can load.
@@ -135,7 +139,12 @@ def engine_supports_task(engine: str, task: str) -> bool:
 
 
 def engine_supports_api_key(engine: str) -> bool:
-    """Return whether an engine authenticates requests with an API key."""
+    """
+    Return whether an engine authenticates requests with an API key.
+
+    :param engine: A :class:`~smarter.apps.backoffice.llmhost.manifest.enum.SAMLLMHostEngine` value.
+    :returns: True for vllm, sglang, llama_cpp and tei.
+    """
     return bool(ENGINE_RULES[engine]["apiKey"])
 
 
@@ -350,7 +359,13 @@ class SAMLLMHostModel(LLMHostBaseModel):
 
     @model_validator(mode="after")
     def validate_source_fields(self) -> "SAMLLMHostModel":
-        """Validate repository against the source."""
+        """
+        Validate the fields that depend on the source and the task.
+
+        :returns: The validated model.
+        :raises SAMValidationError: If the repository doesn't have the source's form, a source other than huggingface
+            has a revision, or an embedding model has function calling.
+        """
         self._validate_repository_for_source()
         if self.revision and self.source != SAMLLMHostModelSource.HUGGINGFACE.value:
             raise SAMValidationError("model.revision: applies only when source is huggingface.")
@@ -791,7 +806,14 @@ class SAMLLMHostSpec(LLMHostBaseModel, AbstractSAMOwnedSpecBase):
 
     @model_validator(mode="after")
     def validate_compatibility(self) -> "SAMLLMHostSpec":
-        """Validate that the model, engine, storage and network work together."""
+        """
+        Validate that the model, engine, storage and network work together.
+
+        :returns: The validated model.
+        :raises SAMValidationError: If the engine can't load or serve the model, or doesn't speak the api format, the
+            GPU settings don't match the resources, several replicas share a ``ReadWriteOnce`` volume, or a public
+            Ingress would not be authenticated.
+        """
         engine = self.engine.name
         self._validate_engine_loads_model(engine)
         self._validate_engine_api_format(engine)

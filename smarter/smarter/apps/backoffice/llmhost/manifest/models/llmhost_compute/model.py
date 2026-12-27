@@ -1,4 +1,9 @@
-"""The manifest of an LLMHostCompute."""
+"""
+The Pydantic model of a whole LLMHostCompute manifest.
+
+It validates a manifest when it is applied, and its JSON Schema is part of the Smarter api contract. Its sections are in
+modules of their own, beside this one: ``metadata``, ``spec`` (the node, its node group and its price) and ``status``.
+"""
 
 from typing import ClassVar, Optional
 
@@ -14,6 +19,7 @@ from .spec import SAMLLMHostComputeSpec
 from .status import SAMLLMHostComputeStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of the manifest in error messages: ``LLMHostCompute``."""
 
 
 class SAMLLMHostCompute(AbstractSAMBase):
