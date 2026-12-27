@@ -8,6 +8,7 @@ from http import HTTPStatus
 from unittest.mock import MagicMock, patch
 
 from django.db import DataError, transaction
+from pydantic import ValidationError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
@@ -146,6 +147,22 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         failed.assert_called_once()
         self.assertEqual(failed.call_args.kwargs["user"], self.admin_user.pk)
 
+    def test_create_journal_entry_from_an_invalid_record(self):
+        """An invalid record is reported at once, and the logged error doesn't quote the request."""
+        queued = self.record().model_dump(mode="json")
+        queued["status_code"] = "not a status"
+        queued["request"] = {"body": "a private prompt"}
+        with patch(f"{ENTRIES}.journal_entry_failed.send") as failed:
+            with self.assertRaises(ValidationError) as raised:
+                create_journal_entry(queued)
+        failed.assert_called_once()
+        signal = failed.call_args.kwargs
+        self.assertEqual((signal["user"], signal["thing"]), (self.admin_user.pk, "Guardrail"))
+        self.assertIsNone(signal["request"])
+        self.assertIs(signal["error"], raised.exception)
+        self.assertNotIn("not a status", str(raised.exception))
+        self.assertNotIn("a private prompt", str(raised.exception))
+
     def test_create_journal_entry_retryable(self):
         """Test that an error that will be retried doesn't send journal_entry_failed."""
         record = self.record()
@@ -185,6 +202,29 @@ class TestJournalTasks(TestAccountMixin, TestJournalQueuedTasksMixin):
         with self.assertLogs(QUEUE, level="WARNING"):
             queue_journal_entry(record)
         self.assertEqual(SAMJournal.objects.get(key=record.key).response, record.response)
+
+    def test_an_entry_that_is_lost_after_the_commit(self):
+        """An entry that can be neither queued nor saved is reported, and the transaction's owner isn't disturbed."""
+        record = self.record()
+        self.broker_down()
+        error = ValueError("no database")
+        with (
+            patch(f"{QUEUE}.write_journal_entry", side_effect=error),
+            patch(f"{ENTRIES}.journal_entry_failed.send") as failed,
+        ):
+            with transaction.atomic():
+                queue_journal_entry(record)
+        failed.assert_called_once()
+        self.assertIs(failed.call_args.kwargs["error"], error)
+        self.assertEqual(failed.call_args.kwargs["user"], self.admin_user.pk)
+
+    def test_an_entry_that_is_lost_without_a_transaction(self):
+        """Outside a transaction, the caller learns that the entry was lost, so that it returns no key."""
+        record = self.record()
+        self.broker_down()
+        with patch(f"{QUEUE}.write_journal_entry", side_effect=ValueError("no database")):
+            with self.assertRaises(ValueError):
+                queue_journal_entry(record)
 
     def test_queue_journal_entry_while_redis_is_unreachable(self):
         """Test that while the broker's breaker is open, the entry is saved at once, without trying the broker."""
