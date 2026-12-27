@@ -12,14 +12,14 @@ its labels, and the content is paid for once.
 - **an image** by its site, from its url, and by the analyst's subject, style, mood and quality.
 - **a text** by the analyst's tone, voice, length, format, topic and reading level.
 
-The analyst's reply passes through :func:`~smarter.apps.backoffice.visitor.dossiers.vocabulary.labels_from`, so only the fixed
-labels reach the dossier. When the analyst fails, the dossier is still marked analyzed, with whatever the url gave, so
-that a failure costs one call and is not retried on every vote.
+The analyst's reply passes through :func:`~smarter.apps.backoffice.visitor.dossiers.vocabulary.labels_from`, so only the
+fixed labels reach the dossier. When the analyst fails, the dossier is still marked analyzed, with whatever the url
+gave, so that a failure costs one call and is not retried on every vote.
 
 :func:`charge_analysis` records each call the way a Guardrail's LLM judge is recorded
-(:mod:`smarter.apps.core.account.billing.model_calls`): a journal entry under the chat session whose vote asked for the analysis, and
-a charge of its tokens to the LLMClient, the Provider, the LLMClient's owner and their account, so that profiles cost
-whoever turned them on.
+(:mod:`smarter.apps.core.account.billing.model_calls`): a journal entry under the chat session whose vote asked for the
+analysis, and a charge of its tokens to the LLMClient, the Provider, the LLMClient's owner and their account, so that
+profiles cost whoever turned them on.
 """
 
 from typing import Optional

@@ -24,11 +24,10 @@ logger = logging.getSmarterLogger(
 
 def queue_count_visitor_profile(visitor_id: Optional[int]) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.visitor.tasks.profiles.count_visitor_profile`, which counts a visitor's profile again.
+    Queue the task that counts a visitor's profile again, after one of their votes.
 
-    The feedback api calls it after each vote of a session that names a visitor. A session without one profiles
-    nobody, so nothing is queued. The task is queued once the current transaction commits, so that the worker finds
-    the vote.
+    The feedback api calls it after each vote of a session that names a visitor. A session without one profiles nobody,
+    so nothing is queued. The task is queued once the current transaction commits, so that the worker finds the vote.
 
     :param visitor_id: The id of the visitor whom the vote's chat session names, or None.
     """
@@ -40,7 +39,7 @@ def queue_count_visitor_profile(visitor_id: Optional[int]) -> None:
 
 def queue_save_visitor_memory(visitor_id: int, prompt_id: Optional[int], text: str, max_memories: int) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.visitor.tasks.memories.save_visitor_memory`, which saves a fact about a visitor.
+    Queue the task that saves a fact about a visitor.
 
     The LLM's remember tool calls it, and answers the LLM without waiting: the fact is already in the conversation's
     thread. The task is queued once the current transaction commits. The fact is never logged.
@@ -55,10 +54,10 @@ def queue_save_visitor_memory(visitor_id: int, prompt_id: Optional[int], text: s
 
 def queue_delete_visitor_memory(visitor_id: int, memory_id: int) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.visitor.tasks.memories.delete_visitor_memory`, which deletes a visitor's fact.
+    Queue the task that deletes one of a visitor's facts.
 
-    The LLM's forget tool calls it, and answers the LLM without waiting. The task is queued once the current
-    transaction commits.
+    The LLM's forget tool calls it, and answers the LLM without waiting. The task is queued once the current transaction
+    commits.
 
     :param visitor_id: The visitor's id.
     :param memory_id: The fact's id.

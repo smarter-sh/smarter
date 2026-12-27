@@ -2,14 +2,14 @@
 What an image's url says about the image, before any model looks at it.
 
 Two things, both free. :func:`url_words` reads the words in the url's path and file name, e.g.
-``/photos/2024/alpine-lake_sunset.jpg`` gives ``alpine``, ``lake`` and ``sunset``: sites name their files after what they
-show, and the vision model is given these words as a hint. Numbers, hashes, file extensions and the words that every
-image url has (``images``, ``uploads``, ``cdn``, ...) are dropped, and at most :data:`MAXIMUM_URL_WORDS` are kept.
+``/photos/2024/alpine-lake_sunset.jpg`` gives ``alpine``, ``lake`` and ``sunset``: sites name their files after what
+they show, and the vision model is given these words as a hint. Numbers, hashes, file extensions and the words that
+every image url has (``images``, ``uploads``, ``cdn``, ...) are dropped, and at most :data:`MAXIMUM_URL_WORDS` are kept.
 
 :func:`site_of` reads the site that the image comes from, its host's last two labels, e.g. ``unsplash.com``, which
-becomes the dossier's ``site`` label. It is kept even when the vision model fails, e.g. because the site refuses to serve
-the image to it, so that a failed analysis still teaches the profile something. A host that isn't a domain name, e.g.
-``localhost`` or an ip address, gives no site.
+becomes the dossier's ``site`` label. It is kept even when the vision model fails, e.g. because the site refuses to
+serve the image to it, so that a failed analysis still teaches the profile something. A host that isn't a domain name,
+e.g. ``localhost`` or an ip address, gives no site.
 
 Nothing here makes a request: the words come from the url's text alone.
 """

@@ -1,8 +1,8 @@
 """
 Saving and deleting a visitor's facts, which the worker does for the LLM's memory tools.
 
-The memory tools answer the LLM at once, and queue the change (:mod:`smarter.apps.backoffice.visitor.tasks.queue`), so that
-a prompt never waits for a database insert. A fact that the LLM saved in a prompt is already in that conversation's
+The memory tools answer the LLM at once, and queue the change (:mod:`smarter.apps.backoffice.visitor.tasks.queue`), so
+that a prompt never waits for a database insert. A fact that the LLM saved in a prompt is already in that conversation's
 thread, so the LLM has it before the worker does.
 
 :func:`save_memory` keeps at most the LLMClient's ``maxMemories`` facts for each visitor, the newest, and deletes the

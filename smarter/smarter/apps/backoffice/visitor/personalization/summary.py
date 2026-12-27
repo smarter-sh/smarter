@@ -11,14 +11,16 @@ It has two parts:
 - **Content**: for each label of the fixed vocabulary, e.g. ``tone`` or ``image style``, the values that the visitor
   leaned toward, and those they leaned away from, at most :data:`MAXIMUM_VALUES_PER_TRAIT` each, strongest first. A
   value counts once its likes and dislikes differ by :data:`MINIMUM_LEAN` or more. The ``site`` label is left out: it
-  ranks image search results (:mod:`~smarter.apps.backoffice.visitor.personalization.images`), and an LLM can't act on it.
+  ranks image search results (:mod:`~smarter.apps.backoffice.visitor.personalization.images`), and an LLM can't act on
+  it.
 - **Tool choices**: for each tool parameter that the visitor leaned on, the choice to favor or avoid, worded as advice,
   so that the person's own request always wins. At most :data:`MAXIMUM_TOOL_HINTS`.
 
 Everything in the summary is checked again here, before it reaches a prompt: a content label and its value must be in
-:mod:`~smarter.apps.backoffice.visitor.dossiers.vocabulary`, a tool's function and parameter must be identifiers, and a tool's
-value must be a choice as :func:`~smarter.apps.backoffice.visitor.profiles.tools.rankable_value` defines one. A profile is built
-from what an LLM said, and this is the second of two checks that keep words from content out of the prompt.
+:mod:`~smarter.apps.backoffice.visitor.dossiers.vocabulary`, a tool's function and parameter must be identifiers, and a
+tool's value must be a choice as :func:`~smarter.apps.backoffice.visitor.profiles.tools.rankable_value` defines one. A
+profile is built from what an LLM said, and this is the second of two checks that keep words from content out of the
+prompt.
 """
 
 import re
@@ -76,7 +78,7 @@ def content_label(trait: str) -> Optional[str]:
 
 def is_known_value(trait: str, value: str) -> bool:
     """
-    Whether a content trait's value is one of the vocabulary's.
+    Return whether a content trait's value is one of the vocabulary's.
 
     :param trait: The trait.
     :param value: Its value.
