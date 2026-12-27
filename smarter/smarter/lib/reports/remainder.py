@@ -1,14 +1,13 @@
 """
-The part of a usage report's totals that a breakdown's rows don't account for, so that every breakdown foots.
+Calculate the usage that the breakdowns of a report can't attribute.
 
-A usage report's totals can count more than its breakdowns can name. A superuser's whole report counts every charge,
-from the hourly aggregated charges that budgets read, including the calls whose charges were deleted once they were
-aggregated, and those of requests that weren't journaled: nothing says which user, key, account, model or source
-made them. Each breakdown then adds one row for that difference, named :data:`UNATTRIBUTED`, so that its rows add up
-to the report's totals, and the web console can check that they do.
+The totals of a report can exceed the sum of a breakdown's rows. For example, the totals for a superuser include
+aggregated charges, which don't identify the user, API key or model. In this case, the breakdown has an additional row,
+:data:`UNATTRIBUTED`, for the difference, so that its rows add up to the totals.
 
-The resource reports (:mod:`smarter.apps.core.account.reports.engine.usage`), a Provider's (:mod:`smarter.apps.backoffice.provider.reports.usage`)
-and a Proxy's (:mod:`smarter.apps.backoffice.proxy.reports.usage`) use these helpers, each with the fields of its own totals.
+The functions are used by the reports of resources (:mod:`smarter.apps.core.account.reports.engine.usage`), Providers
+(:mod:`smarter.apps.backoffice.provider.reports.usage`) and Proxies
+(:mod:`smarter.apps.backoffice.proxy.reports.usage`).
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -19,22 +18,22 @@ from smarter.lib.typing import SmarterDictType
 Row = TypeVar("Row")
 
 UNATTRIBUTED = "(not attributed)"
-"""The name of a breakdown's row for the usage that it can't name: see :func:`remainder_of`."""
+"""The name of the row for usage that a breakdown can't attribute."""
 
 COST_FIELD = "cost"
-"""The field of a total that is an amount, in USD, rounded to 8 places."""
+"""The name of the field that contains the cost, in USD."""
 
 COST_PLACES = 8
-"""The decimal places of a cost's remainder, so that a float's rounding error doesn't count as usage."""
+"""The number of decimal places to which a cost is rounded, so that floating-point errors aren't reported as usage."""
 
 
 def field_value(row: object, name: str) -> float:
     """
-    A field of a total, a breakdown's row, or a mapping of either.
+    Return the value of a numeric field of a row or of the totals.
 
-    :param row: A Pydantic model, or a mapping, e.g. ``model_dump()``'s.
-    :param name: The field's name, in snake case.
-    :returns: Its value, or 0 if it has none.
+    :param row: A Pydantic model or a mapping.
+    :param name: The name of the field, in snake case.
+    :returns: The value, or 0 if it is missing or None.
     """
     if isinstance(row, Mapping):
         value = row.get(name, 0)
@@ -45,14 +44,13 @@ def field_value(row: object, name: str) -> float:
 
 def remainder_of(totals: object, rows: Iterable[object], fields: Sequence[str]) -> SmarterDictType:
     """
-    The part of a report's totals that a breakdown's rows don't account for, field by field.
+    Return the difference between the totals of a report and the sum of a breakdown's rows.
 
-    :param totals: The report's totals.
-    :param rows: The breakdown's rows.
-    :param fields: The fields that the rows add up to the totals, e.g. the calls, tokens and cost of a breakdown by
-        model, whose rows share their requests.
-    :returns: The totals less the rows' sums, for each field, never below zero. A cost is rounded to
-        :data:`COST_PLACES`.
+    :param totals: The totals.
+    :param rows: The rows of the breakdown.
+    :param fields: The fields to calculate. Fields that don't add up must be omitted, e.g. the number of requests in the
+        breakdown by model, because a request can use several models.
+    :returns: The difference for each field, or 0 if it is negative.
     """
     accounted: dict[str, float] = {name: 0 for name in fields}
     for row in rows:
@@ -70,10 +68,10 @@ def remainder_of(totals: object, rows: Iterable[object], fields: Sequence[str]) 
 
 def has_usage(remainder: Mapping[str, object]) -> bool:
     """
-    Whether a remainder has any usage, so that its breakdown needs a row for it.
+    Return whether any field of a remainder is nonzero.
 
-    :param remainder: A :func:`remainder_of`.
-    :returns: True if any of its fields isn't zero.
+    :param remainder: The result of :func:`remainder_of`.
+    :returns: True if the breakdown needs a row for the remainder.
     """
     for value in remainder.values():
         if value:
@@ -89,20 +87,16 @@ def with_unattributed(
     make_row: Callable[[SmarterDictType], Row],
 ) -> list[Row]:
     """
-    A breakdown's named rows, and one :data:`UNATTRIBUTED` row for the usage that it can't name, if there is any.
+    Append a row for unattributed usage to a breakdown, if there is any.
 
-    The usage that a breakdown can't name is the usage it found without a name, e.g. the requests without an API key,
-    and, when the report's totals count more than the breakdown could find, the rest of them. With the totals, it is
-    their :func:`remainder_of` the named rows, which includes the first; without them, it is the first alone.
-
-    :param attributed: The breakdown's named rows.
-    :param unattributed: The usage that the breakdown found without a name: its fields, or an empty mapping.
-    :param totals: The report's totals; None when the breakdown isn't meant to add up to them, e.g. the keys of a
-        report filtered by one key.
-    :param fields: The fields that the rows add up to the totals. The fields of ``unattributed`` that aren't among
-        them are kept as they are.
-    :param make_row: Makes the breakdown's unattributed row of its fields.
-    :returns: ``attributed``, with the unattributed row appended when it has usage. The caller sorts them.
+    :param attributed: The rows of the breakdown, to which the new row is appended.
+    :param unattributed: The unattributed usage that the breakdown's query found, e.g. of requests without an API key.
+    :param totals: The totals of the report, from which the unattributed usage is calculated with :func:`remainder_of`.
+        None if the breakdown isn't supposed to add up to the totals, e.g. because of a filter; in that case, only
+        ``unattributed`` is used.
+    :param fields: The fields that add up to the totals. Other fields retain their values from ``unattributed``.
+    :param make_row: A function that creates a row from its fields.
+    :returns: ``attributed``. The rows aren't sorted.
     """
     values: SmarterDictType = dict(unattributed)
     if totals is not None:

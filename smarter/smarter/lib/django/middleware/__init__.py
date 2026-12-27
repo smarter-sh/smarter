@@ -1,4 +1,4 @@
-"""Smarter's Django middleware classes."""
+"""Django middleware that doesn't depend on any app."""
 
 from .cors import SmarterCorsMiddleware
 from .excessive_404 import SmarterBlockExcessive404Middleware

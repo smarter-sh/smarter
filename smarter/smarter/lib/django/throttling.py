@@ -1,20 +1,18 @@
 """
-Request rate limits for Smarter's apis.
+Rate limits for Smarter's APIs.
 
-Smarter proxies billable LLM requests, so every api is rate limited, per
-authenticated user and, for anonymous clients, per IP address. The rates are
-``smarter_settings.app_api_throttle_rate_user`` and ``smarter_settings.app_api_throttle_rate_anon``,
-e.g. ``600/minute``. Either can be set to ``none`` to disable it.
+All APIs are rate limited, since a request can incur LLM charges. Authenticated requests are limited per user, and
+anonymous requests per IP address. The rates are configured with ``smarter_settings.app_api_throttle_rate_user`` and
+``smarter_settings.app_api_throttle_rate_anon``, e.g. ``600/minute``. The value ``none`` disables a limit.
 
-- **Django REST Framework views** are throttled by ``REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]``.
-- **The apis that a deployed LLMClient serves** are plain Django views, derived from
-  :class:`smarter.apps.core.account.views.base.SmarterOptionallyAuthenticatedApiView`, which calls
-  :func:`throttle_wait` in its ``dispatch()``.
+- **Django REST Framework views** use ``REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]``.
+- **The APIs of deployed LLMClients** are plain Django views, derived from
+  :class:`smarter.apps.core.account.views.base.SmarterOptionallyAuthenticatedApiView`, whose ``dispatch()`` method calls
+  :func:`throttle_wait`.
 
-A client that exceeds a rate receives HTTP 429 Too Many Requests, with a
-``Retry-After`` header. The counters are kept in the Redis cache, through
-:data:`cache_results.lazy.lazy_cache`, so that every pod shares them. While Redis can't be reached, every throttle
-lets its requests through, as :class:`SmarterCacheFailOpenThrottleMixin` explains.
+If a client exceeds a limit, the response is ``429 Too Many Requests`` with a ``Retry-After`` header. The counters are
+stored in the Redis cache (:data:`cache_results.lazy.lazy_cache`), and are shared by all pods. While Redis is
+unavailable, the limits aren't enforced (:class:`SmarterCacheFailOpenThrottleMixin`).
 """
 
 from typing import Optional
@@ -36,22 +34,21 @@ logger = logging.getSmarterLogger(__name__)
 
 class SmarterCacheFailOpenThrottleMixin:
     """
-    Let a request through when the throttle's counters, in Redis, can't be read or written.
+    Allow requests while the cache that stores the counters is unavailable.
 
-    Django REST Framework's ``SimpleRateThrottle.allow_request()`` reads and writes its cache without catching its
-    errors, so during a Redis outage every throttled view, the web console's and a deployed LLMClient's included,
-    would answer 500 (issue #1091). The rate limits, including :class:`SmarterCredentialsRateThrottle`'s, are
-    instead off for as long as Redis is away, and each request that passes unchecked logs one warning line, as
-    ``@cache_results`` computes uncached during an outage (issue #1052).
+    ``SimpleRateThrottle.allow_request()`` in Django REST Framework doesn't handle cache errors, so all throttled views
+    would respond with ``500`` during a Redis outage. With this mixin, the rate limits, including that of
+    :class:`SmarterCredentialsRateThrottle`, are suspended instead, and a warning is logged for each request that isn't
+    checked.
     """
 
     def allow_request(self, request, view) -> bool:
         """
-        Check the request against the throttle, or let it through if the cache fails.
+        Return whether a request is permitted.
 
         :param request: The request.
-        :param view: The view that serves the request.
-        :returns: True if the request may proceed.
+        :param view: The view that handles the request.
+        :returns: True if the request is within the limit, or if the cache is unavailable.
         """
         try:
             allowed = super().allow_request(request, view)  # type: ignore[misc]
@@ -70,58 +67,57 @@ class SmarterCacheFailOpenThrottleMixin:
 
 class SmarterAnonRateThrottle(SmarterCacheFailOpenThrottleMixin, AnonRateThrottle):
     """
-    Limit the request rate of each anonymous client, by IP address.
+    Limit the request rate of anonymous clients, per IP address.
 
-    The rate is ``smarter_settings.app_api_throttle_rate_anon``. Authenticated requests are not
-    limited by this throttle, but by :class:`SmarterUserRateThrottle`.
+    The rate is ``smarter_settings.app_api_throttle_rate_anon``. Authenticated requests are limited by
+    :class:`SmarterUserRateThrottle` instead.
     """
 
     cache = lazy_cache  # type: ignore[assignment]
 
     def get_rate(self) -> Optional[str]:
         """
-        Return the rate, e.g. ``120/minute``, or None if the throttle is disabled.
+        Return the rate.
 
-        :returns: ``smarter_settings.app_api_throttle_rate_anon``.
+        :returns: The rate, e.g. ``120/minute``, or None if the limit is disabled.
         """
         return smarter_settings.app_api_throttle_rate_anon
 
 
 class SmarterUserRateThrottle(SmarterCacheFailOpenThrottleMixin, UserRateThrottle):
     """
-    Limit the request rate of each authenticated user.
+    Limit the request rate of authenticated users.
 
-    The rate is ``smarter_settings.app_api_throttle_rate_user``. Anonymous requests are limited by
-    IP address, at the same rate, and by :class:`SmarterAnonRateThrottle`.
+    The rate is ``smarter_settings.app_api_throttle_rate_user``. It also applies to anonymous requests, per IP address,
+    in addition to the limit of :class:`SmarterAnonRateThrottle`.
     """
 
     cache = lazy_cache  # type: ignore[assignment]
 
     def get_rate(self) -> Optional[str]:
         """
-        Return the rate, e.g. ``600/minute``, or None if the throttle is disabled.
+        Return the rate.
 
-        :returns: ``smarter_settings.app_api_throttle_rate_user``.
+        :returns: The rate, e.g. ``600/minute``, or None if the limit is disabled.
         """
         return smarter_settings.app_api_throttle_rate_user
 
 
 CREDENTIALS_THROTTLE_RATE = "10/minute"
 """
-The rate of :class:`SmarterCredentialsRateThrottle`: the number of sign-ins, sign-ups and password reset.
+The maximum rate of login, registration and password reset requests per IP address.
 
-requests that one IP address may make. It is far below the api's general rate, because each attempt
-guesses a password or sends an email.
+It is considerably lower than the general rates, since each request tests a password or sends an email.
 """
 
 
 class SmarterCredentialsRateThrottle(SmarterCacheFailOpenThrottleMixin, SimpleRateThrottle):
     """
-    Limit the rate of the actions that take a password or send an email, by IP address.
+    Limit the rate of requests that verify a password or send an email, per IP address.
 
-    The console's account api applies it to signing in, signing up and requesting a password reset,
-    on top of the general throttles. Every such action from one address counts against the same
-    limit, :data:`CREDENTIALS_THROTTLE_RATE`, so an attacker can't spread password guesses across them.
+    The console's account API applies it to login, registration and password reset requests, in addition to the general
+    limits. All of these requests share a single counter, so that the limit can't be circumvented by alternating between
+    them. The rate is :data:`CREDENTIALS_THROTTLE_RATE`.
     """
 
     cache = lazy_cache  # type: ignore[assignment]
@@ -137,11 +133,11 @@ class SmarterCredentialsRateThrottle(SmarterCacheFailOpenThrottleMixin, SimpleRa
 
     def get_cache_key(self, request, view) -> str:
         """
-        Return the cache key of the request's IP address.
+        Return the cache key of the counter for the IP address of a request.
 
         :param request: The request.
-        :param view: The view.
-        :returns: The key under which the address's attempts are counted.
+        :param view: The view that handles the request.
+        :returns: The cache key.
         """
         ident = self.get_ident(request)
         return self.cache_format % {"scope": self.scope, "ident": ident}
@@ -149,11 +145,11 @@ class SmarterCredentialsRateThrottle(SmarterCacheFailOpenThrottleMixin, SimpleRa
 
 def credentials_throttle_wait(request: HttpRequest, view) -> Optional[int]:
     """
-    Check a request that takes a password or sends an email against :class:`SmarterCredentialsRateThrottle`.
+    Check a request against :class:`SmarterCredentialsRateThrottle`.
 
     :param request: The request.
-    :param view: The view that serves the request.
-    :returns: None if the request may proceed, or the number of seconds to wait before retrying.
+    :param view: The view that handles the request.
+    :returns: None if the request is permitted, otherwise the number of seconds until it can be repeated.
     """
     throttle = SmarterCredentialsRateThrottle()
     if throttle.allow_request(request, view):  # type: ignore[arg-type]
@@ -176,16 +172,14 @@ SMARTER_THROTTLE_CLASSES = [SmarterAnonRateThrottle, SmarterUserRateThrottle]
 
 def throttle_wait(request: HttpRequest, view) -> Optional[int]:
     """
-    Check a plain Django view's request against every Smarter throttle.
+    Check the request of a plain Django view against :data:`SMARTER_THROTTLE_CLASSES`.
 
-    Django REST Framework views are throttled by their ``throttle_classes``. This applies the same
-    throttles, and counts against the same limits, for views that are not Django REST Framework
-    views. The request's ``user`` decides which throttle applies: an authenticated user is limited
-    by user, everyone else by IP address.
+    Django REST Framework views are checked through their ``throttle_classes`` attribute. This function applies the same
+    limits, with the same counters, to all other views.
 
-    :param request: The request. Its ``user`` is the authenticated user, if any.
-    :param view: The view that serves the request.
-    :returns: None if the request may proceed, or the number of seconds to wait before retrying.
+    :param request: The request. Its ``user`` attribute determines whether it is limited per user or per IP address.
+    :param view: The view that handles the request.
+    :returns: None if the request is permitted, otherwise the number of seconds until it can be repeated.
     """
     waits = []
     for throttle_class in SMARTER_THROTTLE_CLASSES:

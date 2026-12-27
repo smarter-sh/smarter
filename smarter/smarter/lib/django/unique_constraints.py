@@ -1,16 +1,15 @@
 """
-The check that a migration runs before it adds a unique constraint to a table that already has rows.
+A migration operation that detects duplicate rows before a unique constraint is added.
 
-A unique constraint that replaces a ``unique_together`` on the same columns can't fail on a healthy
-database: the old unique index already refused duplicates. MariaDB commits each schema change at once,
-though, so a database whose earlier migration failed halfway may lack that index, and may hold
-duplicates. ``ALTER TABLE ... ADD CONSTRAINT`` would then fail with an ``IntegrityError`` that names
-neither the rows nor what to do about them.
+If a unique constraint replaces a ``unique_together`` option on the same columns, the existing unique index should
+already have prevented duplicates. However, MariaDB commits each schema change immediately. If an earlier migration was
+interrupted, the index may be missing, and the table may contain duplicates. ``ALTER TABLE ... ADD CONSTRAINT`` then
+fails with an ``IntegrityError`` that doesn't identify all of the rows concerned.
 
-:func:`refuse_duplicates` returns a ``RunPython`` operation that a migration lists before its
-``AddConstraint`` operations. It changes nothing. When the table holds rows that the constraint would
-refuse, it stops the migration before any schema change, and its error names the model, the columns
-and the ids of the duplicate rows, never their values, which can be names or email addresses.
+:func:`refuse_duplicates` returns a ``RunPython`` operation, to be placed before the ``AddConstraint`` operations of a
+migration. It doesn't modify any data. If the table contains duplicates, it aborts the migration before any schema
+change, with an error that specifies the model, the columns and the ids of the rows. The values of the columns aren't
+included, since they can be personal data, such as names or email addresses.
 """
 
 from collections.abc import Callable, Sequence
@@ -19,29 +18,29 @@ from django.db import migrations
 from django.db.models import Count
 
 MigrationFunction = Callable[[object, object], None]
-"""The signature of a ``RunPython`` function: ``(apps, schema_editor)``."""
+"""The type of a ``RunPython`` function, whose parameters are ``apps`` and ``schema_editor``."""
 
 MAX_GROUPS_IN_ERROR = 10
-"""How many groups of duplicate rows the error lists.
+"""
+The maximum number of groups of duplicate rows that the error message lists.
 
-It gives the total too.
+The message also contains the total number of groups.
 """
 
 
 class SmarterDuplicateRowsError(Exception):
-    """A table holds rows that a unique constraint, about to be added, would refuse."""
+    """Raised if a table contains rows that violate a unique constraint that is about to be added."""
 
 
 def duplicate_row_ids(model, fields: Sequence[str]) -> list[list[int]]:
     """
-    Return the ids of each group of rows that share the same values of ``fields``.
+    Return the ids of the rows that have identical values in the given fields.
 
-    Rows with a NULL in any of ``fields`` aren't duplicates: MariaDB's unique indexes allow
-    any number of them.
+    Rows with a NULL value in any of the fields are ignored, since a unique index in MariaDB permits any number of them.
 
-    :param model: The model, usually the historical one from ``apps.get_model()``.
-    :param fields: The names of the fields that the constraint makes unique together.
-    :returns: One sorted list of ids per group of two or more rows, or an empty list.
+    :param model: The model, usually the historical model from ``apps.get_model()``.
+    :param fields: The names of the fields of the constraint.
+    :returns: One list of ids, in ascending order, for each group of duplicate rows.
     """
     rows = model.objects.all()
     for field in fields:
@@ -81,16 +80,16 @@ def _forward(app_label: str, model_name: str, fields: tuple[str, ...]) -> Migrat
 
 def refuse_duplicates(app_label: str, model_name: str, fields: Sequence[str]) -> migrations.RunPython:
     """
-    Return the ``RunPython`` operation that stops a migration when a table holds duplicate rows.
+    Return a ``RunPython`` operation that aborts a migration if a table contains duplicate rows.
 
-    List it before the migration's ``AddConstraint`` operations, one per constraint, so that it
-    runs before any schema change.
+    Place one operation per constraint before all of the migration's ``AddConstraint`` operations, so that they run
+    before any schema change.
 
-    :param app_label: The model's app label, e.g. ``"secret"``.
-    :param model_name: The model's name, e.g. ``"secret"``.
-    :param fields: The names of the fields that the constraint makes unique together.
-    :returns: The operation. Its reverse does nothing.
-    :raises SmarterDuplicateRowsError: When the migration runs, if the table holds duplicates.
+    :param app_label: The app label of the model, e.g. ``"secret"``.
+    :param model_name: The name of the model, e.g. ``"secret"``.
+    :param fields: The names of the fields of the constraint.
+    :returns: The operation. Reversing it has no effect.
+    :raises SmarterDuplicateRowsError: When the migration runs, if the table contains duplicates.
     """
     forward = _forward(app_label, model_name, tuple(fields))
     operation = migrations.RunPython(forward, migrations.RunPython.noop)

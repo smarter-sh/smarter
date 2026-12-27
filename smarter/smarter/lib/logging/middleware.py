@@ -1,43 +1,21 @@
 """
-Django middleware that sets a per-request logging context, for real-time log streams.
+Django middleware that associates log records with the request during which they are logged.
 
-This module provides Django middleware that injects a per-request logging context into Python's
-``contextvars`` system. This enables:
+:class:`SmarterRequestLogContextMiddleware` stores the identity of the request in context variables, which
+:class:`~smarter.lib.logging.redis_log_handler.RedisLogHandler` reads when it publishes a log record. The web console
+uses them to stream the server logs of one user, one request or one chat.
 
-- **Request-scoped logging correlation**: Each HTTP request receives a unique logging context, allowing logs to be traced per request.
-- **Async-safe logging context propagation**: Works seamlessly with both synchronous and asynchronous Django views, ensuring context is preserved across async boundaries.
-- **Real-time log filtering**: Supports real-time log filtering in the Smarter Terminal Emulator for improved debugging and monitoring.
-- **User-scoped or anonymous request tracing**: Authenticated users are identified in logs by their model and username; anonymous users receive a UUID-based identifier.
-- **Request-scoped log streams**: the request id that a web console React app sends in the ``X-Smarter-RequestId`` header is attached to every log record of the request, so that the app can stream the server logs of that one request, e.g. the Server Logs tab of the Prompt Passthrough.
-- **Chat-scoped log streams**: the chat session key of a request to an LLMClient's api, its ``session_key`` query parameter, is attached to every log record of the request, so that the workbench's Console can stream the server logs of that one chat.
-
-**Features:**
-
-- Integrates with Django's middleware stack.
-- Uses context variables for safe, per-request logging context.
-- Supports both sync and async Django request handling.
-- Controlled by a Waffle switch (``SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS``).
-
-**Usage:**
-
-Add ``SmarterRequestLogContextMiddleware`` to your Django ``MIDDLEWARE`` settings to enable per-request logging context. Ensure the required Waffle switch is configured to activate the middleware.
+Add the middleware to Django's ``MIDDLEWARE`` setting:
 
 .. code-block:: python
 
     MIDDLEWARE = [
         # ...
-        'smarter.lib.logging.middleware.SmarterRequestLogContextMiddleware',
+        "smarter.lib.logging.middleware.SmarterRequestLogContextMiddleware",
         # ...
     ]
 
-**Dependencies:**
-
-- Django
-- asgiref
-- smarter.common.helpers.console_helpers
-- smarter.common.mixins
-- smarter.lib.logging.redis_log_handler
-- smarter.lib.django.waffle
+It is active while the Waffle switch ``SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS`` is on.
 """
 
 from __future__ import annotations
@@ -78,19 +56,17 @@ else:
 
 class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
     """
-    Middleware that injects request identity into logging contextvars.
+    Set the logging context variables for the duration of a request.
 
-    Authenticated users receive:
-        "<ModelClass>.<username>"
+    The following context variables of :mod:`smarter.lib.logging.redis_log_handler` are set:
 
-    Anonymous users receive:
-        UUID-based request identifiers.
+    - ``user_id_context``: ``<ModelClass>.<username>`` for an authenticated user, or a new job id for an anonymous one.
+    - ``request_id_context``: the ``X-Smarter-RequestId`` header, if it is a valid request id. The web console sends it
+      to stream the logs of a single request, e.g. in the Server Logs tab of the Prompt Passthrough.
+    - ``session_key_context``: the ``session_key`` query parameter, if it is a valid chat session key. The Console of
+      the workbench uses it to stream the logs of a single chat.
 
-    The request's ``X-Smarter-RequestId`` header, when it is a valid request id, is set in
-    :obj:`smarter.lib.logging.redis_log_handler.request_id_context`, so that each log record of
-    the request carries it. Likewise, the request's ``session_key`` query parameter, when it is a
-    valid chat session key, is set in
-    :obj:`smarter.lib.logging.redis_log_handler.session_key_context`.
+    The middleware supports both synchronous and asynchronous request handling.
     """
 
     sync_capable = True
@@ -98,14 +74,13 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
 
     def __call__(self, request: HttpRequest) -> Awaitable[HttpResponseBase] | HttpResponseBase:
         """
-        Handle a sync request in its logging context, or hand an async one to :meth:`__acall__`.
+        Handle a request within its logging context.
 
-        While the ``ENABLE_WEB_CONSOLE_SERVER_LOGS`` switch is on, and the path doesn't deserve
-        amnesty, the request's user context, request id and chat session key are set in the
-        logging context variables for the duration of the request, then restored.
+        The context is not set if the ``ENABLE_WEB_CONSOLE_SERVER_LOGS`` switch is off, or if the path is exempt from
+        middleware processing.
 
         :param request: The request.
-        :returns: The response, or an awaitable of it in async mode.
+        :returns: The response, or in asynchronous mode, an awaitable of the response.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -133,11 +108,9 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Handle an async request in its logging context.
+        Handle an asynchronous request within its logging context.
 
-        While the ``ENABLE_WEB_CONSOLE_SERVER_LOGS`` switch is on, the request's user context,
-        request id and chat session key are set in the logging context variables for the
-        duration of the request, then restored.
+        The context is not set if the ``ENABLE_WEB_CONSOLE_SERVER_LOGS`` switch is off.
 
         :param request: The request.
         :returns: The response.
@@ -171,10 +144,10 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def set_logging_context(context: str) -> Token:
         """
-        Set the request-scoped logging context.
+        Set the user context of the current request.
 
         :param context: The user context, e.g. ``User.ada``, or a job id.
-        :returns: The token that :meth:`reset_logging_context` restores the previous context with.
+        :returns: The token with which :meth:`reset_logging_context` restores the previous value.
         """
         token = user_id_context.set(context)
         return token
@@ -182,19 +155,19 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def reset_logging_context(token: Token) -> None:
         """
-        Restore the previous logging context.
+        Restore the previous user context.
 
-        :param token: The token that :meth:`set_logging_context` returned.
+        :param token: The token returned by :meth:`set_logging_context`.
         """
         user_id_context.reset(token)
 
     @staticmethod
     def get_request_id(request: HttpRequest) -> str | None:
         """
-        Return the request's ``X-Smarter-RequestId`` header, if it is a valid request id.
+        Return the value of the request's ``X-Smarter-RequestId`` header.
 
         :param request: The request.
-        :returns: The request id, or None.
+        :returns: The request id, or None if the header is missing or invalid.
         """
         headers = getattr(request, "headers", None)
         request_id = None
@@ -205,12 +178,10 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def get_session_key(request: HttpRequest) -> str | None:
         """
-        Return the request's ``session_key`` query parameter, if it is a valid chat session key.
-
-        Smarter Chat sends its chat session key with each request to an LLMClient's api.
+        Return the value of the request's ``session_key`` query parameter.
 
         :param request: The request.
-        :returns: The chat session key, or None.
+        :returns: The chat session key, or None if the parameter is missing or invalid.
         """
         query = getattr(request, "GET", None)
         session_key = None
@@ -220,10 +191,10 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
 
     def get_sync_context(self, request: HttpRequest) -> str:
         """
-        Resolve the logging context of a sync request.
+        Return the user context of a synchronous request.
 
         :param request: The request.
-        :returns: The user context, e.g. ``User.ada``, for an authenticated user, else a new job id.
+        :returns: The user context of an authenticated user, e.g. ``User.ada``, otherwise a new job id.
         """
 
         user = getattr(request, "user", None)
@@ -235,10 +206,10 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
 
     async def get_async_context(self, request: HttpRequest) -> str:
         """
-        Resolve the logging context of an async request.
+        Return the user context of an asynchronous request.
 
         :param request: The request.
-        :returns: The user context, e.g. ``User.ada``, for an authenticated user, else a new job id.
+        :returns: The user context of an authenticated user, e.g. ``User.ada``, otherwise a new job id.
         """
 
         auser = getattr(request, "auser", None)
@@ -256,9 +227,9 @@ class SmarterRequestLogContextMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def is_authenticated(user: object) -> bool:
         """
-        Safely determine whether a user is authenticated.
+        Return whether a user is authenticated.
 
-        :param user: The request's user, which may be None or lack ``is_authenticated``.
+        :param user: The user of the request, which may be None or lack an ``is_authenticated`` attribute.
         :returns: True if the user is authenticated.
         """
         if user is None:

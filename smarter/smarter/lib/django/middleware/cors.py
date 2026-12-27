@@ -1,42 +1,18 @@
 """
-CORS middleware that runs ``django-cors-headers`` behind a waffle switch, in sync and async mode.
+CORS middleware, based on ``django-cors-headers``, that can be disabled with a waffle switch.
 
-This module extends :class:`corsheaders.middleware.CorsMiddleware`. It adds no CORS logic of its
-own: which origins are allowed, including regex matches, is decided by ``django-cors-headers``
-from the ``CORS_*`` Django settings, e.g. ``CORS_ALLOWED_ORIGINS`` and
-``CORS_ALLOWED_ORIGIN_REGEXES``. The local settings add the localhost origins there.
+:class:`SmarterCorsMiddleware` extends :class:`corsheaders.middleware.CorsMiddleware`, which determines the permitted
+origins from the ``CORS_*`` Django settings, e.g. ``CORS_ALLOWED_ORIGINS`` and ``CORS_ALLOWED_ORIGIN_REGEXES``. The
+settings of the local environment add the localhost origins.
 
-Behavior
-========
+The CORS headers aren't added in the following cases:
 
-For each request, the middleware:
+- The path is exempt from middleware, e.g. a health check
+  (:meth:`smarter.common.mixins.SmarterHelperMixin.deserves_amnesty`).
+- The ``ENABLE_MIDDLEWARE_CORS`` switch is inactive.
 
-#. In sync mode, passes an amnesty path (see
-   :meth:`smarter.common.mixins.SmarterHelperMixin.deserves_amnesty`) straight to the next handler
-#. Passes the request straight to the next handler when the ``ENABLE_MIDDLEWARE_CORS`` switch is off
-#. Otherwise, defers to ``django-cors-headers``, which adds the CORS headers
-
-Async Compatibility
-===================
-
-The middleware detects a coroutine-based next handler when it is created, and then runs
-:meth:`SmarterCorsMiddleware.__acall__` for every request. It keeps no request state on the
-instance, which every request shares.
-
-Classes
-========
-
-.. autosummary::
-   :toctree: generated/
-
-   SmarterCorsMiddleware
-
-Dependencies
-============
-
-- ``django-cors-headers``
-- Django
-- Django Waffle
+The middleware supports both sync and async mode. All requests share one instance, so it doesn't store any request
+state.
 """
 
 from __future__ import annotations
@@ -68,21 +44,11 @@ else:
 
 class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
     """
-    CORS middleware that applies ``django-cors-headers`` only while ``ENABLE_MIDDLEWARE_CORS`` is on.
-
-    **Design rules:**
-
-    - no shared request state on self
-    - no coroutine guessing in core logic
-    - one class for sync and async mode
-
-    The allowed origins come from the ``CORS_*`` Django settings, through
-    :class:`corsheaders.middleware.CorsMiddleware`. An amnesty path, e.g. a health check, skips the
-    middleware too.
+    Add CORS headers to responses if the ``ENABLE_MIDDLEWARE_CORS`` switch is active.
 
     **Example**
 
-    To enable this middleware, add it to your Django project's middleware settings::
+    Add it to the ``MIDDLEWARE`` setting::
 
         MIDDLEWARE = [
             ...
@@ -96,9 +62,9 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
 
     def __init__(self, get_response):
         """
-        Initialize ``django-cors-headers``, and detect whether the next handler is async.
+        Initialize the middleware, and determine whether it runs in async mode.
 
-        :param get_response: The next handler in the middleware chain.
+        :param get_response: The next middleware or the view.
         """
         super().__init__(get_response)
 
@@ -110,22 +76,17 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
 
     @cached_property
     def formatted_class_name(self) -> str:
-        """Return the formatted class name for logging purposes.
-
-        It names the instance, not a request.
-        """
+        """The formatted name of the class for log messages, including the id of the instance."""
         class_name = f"{__name__}.{SmarterCorsMiddleware.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Add CORS headers to a sync response, or hand the request to :meth:`__acall__` in async mode.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        An amnesty path, or a request while ``ENABLE_MIDDLEWARE_CORS`` is off, gets the next
-        handler's response unchanged.
-
-        :param request: The incoming request.
-        :returns: The response (a coroutine in async mode).
+        :param request: The HTTP request.
+        :returns: The response, or a coroutine in async mode. CORS headers aren't added if the path is exempt or the
+            switch is inactive.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -140,13 +101,10 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Add CORS headers to an async response.
+        Process a request in async mode.
 
-        As in :meth:`__call__`, an amnesty path, or a request while ``ENABLE_MIDDLEWARE_CORS`` is off, gets the next
-        handler's response unchanged.
-
-        :param request: The incoming request.
-        :returns: The response.
+        :param request: The HTTP request.
+        :returns: The response. CORS headers aren't added if the path is exempt or the switch is inactive.
         """
         skipped = self.deserves_amnesty(request.path)
         if not skipped:

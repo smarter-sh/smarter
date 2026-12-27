@@ -1,28 +1,32 @@
 """
-The one cache of tool call results.
+The cache of the results of LLM tool calls.
 
-An LLM's tool call is answered by an MCP server, an Extension or the public tools of the
-platform's own MCPServer, and each caches the results it can with :func:`cached_tool_call`, so that the same
-call, from any LLMClient or conversation, is answered without running the tool again. The
-rules live here, once:
+A tool call is executed by an MCP server, an Extension, or the public tools of the platform's own MCPServer. All of them
+cache their results with :func:`cached_tool_call`, so that an identical call, from any LLMClient or conversation, is
+answered without executing the tool again:
 
-- The key is the caller's ``namespace``, its ``key`` (plain values that identify the tool and
-  everything else that can change its result), and the call's arguments, as canonical JSON.
-- A result is JSON (:data:`ToolCall`), so that it can be stored, and shared by every caller.
-- An error is never stored, whether the call raises it or returns it. A returned error is
-  recognized by the call's ``is_error`` check, :func:`is_error_result` by default.
-- A ``timeout`` of 0 or less runs the call without the cache.
-- The result says whether it came from the cache, for the caller's signals and logs.
-
-Each caller decides what may be cached at all: a tool that may change something, or whose
-result depends on who calls it, is called with a timeout of 0.
-
-**Example usage**::
+.. code-block:: python
 
     result = cached_tool_call(
-        "mcpclient", (mcpclient.pk, mcpclient.fingerprint, "tool", "search"), {"query": "dns"}, 3600, run
+        namespace="mcpclient",
+        key=(mcpclient.pk, mcpclient.fingerprint, "tool", "search"),
+        arguments={"query": "dns"},
+        timeout=3600,
+        call=run,
     )
-    result.value, result.cached
+    result.value   # the tool's result
+    result.cached  # True if it was read from the cache
+
+**Rules**
+
+- The cache key consists of the namespace, the key and the call's arguments. The key must therefore include everything
+  else that can affect the result.
+- Results are JSON, so that they can be stored and shared.
+- Errors are never cached, whether the call raises them or returns them.
+- With a timeout of 0 or less, the tool is always executed.
+
+The caller decides what may be cached. A tool that modifies data, or whose result depends on the user, must be called
+with a timeout of 0.
 """
 
 from dataclasses import dataclass
@@ -36,37 +40,33 @@ from smarter.lib import json, logging
 logger = logging.getSmarterLogger(__name__)
 
 ERROR_TEXT_PREFIX = "Error:"
-"""How a tool's result that is text begins when it is an error, e.g. an MCP tool's."""
+"""The prefix that identifies a text result as an error, e.g. in the result of an MCP tool."""
 
 ERROR_KEY = "error"
-"""The key of a tool's result that is a JSON object when it is an error, e.g. an Extension tool's or a budget refusal."""
+"""The key that identifies a JSON object as an error, e.g. in the result of an Extension's tool."""
 
 ToolCall = Callable[[], JsonValue]
 """
-A tool call, ready to run: it takes no arguments, and returns the tool's result as JSON.
+A function without parameters that executes a tool call, and returns the result as JSON.
 
-It reports an error by raising, or by returning a result that its ``is_error`` check
-recognizes. Either way, the error is returned to the LLM and never cached.
+It reports an error by raising an exception, or by returning a result that the ``is_error`` function of
+:func:`cached_tool_call` recognizes.
 """
 
 ToolCallErrorCheck = Callable[[JsonValue], bool]
-"""
-Whether a tool's result is an error.
-
-See :func:`is_error_result`.
-"""
+"""A function that returns whether the result of a tool call is an error, e.g. :func:`is_error_result`."""
 
 ToolCallKeyPart = Union[str, int, float, bool, None]
-"""A plain value that identifies a tool call, e.g. an id, a version or a tool's name."""
+"""The type of each element of a tool call's key, e.g. an id, a version or the name of a tool."""
 
 
 @dataclass(frozen=True)
 class CachedToolResult:
     """
-    The result of a tool call.
+    The result of a tool call, and its origin.
 
-    :param value: The tool's result.
-    :param cached: True if the result came from the cache, without running the tool.
+    :param value: The result.
+    :param cached: True if the result was read from the cache, and False if the tool was executed.
     """
 
     value: JsonValue
@@ -74,7 +74,7 @@ class CachedToolResult:
 
 
 class _ErrorResult(Exception):
-    """Raised inside the cached function for a result that is an error, so that it is not stored."""
+    """Raised by the cached function when a tool returns an error, which prevents the result from being cached."""
 
     def __init__(self, value: JsonValue):
         super().__init__("the tool returned an error")
@@ -83,11 +83,11 @@ class _ErrorResult(Exception):
 
 def is_error_result(value: JsonValue) -> bool:
     """
-    Return whether a tool's result is an error, by the conventions that Smarter's tools follow.
+    Return whether the result of a tool call is an error, according to the conventions of Smarter's tools.
 
-    :param value: The tool's result.
-    :returns: True for text that begins with :data:`ERROR_TEXT_PREFIX`, a JSON object with an
-        :data:`ERROR_KEY`, or that object serialized as text.
+    :param value: The result.
+    :returns: True for text that starts with :data:`ERROR_TEXT_PREFIX`, and for a JSON object that contains
+        :data:`ERROR_KEY`, including one that is serialized as text.
     """
     if isinstance(value, dict):
         return ERROR_KEY in value
@@ -108,10 +108,11 @@ def is_error_result(value: JsonValue) -> bool:
 
 def canonical_arguments(arguments: Union[BaseModel, JsonValue]) -> str:
     """
-    Return a tool call's arguments in the form that is part of its cache key.
+    Serialize the arguments of a tool call for the cache key, so that equal arguments always produce the same text.
 
-    :param arguments: Validated arguments, as a Pydantic model, or the LLM's JSON arguments.
-    :returns: A model's JSON, in the order of its fields, or the JSON with its keys sorted.
+    :param arguments: The arguments, as a validated Pydantic model or as JSON.
+    :returns: The arguments as JSON text. The keys of a JSON object are sorted. Those of a model are in the order of its
+        fields.
     """
     if isinstance(arguments, BaseModel):
         return arguments.model_dump_json()
@@ -127,17 +128,17 @@ def cached_tool_call(
     is_error: ToolCallErrorCheck = is_error_result,
 ) -> CachedToolResult:
     """
-    Return a tool call's result, cached for ``timeout`` seconds, unless it is an error.
+    Return the result of a tool call from the cache, or execute the call and cache its result.
 
-    :param namespace: The kind of tool, e.g. ``mcpclient``, so that two kinds never share a key.
-    :param key: Plain values that identify the tool, and everything else that can change its
-        result, e.g. an MCPClient's id and fingerprint, and the tool's name.
-    :param arguments: The call's arguments.
-    :param timeout: Seconds to cache the result. 0 or less runs the call without the cache.
-    :param call: Runs the tool, and returns its result. See :data:`ToolCall`.
-    :param is_error: Whether a result is an error, which is returned but not cached.
-    :returns: The result, and whether it came from the cache.
-    :raises Exception: Whatever ``call`` raises, which is not cached either.
+    :param namespace: The type of tool, e.g. ``mcpclient``, which separates the keys of different types.
+    :param key: The values that identify the tool, and everything else that can affect its result, e.g. the id and
+        fingerprint of an MCPClient and the name of the tool.
+    :param arguments: The arguments of the call.
+    :param timeout: The time to cache the result, in seconds. With 0 or less, the cache is not used.
+    :param call: Executes the tool call. It is called only if the result isn't cached.
+    :param is_error: Returns whether a result is an error. An error is returned to the caller but not cached.
+    :returns: The result, and whether it was read from the cache.
+    :raises Exception: Any exception that ``call`` raises.
     """
     if timeout <= 0:
         return CachedToolResult(value=call(), cached=False)
@@ -157,7 +158,7 @@ def cached_tool_call(
         value = call()
 
         if is_error(value):
-            # raised, rather than returned, so that @cache_results stores nothing.
+            # raise instead of return, so that @cache_results doesn't store the error.
             raise _ErrorResult(value)
         return value
 

@@ -1,51 +1,43 @@
 """
-The capabilities of every OpenAI chat model that Smarter offers: :data:`OPENAI_MODEL_CAPABILITIES`.
+The capabilities of OpenAI's chat models.
 
-Each model in ``VALID_CHAT_COMPLETION_MODELS`` has an entry here, as a live survey of the api found it on
-2026-11-08, and a test fails until a new model is added. Models of one family behave alike, so the table names a
-handful of profiles, e.g. :data:`LEGACY` for gpt-4o and gpt-4.1 (no reasoning, and everything else goes) or
-:data:`NEEDS_NONE` for gpt-5.6 and gpt-6 (tools and a temperature only with reasoning_effort 'none'), and maps
-each dated and undated model name to its profile. A model whose rules change gets a new profile, rather than an
-edit to one that other models share.
+Models with the same capabilities share a profile, such as :data:`LEGACY`. If the capabilities of a single model change,
+assign it another profile instead of modifying the shared one.
 
-The table is read in three places: by :func:`~.settings_errors.llmclient_settings_errors`, which refuses an
-LLMClient whose settings its model can never honor; by :mod:`smarter.lib.openai.model_quirks`, whose model sets
-start from it; and by the vendor tests, ``smarter/apps/backoffice/provider/tests/test_vendor_quirks.py`` against a simulator
-of the vendor built from the table, and ``test_vendor_quirks_live.py``, tagged ``vendor``, against the real api,
-which fails when a model no longer behaves as the table says.
-
-:data:`TOOLS_MODEL_SUGGESTION` and :data:`TOOLS_WITH_REASONING_MODEL_SUGGESTION` are the models that error messages
-suggest in place of one that can't do what an LLMClient asks of it. They are here, beside the table, so that a
-suggestion is always a model that the table says can do it.
+The entries were determined by a survey of the api on 2026-11-08, and are verified by the live vendor tests.
 """
 
 from .capabilities import OpenAIModelCapabilities
 
 TOOLS_MODEL_SUGGESTION = "gpt-6-luna"
-"""A model that can use function tools in /v1/chat/completions, which messages suggest in place of one that can't."""
+"""A model with support for function tools, which error messages recommend."""
 
 TOOLS_WITH_REASONING_MODEL_SUGGESTION = "gpt-5.2"
-"""A reasoning model that uses function tools in /v1/chat/completions at any reasoning effort, which messages suggest."""
+"""A model with support for function tools at every reasoning effort, which error messages recommend."""
 
 ALL_EFFORTS = ("none", "low", "medium", "high", "xhigh")
 NO_NONE_EFFORTS = ("low", "medium", "high", "xhigh")
 
 
 LEGACY = OpenAIModelCapabilities(reasoning_efforts=(), max_tokens=True, temperature="any", tools="any")
-"""Gpt-4o and gpt-4.1: no reasoning, everything else goes."""
+"""The capabilities of gpt-4o and gpt-4.1: any temperature and tools, but no reasoning."""
 
 CHAT_LATEST = OpenAIModelCapabilities(
     reasoning_efforts=("medium",), max_tokens=False, temperature="default_only", tools="any"
 )
-"""Chat-latest: reasoning at medium only, and its default temperature only."""
+"""The capabilities of chat-latest: tools, medium reasoning effort, and only the default temperature."""
 
 SEARCH = OpenAIModelCapabilities(reasoning_efforts=(), max_tokens=True, temperature="rejected", tools="rejected")
-"""Gpt-5-search-api: no temperature, no tools, no reasoning_effort."""
+"""The capabilities of gpt-5-search-api: no reasoning, temperature or tools."""
 
 GPT_5_2 = OpenAIModelCapabilities(
     reasoning_efforts=ALL_EFFORTS, max_tokens=False, temperature="default_only_with_effort", tools="any"
 )
-"""Gpt-5.2: tools at any effort, and a temperature unless it reasons at an explicit effort."""
+"""
+The capabilities of gpt-5.2: tools at every reasoning effort.
+
+Only the default temperature is supported with an explicit reasoning_effort other than 'none'.
+"""
 
 GPT_5_4 = OpenAIModelCapabilities(
     reasoning_efforts=ALL_EFFORTS,
@@ -53,7 +45,11 @@ GPT_5_4 = OpenAIModelCapabilities(
     temperature="default_only_with_effort",
     tools="no_explicit_effort",
 )
-"""Gpt-5.4: tools at the default effort or 'none'."""
+"""
+The capabilities of gpt-5.4: tools only at the default reasoning effort or 'none'.
+
+Only the default temperature is supported with an explicit reasoning_effort other than 'none'.
+"""
 
 GPT_5_5 = OpenAIModelCapabilities(
     reasoning_efforts=ALL_EFFORTS,
@@ -61,7 +57,11 @@ GPT_5_5 = OpenAIModelCapabilities(
     temperature="default_only_unless_none",
     tools="no_explicit_effort",
 )
-"""Gpt-5.5: tools at the default effort or 'none', and a temperature only with 'none'."""
+"""
+The capabilities of gpt-5.5: tools only at the default reasoning effort or 'none'.
+
+Temperatures other than the default are supported only with a reasoning_effort of 'none'.
+"""
 
 NEEDS_NONE = OpenAIModelCapabilities(
     reasoning_efforts=ALL_EFFORTS,
@@ -69,7 +69,11 @@ NEEDS_NONE = OpenAIModelCapabilities(
     temperature="default_only_unless_none",
     tools="effort_none_only",
 )
-"""Gpt-5.6 and gpt-6: tools and a temperature only with reasoning_effort 'none'."""
+"""
+The capabilities of gpt-5.6 and gpt-6: tools only with a reasoning_effort of 'none'.
+
+Temperatures other than the default are also supported only with that effort.
+"""
 
 NO_NONE = OpenAIModelCapabilities(
     reasoning_efforts=NO_NONE_EFFORTS,
@@ -77,7 +81,11 @@ NO_NONE = OpenAIModelCapabilities(
     temperature="default_only_unless_none",
     tools="effort_none_only",
 )
-"""Gpt-6-astra and gpt-6.1-sol: tools only with 'none', which they don't support, so never, and the default temperature only."""
+"""
+The capabilities of gpt-6-astra and gpt-6.1-sol: neither tools nor temperatures other than the default.
+
+Both would require a reasoning_effort of 'none', which these models don't support.
+"""
 
 OPENAI_MODEL_CAPABILITIES: dict[str, OpenAIModelCapabilities] = {
     "chat-latest": CHAT_LATEST,
@@ -108,7 +116,7 @@ OPENAI_MODEL_CAPABILITIES: dict[str, OpenAIModelCapabilities] = {
     "gpt-6-sol": NEEDS_NONE,
     "gpt-6.1-sol": NO_NONE,
 }
-"""The capabilities of every model in ``VALID_CHAT_COMPLETION_MODELS``."""
+"""The capabilities of each model in ``VALID_CHAT_COMPLETION_MODELS``."""
 
 
 __all__ = [

@@ -1,4 +1,4 @@
-"""Django ORM base models."""
+"""The abstract base model of Smarter's Django models, and utilities for model instances."""
 
 from .timestamped_model import TimestampedModel
 from .utils import (

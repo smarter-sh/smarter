@@ -1,19 +1,8 @@
 """
-Read the vendor's error responses: what a model rejected, so that the caller can learn it.
+Determine from an error response of the chat completions api which parameter a model rejected.
 
-When a model rejects a request, the caller retries without what it rejected, and adds the model to the set of
-:mod:`.known_models` that says so, so that the next request to it is right the first time. These functions tell the
-caller which it was, from an ``openai.APIStatusError``:
-
-- :func:`rejected_parameter`: the parameter that was rejected, e.g. ``temperature``, from the error's ``param``, or,
-  when the vendor leaves that out, from its message;
-- :func:`supported_reasoning_efforts`: the reasoning_effort values that the model accepts, which the vendor lists
-  when it rejects one, or an empty tuple for a model that doesn't reason;
-- :func:`rejects_tools_at_reasoning_effort`: whether the model rejected the request's tools because of its
-  reasoning effort, which is fixed by setting reasoning_effort to 'none', not by removing the tools.
-
-:func:`error_message` returns the text that the others read: the message of the response's error object, which is
-the vendor's own wording, or else the exception's. Every message that they look for is in :mod:`~smarter.lib.openai.model_quirks.const`.
+The caller uses this information to retry the request without the parameter, and to add the model to the corresponding
+set in :mod:`.known_models`.
 """
 
 from typing import Optional
@@ -34,12 +23,10 @@ from .const import (
 
 def error_message(error: openai.APIStatusError) -> str:
     """
-    The message of an LLM provider's error response.
+    Return the message of an error response.
 
-    :param error: The provider's error response.
-    :type error: openai.APIStatusError
-    :returns: The message of the response's error object, or else the exception's own message.
-    :rtype: str
+    :param error: The error response.
+    :returns: The message of the error object in the response body, or, if there is none, that of the exception.
     """
     body = getattr(error, "body", None)
     if isinstance(body, dict):
@@ -51,13 +38,11 @@ def error_message(error: openai.APIStatusError) -> str:
 
 def supported_reasoning_efforts(error: openai.APIStatusError) -> Optional[tuple[str, ...]]:
     """
-    The reasoning efforts that a model supports, from the vendor's rejection of the request's reasoning_effort.
+    Return the values of reasoning_effort that a model supports, according to an error response.
 
-    :param error: The provider's error response.
-    :type error: openai.APIStatusError
-    :returns: The supported values, an empty tuple when the model doesn't reason, or None when the error
-        is not about the value of reasoning_effort, e.g. because the model rejects tools at that effort.
-    :rtype: Optional[tuple[str, ...]]
+    :param error: The error response.
+    :returns: The supported values, or an empty tuple if the model rejects the parameter. None if the error doesn't
+        concern the value of reasoning_effort.
     """
     message = error_message(error)
     if UNRECOGNIZED_REASONING_EFFORT_MESSAGE in message:
@@ -74,12 +59,12 @@ def supported_reasoning_efforts(error: openai.APIStatusError) -> Optional[tuple[
 
 def rejects_tools_at_reasoning_effort(error: openai.APIStatusError) -> bool:
     """
-    Whether the vendor rejected a request's function tools because of its reasoning effort.
+    Return whether a model rejected the tools of a request because of its reasoning effort.
 
-    :param error: The provider's error response.
-    :type error: openai.APIStatusError
+    Such a request succeeds with a reasoning_effort of 'none'.
+
+    :param error: The error response.
     :returns: True for e.g. "Function tools with reasoning_effort are not supported for gpt-6-luna".
-    :rtype: bool
     """
     message = error_message(error)
     rejected = TOOLS_REQUIRE_NO_REASONING_MESSAGE in message
@@ -88,17 +73,13 @@ def rejects_tools_at_reasoning_effort(error: openai.APIStatusError) -> bool:
 
 def rejected_parameter(error: openai.APIStatusError) -> Optional[str]:
     """
-    The request parameter that an LLM provider's error response rejected, if it names one.
+    Return the name of the request parameter that a model rejected.
 
-    OpenAI names it as the error's ``param`` for most rejections, e.g. an unsupported temperature
-    value. Some rejections only name it in the message, with no param, e.g. the search models'
-    "Model incompatible request argument supplied: temperature", and their 404 for a request with
-    tools, "tools is not supported in this model".
+    Most errors identify it in ``param``. Others mention it only in the message, e.g. "Model incompatible request
+    argument supplied: temperature" and "tools is not supported in this model".
 
-    :param error: The provider's error response.
-    :type error: openai.APIStatusError
-    :returns: The rejected parameter, e.g. ``temperature``, or None if the error names none.
-    :rtype: Optional[str]
+    :param error: The error response.
+    :returns: The name of the parameter, e.g. ``temperature``, or None if the error doesn't identify one.
     """
     param = getattr(error, "param", None)
     if param:

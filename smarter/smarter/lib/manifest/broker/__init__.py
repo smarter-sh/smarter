@@ -1,7 +1,7 @@
 """
-The errors and results of SAM manifest brokers.
+The exceptions of the SAM brokers.
 
-The abstract broker itself is :class:`smarter.apps.core.manifest.broker.AbstractBroker`.
+The base class of the brokers is :class:`smarter.apps.core.manifest.broker.AbstractBroker`.
 """
 
 from .error_classes import (

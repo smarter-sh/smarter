@@ -1,7 +1,7 @@
 """
-What every usage report's contract shares: its base model, and the types of its query and scope.
+The base model and common types of the usage reports' api contracts.
 
-It imports nothing of Django, so that a contract can be exported, and its JSON Schema generated, from it alone.
+The module doesn't depend on Django, so that the JSON Schemas can be generated without it.
 """
 
 from typing import Literal
@@ -12,20 +12,25 @@ from pydantic.alias_generators import to_camel
 from smarter.lib.typing import SmarterDictType
 
 Granularity = Literal["day", "week", "month", "year"]
-"""The length of a report's periods.
+"""
+The length of the periods of a report.
 
-A week starts on Monday.
+Weeks begin on Monday.
 """
 
 NO_API_KEY = "none"
-"""The apiKey filter of the requests that no Smarter API key sent, e.g. from the web console."""
+"""The value of the ``apiKey`` filter that selects requests without a Smarter API key, e.g. from the web console."""
 
 UsageScope = Literal["all", "account", "own"]
-"""Whose records a user may see: everyone's (a superuser), their account's (an account administrator), or their own."""
+"""
+The records that a user may view.
+
+``all`` applies to superusers, ``account`` to administrators of an account, and ``own`` to all other users.
+"""
 
 
 class UsageReportModel(BaseModel):
-    """The base class of a usage report contract's models: camelCase JSON, and no fields that a model doesn't define."""
+    """Base model of the usage reports' contracts, with camelCase keys and without additional fields."""
 
     model_config = ConfigDict(
         extra="forbid",
@@ -39,7 +44,7 @@ class UsageReportModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """Return the model as the JSON data of an api response."""
         return self.model_dump(mode="json")
 
 

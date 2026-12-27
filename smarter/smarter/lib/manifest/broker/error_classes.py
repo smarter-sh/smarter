@@ -1,11 +1,9 @@
 """
-The errors that Smarter API Manifest brokers raise.
+The exceptions that SAM brokers raise.
 
-Each error names the resource kind (``thing``) and the cli command that failed, and its
-:attr:`~SAMBrokerError.get_formatted_err_message` reads, e.g.,
-``Smarter API Plugin manifest broker: describe() not implemented error.  <message>``.
-The cli api returns the error's class name, so that a client can tell, e.g., a missing
-resource from one that is not ready.
+The message of each exception includes the kind of resource and the cli command, e.g.
+``Smarter API Plugin manifest broker: describe() not implemented error.``. The cli api returns the class name of the
+exception, by which clients can distinguish the errors.
 """
 
 from typing import ClassVar, Optional, Union
@@ -17,16 +15,16 @@ from smarter.lib.manifest.exceptions import SAMException
 
 class SAMBrokerError(SAMException):
     """
-    Base class for all SAMBroker errors.
+    Base exception of the SAM brokers.
 
-    :param message: What went wrong.
-    :param thing: The resource kind, e.g. ``Plugin``.
-    :param command: The cli command that failed, e.g. ``describe``.
+    :param message: The description of the error.
+    :param thing: The kind of resource, e.g. ``Plugin``.
+    :param command: The cli command, e.g. ``describe``.
     :param stack_trace: The stack trace, if any.
     """
 
     error_label: ClassVar[str] = "unidentified error"
-    """The kind of error, in :attr:`get_formatted_err_message`, e.g. ``not found error``."""
+    """The type of error, which is part of :attr:`get_formatted_err_message`."""
 
     thing: Optional[Union[SmarterJournalThings, str]] = None
     command: Optional[SmarterJournalCliCommands] = None
@@ -46,7 +44,7 @@ class SAMBrokerError(SAMException):
 
     @property
     def get_formatted_err_message(self) -> str:
-        """The error message: the thing, the command, the :attr:`error_label`, then the message, if any."""
+        """The complete error message: kind, command, :attr:`error_label` and description."""
         msg = f"Smarter API {self.thing} manifest broker: {self.command}() {self.error_label}."
         if self.message:
             msg += "  " + self.message
@@ -54,43 +52,43 @@ class SAMBrokerError(SAMException):
 
 
 class SAMBrokerReadOnlyError(SAMBrokerError):
-    """Error for read-only broker operations."""
+    """Raised if a command would modify a read-only resource."""
 
     error_label: ClassVar[str] = "read-only error"
 
 
 class SAMBrokerNotImplementedError(SAMBrokerError):
-    """Error for a broker command that the resource's broker does not implement."""
+    """Raised if the broker doesn't implement the command."""
 
     error_label: ClassVar[str] = "not implemented error"
 
 
 class SAMBrokerNotReadyError(SAMBrokerError):
-    """Error for broker operations on resources that are not ready."""
+    """Raised if the resource, or the broker itself, isn't ready for the command."""
 
     error_label: ClassVar[str] = "not ready error"
 
 
 class SAMBrokerNotFoundError(SAMBrokerError):
-    """Error for broker operations on resources that are not found."""
+    """Raised if the resource doesn't exist."""
 
     error_label: ClassVar[str] = "not found error"
 
 
 class SAMBrokerDependenciesError(SAMBrokerError):
-    """Error for deleting a resource that other resources depend on."""
+    """Raised if a resource can't be deleted because other resources depend on it."""
 
     error_label: ClassVar[str] = "dependency error"
 
 
 class SAMBrokerPermissionError(SAMBrokerError):
-    """Error for a broker command that the user isn't allowed to run, e.g. one that only an account's administrators may run."""
+    """Raised if the user doesn't have permission to execute the command."""
 
     error_label: ClassVar[str] = "permission error"
 
 
 class SAMBrokerInternalError(SAMBrokerError):
-    """Error for broker operations that result in an internal error, such as trying to create a resource that already exists."""
+    """Raised if the command fails because of an internal error."""
 
     error_label: ClassVar[str] = "internal error"
 

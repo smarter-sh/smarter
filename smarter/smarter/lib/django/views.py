@@ -1,4 +1,4 @@
-"""Django template and view helper functions."""
+"""Base classes for template views, and utilities for views."""
 
 import re
 from collections.abc import Callable
@@ -24,9 +24,9 @@ from . import waffle
 # pylint: disable=W0613
 def should_log(level: int) -> bool:
     """
-    Check if logging should be done based on the waffle switch.
+    Return whether messages of this module are logged.
 
-    :param level: The log level of the message. It is ignored: the switch turns every level on or off.
+    :param level: The log level of the message, which is ignored.
     :returns: True if the ``VIEW_LOGGING`` waffle switch is active.
     """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.VIEW_LOGGING)
@@ -35,16 +35,16 @@ def should_log(level: int) -> bool:
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
-"""Matches an html comment, for :meth:`SmarterView.remove_comments`."""
+"""Matches a single-line HTML comment."""
 
 cache_prefix = f"{__name__}.smarter_cache_page_by_user"
 
 
 def redirect_and_expire_cache(path: str = "/") -> HttpResponseRedirect:
     """
-    Redirect to the given path, with headers that tell browsers and proxies not to cache the redirect.
+    Return a redirect that browsers and proxies must not cache.
 
-    :param path: The path to redirect to.
+    :param path: The path to which the client is redirected.
     :returns: The redirect response.
     """
     response = redirect(path)
@@ -56,14 +56,11 @@ def redirect_and_expire_cache(path: str = "/") -> HttpResponseRedirect:
 
 def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
     """
-    Decorator to cache a view's response based on the authenticated user.
+    Cache the response of a view separately for each user.
 
-    This decorator applies Django's ``cache_page`` decorator with a cache key
-    that is unique to each user. Authenticated users will have their
-    responses cached separately, while anonymous users will share a single
-    cache entry. Caching is skipped unless the ``ENABLE_SMARTER_PAGE_CACHING``
-    waffle switch is active. The decorated view has an ``invalidate(request)``
-    function that deletes the request's cache entry.
+    This decorator applies Django's ``cache_page`` with a key prefix that contains the id of the user. All anonymous
+    users share the same entry. Responses are cached only if the ``ENABLE_SMARTER_PAGE_CACHING`` waffle switch is
+    active.
 
     Example:
 
@@ -73,8 +70,8 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
         class MyView(SmarterAuthenticatedWebView):
             ...
 
-    :param timeout: The cache timeout in seconds.
-    :returns: A decorator that can be applied to a Django view function or method.
+    :param timeout: The cache timeout, in seconds.
+    :returns: A decorator for view functions.
     """
 
     def decorator(view_func):
@@ -118,20 +115,10 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
 # ------------------------------------------------------------------------------
 class SmarterView(View):
     """
-    The foundational base view for all Smarter platform views.
+    The base class of Smarter's template views.
 
-    This class serves as the root for every view within the Smarter application, providing a
-    unified interface and shared functionality for web, XML, and text-based views.
-
-    All other view classes in the platform are designed to extend this base, inheriting its
-    core logic and conventions. This approach centralizes common behaviors, such as context management,
-    template rendering, HTML minification, and logging, enabling maintainable and scalable
-    development across the platform.
-
-    The ``SmarterView`` class is intended to be subclassed, allowing developers to build
-    specialized views while leveraging the robust foundation it provides. It encapsulates
-    essential mechanisms for error handling, template processing, and integration with platform-wide
-    configuration, making it the cornerstone of the Smarter view architecture.
+    It renders templates, and removes comments and unnecessary whitespace from the result. Subclasses set
+    ``template_path`` and ``context``.
     """
 
     _ready: bool = False
@@ -141,9 +128,9 @@ class SmarterView(View):
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        The formatted name of the class for log messages, including the id of the instance.
 
-        :returns: The dotted name of this view class and its instance id, formatted for logs.
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{SmarterView.__name__}[{id(self)}]"
         return logging.SmarterFormattedText.text(class_name)
@@ -151,9 +138,7 @@ class SmarterView(View):
     @property
     def ready(self) -> bool:
         """
-        Return True if the view is ready to handle requests, False otherwise.
-
-        This can be used to check if the necessary context or data is available before processing a request.
+        Whether the view is ready to process requests.
 
         :returns: True if the view is ready.
         """
@@ -161,22 +146,22 @@ class SmarterView(View):
 
     def remove_comments(self, html: str) -> str:
         """
-        Remove HTML comments from an html string.
+        Remove single-line comments from HTML.
 
-        :param html: The HTML string from which to remove comments.
-        :returns: The HTML string without comments.
+        :param html: The HTML.
+        :returns: The HTML without comments.
         """
         return HTML_COMMENT_PATTERN.sub("", html)
 
     def minify_html(self, html: str) -> str:
         """
-        Minify an html string, by removing the whitespace between tags.
+        Remove the whitespace between the tags of an HTML document.
 
-        It is one regular expression, not a parse: :class:`~smarter.lib.django.middleware.html_minify.HTMLMinifyMiddleware`
-        parses every html response anyway.
+        The document isn't parsed. :class:`~smarter.lib.django.middleware.html_minify.HTMLMinifyMiddleware` removes any
+        remaining comments.
 
-        :param html: The HTML string to minify.
-        :returns: The minified HTML string.
+        :param html: The HTML.
+        :returns: The minified HTML.
         """
         minified_html = strip_spaces_between_tags(html)
         return minified_html
@@ -185,12 +170,12 @@ class SmarterView(View):
         self, request: HttpRequest, template_path: str, context: Optional[SmarterDictType] = None
     ) -> Union[str, HttpResponse]:
         """
-        Render a template as a string, with comments removed and minified.
+        Render a template, and remove comments and whitespace between tags.
 
-        :param request: The HTTP request object.
-        :param template_path: The path to the template to render.
-        :param context: The context to use for rendering the template, or the view's context if None or empty.
-        :returns: The rendered, cleaned HTML string, or a 500 response if the template could not be rendered.
+        :param request: The HTTP request.
+        :param template_path: The path of the template.
+        :param context: The template context. Defaults to the context of the view.
+        :returns: The HTML, or a ``500`` response if the template can't be rendered.
         """
         context = context or self.context
         response = None
@@ -214,37 +199,37 @@ class SmarterView(View):
 
 
 class SmarterWebXmlView(SmarterView):
-    """Base view for smarter xml web views."""
+    """The base class of views that render an XML template."""
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """
-        Render ``template_path`` with the view's context.
+        Render the template of the view.
 
-        :param request: The request.
-        :returns: The rendered response.
+        :param request: The HTTP request.
+        :returns: The response.
         """
         return render(request=request, template_name=self.template_path, context=self.context)
 
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        The formatted name of the class for log messages, including the id of the instance.
 
-        :returns: The dotted name of this view class and its instance id, formatted for logs.
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{SmarterWebXmlView.__name__}[{id(self)}]"
         return logging.SmarterFormattedText.text(class_name)
 
 
 class SmarterWebTxtView(SmarterView):
-    """Base view for smarter text web views."""
+    """The base class of views that render a plain text template."""
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """
-        Render ``template_path`` without comments and minified, as ``text/plain``.
+        Render the template of the view as ``text/plain``.
 
-        :param request: The request.
-        :returns: The text response, or a 500 response if rendering failed.
+        :param request: The HTTP request.
+        :returns: The response, or a ``500`` response if the template can't be rendered.
         """
         minified_html = self.render_clean_html(request, template_path=self.template_path, context=self.context)
         if isinstance(minified_html, HttpResponse):
@@ -254,9 +239,9 @@ class SmarterWebTxtView(SmarterView):
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        The formatted name of the class for log messages, including the id of the instance.
 
-        :returns: The dotted name of this view class and its instance id, formatted for logs.
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{SmarterWebTxtView.__name__}[{id(self)}]"
         return logging.SmarterFormattedText.text(class_name)
@@ -264,17 +249,17 @@ class SmarterWebTxtView(SmarterView):
 
 class SmarterWebHtmlView(SmarterView):
     """
-    Base view for smarter web views.
+    The base class of views that render an HTML template.
 
-    Includes helpers for rendering, minifying and stripping out developer comments.
+    Comments and whitespace between tags are removed from the output.
     """
 
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        The formatted name of the class for log messages, including the id of the instance.
 
-        :returns: The dotted name of this view class and its instance id, formatted for logs.
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{SmarterWebHtmlView.__name__}[{id(self)}]"
         return logging.SmarterFormattedText.text(class_name)
@@ -289,15 +274,14 @@ class SmarterWebHtmlView(SmarterView):
         **kwargs,
     ) -> HttpResponse:
         """
-        Render a template and return an HttpResponse with comments removed.
+        Render a template with :meth:`render_clean_html`, and return it as an HTML response.
 
-        :param request: The HTTP request object.
-        :param template_path: The path to the template to render.
+        :param request: The HTTP request.
+        :param template_path: The path of the template.
         :param args: Ignored.
-        :param context: The context to use for rendering the template.
+        :param context: The template context. Defaults to the context of the view.
         :param kwargs: Ignored.
-        :returns: An HttpResponse with the cleaned HTML content, or the error response of
-            :meth:`render_clean_html` if the template could not be rendered.
+        :returns: The response, or a ``500`` response if the template can't be rendered.
         """
         minified_html = self.render_clean_html(request, template_path, context)
         if isinstance(minified_html, HttpResponse):
@@ -307,16 +291,13 @@ class SmarterWebHtmlView(SmarterView):
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        Handle GET requests and return a cleaned HttpResponse.
+        Render the template of the view.
 
-        A view without a template, e.g. a JSON api that only answers POST, has nothing to render, so
-        a GET receives 405 Method Not Allowed instead of a 500 (issue #963).
-
-        :param request: The HTTP request object.
-        :param args: Passed to :meth:`clean_http_response`.
-        :param kwargs: Passed to :meth:`clean_http_response`.
-        :returns: An HttpResponse with the cleaned HTML content, or a 405 response when the view
-            has no template.
+        :param request: The HTTP request.
+        :param args: Additional positional arguments for :meth:`clean_http_response`.
+        :param kwargs: Additional keyword arguments for :meth:`clean_http_response`.
+        :returns: The response, or ``405 Method Not Allowed`` if the view has no template, e.g. an API that supports
+            only ``POST``.
         """
         if not self.template_path:
             return self.get_not_allowed(request, *args, **kwargs)
@@ -324,15 +305,15 @@ class SmarterWebHtmlView(SmarterView):
 
     def get_not_allowed(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        Answer a GET to a view that has no template with 405 Method Not Allowed.
+        Return a ``405 Method Not Allowed`` response for a view without a template.
 
-        Django's own :meth:`http_method_not_allowed` never runs for these views, because this class
-        defines :meth:`get`. Its ``Allow`` header would list GET and HEAD, so they are removed.
+        Since this class defines :meth:`get`, Django considers the ``GET`` and ``HEAD`` methods to be supported. They
+        are therefore removed from the ``Allow`` header.
 
-        :param request: The HTTP request object.
-        :param args: Passed to :meth:`http_method_not_allowed`.
-        :param kwargs: Passed to :meth:`http_method_not_allowed`.
-        :returns: A 405 response whose ``Allow`` header lists the methods that the view handles.
+        :param request: The HTTP request.
+        :param args: Additional positional arguments for :meth:`http_method_not_allowed`.
+        :param kwargs: Additional keyword arguments for :meth:`http_method_not_allowed`.
+        :returns: The response, whose ``Allow`` header lists the methods that the view supports.
         """
         response = self.http_method_not_allowed(request, *args, **kwargs)
         allowed_methods = []
@@ -348,24 +329,18 @@ class SmarterWebHtmlView(SmarterView):
 @method_decorator(never_cache, name="dispatch")
 class SmarterNeverCachedWebView(SmarterWebHtmlView):
     """
-    A web view that is never cached, and does not require authentication.
+    A public view whose responses must not be cached by browsers and proxies.
 
-    It extends :class:`SmarterWebHtmlView`, so anonymous users can access it. For a page that must be both
-    private and never cached, use
-    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedNeverCachedWebView`, which signs the
-    user in and resolves their account.
-
-    The ``@never_cache`` decorator, applied via ``method_decorator`` to the ``dispatch`` method,
-    instructs Django and downstream proxies and browsers to never cache responses from this view,
-    so every response is generated fresh for each request.
+    For a page that also requires authentication, use
+    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedNeverCachedWebView`.
     """
 
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        The formatted name of the class for log messages, including the id of the instance.
 
-        :returns: The dotted name of this view class and its instance id, formatted for logs.
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{SmarterNeverCachedWebView.__name__}[{id(self)}]"
         return logging.SmarterFormattedText.text(class_name)

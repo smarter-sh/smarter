@@ -1,4 +1,4 @@
-"""The predefined, centrally managed waffle switches of the Smarter platform."""
+"""The definitions of Smarter's waffle switches."""
 
 from dataclasses import dataclass
 
@@ -6,14 +6,14 @@ from dataclasses import dataclass
 # pylint: disable=C0115
 @dataclass(frozen=True)
 class SmarterWaffleSwitch:
-    """The definition of one managed waffle switch: its name, its admin comment, and its default state."""
+    """The definition of a waffle switch, which consists of its name, comment and default state."""
 
     name: str
     comment: str
     default: bool
 
     def to_json(self) -> dict[str, str | bool]:
-        """Return the switch's name, comment and default as a dict."""
+        """Return the definition as a dictionary."""
         return {
             "name": self.name,
             "comment": self.comment,
@@ -23,17 +23,11 @@ class SmarterWaffleSwitch:
 
 class SmarterWaffleSwitches:
     """
-    Enumerated data type for predefined, managed Smarter waffle switches.
+    The names and definitions of all waffle switches.
 
-    This class defines the fixed set of feature flags (Waffle switches) used by the Smarter Platform.
-    Each class attribute represents a unique, centrally managed switch. These switches are
-    automatically verified and created (if missing) during deployments, ensuring consistency
-    and preventing runtime errors due to missing flags.
-
-    .. note::
-
-        Only switches defined in this class are considered valid for use in the Smarter codebase.
-        To add a new feature flag, declare it as a class attribute here.
+    Each deployment creates the switches that don't yet exist in the database. Only switches that are defined in this
+    class can be used. To add a switch, add an attribute with its name, and an entry in :attr:`switches` with its
+    definition.
 
     **Example**
 
@@ -46,223 +40,227 @@ class SmarterWaffleSwitches:
     """
 
     _all: list[str] = []
-    """Every switch's name, in sorted order, built by :attr:`all` on first use."""
+    """The cached value of :attr:`all`."""
 
     _all_set: frozenset[str] = frozenset()
-    """Every switch's name, as a set, built by :attr:`all_set` on first use."""
+    """The cached value of :attr:`all_set`."""
 
     ALLOW_API_GET = "allow_api_get"
-    """Allows GET requests to the API endpoints, which are normally restricted to POST requests."""
+    """Allows ``GET`` requests to API endpoints that otherwise accept only ``POST``."""
 
     ACCOUNT_LOGGING = "log_account"
-    """Enables logging throughout the smarter.app.account namespace."""
+    """Enables logging in ``smarter.apps.core.account``."""
 
     ACCOUNT_MIXIN_LOGGING = "log_account_mixin"
-    """Enables logging within the smarter.apps.core.account.mixins.account.AccountMixin class."""
+    """Enables logging in :class:`smarter.apps.core.account.mixins.account.AccountMixin`."""
 
     API_LOGGING = "log_api"
-    """Enables logging throughout the smarter.api namespace."""
+    """Enables logging in ``smarter.apps.backoffice.api``."""
 
     CACHE_LOGGING = "log_caching"
-    """Enables detailed logging for caching operations including cache hits, misses, and errors."""
+    """Enables logging of cache operations, including hits, misses and errors."""
 
     CONNECTION_LOGGING = "log_connection"
-    """Enables logging throughout the smarter.app.connection namespace."""
+    """Enables logging in ``smarter.apps.backoffice.connection``."""
 
     CUSTOM_DOMAIN_LOGGING = "log_customdomain"
-    """Enables logging throughout the smarter.app.customdomain namespace."""
+    """Enables logging in ``smarter.apps.core.customdomain``."""
 
     DOODLE_LOGGING = "log_doodle"
-    """Enables logging throughout the smarter.app.doodle namespace."""
+    """Enables logging in ``smarter.apps.frontoffice.doodle``."""
 
     GUARDRAIL_LOGGING = "log_guardrail"
-    """Enables logging throughout the smarter.app.guardrail namespace."""
+    """Enables logging in ``smarter.apps.backoffice.guardrail``."""
 
     PROMPT_LOGGING = "log_prompt"
-    """Enables logging throughout the smarter.app.prompt namespace."""
+    """Enables logging in ``smarter.apps.backoffice.prompt``."""
 
     PROXY_LOGGING = "log_proxy"
-    """Enables logging throughout the smarter.app.proxy namespace."""
+    """Enables logging in ``smarter.apps.backoffice.proxy``."""
 
     CHATAPP_LOGGING = "log_chatapp"
-    """For the React Prompt UI component.
-
-    Enables debug-level javascript console logging inside the browser
-    """
+    """Enables debug messages of the chat component in the browser console."""
 
     LLM_CLIENT_LOGGING = "log_llmclient"
-    """Enables logging throughout the smarter.app.llmclient namespace."""
+    """Enables logging in ``smarter.apps.frontoffice.llmclient``."""
 
     LLM_CLIENT_HELPER_LOGGING = "log_llmclienthelper"
-    """Enables logging within the smarter.apps.frontoffice.llmclient.model.LLMClientHelper class."""
+    """Enables logging in the ``LLMClientHelper`` class of ``smarter.apps.frontoffice.llmclient``."""
 
     LLM_HOST_LOGGING = "log_llm_host"
-    """Enables logging throughout the smarter.app.llmhost namespace."""
+    """Enables logging in ``smarter.apps.backoffice.llmhost``."""
 
     INFRASTRUCTURE_LOGGING = "log_infrastructure"
-    """Enables logging throughout the smarter.app.infrastructure namespace."""
+    """Enables logging in ``smarter.apps.core.infrastructure``."""
 
     EXTENSION_LOGGING = "log_extension"
-    """Enables logging within the smarter.apps.backoffice.llmtool.extension namespace."""
+    """Enables logging in ``smarter.apps.backoffice.llmtool.extension``."""
 
     MCPCLIENT_LOGGING = "log_mcpclient"
-    """Enables logging within the smarter.apps.backoffice.mcpclient namespace."""
+    """Enables logging in ``smarter.apps.backoffice.mcpclient``."""
 
     MCPSERVER_LOGGING = "log_mcpserver"
-    """Enables logging within the smarter.apps.backoffice.mcpserver namespace."""
+    """Enables logging in ``smarter.apps.backoffice.mcpserver``."""
 
     ORCHESTRATOR = "log_orchestrator"
-    """Enables logging within the smarter.apps.orchestror namespace."""
+    """Enables logging in ``smarter.apps.backoffice.orchestrator``."""
 
     SECRET_LOGGING = "log_secret"
-    """Enables logging throughout the smarter.app.secret namespace."""
+    """Enables logging in ``smarter.apps.core.secret``."""
 
     VECTORSEARCH_LOGGING = "log_vectorsearch"
-    """Enables logging throughout the smarter.app.vectorsearch namespace."""
+    """Enables logging in ``smarter.apps.backoffice.vectorsearch``."""
 
     VECTORSTORE_LOGGING = "log_vectorstore"
-    """Enables logging throughout the smarter.app.vectorstore namespace."""
+    """Enables logging in ``smarter.apps.backoffice.vectorstore``."""
 
     CSRF_SUPPRESS_FOR_LLM_CLIENTS = "disable_csrf_middleware_for_llmclients"
-    """Disables CSRF middleware checks for prompt completion endpoints."""
+    """Disables CSRF protection for the prompt endpoints of LLMClients."""
 
     ENABLE_DEBUG_MODE = "enable_debug_mode"
-    """Enables debug mode for the entire Smarter application, which may include additional logging and diagnostic information."""
+    """Enables debug mode for the entire platform, which can include additional logging and diagnostic information."""
 
     ENABLE_JOURNAL = "enable_journal"
-    """Enables the Smarter Journal feature."""
+    """Enables the journal, which records API commands and prompts."""
 
     ENABLE_OAUTH2 = "enable_oauth2"
-    """Enables OAuth2 authentication support."""
+    """Enables OAuth2 authentication."""
 
     ENABLE_ACCOUNT_REGISTRATION = "enable_account_registration"
-    """Enables account registration link."""
+    """Enables the account registration link."""
 
     ENABLE_LOGIN_FOOTER_LINKS = "enable_login_footer_links"
-    """Enables additional links in the login page footer, such as 'Legal' and 'Contact'."""
+    """Enables additional links in the footer of the login page, e.g. "Legal" and "Contact"."""
 
     ENABLE_MULTITENANT_AUTHENTICATION = "enable_multitenant_authentication"
-    """Enables multi-tenant authentication support for hosted Smarter platforms."""
+    """Enables multi-tenant authentication, for hosted platforms."""
 
     ENABLE_MIDDLEWARE_SENSITIVE_FILES = "enable_middleware_block_sensitive_files"
-    """Enables SmarterBlockSensitiveFilesMiddleware."""
+    """Enables ``SmarterBlockSensitiveFilesMiddleware``, which blocks requests for sensitive files."""
 
     ENABLE_MIDDLEWARE_EXCESSIVE_404 = "enable_middleware_block_excessive_404"
-    """Enables SmarterBlockExcessive404Middleware."""
+    """Enables ``SmarterBlockExcessive404Middleware``, which blocks clients that cause too many 404 responses."""
 
     ENABLE_MIDDLEWARE_CORS = "enable_middleware_cors"
-    """Enables SmarterCorsMiddleware."""
+    """Enables ``SmarterCorsMiddleware``, which adds CORS headers to responses."""
 
     ENABLE_MIDDLEWARE_CSRF = "enable_middleware_csrf"
-    """Enables Django's built-in CSRF middleware for enhanced security against cross-site request forgery attacks."""
+    """Enables CSRF protection."""
 
     ENABLE_MIDDLEWARE_HTML_MINIFY = "enable_middleware_html_minify"
-    """Enables HTML minification for responses with 'text/html' content type using BeautifulSoup, while skipping minification for certain paths and content types to avoid issues with non-HTML responses."""
+    """Enables ``HTMLMinifyMiddleware``, which removes comments from HTML responses."""
 
     ENABLE_DOODLE = "enable_doodle"
-    """Enables the Doodle, the sign-in page's illustration of the day.
+    """
+    Enables the Doodle, an illustration on the login page that changes daily.
 
-    Inactive, the page shows the plain base scene.
+    If the switch is inactive, the default illustration is displayed.
     """
 
     ENABLE_DOODLE_AI_CREDIT = "enable_doodle_ai_credit"
-    """Enables the credit below a doodle that a Smarter AI application chose or drew, in place of the project's description."""
+    """Displays a credit instead of the project description below a Doodle that an LLMClient selected or drew."""
 
     ENABLE_DOODLE_AUTO_APPROVE = "enable_doodle_auto_approve"
-    """Shows a doodle that the Smarter Doodle Artist drew without a superuser's approval in the admin."""
+    """Publishes Doodles that the Smarter Doodle Artist drew without approval by a superuser."""
 
     ENABLE_DOODLE_LLM_ARTWORK = "enable_doodle_llm_artwork"
-    """Lets the Smarter Doodle Editor choose a holiday that the catalog has no theme for, which the Smarter Doodle Artist draws."""
+    """
+    Permits the Smarter Doodle Editor to select a holiday without a theme, for which the Smarter Doodle Artist draws.
+
+    one.
+    """
 
     ENABLE_DOODLE_TRENDS = "enable_doodle_trends"
-    """Tells the Smarter Doodle Editor what each region is reading about on Wikipedia, for today and tomorrow."""
+    """Provides the Smarter Doodle Editor with the most-read Wikipedia articles of each region."""
 
     ENABLE_DOODLE_LLM_EDITOR = "enable_doodle_llm_editor"
-    """Lets the Smarter Doodle Editor, an LLMClient, choose each region's doodle of each new day."""
+    """Enables the Smarter Doodle Editor, an LLMClient that selects the daily Doodle for each region."""
 
     ENABLE_DOODLE_ANIMATION = "enable_doodle_animation"
-    """Enables the Doodle's animations.
+    """
+    Enables animated Doodles.
 
-    Inactive, every doodle is a still image.
+    If the switch is inactive, a still image is displayed.
     """
 
     ENABLE_DOODLE_CAPTION = "enable_doodle_caption"
-    """Enables the caption below a themed Doodle, e.g. Happy Diwali!, and its link."""
+    """Enables the caption of a themed Doodle and its link, e.g. "Happy Diwali!"."""
 
     ENABLE_DOODLE_REGIONAL = "enable_doodle_regional"
-    """Enables regional doodles, by the browser's time zone.
+    """
+    Enables regional Doodles, which are selected by the time zone of the browser.
 
-    Inactive, every visitor sees the global doodle.
+    If the switch is inactive, the global Doodle is displayed to all visitors.
     """
 
     ENABLE_WEB_CONSOLE_DID_YOU_KNOW = "enable_web_console_did_you_know"
-    """Enables the Did you know? note, a fact of the day about The Smarter Project, below the web console's title."""
+    """Enables the daily "Did you know?" note below the title of the web console."""
 
     ENABLE_WEB_CONSOLE_ONBOARDING_HINTS = "enable_web_console_onboarding_hints"
-    """Enables the onboarding hints, which point a new user from the sidebar to the Get Weather LLMClient, and the workbench's guided tour."""
+    """Enables the onboarding hints for new users and the guided tour of the workbench."""
 
     ENABLE_WEB_CONSOLE_SERVER_LOGS = "enable_web_console_server_logs"
-    """Enables SmarterRequestLogContextMiddleware, which adds request-specific context to log records for enhanced logging capabilities."""
+    """Enables ``SmarterRequestLogContextMiddleware``, which adds the context of the request to log records."""
 
     ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR = "enable_middleware_smarter_json_error"
-    """Enables SmarterJsonErrorMiddleware, which converts error responses to JSON format when the client expects JSON."""
+    """Enables ``SmarterJsonErrorMiddleware``, which converts error responses to JSON for clients that request JSON."""
 
     ENABLE_MIDDLEWARE_SMARTER_TOKEN_AUTH = "enable_middleware_smarter_token_auth"
-    """Enables SmarterTokenAuthenticationMiddleware, which provides token-based authentication for API endpoints."""
+    """Enables ``SmarterTokenAuthenticationMiddleware``, which authenticates API requests with an API key."""
 
     ENABLE_MIDDLEWARE_SECURITY = "enable_middleware_security"
-    """Enables SmarterSecurityMiddleware."""
+    """Enables ``SmarterSecurityMiddleware``, which rejects requests for unknown hosts."""
 
     ENABLE_REACTAPP_DEBUG_MODE = "enable_reactapp_debug_mode"
-    """Enables React app debug mode within the Smarter React Prompt component."""
+    """Enables debug mode in the chat component."""
 
     ENABLE_PLUGIN_FUZZY_MATCHING = "enable_plugin_fuzzy_matching"
-    """Enables typo tolerant (Levenshtein distance) matching of plugin selector search terms."""
+    """Enables typo-tolerant matching of the search terms of plugin selectors, based on the Levenshtein distance."""
 
     ENABLE_PLUGIN_THESAURUS_MATCHING = "enable_plugin_thesaurus_matching"
-    """Enables synonym (WordNet thesaurus) matching of plugin selector search terms."""
+    """Enables matching of synonyms of the search terms of plugin selectors, based on the WordNet thesaurus."""
 
     ENABLE_NEW_USER_PASSWORD_EMAIL = "enable_new_user_password_email"
-    """Enables sending textemail with password to new users."""
+    """Enables the email that sends new users their password."""
 
     ENABLE_SLACK_INVITATION_EMAIL = "enable_slack_invitation_email"
-    """Enables the Celery Beat task that invites account contacts to the Slack workspace, two days after their welcome email."""
+    """Enables the Celery Beat task that invites account contacts to the Slack workspace two days after the welcome email."""
 
     ENABLE_SMARTER_PAGE_CACHING = "enable_smarter_page_caching"
-    """Enables the Smarter user-based page caching decorator for user-facing pages to improve performance."""
+    """Enables the :func:`~smarter.lib.django.views.smarter_cache_page_by_user` decorator."""
 
     ENABLE_LLMCLIENT_ENDPOINTS_PAGE = "llmclient_enable_endpoints_page"
-    """Enables the page that a browser receives from a GET of a deployed LLMClient's endpoints."""
+    """Enables the HTML page that is displayed when a browser opens an endpoint of a deployed LLMClient."""
 
     ENABLE_FORMATTED_LOGGING = "enable_formatted_logging"
-    """Enables formatted logging with ANSI color codes for enhanced readability in logs."""
+    """Enables ANSI colors in log messages."""
 
     MANIFEST_LOGGING = "log_manifest_brokers"
-    """Enables detailed diagnostic logging for manifest initialization, validation and brokered operations."""
+    """Enables logging of the initialization, validation and processing of manifests."""
 
     MIDDLEWARE_LOGGING = "log_middleware"
-    """Enables detailed diagnostic logging for all middleware operations."""
+    """Enables logging in middleware."""
 
     PLUGIN_LOGGING = "log_plugin"
-    """Enables logging throughout the smarter.app.plugin namespace."""
+    """Enables logging in ``smarter.apps.backoffice.llmtool.plugin``."""
 
     PROVIDER_LOGGING = "log_provider"
-    """Enables logging throughout the smarter.app.provider namespace."""
+    """Enables logging in ``smarter.apps.backoffice.provider``."""
 
     REQUEST_MIXIN_LOGGING = "log_request_mixin"
-    """Enables detailed diagnostic logging for the SmarterRequestMixin class."""
+    """Enables logging in ``SmarterRequestMixin``."""
 
     RECEIVER_LOGGING = "log_receivers"
-    """Enables logging in all Django signal receivers throughout the Smarter codebase."""
+    """Enables logging in signal receivers."""
 
     TASK_LOGGING = "log_tasks"
-    """Enables logging in all Celery tasks throughout the Smarter codebase."""
+    """Enables logging in Celery tasks."""
 
     VALIDATOR_LOGGING = "log_validators"
-    """Enables logging in all Django model field validators throughout the Smarter codebase."""
+    """Enables logging in the validators of model fields."""
 
     VIEW_LOGGING = "log_views"
-    """Enables logging in all Django views throughout the Smarter codebase."""
+    """Enables logging in views."""
 
     switches = {
         ALLOW_API_GET: SmarterWaffleSwitch(
@@ -631,10 +629,9 @@ class SmarterWaffleSwitches:
     @property
     def all(self) -> list[str]:
         """
-        Return every switch's name.
+        The names of all switches, sorted by attribute name.
 
-        :returns: The names of the switches, i.e. the values of the upper-case string attributes,
-            in the sorted order of the attributes.
+        :returns: The names.
         """
         if not self._all:
             names = []
@@ -650,12 +647,9 @@ class SmarterWaffleSwitches:
     @property
     def all_set(self) -> frozenset[str]:
         """
-        Return every switch's name, as a set.
+        The names of all switches as a set, for efficient membership tests.
 
-        :func:`~smarter.lib.django.waffle.switch_is_active` tests membership in it on every
-        check of a switch, which a set answers without scanning a list.
-
-        :returns: The names of the switches.
+        :returns: The names.
         """
         if not self._all_set:
             self._all_set = frozenset(self.all)
@@ -663,6 +657,6 @@ class SmarterWaffleSwitches:
 
 
 smarter_waffle_switches = SmarterWaffleSwitches()
-"""Singleton instance of SmarterWaffleSwitches to be used throughout the codebase."""
+"""The shared instance of :class:`SmarterWaffleSwitches`."""
 
 __all__ = ["SmarterWaffleSwitches", "smarter_waffle_switches"]

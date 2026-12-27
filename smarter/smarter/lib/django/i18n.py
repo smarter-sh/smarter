@@ -1,4 +1,4 @@
-"""The languages that the web console offers."""
+"""The languages of the web console."""
 
 from django.conf import settings
 from django.utils import translation
@@ -6,15 +6,15 @@ from django.utils import translation
 
 def console_languages() -> list[tuple[str, str]]:
     """
-    The languages of ``settings.LANGUAGES``, each in its own name, as the console's language menu lists them.
+    Return the languages in ``settings.LANGUAGES``, each with its native name.
 
     .. code-block:: python
 
         console_languages()
         # [("en", "English"), ("es", "Español"), ("fr", "Français"), ("pt-br", "Português Brasileiro")]
 
-    :returns: ``(code, name)`` pairs, in the order of ``settings.LANGUAGES``. Each name starts with a
-        capital letter.
+    :returns: ``(code, name)`` pairs, in the order of ``settings.LANGUAGES``. The first letter of each name is
+        capitalized.
     :rtype: list[tuple[str, str]]
     """
     languages = []

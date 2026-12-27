@@ -1,9 +1,8 @@
 """
-LinkedIn OpenID Connect and OAuth2 backends for python-social-auth.
+LinkedIn authentication backends for python-social-auth.
 
-They adapt the backends that python-social-auth documents at
-https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html to LinkedIn's
-current api.
+They are based on the backends described at https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html,
+adapted to LinkedIn's current api.
 """
 
 import datetime
@@ -22,10 +21,10 @@ logger = logging.getSmarterLogger(__name__)
 
 class LinkedinOpenIdConnect(OpenIdConnectAuth):
     """
-    Linkedin OpenID Connect backend.
+    LinkedIn OpenID Connect backend.
 
-    Oauth2 has been deprecated as of August 1, 2023.
-    https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2?context=linkedin/consumer/context
+    LinkedIn deprecated its OAuth2 sign-in on August 1, 2023, in favor of OpenID Connect. See
+    https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/sign-in-with-linkedin-v2.
     """
 
     name = "linkedin-openidconnect"
@@ -39,14 +38,12 @@ class LinkedinOpenIdConnect(OpenIdConnectAuth):
 
     def validate_claims(self, id_token: dict) -> None:
         """
-        Validate the id token's claims, like the base class, but without the nonce validation.
+        Validate the ``nbf`` (not before) and ``iat`` (issued at) claims of an id token.
 
-        LinkedIn does not provide a nonce, so only the ``nbf`` (not before) and ``iat`` (issued
-        at) claims are checked.
+        Unlike the base class, this method doesn't validate the nonce, because LinkedIn doesn't return one.
 
         :param id_token: The decoded id token.
-        :raises AuthTokenError: If the token is not valid yet, or was issued more than
-            ``ID_TOKEN_MAX_AGE`` seconds ago.
+        :raises AuthTokenError: If the token isn't valid yet, or was issued more than ``ID_TOKEN_MAX_AGE`` seconds ago.
         """
         utc_timestamp = timegm(datetime.datetime.now(timezone.utc).utctimetuple())
 
@@ -63,7 +60,7 @@ class LinkedinOpenIdConnect(OpenIdConnectAuth):
 
 
 class LinkedinOAuth2(BaseOAuth2):
-    """Python-social-auth backend for signing in with LinkedIn, by OAuth2 with the OpenID Connect scopes."""
+    """LinkedIn OAuth2 backend, which requests the OpenID Connect scopes."""
 
     name = "linkedin-oauth2"
     AUTHORIZATION_URL = "https://www.linkedin.com/oauth/v2/authorization"
@@ -84,9 +81,9 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def _field_selectors(self) -> list:
         """
-        Return the ``FIELD_SELECTORS`` setting: the extra profile fields to request.
+        Return the additional profile fields to request, from the ``FIELD_SELECTORS`` setting.
 
-        :returns: The field selectors, or an empty list if the setting is missing or None.
+        :returns: The names of the fields, or an empty list if the setting is missing or None.
         """
         field_selectors = self.setting("FIELD_SELECTORS", [])
         # a FIELD_SELECTORS setting of None means no extra fields.
@@ -96,7 +93,9 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def user_details_url(self) -> str:
         """
-        Return the userinfo url, projecting ``id``, ``firstName``, ``lastName`` and the ``FIELD_SELECTORS`` setting.
+        Return the url of the user's profile.
+
+        Its projection includes ``id``, ``firstName``, ``lastName`` and the fields of the ``FIELD_SELECTORS`` setting.
 
         :returns: The url.
         """
@@ -120,12 +119,14 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def user_data(self, access_token, *args, **kwargs):
         """
-        Fetch the user's profile from LinkedIn, adding the first email address if ``FIELD_SELECTORS`` asks for it.
+        Fetch the user's profile.
+
+        If the ``FIELD_SELECTORS`` setting includes ``emailAddress``, the user's first email address is added.
 
         :param access_token: The OAuth2 access token.
         :param args: Passed to :meth:`email_data`.
         :param kwargs: Passed to :meth:`email_data`.
-        :returns: The profile dict.
+        :returns: The profile.
         """
         response = self.get_json(self.user_details_url(), headers=self.user_data_headers(access_token))
 
@@ -139,12 +140,12 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def email_data(self, access_token, *args, **kwargs):
         """
-        Fetch the user's email addresses from LinkedIn.
+        Fetch the user's email addresses.
 
         :param access_token: The OAuth2 access token.
         :param args: Unused.
         :param kwargs: Unused.
-        :returns: The non-empty email addresses.
+        :returns: The email addresses.
         """
         response = self.get_json(self.user_emails_url(), headers=self.user_data_headers(access_token))
         email_addresses = []
@@ -157,21 +158,19 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def get_user_details(self, response: dict) -> dict:
         """
-        Return the user's details from their LinkedIn profile.
+        Return the user details that python-social-auth requires, from a LinkedIn profile.
 
-        A profile without both a first and a last name gets ``unknown`` names, and one without
-        an email address gets ``unknown@mail.com``.
+        The names default to ``unknown``, and the email address to ``unknown@mail.com``.
 
         :param response: The profile, from :meth:`user_data`.
-        :returns: A dict of ``username``, ``fullname``, ``first_name``, ``last_name`` and
-            ``email``.
+        :returns: A dict with ``username``, ``fullname``, ``first_name``, ``last_name`` and ``email``.
         """
 
         def get_localized_name(name: dict) -> str:
             """
-            Return a ``firstName`` or ``lastName`` object's name in its preferred locale.
+            Return a first or last name in its preferred locale.
 
-            The object looks like this:
+            The name is an object such as:
 
             .. code-block:: python
 
@@ -181,7 +180,7 @@ class LinkedinOAuth2(BaseOAuth2):
                 }
 
             :param name: The name object.
-            :returns: The name in the preferred locale, or an empty string if it has none.
+            :returns: The name, or an empty string if there is none in the preferred locale.
             """
             preferred_locale = name["preferredLocale"]
             language = preferred_locale["language"]
@@ -214,9 +213,10 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def user_data_headers(self, access_token: str) -> dict:
         """
-        Return the headers of LinkedIn api requests: the bearer token, and ``Accept-Language`` if ``FORCE_PROFILE_LANGUAGE`` is set.
+        Return the headers of a request to LinkedIn's api.
 
-        A ``FORCE_PROFILE_LANGUAGE`` of True means the strategy's current language.
+        If the ``FORCE_PROFILE_LANGUAGE`` setting is a language, or True for the current language, it is sent as
+        ``Accept-Language``.
 
         :param access_token: The OAuth2 access token.
         :returns: The headers.
@@ -232,11 +232,13 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def request_access_token(self, *args, **kwargs):
         """
-        Request the access token, sending the form data as query parameters, as LinkedIn expects.
+        Request an access token.
+
+        LinkedIn requires the form data to be sent as query parameters.
 
         :param args: Passed to the base class.
-        :param kwargs: Passed to the base class; ``data`` is moved to ``params``.
-        :returns: The token response.
+        :param kwargs: Passed to the base class, with ``data`` renamed to ``params``.
+        :returns: The response.
         """
         # LinkedIn expects a POST request with querystring parameters, despite
         # the spec http://tools.ietf.org/html/rfc6749#section-4.1.3
@@ -245,10 +247,10 @@ class LinkedinOAuth2(BaseOAuth2):
 
     def process_error(self, data: dict) -> None:
         """
-        Raise on an OAuth2 error, or on a LinkedIn ``serviceErrorCode``.
+        Raise an exception if a response contains an OAuth2 error or a LinkedIn ``serviceErrorCode``.
 
         :param data: The response data.
-        :raises AuthCanceled: If the response has a ``serviceErrorCode``.
+        :raises AuthCanceled: If the response contains a ``serviceErrorCode``.
         """
         super().process_error(data)
         if data.get("serviceErrorCode"):
@@ -259,13 +261,13 @@ class LinkedinOAuth2(BaseOAuth2):
 
 
 class LinkedinMobileOAuth2(LinkedinOAuth2):
-    """LinkedIn backend for the mobile SDK, which adds the ``x-li-src: msdk`` header."""
+    """LinkedIn OAuth2 backend for access tokens of LinkedIn's mobile SDK."""
 
     name = "linkedin-mobile-oauth2"
 
     def user_data_headers(self, access_token: str) -> dict:
         """
-        Return the parent's headers, plus ``x-li-src: msdk``.
+        Return the headers of a request to LinkedIn's api, including ``x-li-src: msdk``.
 
         :param access_token: The OAuth2 access token.
         :returns: The headers.

@@ -1,10 +1,9 @@
 """
-Shared tests for the not-found, not-ready and failure branches of a SAM broker.
+Tests of the error handling that SAM brokers have in common.
 
-These brokers share one layout: a resource property named for the kind (``orchestrator``,
-``vectorsearch``, ...), ``describe()`` and ``delete()`` that look the resource up by name,
-``deploy()`` and ``undeploy()`` that aren't implemented, and an ``apply()`` guarded by
-ready, manifest and resource checks.
+They apply to brokers with the following structure: a property that returns the resource, e.g. ``orchestrator``;
+``describe()`` and ``delete()``, which find the resource by name; ``deploy()`` and ``undeploy()``, which aren't
+implemented; and ``apply()``, which verifies that the broker, manifest and resource are ready.
 """
 
 import os
@@ -21,15 +20,15 @@ from smarter.lib.manifest.parsing import parse_manifest
 
 class BrokerBranchesTestMixin:
     """
-    Test the not-found, not-ready and failure branches of a SAM broker.
+    Test the error handling of a SAM broker.
 
-    Mix it into a ``TestAccountMixin`` subclass, and set the class attributes below.
+    Use the mixin with a subclass of ``TestAccountMixin``, and set the following class attributes:
 
-    :cvar broker_class: The broker class under test.
-    :cvar error_class: The broker's own SAMBrokerError subclass.
-    :cvar resource_property: The name of the broker property that returns the resource.
-    :cvar model: The resource's Django model.
-    :cvar manifest_path: Path to a manifest of the broker's kind.
+    :cvar broker_class: The broker class.
+    :cvar error_class: The broker's subclass of ``SAMBrokerError``.
+    :cvar resource_property: The name of the property that returns the resource.
+    :cvar model: The Django model of the resource.
+    :cvar manifest_path: The path of a manifest of the broker's kind.
     """
 
     broker_class: type
@@ -39,7 +38,7 @@ class BrokerBranchesTestMixin:
     manifest_path: str
 
     def setUp(self) -> None:
-        """Build a request by the admin user, the manifest at ``manifest_path``, and the broker under test."""
+        """Create the broker, with the manifest and a request by the admin user."""
         super().setUp()  # type: ignore[misc]
         self.request = self.create_generic_request("/anywhere/")  # type: ignore[attr-defined]
         self.request.user = self.admin_user  # type: ignore[attr-defined]
@@ -48,10 +47,10 @@ class BrokerBranchesTestMixin:
 
     def patch_property(self, name: str, value: object) -> PropertyMock:
         """
-        Patch a property of the broker class, until the end of the test.
+        Patch a property of the broker class for the duration of the test.
 
-        :param name: The property's name.
-        :param value: The value the property returns.
+        :param name: The name of the property.
+        :param value: The value that the property returns.
         :returns: The mock.
         """
         patcher = patch.object(self.broker_class, name, new_callable=PropertyMock, return_value=value)
@@ -61,10 +60,10 @@ class BrokerBranchesTestMixin:
 
     def patch_method(self, name: str, **kwargs) -> MagicMock:
         """
-        Patch a method of the broker instance, until the end of the test.
+        Patch a method of the broker for the duration of the test.
 
-        :param name: The method's name.
-        :param kwargs: Passed to :func:`unittest.mock.patch.object`, e.g. ``return_value``.
+        :param name: The name of the method.
+        :param kwargs: Keyword arguments for :func:`unittest.mock.patch.object`, e.g. ``return_value``.
         :returns: The mock.
         """
         patcher = patch.object(self.broker, name, **kwargs)
@@ -162,10 +161,10 @@ class BrokerBranchesTestMixin:
 
 def api_test_data(app: str, filename: str) -> str:
     """
-    Return the path of a manifest in an app's ``api/v1/views/tests/data`` folder.
+    Return the path of a file in the ``api/v1/views/tests/data`` folder of an app.
 
-    :param app: The app's folder under ``smarter/apps``, with its group, e.g. ``core/secret``.
-    :param filename: The manifest's file name.
+    :param app: The path of the app relative to ``smarter/apps``, e.g. ``core/secret``.
+    :param filename: The name of the file.
     :returns: The absolute path.
     """
     this_file = os.path.abspath(__file__)

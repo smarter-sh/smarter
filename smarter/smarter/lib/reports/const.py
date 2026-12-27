@@ -1,8 +1,8 @@
-"""Constants shared by every resource's reports."""
+"""Constants of the usage reports."""
 
 namespace = "reports"
 """
-The url namespace, and path, of a resource's reports in the web console's api, e.g. ``/api/web/provider/reports/``.
+The url namespace, and path, of the usage reports in the web console's api, e.g. ``/api/web/provider/reports/``.
 
-Each app that reports on its resources mounts its own ``api/web/reports/urls.py`` there, with ``include()``.
+Each app with reports includes its ``api/web/reports/urls.py`` under this path.
 """

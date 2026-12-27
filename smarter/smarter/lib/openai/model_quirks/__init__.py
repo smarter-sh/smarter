@@ -1,25 +1,23 @@
 """
-What OpenAI's models accept, learned at runtime and shared by every caller of the chat completions api.
+Adapt chat completions requests to the parameters that each model supports.
 
-Reasoning models reject some parameters that older models accept. The chat providers
-(:mod:`smarter.apps.backoffice.provider.services.text_completion.apis.openai`) and the
-Guardrails' LLM judge (:mod:`smarter.apps.backoffice.guardrail.services.strategies.clients`) both call the api,
-and both learn which models these are: a model that rejects a request is added to a set here, so that
-each process pays for the failed request at most once per model, whichever caller made it. The sets
-start with what :mod:`smarter.lib.openai.model_capabilities` knows about each model.
+OpenAI's models support different request parameters. For example, reasoning models reject temperatures that other
+models accept. :func:`apply_model_quirks` adjusts a request before it is sent. The rules come from
+:mod:`smarter.lib.openai.model_capabilities`, and are extended at runtime: when a model rejects a parameter, the caller
+records it, and the process doesn't send that parameter to the model again.
 
-The package's modules:
+The rules are shared by the chat providers
+(:mod:`smarter.apps.backoffice.provider.services.text_completion.apis.openai`) and the LLM judge of the Guardrails
+(:mod:`smarter.apps.backoffice.guardrail.services.strategies.clients`). The package must not import any app, because the
+chat providers import the Guardrails.
 
-- :mod:`.known_models`: the sets of models that reject each parameter, which every caller shares and grows.
-- :mod:`.const`: the request keys that the rules change, and the vendor's messages.
-- :mod:`.errors`: what a vendor's error says was rejected.
-- :mod:`.rules`: :func:`apply_model_quirks`, which changes a request before it is sent.
+- :mod:`.known_models`: the models that reject each parameter.
+- :mod:`.const`: the names of the request parameters, and the error messages of the api.
+- :mod:`.errors`: functions that determine from an error response which parameter was rejected.
+- :mod:`.rules`: :func:`apply_model_quirks`.
 
-A test that replaces one of the sets patches :mod:`.known_models`, where :func:`apply_model_quirks` reads it, and
-each module that imported the set by name.
-
-This package imports nothing of the apps, so that both can import it: the chat providers import the
-Guardrails, which may not import the chat providers in turn.
+To replace one of the sets of models in a test, patch it in :mod:`.known_models` and in each module that imports it by
+name.
 """
 
 from smarter.lib.openai.model_capabilities import (

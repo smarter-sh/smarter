@@ -1,8 +1,7 @@
 """
-A stand-in for the cache, Redis, while it can't be reached, for tests of the code that degrades without it.
+Simulate an outage of the cache.
 
-Patch a module's ``lazy_cache`` (or a throttle's ``cache``) with :func:`unreachable_cache`, and every call raises
-the error that django-redis raises during an outage:
+Patch the ``lazy_cache`` of a module with :func:`unreachable_cache` to test its behavior while Redis is unavailable:
 
 .. code-block:: python
 
@@ -11,7 +10,7 @@ the error that django-redis raises during an outage:
     with patch("smarter.lib.django.static_storage.lazy_cache", unreachable_cache()):
         self.assertFalse(is_uploaded(name))
 
-See issue #1091 and :data:`smarter.lib.cache.exceptions.CACHE_EXCEPTIONS`.
+See also :data:`smarter.lib.cache.exceptions.CACHE_EXCEPTIONS`.
 """
 
 from unittest.mock import MagicMock
@@ -20,14 +19,14 @@ from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 CACHE_METHODS = ("get", "set", "add", "incr", "delete", "touch", "get_many", "set_many", "delete_many")
-"""The cache's methods that read or write Redis, each of which raises in :func:`unreachable_cache`."""
+"""The methods of the cache that raise an exception in :func:`unreachable_cache`."""
 
 
 def cache_outage_error() -> ConnectionInterrupted:
     """
-    Return the error that django-redis raises when Redis can't be reached, as seen in prod.
+    Return the exception that django-redis raises if a connection to Redis times out.
 
-    :returns: A ``ConnectionInterrupted`` caused by a redis ``TimeoutError``.
+    :returns: A ``ConnectionInterrupted`` exception whose cause is a redis ``TimeoutError``.
     """
     cause = RedisTimeoutError("Timeout connecting to server")
     error = ConnectionInterrupted(connection=None)
@@ -37,9 +36,9 @@ def cache_outage_error() -> ConnectionInterrupted:
 
 def unreachable_cache() -> MagicMock:
     """
-    Return a cache whose every read and write raises :func:`cache_outage_error`.
+    Return a mock cache whose methods raise :func:`cache_outage_error`.
 
-    :returns: A mock with the methods of Django's cache api.
+    :returns: The mock.
     """
     cache = MagicMock()
     for method_name in CACHE_METHODS:

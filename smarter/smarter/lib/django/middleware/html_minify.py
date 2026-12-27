@@ -1,161 +1,22 @@
 # pylint: disable=unused-argument
 """
-Middleware for safely minifying HTML responses in Django applications.
+Middleware that removes comments from HTML responses.
 
-This middleware reduces HTML response size by removing HTML comments
-and serializing markup using a minimal formatter while preserving
-response correctness and compatibility with both sync and async
-execution models.
+:class:`HTMLMinifyMiddleware` parses each HTML page that contains comments with BeautifulSoup, removes them, and updates
+the ``Content-Length`` header. It doesn't collapse whitespace, or minify JavaScript and CSS. Malformed HTML may be
+serialized differently from the original.
 
-Key Features
-============
+The following responses aren't modified:
 
-- Removes HTML comments from responses
-- Skips binary, streaming, and file responses
-- Preserves non-HTML content types
-- Safely updates ``Content-Length`` headers
-- Supports sync and async Django execution
-- Fail-safe behavior on parsing errors
-- Feature-flag enablement via Django Waffle
+- File responses, streaming responses and responses without content.
+- Responses whose content type isn't ``text/html``.
+- Paths in :attr:`~HTMLMinifyMiddleware.SKIP_PATHS`, or that match :attr:`~HTMLMinifyMiddleware.SKIP_PATH_PREFIXES` or
+  :attr:`~HTMLMinifyMiddleware.SKIP_SUFFIXES`.
+- XML documents, such as RSS feeds and sitemaps.
+- Pages that can't be parsed. The error is logged.
 
-Behavior
-========
-
-For each response, the middleware:
-
-#. Verifies middleware feature-flag enablement
-#. Detects whether the response should be skipped
-#. Decodes HTML content safely
-#. Detects XML and feed-like responses
-#. Parses HTML using BeautifulSoup
-#. Removes HTML comments
-#. Serializes minimized HTML
-#. Updates response content and headers
-
-If minification fails for any reason, the original response is returned
-unchanged.
-
-Supported Response Types
-========================
-
-The middleware only processes standard HTML responses.
-
-The following response types are intentionally skipped:
-
-- file downloads
-- streaming responses
-- API responses
-- XML responses
-- RSS and feed documents
-- static/media assets
-- non-HTML content types
-
-Skip Rules
-===========
-
-Requests are skipped when:
-
-- the response is a ``FileResponse``
-- the response is streaming
-- the response has no content
-- the content type is not ``text/html``
-- the request path matches excluded paths
-- the request path matches excluded prefixes
-- the request path matches excluded suffixes
-- the response appears to contain XML content
-
-Default Excluded Path Prefixes
-==============================
-
-The middleware skips paths beginning with:
-
-- ``/static/``
-- ``/media/``
-- ``/api/``
-
-Default Excluded Paths
-======================
-
-The middleware skips several well-known non-HTML endpoints:
-
-- ``/robots.txt``
-- ``/favicon.ico``
-- ``/sitemap.xml``
-
-Async Compatibility
-===================
-
-The middleware supports both synchronous and asynchronous Django
-execution models.
-
-Async response processing uses ``async_process_response()`` and delegates
-CPU-bound HTML parsing through ``sync_to_async()``.
-
-Coroutine-based request handlers are detected automatically during
-middleware initialization.
-
-HTML Processing
-===============
-
-HTML parsing and serialization are performed using BeautifulSoup with
-the ``lxml`` parser backend.
-
-Comment removal targets standard HTML comment nodes only.
-
-Serialized output uses BeautifulSoup's ``minimal`` formatter to preserve
-valid HTML structure while reducing unnecessary formatting overhead.
-
-Content-Length Handling
-=======================
-
-After minification completes, the middleware recalculates and updates
-the ``Content-Length`` response header to ensure HTTP correctness.
-
-Logging
-========
-
-The middleware emits structured logs for:
-
-- middleware initialization
-- successful response minification
-- HTML parsing failures
-
-Failures are logged without interrupting the request lifecycle.
-
-Classes
-========
-
-.. autosummary::
-   :toctree: generated/
-
-   HTMLMinifyMiddleware
-
-Dependencies
-============
-
-- Django
-- BeautifulSoup4
-- lxml
-- asgiref
-- Django Waffle
-
-Warnings
-========
-
-HTML minification is intentionally conservative and does not attempt
-aggressive whitespace collapsing or JavaScript/CSS optimization.
-
-Malformed HTML documents may serialize differently after parsing.
-
-Notes
-=====
-
-This middleware inherits from
-:class:`smarter.common.mixins.SmarterMiddlewareMixin`, which detects the
-sync or async mode and provides the amnesty check.
-
-The middleware is designed to be fail-safe. Any parsing or serialization
-errors automatically fall back to the original unmodified response.
+The middleware is enabled by the ``ENABLE_MIDDLEWARE_HTML_MINIFY`` waffle switch, and supports both sync and async mode.
+In async mode, pages are parsed in a worker thread.
 """
 
 from __future__ import annotations
@@ -186,13 +47,9 @@ else:
 
 class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
     """
-    Middleware that minifies HTML responses using BeautifulSoup.
+    Remove the comments from HTML responses.
 
-    **Notes:**
-
-    - Only processes HTML responses
-    - Skips streaming/file responses
-    - Fail-safe: original response is returned on parsing errors
+    If a page can't be parsed, the original response is returned.
     """
 
     SKIP_PATH_PREFIXES = (
@@ -224,13 +81,11 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Minify a response synchronously, or hand the request to :meth:`__acall__` in async mode.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        An amnesty path, or a request while ``ENABLE_MIDDLEWARE_HTML_MINIFY`` is off, gets the
-        next handler's response unchanged.
-
-        :param request: The incoming request.
-        :returns: The response, minified or unchanged (a coroutine in async mode).
+        :param request: The HTTP request.
+        :returns: The response, or a coroutine in async mode. It isn't modified if the path is exempt from middleware,
+            e.g. a health check, or if the switch is inactive.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -247,10 +102,10 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Minify a response in async mode, unless ``ENABLE_MIDDLEWARE_HTML_MINIFY`` is off.
+        Process a request in async mode.
 
-        :param request: The incoming request.
-        :returns: The response, minified or unchanged.
+        :param request: The HTTP request.
+        :returns: The response. It isn't modified if the switch is inactive.
         """
         if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_HTML_MINIFY):
             return await super().__acall__(request)
@@ -261,20 +116,17 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
 
     @cached_property
     def formatted_class_name(self) -> str:
-        """Return the formatted class name for logging.
-
-        It names the instance, not a request.
-        """
+        """The formatted name of the class for log messages, including the id of the instance."""
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def process_response(self, request: HttpRequest, response):
         """
-        Minify an html response's content, unless :meth:`should_skip` says not to.
+        Remove the comments from a response, unless :meth:`should_skip` returns True.
 
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, minified or unchanged.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The same response.
         """
         if self.should_skip(request, response):
             return response
@@ -283,11 +135,11 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
 
     async def async_process_response(self, request, response):
         """
-        Async version of :meth:`process_response`; minification runs in a worker thread.
+        Asynchronous version of :meth:`process_response`, which parses the page in a worker thread.
 
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, minified or unchanged.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The same response.
         """
         if self.should_skip(request, response):
             return response
@@ -298,13 +150,11 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
 
     def should_skip(self, request: HttpRequest, response) -> bool:
         """
-        Determine whether minification should be skipped.
+        Return whether a response must not be modified.
 
-        File, streaming and non-html responses, skipped paths, and empty content are skipped.
-
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: True if the response must be returned unchanged.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: True for file, streaming, empty and non-HTML responses, and for excluded paths.
         """
 
         if isinstance(response, FileResponse):
@@ -334,14 +184,12 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
 
     def minify_response(self, response):
         """
-        Remove the comments from an html response.
+        Remove the comments from an HTML response.
 
-        A page without comments is returned as it is, without being parsed: removing
-        comments is all this middleware does, and parsing a page costs milliseconds.
+        A page without comments is returned without being parsed, since parsing takes several milliseconds.
 
-        :param response: The html response.
-        :returns: The same response, with its content minified, or unchanged if it has no
-            comments, looks like XML, or fails to parse.
+        :param response: The HTML response.
+        :returns: The same response. Its content is unchanged if it has no comments, is XML, or can't be parsed.
         """
 
         try:
@@ -368,10 +216,10 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def decode_content(content) -> str:
         """
-        Decode response content to text, replacing bytes that are not valid utf-8.
+        Decode the content of a response as UTF-8, and remove leading whitespace.
 
-        :param content: The response's content, bytes or text.
-        :returns: The content as text, without leading whitespace.
+        :param content: The content, as bytes or text.
+        :returns: The text. Invalid bytes are replaced with the Unicode replacement character.
         """
 
         if isinstance(content, bytes):
@@ -382,9 +230,9 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
     @classmethod
     def looks_like_xml(cls, html: str) -> bool:
         """
-        Return whether a document starts like XML, an RSS feed, an Atom feed or a sitemap.
+        Return whether a document is XML, such as an RSS or Atom feed or a sitemap.
 
-        :param html: The decoded document, without leading whitespace.
+        :param html: The document, without leading whitespace.
         :returns: True if the document starts with one of :attr:`XML_PREFIXES`.
         """
 
@@ -394,7 +242,7 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def remove_comments(soup: BeautifulSoup) -> None:
         """
-        Remove every html comment from a parsed document, in place.
+        Remove all comments from a parsed document, in place.
 
         :param soup: The parsed document.
         """
@@ -408,7 +256,7 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
         Serialize a parsed document with BeautifulSoup's ``minimal`` formatter.
 
         :param soup: The parsed document.
-        :returns: The document as html text.
+        :returns: The HTML.
         """
 
         return soup.decode(formatter="minimal")

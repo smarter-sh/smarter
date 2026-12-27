@@ -1,4 +1,4 @@
-"""The base serializer of Smarter apis whose json keys are camelCase."""
+"""A base serializer for APIs whose JSON keys are in camelCase."""
 
 import sys
 from typing import Optional
@@ -14,24 +14,24 @@ logger = logging.getSmarterLogger(__name__)
 
 def is_sphinx_build() -> bool:
     """
-    Return whether the code runs in a Sphinx documentation build.
+    Return whether the code is being imported by a Sphinx documentation build.
 
-    :returns: True if the ``sphinx`` module is imported.
+    :returns: True if the ``sphinx`` module is loaded.
     """
     return "sphinx" in sys.modules
 
 
 class SmarterCamelCaseSerializer(serializers.ModelSerializer):
-    """Base serializer to convert field names to camelCase."""
+    """A ``ModelSerializer`` that converts the names of its fields to camelCase in the output."""
 
     request: Optional[HttpRequest]
 
     def __init__(self, *args, **kwargs):
         """
-        Initialize the serializer, and set ``request`` from the serializer's context.
+        Initialize the serializer, and set ``request`` from its context.
 
-        :param args: Passed to DRF's ``ModelSerializer``.
-        :param kwargs: Passed to DRF's ``ModelSerializer``.
+        :param args: Positional arguments for ``ModelSerializer``.
+        :param kwargs: Keyword arguments for ``ModelSerializer``.
         """
         super().__init__(*args, **kwargs)
 
@@ -48,10 +48,10 @@ class SmarterCamelCaseSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         """
-        Serialize an instance, with its field names in camelCase.
+        Serialize a model instance, with camelCase keys.
 
         :param instance: The model instance.
-        :returns: The serialized instance, with camelCase keys.
+        :returns: The serialized instance.
         """
         representation = super().to_representation(instance)
         new_representation = {}

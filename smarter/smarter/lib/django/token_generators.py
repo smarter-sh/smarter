@@ -1,4 +1,4 @@
-"""Django token generators for single-use authentications."""
+"""Generators of expiring tokens, and of the links that contain them."""
 
 from typing import Union
 from urllib.parse import urlparse
@@ -20,47 +20,47 @@ from smarter.common.exceptions import SmarterException
 from .shortcuts import reverse
 
 DEFAULT_LINK_EXPIRATION = 86400
-"""How many seconds a link stays valid, unless the generator is given another expiration: one day."""
+"""The default validity period of a link, in seconds (one day)."""
 
 SmarterRequest = Union[HttpRequest, Request]
-"""A Django or a DRF request, either of which :meth:`ExpiringTokenGenerator.encode_link` accepts."""
+"""A request of Django or of Django REST Framework."""
 
 
 class SmarterTokenError(SmarterException):
-    """Base class for all token-related exceptions."""
+    """The base class of the exceptions for invalid tokens."""
 
 
 class SmarterTokenParseError(SmarterTokenError):
-    """Raised when a token is not two parts separated by one dash."""
+    """Raised if a token doesn't consist of two parts separated by a hyphen."""
 
 
 class SmarterTokenConversionError(SmarterTokenError):
-    """Raised when a token's timestamp part is not a valid base36 number."""
+    """Raised if the timestamp of a token isn't a valid base36 number."""
 
 
 class SmarterTokenExpiredError(SmarterTokenError):
-    """Raised when a token is older than its generator's expiration."""
+    """Raised if a token has expired."""
 
 
 class SmarterTokenIntegrityError(SmarterTokenError):
-    """Raised when a token fails Django's token check for the user."""
+    """Raised if a token isn't valid for the user."""
 
 
 class ExpiringTokenGenerator(PasswordResetTokenGenerator):
-    """An object of this class can generate a token that expires after a certain amount of time."""
+    """A ``PasswordResetTokenGenerator`` with a configurable validity period, which also creates and parses links."""
 
     def __init__(self, expiration: int = DEFAULT_LINK_EXPIRATION):
         """
         Initialize the generator.
 
-        :param expiration: How many seconds a token stays valid.
+        :param expiration: The validity period of a token, in seconds.
         """
         self.expiration = expiration
         super().__init__()
 
     def user_to_uidb64(self, user: User) -> str:
         """
-        Encode a user's primary key as url-safe base64.
+        Encode the primary key of a user as URL-safe base64.
 
         :param user: The user.
         :returns: The encoded primary key.
@@ -69,26 +69,25 @@ class ExpiringTokenGenerator(PasswordResetTokenGenerator):
 
     def uidb64_to_user(self, uidb64: str) -> User:
         """
-        Fetch the user whose primary key is encoded in ``uidb64``.
+        Return the user with a given encoded primary key.
 
-        :param uidb64: The url-safe base64 encoded primary key.
+        :param uidb64: The primary key, encoded as URL-safe base64.
         :returns: The user.
-        :raises User.DoesNotExist: If there is no such user.
+        :raises User.DoesNotExist: If the user doesn't exist.
         """
         uid = urlsafe_base64_decode(uidb64).decode()
         return User.objects.get(pk=uid)
 
     def encode_link(self, request: SmarterRequest, user: User, reverse_link: str) -> str:
         """
-        Create an encoded url link that expires after a certain amount of time.
+        Create an absolute URL that contains a token for a user.
 
-        The protocol comes from the ``X-Forwarded-Proto`` header, else from the request, and
-        defaults to https if neither can be read.
+        The scheme is taken from the ``X-Forwarded-Proto`` header, or otherwise from the request.
 
-        :param request: The request, which gives the current site's domain and the protocol.
-        :param user: The user the link is for.
-        :param reverse_link: The url name to reverse, with ``uidb64`` and ``token`` kwargs.
-        :returns: The absolute url.
+        :param request: The request, from which the scheme and the domain of the current site are determined.
+        :param user: The user.
+        :param reverse_link: The name of the URL pattern, which must have the parameters ``uidb64`` and ``token``.
+        :returns: The URL.
         """
         token = self.make_token(user=user)
         domain = get_current_site(request).domain
@@ -114,11 +113,12 @@ class ExpiringTokenGenerator(PasswordResetTokenGenerator):
 
     def decode_link(self, uidb64: str, token: str) -> User:
         """
-        Extract the user from the uid and token and validate.
+        Validate the token of a link, and return its user.
 
-        :param uidb64: The url-safe base64 encoded primary key of the user.
+        :param uidb64: The primary key of the user, encoded as URL-safe base64.
         :param token: The token.
         :returns: The user.
+        :raises User.DoesNotExist: If the user doesn't exist.
         :raises SmarterTokenError: If the token is malformed, invalid or expired.
         """
         user = self.uidb64_to_user(uidb64)
@@ -127,13 +127,13 @@ class ExpiringTokenGenerator(PasswordResetTokenGenerator):
 
     def parse_link(self, url: str) -> tuple[User, str]:
         """
-        Return the user and token from a link made by :meth:`encode_link`, without validating the token.
+        Extract the user and the token from a link that :meth:`encode_link` created.
 
-        The last two path segments are the encoded user id and the token.
+        The token isn't validated.
 
-        :param url: The link.
-        :returns: A tuple of the user and the token.
-        :raises User.DoesNotExist: If there is no such user.
+        :param url: The link, whose last two path segments are the encoded primary key and the token.
+        :returns: The user and the token.
+        :raises User.DoesNotExist: If the user doesn't exist.
         """
         parsed_url = urlparse(url)
         path_parts = parsed_url.path.strip("/").split("/")
@@ -145,22 +145,19 @@ class ExpiringTokenGenerator(PasswordResetTokenGenerator):
 
     def get_timestamp(self) -> int:
         """
-        Return the current time on the clock that Django's tokens use.
+        Return the current time in the format of Django's token timestamps.
 
-        Django stamps a token with the seconds since 2001-01-01, so a token's age is
-        this value minus the token's own timestamp.
-
-        :returns: The seconds since 2001-01-01.
+        :returns: The number of seconds since 2001-01-01.
         """
         now = self._now()
         return self._num_seconds(now)
 
     def token_age(self, timestamp: int) -> int:
         """
-        Return how many seconds ago a token was made.
+        Return the age of a token.
 
-        :param timestamp: The token's timestamp, the base36-decoded first part of the token.
-        :returns: The token's age, in seconds.
+        :param timestamp: The timestamp of the token, which is its first part, decoded from base36.
+        :returns: The age, in seconds.
         """
         current_time = self.get_timestamp()
         age = current_time - timestamp
@@ -168,15 +165,15 @@ class ExpiringTokenGenerator(PasswordResetTokenGenerator):
 
     def validate(self, user: User, token: str) -> bool:
         """
-        Check that a password reset token is correct for a given user.
+        Validate a token for a user.
 
         :param user: The user.
         :param token: The token.
-        :returns: True if the token is valid.
-        :raises SmarterTokenParseError: If the token is not two parts separated by a dash.
-        :raises SmarterTokenIntegrityError: If the token fails Django's check.
-        :raises SmarterTokenConversionError: If the timestamp part is not base36.
-        :raises SmarterTokenExpiredError: If the token is older than ``expiration`` seconds.
+        :returns: True if the token is valid. Otherwise an exception is raised.
+        :raises SmarterTokenParseError: If the token doesn't consist of two parts separated by a hyphen.
+        :raises SmarterTokenIntegrityError: If the token isn't valid for the user.
+        :raises SmarterTokenConversionError: If the timestamp isn't a valid base36 number.
+        :raises SmarterTokenExpiredError: If the token has expired.
         """
         # Ensure token contains exactly one dash and two parts
         parts = token.split("-")

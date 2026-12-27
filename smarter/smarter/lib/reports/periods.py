@@ -1,8 +1,8 @@
 """
-The periods of a usage report: days, weeks, months or years, in UTC, the platform's time zone.
+Divide the date range of a usage report into days, weeks, months or years.
 
-A week starts on Monday. A report that names no start covers the last :data:`DEFAULT_PERIODS` periods up to its
-end, and no report may have more than :data:`MAX_PERIODS` periods.
+All dates are in UTC. Weeks begin on Monday. Without a start date, a report includes the most recent
+:data:`DEFAULT_PERIODS`. A report can have at most :data:`MAX_PERIODS`.
 """
 
 from datetime import date, datetime, time, timedelta
@@ -15,29 +15,30 @@ from django.utils import timezone
 from .contract import Granularity
 
 DEFAULT_PERIODS: dict[str, int] = {"day": 30, "week": 12, "month": 12, "year": 5}
-"""How many periods a report covers when it names no start."""
+"""The number of periods in a report without a start date, by granularity."""
 
 MAX_PERIODS = 400
-"""The most periods that one report may have, e.g. a little more than a year of days."""
+"""The maximum number of periods in a report."""
 
 TRUNCATE = {"day": TruncDay, "week": TruncWeek, "month": TruncMonth, "year": TruncYear}
-"""The database function that truncates a time to the start of its period."""
+"""The database function that truncates a timestamp to the start of its period, by granularity."""
 
 
 class UsageQueryError(ValueError):
-    """A report that can't be made, e.g. a range that ends before it starts.
+    """
+    Raised if the parameters of a report are invalid, e.g. if the range ends before it starts.
 
-    Its message says why.
+    The message is intended for the user.
     """
 
 
 def period_start(granularity: Granularity, day: date) -> date:
     """
-    The first day of the period that contains a day.
+    Return the first day of the period that contains a date.
 
     :param granularity: The length of the periods.
-    :param day: The day.
-    :returns: The day itself, the Monday of its week, the first of its month, or the first of its year.
+    :param day: The date.
+    :returns: The first day of the period.
     """
     if granularity == "week":
         return day - timedelta(days=day.weekday())
@@ -50,11 +51,11 @@ def period_start(granularity: Granularity, day: date) -> date:
 
 def next_period_start(granularity: Granularity, start: date) -> date:
     """
-    The first day of the period after the one that starts on a day.
+    Return the first day of the following period.
 
     :param granularity: The length of the periods.
     :param start: The first day of a period.
-    :returns: The first day of the next period.
+    :returns: The first day of the following period.
     """
     if granularity == "week":
         return start + timedelta(days=7)
@@ -69,11 +70,11 @@ def next_period_start(granularity: Granularity, start: date) -> date:
 
 def previous_period_start(granularity: Granularity, start: date) -> date:
     """
-    The first day of the period before the one that starts on a day.
+    Return the first day of the preceding period.
 
     :param granularity: The length of the periods.
     :param start: The first day of a period.
-    :returns: The first day of the previous period.
+    :returns: The first day of the preceding period.
     """
     if granularity == "week":
         return start - timedelta(days=7)
@@ -88,13 +89,13 @@ def previous_period_start(granularity: Granularity, start: date) -> date:
 
 def period_starts(granularity: Granularity, start: date, end: date) -> list[date]:
     """
-    The first day of each period that a range touches, oldest first.
+    Return the first day of each period in a date range, in ascending order.
 
     :param granularity: The length of the periods.
-    :param start: The range's first day.
-    :param end: The range's last day.
-    :returns: The periods' first days.
-    :raises UsageQueryError: if the range has more than :data:`MAX_PERIODS` periods.
+    :param start: The first day of the range.
+    :param end: The last day of the range.
+    :returns: The first days of the periods. The first period can begin before ``start``.
+    :raises UsageQueryError: If the range has more than :data:`MAX_PERIODS`.
     """
     retval: list[date] = []
     current = period_start(granularity, start)
@@ -112,14 +113,14 @@ def report_range(
     granularity: Granularity, start: Optional[date], end: Optional[date], today: date
 ) -> tuple[date, date]:
     """
-    The range of days that a report covers: the one asked for, else the last :data:`DEFAULT_PERIODS` periods to today.
+    Return the date range of a report, applying the defaults for missing dates.
 
     :param granularity: The length of the periods.
-    :param start: The range's first day, or None for the default.
-    :param end: The range's last day, or None for today.
-    :param today: Today, in UTC.
-    :returns: The range's first and last days.
-    :raises UsageQueryError: if the range ends before it starts.
+    :param start: The first day, or None for a range of :data:`DEFAULT_PERIODS`.
+    :param end: The last day, or None for today.
+    :param today: The current date in UTC.
+    :returns: A tuple of the first and last day.
+    :raises UsageQueryError: If the range ends before it starts.
     """
     last_day = end or today
     first_day = start
@@ -133,7 +134,7 @@ def report_range(
 
 
 def today_utc() -> date:
-    """Today, in UTC."""
+    """Return the current date in UTC."""
     now = timezone.now().astimezone(dt_timezone.utc)
     retval = now.date()
     return retval
@@ -141,11 +142,12 @@ def today_utc() -> date:
 
 def range_bounds(start: date, end: date) -> tuple[datetime, datetime]:
     """
-    The times that a range of days covers: from the start of its first day, up to the start of the day after its last.
+    Return the timestamps that delimit a date range.
 
-    :param start: The range's first day.
-    :param end: The range's last day.
-    :returns: The first time, inclusive, and the time after the last, exclusive, in UTC.
+    :param start: The first day of the range.
+    :param end: The last day of the range.
+    :returns: A tuple of the start of the first day, inclusive, and the start of the day after the last one, exclusive,
+        in UTC.
     """
     first_time = datetime.combine(start, time.min, tzinfo=dt_timezone.utc)
     after_last_time = datetime.combine(end + timedelta(days=1), time.min, tzinfo=dt_timezone.utc)
@@ -153,9 +155,11 @@ def range_bounds(start: date, end: date) -> tuple[datetime, datetime]:
 
 
 def as_date(value: date | datetime) -> date:
-    """A truncated time, as its day in UTC.
+    """
+    Convert the result of a :data:`TRUNCATE` function to a date in UTC.
 
-    A database may return a datetime or a date.
+    :param value: The result, which is a date or a datetime, depending on the database.
+    :returns: The date.
     """
     if isinstance(value, datetime):
         if timezone.is_aware(value):

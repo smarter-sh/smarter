@@ -1,4 +1,15 @@
-"""Enhanced logging features for Smarter, including Waffle switch-controlled loggers and custom Redis and Streaming file handlers."""
+"""
+Smarter's logging package: the standard library's :mod:`logging` api, with Smarter's loggers and handlers.
+
+Import this package in place of the standard library's (``from smarter.lib import logging``). It re-exports the names of
+:mod:`logging` that Smarter uses, and adds:
+
+- :func:`getSmarterLogger`, which returns a logger that prefixes each message with its caller's name, and that Waffle
+  switches can control.
+- :class:`RedisLogHandler`, which publishes log records to Redis for the web console's log streams.
+- :class:`StreamingFileHandler`, which writes the log records of one job to a file.
+- :func:`configure_startup_logging`, which configures logging until Django applies ``LOGGING``.
+"""
 
 from logging import (
     BASIC_FORMAT,

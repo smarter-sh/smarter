@@ -1,4 +1,4 @@
-"""Custom exceptions for Smarter API Manifest handling."""
+"""Exceptions for errors in Smarter manifests (SAM)."""
 
 import re
 
@@ -6,11 +6,11 @@ from smarter.common.exceptions import SmarterException
 
 
 class SAMException(SmarterException):
-    """Base exception for Smarter API Manifest handling."""
+    """Base exception for errors in Smarter manifests."""
 
     @property
     def get_formatted_err_message(self) -> str:
-        """The class name as words, e.g. ``Smarter API Manifest validation error`` for ``SAMValidationError``."""
+        """The class name in words, e.g. ``Smarter API Manifest validation error`` for ``SAMValidationError``."""
         name = self.__class__.__name__
         name = name.replace("SAM", "Smarter API Manifest ")
         words = re.findall("[A-Z][^A-Z]*", name)
@@ -21,8 +21,8 @@ class SAMException(SmarterException):
 
 
 class SAMBadRequestError(SAMException):
-    """Exception raised when handling http requests."""
+    """Raised if a request that contains or concerns a manifest is invalid."""
 
 
 class SAMValidationError(SAMException):
-    """Exception raised when a manifest, or a value in it, is invalid."""
+    """Raised if a manifest is invalid."""

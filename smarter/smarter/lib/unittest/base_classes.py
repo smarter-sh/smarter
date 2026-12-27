@@ -1,4 +1,4 @@
-"""Project level base classes for unit tests."""
+"""The base class of Smarter's unit tests."""
 
 import csv
 import unittest
@@ -20,30 +20,28 @@ logger = logging.getSmarterLogger(__name__)
 
 class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
     """
-    Base class for all unit tests.
+    Base class of all unit tests.
 
-    It gives each test class a unique ``hash_suffix``, ``name`` and ``uid``, from which tests
-    name the resources they create, so that test classes don't collide. It clears the Django
-    cache and the waffle switch cache before each test class, logs a banner at the start and
-    end of each test, and reads test data files.
+    Each test class receives a unique ``hash_suffix``, ``name`` and ``uid``, for the names of the resources that it
+    creates. The Django cache and the cache of Waffle switches are cleared before each test class.
 
-    It has no transaction rollback: a test deletes everything that it creates.
+    Database changes aren't rolled back, so tests must delete the objects that they create.
     """
 
     name: str
     hash_suffix: str
     uid: str
-    #: The width of the banners that are logged at the start and end of each test.
+    #: The width of the banners that delimit the log messages of each test.
     line_width = 150
 
     @classmethod
     def _banner(cls, title: str, fill: str) -> str:
         """
-        Return ``title`` centered in a line of ``fill`` characters, ``line_width`` wide.
+        Return a title centered in a line of fill characters.
 
         :param title: The title.
-        :param fill: The character on each side of the title.
-        :returns: The banner.
+        :param fill: The fill character.
+        :returns: The line, with a width of about ``line_width``.
         """
         fill_width = (cls.line_width - len(title)) // 2
         fill_characters = fill * fill_width
@@ -52,12 +50,7 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
 
     @classmethod
     def setUpClass(cls) -> None:
-        """
-        Set up the test class: give it a unique ``hash_suffix``, ``name`` and ``uid``, and clear the caches.
-
-        The Django cache and the waffle switch cache are cleared, so that a test class doesn't see
-        values that an earlier one cached.
-        """
+        """Generate the unique identifiers of the test class, and clear the caches."""
         super().setUpClass()
         title = " start "
         msg = cls._banner(title, "*")
@@ -85,14 +78,14 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
         super().tearDownClass()
 
     def setUp(self) -> None:
-        """Set up the test: log a banner with the test method's name."""
+        """Log the start of the test."""
         super().setUp()
         title = f" {self._testMethodName}() "
         msg = self._banner(title, "-")
         logger.debug(msg)
 
     def tearDown(self) -> None:
-        """Tear down the test: log a banner with the test method's name."""
+        """Log the end of the test."""
         title = f" {self._testMethodName}() "
         msg = self._banner(title, "-")
         logger.debug(msg)
@@ -101,20 +94,19 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
     @classmethod
     def generate_uid(cls) -> str:
         """
-        Generate a unique identifier for the test.
+        Return a random 64-character hash.
 
-        :returns: A random 64 character hash.
+        :returns: The hash.
         """
         return hash_factory(length=64)
 
     @classmethod
     def get_readonly_yaml_file(cls, file_path: str) -> Union[SmarterDictType, list, None]:
         """
-        Read a YAML file in read-only mode.
+        Read a YAML file.
 
         :param file_path: The path of the file.
-        :returns: What the file holds, usually a dict, e.g. a manifest; a list; or None if the file
-            is empty.
+        :returns: The content, or None if the file is empty.
         """
         with open(file_path, encoding="utf-8") as file:
             data = yaml.safe_load(file)
@@ -123,10 +115,10 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
     @classmethod
     def get_readonly_csv_file(cls, file_path: str) -> list[dict[str, str]]:
         """
-        Read a CSV file in read-only mode.
+        Read a CSV file whose first row contains the column names.
 
-        :param file_path: The path of the file. Its first row holds the column names.
-        :returns: One dict per row, from column name to value.
+        :param file_path: The path of the file.
+        :returns: A dict for each row, keyed by column name.
         """
         with open(file_path, encoding="utf-8") as file:
             reader = csv.DictReader(file)
@@ -136,10 +128,10 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
     @classmethod
     def get_readonly_json_file(cls, file_path: str) -> Union[SmarterDictType, list[SmarterDictType]]:
         """
-        Read a JSON file in read-only mode.
+        Read a JSON file.
 
         :param file_path: The path of the file.
-        :returns: What the file holds: an object, or a list of objects.
+        :returns: The content.
         """
         with open(file_path, encoding="utf-8") as file:
             data = json.load(file)
@@ -148,21 +140,19 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
     @staticmethod
     def generate_hash_suffix(length: int = 16) -> str:
         """
-        Generate a unique hash suffix for test data.
+        Return a random hash for the names of test resources.
 
-        :param length: The suffix's length.
-        :returns: A random hash.
+        :param length: The number of characters.
+        :returns: The hash.
         """
         return hash_factory(length=length)
 
     def create_generic_request(self, url: str = "http://example.com") -> HttpRequest:
         """
-        Create a generic POST request for testing purposes.
+        Return a POST request with an empty JSON object as its body.
 
-        The request's body is an empty JSON object.
-
-        :param url: The request's path.
-        :returns: The request, from Django's :class:`~django.test.RequestFactory`.
+        :param url: The url of the request.
+        :returns: The request.
         """
         factory = RequestFactory()
         headers: dict[str, str] = {}

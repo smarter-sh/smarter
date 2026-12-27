@@ -1,11 +1,11 @@
 """
-Capture what modules log through their wrapped loggers, prefix included.
+Capture the messages of Smarter's loggers, including the prefix with the caller's name.
 
-A module's ``logger`` is a :class:`~smarter.lib.logging.waffle_switched_logger.WaffleSwitchedLoggerWrapper`,
-which starts each message with the dotted name of the function that logged it. A test that replaces
-the whole ``logger`` with a mock skips the wrapper, so it never sees that name.
-:class:`WrappedLoggerCapture` replaces only the logger that the wrapper wraps, and the wrapper's
-condition, so that every message is captured at every level, exactly as it would be emitted::
+:class:`~smarter.lib.logging.waffle_switched_logger.WaffleSwitchedLoggerWrapper` adds the prefix, so replacing the
+logger of a module with a mock would omit it. :class:`WrappedLoggerCapture` replaces only the underlying logger, and
+disables the condition of the wrapper, so that all messages are captured:
+
+.. code-block:: python
 
     capture = WrappedLoggerCapture(self, receivers.logger)
     plugin_created.send(sender=self.__class__, plugin=plugin)
@@ -21,10 +21,10 @@ from smarter.lib.logging import WaffleSwitchedLoggerWrapper
 
 class WrappedLoggerCapture:
     """
-    Capture the formatted messages of one or more wrapped loggers until the test ends.
+    Capture the messages of one or more loggers for the duration of a test.
 
-    :param test_case: The running test. The patches are undone by its cleanup.
-    :param loggers: The modules' loggers, e.g. ``receivers.logger``.
+    :param test_case: The test case.
+    :param loggers: The loggers, e.g. ``receivers.logger``.
     """
 
     def __init__(self, test_case: unittest.TestCase, *loggers: WaffleSwitchedLoggerWrapper):
@@ -39,16 +39,16 @@ class WrappedLoggerCapture:
                 test_case.addCleanup(patcher.stop)
 
     def _record(self, level: int, msg, *args, **kwargs):  # pylint: disable=unused-argument
-        """Record one message, formatted while the objects it describes still exist."""
+        """Format and store a message."""
         message = msg % args if args else msg
         self.records.append((level, message))
 
     def messages(self, level: "int | None" = None) -> list[str]:
         """
-        Return the captured messages, in the order they were logged.
+        Return the captured messages in chronological order.
 
-        :param level: Only the messages logged at this level, e.g. ``logging.INFO``, or all of them.
-        :returns: The formatted messages, each starting with its caller's prefix.
+        :param level: The log level of the messages, or None for all levels.
+        :returns: The formatted messages.
         """
         selected = []
         for record_level, message in self.records:
@@ -60,20 +60,20 @@ class WrappedLoggerCapture:
         """
         Return the captured messages as one string.
 
-        :param level: Only the messages logged at this level, or all of them.
+        :param level: The log level of the messages, or None for all levels.
         :returns: The messages, one per line.
         """
         return "\n".join(self.messages(level))
 
     def count(self, level: "int | None" = None) -> int:
         """
-        Return how many messages were captured.
+        Return the number of captured messages.
 
-        :param level: Only count the messages logged at this level, or all of them.
+        :param level: The log level of the messages, or None for all levels.
         :returns: The number of messages.
         """
         return len(self.messages(level))
 
     def clear(self) -> None:
-        """Forget the messages captured so far."""
+        """Delete the captured messages."""
         self.records.clear()

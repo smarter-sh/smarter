@@ -1,4 +1,4 @@
-"""Extensions to Django's built-in shortcuts."""
+"""Extensions of Django's shortcut functions."""
 
 from typing import Optional
 
@@ -11,43 +11,30 @@ logger = logging.getSmarterLogger(__name__)
 
 def reverse(*args, urlconf: Optional[str] = None, **kwargs) -> str:
     """
-    Convert a series of namespaces and a view name into a URL path.
+    Return the path of a view, given its namespaces and name.
 
-    This is a wrapper around
-    Django's built-in ``reverse`` function, but it is designed to fit
-    the exact pattern used across the Smarter codebase, which is to pass
-    in a series of namespace arguments followed by a view name.
-
-    The result is deliberately not cached in Redis. A URL path comes from
-    the deployed URLconf, so a shared cache that outlives a deployment
-    keeps serving the paths of the previous release after a route moves.
-    Django's resolver already caches its reverse lookups in each process.
-
-    For example, if you have a view named "my_view" that is in the "my_app"
-    namespace, you would call this function like this:
+    The positional arguments are joined with ``:``, so the following calls are equivalent:
 
     .. code-block:: python
 
         reverse("my_app:my_view")
         reverse("my_app", "my_view")
 
-    This function joins the arguments with ``:`` and passes the view name to
-    Django's ``reverse`` function.
+    If any keyword argument other than ``urlconf`` is given, or any positional argument isn't a string, all arguments
+    are passed unchanged to Django's ``reverse()``. A view with URL parameters therefore requires a single joined name.
 
-    Pass ``urlconf`` to reverse against a particular URLconf rather than the
-    one that django-hosts activated for the current request. Code that builds
-    web console links on every request, such as a context processor, passes
-    ``settings.ROOT_URLCONF``, because a deployed LLMClient's host is served by
-    :mod:`smarter.urls.llmclients`, which has none of the console's names.
+    By default, the URLconf that django-hosts activated for the current request is used. Code that creates links to the
+    web console in any request, such as a context processor, must pass ``settings.ROOT_URLCONF``, since the URLconf of a
+    deployed LLMClient's host (:mod:`smarter.urls.llmclients`) doesn't contain the console's views.
 
-    :param args: A series of strings representing namespaces and the view name. If any of them
-        is not a string, all arguments are passed to Django's ``reverse`` unchanged.
-    :param urlconf: The dotted path of the URLconf to reverse against. Defaults to the active one.
-    :param kwargs: Any keyword arguments to pass to Django's ``reverse`` function. If any keyword
-        arguments are provided, this function assumes that the caller is not using the expected
-        pattern, and passes all arguments directly to Django's ``reverse`` function.
-    :returns: The URL path corresponding to the given view name and namespaces.
-    :raises django.urls.NoReverseMatch: if no url pattern has the view name.
+    The result isn't cached in Redis. A shared cache would outlive a deployment, and return the paths of the previous
+    release. Django's resolver already caches its lookups in each process.
+
+    :param args: The namespaces, followed by the name of the view.
+    :param urlconf: The dotted path of the URLconf. Defaults to the active one.
+    :param kwargs: Additional keyword arguments for Django's ``reverse()``.
+    :returns: The path of the view.
+    :raises django.urls.NoReverseMatch: If no URL pattern matches.
     """
     # Django's reverse() takes urlconf as its second parameter, so a positional argument after
     # the view name would also bind to it. It goes in with the keyword arguments instead.

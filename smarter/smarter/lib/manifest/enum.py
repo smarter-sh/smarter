@@ -1,4 +1,4 @@
-"""Smarter API Manifests Enumerations."""
+"""Enumerations for Smarter manifests (SAM) and for the responses of the cli api."""
 
 from typing import Literal
 
@@ -7,19 +7,20 @@ from smarter.common.enum import SmarterEnumAbstract
 from .exceptions import SAMException
 
 SAMSharing = Literal["private", "shared"]
-"""Who may see a resource, a manifest's ``spec.sharing``.
+"""
+The visibility of a resource, from ``spec.sharing`` of its manifest.
 
-``private``: its owner. ``shared``: its owner, the members of the owner's account, and the accounts that the
-owner's account shares its resources with.
+A ``private`` resource is visible only to its owner. A ``shared`` resource is also visible to the members of the owner's
+account, and to the accounts with which that account shares its resources.
 """
 
 
 class SAMEnumException(SAMException):
-    """Base exception for Smarter API Manifest enumerations."""
+    """Base exception of the manifest enumerations."""
 
     @property
     def get_formatted_err_message(self) -> str:
-        """The error message prefix of these errors."""
+        """The prefix of the error message."""
         return "Smarter API Manifest Enumeration Error"
 
 
@@ -29,64 +30,56 @@ class SAMEnumException(SAMException):
 
 
 class SAMDataFormats(SmarterEnumAbstract):
-    """
-    Data format enumeration.
+    """The data formats of a manifest."""
 
-    Used to specify the format of data being handled, such as JSON or YAML.
-    """
-
-    #: Data in JSON format.
+    #: JSON.
     JSON = "json"
-    #: Data in YAML format.
+    #: YAML.
     YAML = "yaml"
-    #: An unknown or unsupported data format.
+    #: An unsupported format.
     UNKNOWN = "unknown"
 
 
 class SAMSpecificationKeyOptions(SmarterEnumAbstract):
-    """
-    Key types enumeration.
+    """The options of a key in a manifest's specification."""
 
-    Used to specify whether a key in the specification is required, optional, or read-only.
-    """
-
-    #: The key is mandatory.
+    #: The key must be present.
     REQUIRED = "required"
-    #: The key is optional.
+    #: The key may be omitted.
     OPTIONAL = "optional"
-    #: The key is read-only and cannot be modified.
+    #: The platform sets the key, e.g. ``status``.
     READONLY = "readonly"
 
 
 class SAMKeys(SmarterEnumAbstract):
-    """Smarter API Manifest top-level keys enumeration."""
+    """The top-level keys of a manifest."""
 
-    #: The API version key.
+    #: The version of the manifest format, e.g. ``smarter.sh/v1``.
     APIVERSION = "apiVersion"
-    #: The kind key.
+    #: The kind of resource, e.g. ``LLMClient``.
     KIND = "kind"
-    #: The metadata key.
+    #: The name, description, version, tags and annotations of the resource.
     METADATA = "metadata"
-    #: The specification key.
+    #: The desired configuration of the resource.
     SPEC = "spec"
-    #: The status key.
+    #: The current state of the resource, which is read-only.
     STATUS = "status"
 
 
 class SAMMetadataKeys(SmarterEnumAbstract):
-    """Smarter API Manifest metadata keys enumeration."""
+    """The keys of a manifest's ``metadata``."""
 
-    #: The author key.
+    #: The author of the resource.
     AUTHOR = "author"
-    #: The name key.
+    #: The name of the resource, in snake case.
     NAME = "name"
-    #: The description key.
+    #: A description of the resource.
     DESCRIPTION = "description"
-    #: The version key.
+    #: The semantic version of the resource, e.g. ``1.0.0``.
     VERSION = "version"
-    #: The tags key.
+    #: Keywords by which the resource can be found.
     TAGS = "tags"
-    #: The annotations key.
+    #: Arbitrary key-value pairs.
     ANNOTATIONS = "annotations"
 
 
@@ -94,18 +87,18 @@ class SAMMetadataKeys(SmarterEnumAbstract):
 # Smarter API cli response Enumerations
 ###############################################################################
 class SCLIResponseGet(SmarterEnumAbstract):
-    """CLI get response enumeration."""
+    """The keys of the ``data`` of a response to the cli command ``get``."""
 
-    #: The kwargs key.
+    #: The parameters of the command.
     KWARGS = "kwargs"
-    #: The data key.
+    #: The resources, with the keys of :class:`SCLIResponseGetData`.
     DATA = "data"
 
 
 class SCLIResponseGetData(SmarterEnumAbstract):
-    """CLI get response data enumeration."""
+    """The keys of the resources in a response to the cli command ``get``."""
 
-    #: The titles key.
+    #: The column titles.
     TITLES = "titles"
-    #: The items key.
+    #: The resources, one item per row.
     ITEMS = "items"

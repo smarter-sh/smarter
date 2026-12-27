@@ -1,24 +1,19 @@
 """
-The contract of the resource usage reports: the JSON of their api, as Pydantic models.
+The api contract of the resource usage reports, as Pydantic models.
 
-LLMClients, Smarter API keys, CustomDomains, Extensions, LLM tools (plugins), MCPClients, Vectorsearches and
-Vectorstores share one set of reports, built by :mod:`smarter.apps.core.account.reports.engine.usage` from what Smarter records anyway: the journal's entries and the
-charges. Each resource has three:
+The reports are the same for all kinds of resources in :data:`ReportKind`, so that the web console can display them with
+the same components. They are created by :mod:`smarter.apps.core.account.reports.engine.usage` from the journal and the
+charges:
 
-- a usage report (:class:`ResourceUsageReport`): its requests, errors, calls, tokens and cost per day, week, month or
-  year, and who and what used it;
-- a history (:class:`ResourceHistoryPage`): its requests, newest first, a page at a time;
-- a summary of every resource of its kind that the user may read (:class:`ResourceUsageSummary`), with the ones that
-  nobody used, and when each was last used.
+- :class:`ResourceUsageReport`: the usage of a resource per period, with breakdowns, e.g. by user or model. Its
+  ``breakdowns`` lists the ones that apply to the kind of resource.
+- :class:`ResourceHistoryPage`: the requests of a resource, newest first, with pagination.
+- :class:`ResourceUsageSummary`: the usage of all resources of a kind that the user may view.
 
-Every kind's reports have the same JSON, so that the web console renders them with the same components. A report's
-``breakdowns`` names the breakdowns that apply to its kind; the others are empty. The JSON is camelCase.
+``make resource-usage-contract`` generates the JSON Schema of the models, ``resource-usage.schema.json``, from which the
+web console generates its TypeScript types. A unit test verifies that the schema is up to date.
 
-``manage.py export_resource_usage_schema`` writes the models' JSON Schema to ``resource-usage.schema.json``, beside
-this module, from which the web console generates its TypeScript types (``make resource-usage-contract``). A test
-fails if the committed schema is out of date.
-
-It imports nothing of Django, so that the schema can be generated from it alone.
+The module doesn't depend on Django, so that the schema can be generated without it.
 """
 
 from datetime import date, datetime
@@ -39,30 +34,31 @@ from smarter.lib.reports.contract import (
 from smarter.lib.typing import SmarterDictType
 
 SCHEMA_PATH = Path(__file__).parent / "resource-usage.schema.json"
-"""The committed JSON Schema of the contract."""
+"""The path of the generated JSON Schema."""
 SCHEMA_ID = smarter_schema_id("resource-usage.schema.json")
 
 HISTORY_PAGE_SIZE = 50
-"""The requests of a history page, by default."""
+"""The default number of requests on a page of the history."""
 
 MAX_HISTORY_PAGE_SIZE = 200
-"""The most requests that a history page may have."""
+"""The maximum number of requests on a page of the history."""
 
 ReportKind = Literal[
     "llmclient", "apikey", "customdomain", "extension", "llmtool", "mcpclient", "vectorsearch", "vectorstore"
 ]
-"""The kinds of resource that these reports cover.
+"""
+The kinds of resources with usage reports.
 
-``llmtool`` is a plugin, e.g. a SQL, API or static plugin.
+``llmtool`` stands for all kinds of plugins.
 """
 
 RESOURCE_ID_DESCRIPTION = (
     "The resource's identifier in the reports' urls: its id, or an API key's key id, or an Extension's slug."
 )
-"""The description of a report's ``resourceId``."""
+"""The description of the ``resourceId`` field in the JSON Schema."""
 
 Breakdown = Literal["users", "apiKeys", "accounts", "models", "providers", "sources", "tools", "commands", "statuses"]
-"""The breakdowns of a usage report, by the name of their field."""
+"""The names of the breakdowns of a usage report."""
 
 
 class ResourceUsageTotals(UsageReportModel):
@@ -338,17 +334,14 @@ class ResourceUsageSummary(UsageReportModel):
 
 
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (ResourceUsageReport, ResourceHistoryPage, ResourceUsageSummary)
-"""The api's responses, whose schemas describe what the api sends.
-
-Their dependencies are included with them.
-"""
+"""The models of the api's responses."""
 
 REQUEST_MODELS: tuple[type[BaseModel], ...] = (ResourceUsageQuery, ResourceHistoryQuery, ResourceSummaryQuery)
-"""The api's requests."""
+"""The models of the api's query parameters."""
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """Return the JSON Schema of the contract (draft 2020-12), with a definition for each model."""
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -363,7 +356,7 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``resource-usage.schema.json``."""
+    """Return the content of ``resource-usage.schema.json``."""
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

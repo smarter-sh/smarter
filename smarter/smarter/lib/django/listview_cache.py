@@ -1,14 +1,14 @@
 """
-The generations of the web console's cached list pages.
+Invalidation of the cached pages of the web console's lists.
 
-Each list api caches its pages (see :mod:`smarter.apps.core.account.api.web.listview`), and every page's cache
-key includes three *generations*, each a value from :func:`listview_cache_generation` that changes when
-it is invalidated: the list's, the user's generation of the list, and :data:`LISTVIEW_CACHE_ALL`, the
-generation of every list. A new generation leaves the previous pages unread, until they expire. So
-invalidating a list is a single cache delete, however many users and pages it has.
+Each list API caches its pages (:mod:`smarter.apps.core.account.api.web.listview`). The cache key of a page includes
+three *generations*, which are values returned by :func:`listview_cache_generation`: that of the list, that of the list
+for the current user, and that of all lists (:data:`LISTVIEW_CACHE_ALL`). Invalidating a generation changes its value,
+so the existing pages are no longer found, and eventually expire. A list is therefore invalidated by deleting a single
+cache entry, regardless of the number of users and pages.
 
-These functions need only Django's signals and the cache, so every app can connect its models to the
-lists that show them, including the apps below the account app, e.g. the annotations.
+This module depends only on Django's signals and the cache, so that any app can connect its models to the lists that
+display them, including the apps in the layers below the account app.
 """
 
 import time
@@ -28,20 +28,22 @@ from .waffle import SmarterWaffleSwitches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.CACHE_LOGGING])
 
 LISTVIEW_CACHE_ALL = "*"
-"""The generation of every list: invalidating it makes the cached pages of every list stale."""
+"""The kind that represents all lists.
+
+Invalidating its generation invalidates the cached pages of every list.
+"""
 
 
 @cache_results(timeout=smarter_settings.subsystem_cache_listview_expiration)
 def listview_cache_generation(kind: str, user_profile_id: Optional[int] = None) -> int:  # pylint: disable=W0613
     """
-    Return the current generation of a list's cached pages.
+    Return the current generation of the cached pages of a list.
 
-    The generation is any value that changes when it is invalidated: the time of the first call
-    after the last invalidation, in nanoseconds. It is part of the cache key of every cached page,
-    so invalidating it makes all of them stale at once.
+    The generation is the time of the first call after the last invalidation, in nanoseconds. It is part of the cache
+    key of every page, so the pages become stale when it is invalidated.
 
-    :param kind: The list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for every list.
-    :param user_profile_id: The user profile whose pages of the list it is, or None for every user's.
+    :param kind: The kind of the list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for all lists.
+    :param user_profile_id: The id of the user profile whose pages are concerned, or None for all users.
     :returns: The generation.
     """
     return time.time_ns()
@@ -49,20 +51,20 @@ def listview_cache_generation(kind: str, user_profile_id: Optional[int] = None) 
 
 def invalidate_listview_cache(kind: str, user_profile_id: Optional[int] = None) -> None:
     """
-    Make the cached pages of a list stale, once the current transaction commits.
+    Invalidate the cached pages of a list when the current transaction is committed.
 
-    Waiting for the commit keeps a request that reads the database before the change commits
-    from caching the old rows under the new generation. Outside a transaction, it happens at once.
+    If they were invalidated earlier, a concurrent request could cache the old rows under the new generation. Outside a
+    transaction, the pages are invalidated immediately.
 
-    :param kind: The list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for every list.
-    :param user_profile_id: The user profile whose pages to make stale, or None for every user's.
+    :param kind: The kind of the list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for all lists.
+    :param user_profile_id: The id of the user profile whose pages are invalidated, or None for all users.
     """
     logger.debug("kind=%s user_profile_id=%s", kind, user_profile_id)
     transaction.on_commit(lambda: listview_cache_generation.invalidate(kind, user_profile_id))
 
 
 def _listview_cache_receiver(kind: str) -> Callable[..., None]:
-    """Return a signal receiver that invalidates a list's cached pages."""
+    """Return a signal receiver that invalidates the cached pages of a list."""
 
     def receiver(sender, **kwargs) -> None:  # pylint: disable=W0613
         # m2m_changed sends pre_ and post_ actions; a change is complete only after the post_ ones.
@@ -76,22 +78,23 @@ def _listview_cache_receiver(kind: str) -> Callable[..., None]:
 
 def connect_listview_cache(kind: str, *model_labels: str) -> None:
     """
-    Invalidate a list's cached pages whenever one of these models is saved or deleted.
+    Invalidate the cached pages of a list whenever an instance of one of the given models is saved or deleted.
 
-    Call it from an app's ``receivers.py``, which its ``AppConfig.ready()`` imports, so that every
-    process connects it, including the Celery workers, which save resources too. List every
-    model whose rows the list's serializer shows: the resource, and the related models that it
-    nests, e.g. an LLMClient's plugins. A many-to-many model is invalidated by ``m2m_changed``
-    too, since ``add()`` and ``remove()`` save no row through ``save()``.
+    Call this function in the ``receivers.py`` module of an app, which ``AppConfig.ready()`` imports, so that the
+    signals are connected in every process, including the Celery workers. Specify every model whose data the list
+    displays: the resource itself, and the related models that its serializer includes, e.g. the plugins of an
+    LLMClient. For many-to-many relations, the ``m2m_changed`` signal is connected as well, since ``add()`` and
+    ``remove()`` don't call ``save()``.
 
-    Several apps may connect models to the same list. An app connects only its own models and those of the apps that it
-    is built on, so an app whose resources appear in the list of a lower app calls this function itself.
+    Several apps can connect models to the same list. Each app connects only its own models and those of the apps on
+    which it depends. An app whose resources are displayed in a list of a lower app therefore calls this function
+    itself.
 
-    Each model's proxy models and multi-table children are connected too, since they send their
-    signals as themselves. A change made with ``QuerySet.update()`` sends no signal. Call :func:`invalidate_listview_cache`
-    after it, if the list shows what it changes.
+    The proxy models and multi-table children of each model are also connected, since signals are sent with the subclass
+    as the sender. ``QuerySet.update()`` doesn't send signals. If it changes data that the list displays, call
+    :func:`invalidate_listview_cache` afterwards.
 
-    :param kind: The list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for every list.
+    :param kind: The kind of the list, e.g. ``LLMClient``, or :data:`LISTVIEW_CACHE_ALL` for all lists.
     :param model_labels: The models, as ``app_label.ModelName``, e.g. ``llmclient.LLMClientPlugin``.
     """
     receiver = _listview_cache_receiver(kind)
