@@ -3,7 +3,11 @@
 from pydantic import BaseModel
 
 from smarter.apps.core.platform.sam.kinds import SAMKinds
-from smarter.apps.core.platform.sam.schemas import external_docs, manifest_schema
+from smarter.apps.core.platform.sam.schemas import (
+    external_docs,
+    kind_annotations,
+    manifest_schema,
+)
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
@@ -38,3 +42,10 @@ class TestManifestSchema(SmarterTestBase):
         schema = manifest_schema("Secret", Manifest)
         self.assertEqual(schema.pop("externalDocs"), external_docs("Secret"))
         self.assertEqual(schema, Manifest.model_json_schema())
+
+    def test_deprecated(self):
+        """The schema of a deprecated kind says so, and that of the kind that replaces it doesn't."""
+        self.assertIs(manifest_schema("Plugin", Manifest)["deprecated"], True)
+        self.assertIs(kind_annotations(SAMKinds.AUTH_TOKEN)["deprecated"], True)
+        for kind in ("StaticPlugin", "AuthToken", "Secret"):
+            self.assertNotIn("deprecated", kind_annotations(kind))

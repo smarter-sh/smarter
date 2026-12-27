@@ -4,7 +4,7 @@ The REST api's users, under ``/api/v1/accounts/users/``: list, read, create, upd
 
 A user is a person or a program that signs in to Smarter. A user belongs to an account through a
 :class:`~smarter.apps.core.account.models.UserProfile`, so creating a user here also creates a profile, in the account
-of the caller, and deleting a user deletes both.
+of the caller, and deleting a user deletes their profiles in every account.
 
 **What it provides**
 
@@ -37,7 +37,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from smarter.apps.core.account.contract.models import AccountApiUserDetail
-from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.core.account.models import (
+    Account,
+    User,
+    UserProfile,
+    get_resolved_user,
+)
 from smarter.apps.core.account.serializers import UserSerializer
 from smarter.apps.core.platform.signals import api_request_completed
 from smarter.common.utils import is_authenticated_request, smarter_build_absolute_uri
@@ -101,12 +106,52 @@ def validate_request_body(request: Request):
     return None
 
 
+def get_working_account(user: object) -> Account:
+    """
+    Return the account that a user works in.
+
+    A user can belong to several accounts. They work in the one that they chose in the web console, or else in that of
+    their newest profile. See :meth:`UserProfile.get_cached_object()
+    <smarter.apps.core.account.models.UserProfile.get_cached_object>`.
+
+    :param user: The user of a request.
+    :returns: The account.
+    :raises UserProfile.DoesNotExist: If the user has no profile, or isn't a ``User``, e.g. an anonymous one.
+    """
+    if not isinstance(user, User):
+        raise UserProfile.DoesNotExist("The user is not signed in.")
+    user_profile = UserProfile.get_cached_object(user=user)
+    return user_profile.account
+
+
+def get_profile_for_operation(request_user: object, user: User) -> Optional[UserProfile]:
+    """
+    Return the profile of a user whom someone wants to change or delete.
+
+    A user has one profile per account that they belong to. The one in the account that ``request_user`` works in takes
+    precedence, because :func:`eval_permissions` compares the two accounts.
+
+    :param request_user: The user who makes the request.
+    :param user: The user to change or delete.
+    :returns: The profile in the account of ``request_user``, else the user's newest one, or None if they have none.
+    """
+    user_profiles = UserProfile.objects.filter(user=user).order_by("-pk")
+    try:
+        request_user_account = get_working_account(request_user)
+    except UserProfile.DoesNotExist:
+        return user_profiles.first()
+    shared_profile = user_profiles.filter(account=request_user_account).first()
+    if shared_profile is not None:
+        return shared_profile
+    return user_profiles.first()
+
+
 def eval_permissions(request, user_to_update: User, user_to_update_profile: Optional[UserProfile] = None):
     """
     Check that the request's user may change or delete a given user.
 
     A superuser may change anyone. Any other user needs a user profile, and may change only users of their own
-    account. One who isn't staff may change only themselves.
+    account: the one that they work in, if they belong to several. One who isn't staff may change only themselves.
 
     :param request: The request.
     :param user_to_update: The user to change or delete.
@@ -121,7 +166,7 @@ def eval_permissions(request, user_to_update: User, user_to_update_profile: Opti
     if not user.is_superuser:
         # if the user is not a superuser then they need to have a UserProfile
         try:
-            request_user_account = UserProfile.objects.get(user=user).account
+            request_user_account = get_working_account(user)
         except UserProfile.DoesNotExist:
             return JsonResponse(
                 {"error": "You are not authorized to modify Smarter user accounts."},
@@ -160,9 +205,8 @@ def get_user_for_operation(request, user_id: int) -> tuple[User, UserProfile] | 
     except User.DoesNotExist:
         return JsonResponse({"error": "User not found"}, status=HTTPStatus.BAD_REQUEST.value)
 
-    try:
-        user_profile = UserProfile.objects.get(user=user)
-    except UserProfile.DoesNotExist:
+    user_profile = get_profile_for_operation(request.user, user)
+    if user_profile is None:
         return JsonResponse({"error": "User profile not found"}, status=HTTPStatus.BAD_REQUEST.value)
 
     logger.debug("user: %s", user)
@@ -214,7 +258,7 @@ def get_user(request, user_id: Optional[int] = None):
     # if the user is a staff member, they can get users within their own account
     if request_user.is_staff:
         try:
-            account = UserProfile.objects.get(user=request.user).account
+            account = get_working_account(request_user)
             user = UserProfile.objects.get(account=account, user_id=user_id).user
         except (UserProfile.DoesNotExist, User.DoesNotExist):
             logger.debug("user not found for id: %s", user_id)
@@ -261,7 +305,7 @@ def create_user(request: Request):
 
     # the new user will be associated with the account of the current user
     try:
-        account = UserProfile.objects.get(user=request.user).account
+        account = get_working_account(user)
     except UserProfile.DoesNotExist:
         logger.debug("user profile not found for user: %s", user)
         return JsonResponse({"error": "User is not associated with any account."}, status=HTTPStatus.UNAUTHORIZED.value)
@@ -389,7 +433,7 @@ def _save_user_update(user_to_update: User, data: SmarterDictType) -> Optional[J
 
 def delete_user(request: Request, user_id: Optional[int] = None):
     """
-    Delete a user and their profile, in one transaction.
+    Delete a user and their profiles in every account, in one transaction.
 
     The caller needs the permissions that :func:`eval_permissions` checks.
 
@@ -414,13 +458,15 @@ def delete_user(request: Request, user_id: Optional[int] = None):
         # an anonymous request user, which eval_permissions() would refuse as well.
         return JsonResponse({"error": "User not found"}, status=HTTPStatus.UNAUTHORIZED.value)
 
-    forbidden = eval_permissions(request, user, UserProfile.objects.filter(user=user).first())
+    user_profile = get_profile_for_operation(request.user, user)
+    forbidden = eval_permissions(request, user, user_profile)
     if forbidden:
         return forbidden
 
     try:
         with transaction.atomic():
-            UserProfile.objects.get(user=user).delete()
+            for profile_to_delete in UserProfile.objects.filter(user=user):
+                profile_to_delete.delete()
             user.delete()
             logger.debug("user deleted successfully: %s", user)
     except CLIENT_ERROR_TYPES as e:

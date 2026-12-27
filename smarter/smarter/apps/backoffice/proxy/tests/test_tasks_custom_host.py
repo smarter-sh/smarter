@@ -12,6 +12,8 @@ from smarter.apps.backoffice.proxy.tasks.custom_host import (
     deploy_custom_host,
 )
 from smarter.apps.core.customdomain.cluster_issuer import cluster_issuer_name
+from smarter.apps.core.customdomain.models import CustomDomainDNS
+from smarter.apps.core.infrastructure.services.dns import DNSRecord
 
 from .base_classes import ProxyTestBase
 
@@ -36,7 +38,10 @@ class TestCustomHostTasks(ProxyTestBase):
             environment_namespace="smarter-tasks-test",
         )
         infrastructure = MagicMock()
-        infrastructure.dns.create_domain_a_record.return_value = ({}, True)
+        infrastructure.dns.create_domain_a_record.return_value = (
+            DNSRecord(name=HOST, type="A", ttl=300, values=["192.0.2.1", "192.0.2.2"]),
+            True,
+        )
         infrastructure.dns.delete_record.return_value = True
         infrastructure.kubernetes.delete_ingress_resources.return_value = (True, True, True)
         for target, value in (
@@ -58,6 +63,17 @@ class TestCustomHostTasks(ProxyTestBase):
             hostname=HOST, api_host_domain="api.tasks-test.example.org", zone_id="ZPROXYTEST"
         )
         self.apply_ingress_manifest.assert_called_once_with(HOST, cluster_issuer=cluster_issuer_name(DOMAIN))
+
+    def test_the_record_is_listed_with_the_custom_domain(self):
+        """The custom host's A record is saved when the Proxy is served there, and its row is deleted with it."""
+        records = CustomDomainDNS.objects.filter(custom_domain=self.domain)
+        proxy = self.proxy("test_tasks", custom_domain=self.domain)
+        deploy_custom_host(proxy.pk)
+        record = records.get()
+        self.assertEqual((record.record_name, record.record_type, record.record_ttl), (HOST, "A", 300))
+        self.assertEqual(record.record_value, "192.0.2.1,192.0.2.2")
+        delete_custom_host(HOST, "ZPROXYTEST")
+        self.assertFalse(records.exists())
 
     def test_deploy_without_a_verified_domain(self):
         domain = self.custom_domain("llm.tasks-unverified.example.org", verified=False)

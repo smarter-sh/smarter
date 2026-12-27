@@ -38,7 +38,6 @@ from smarter.apps.backoffice.llmtool.plugin.static import StaticPlugin
 from smarter.apps.backoffice.llmtool.signals import broker_ready
 from smarter.apps.core.journal.enum import SmarterJournalCliCommands
 from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
-from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.api import SmarterApiVersions
 from smarter.common.conf import smarter_settings
 from smarter.lib import json, logging
@@ -85,7 +84,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
 
         {
             "apiVersion": "smarter.sh/v1",
-            "kind": "Plugin",
+            "kind": "StaticPlugin",
             "metadata": {
                 "name": "cli_test_plugin",
                 "description": "...",
@@ -157,7 +156,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
             - `SAMPluginBaseBroker.__init__`
         """
         super().__init__(*args, **kwargs)
-        self.init_manifest_from_data(SAMStaticPlugin)
+        self.init_manifest_from_data(self._pydantic_model)
         logger.debug(
             "broker for %s %s is %s.",
             self.kind,
@@ -218,7 +217,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         .. seealso::
             - `SAMPluginBaseBroker.formatted_class_name`
         """
-        class_name = f"{SAMStaticPluginBroker.__name__}[{id(self)}]"
+        class_name = f"{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
@@ -229,7 +228,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         This property provides the manifest kind string, which is used to identify the type of plugin manifest
         handled by this broker. For static plugins, this is typically set to ``MANIFEST_KIND``.
 
-        :return: Manifest kind string (e.g. ``"Plugin"``)
+        :return: Manifest kind string (e.g. ``"StaticPlugin"``)
         :rtype: str
 
         **Example:**
@@ -238,7 +237,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
 
             broker = SAMStaticPluginBroker()
             print(broker.kind)
-            # Output: "Plugin"
+            # Output: "StaticPlugin"
 
         .. seealso::
 
@@ -280,7 +279,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         :return: The Pydantic model class definition for the broker.
         :rtype: Type[SAMStaticPlugin]
         """
-        return SAMStaticPlugin
+        return self._pydantic_model
 
     @property
     def manifest(self) -> Optional[SAMStaticPlugin]:
@@ -325,7 +324,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         # 1.) prioritize the client's manifest data if available. if it was provided
         #     in the request body then this is the authoritative source.
         if self.manifest_data is not None:
-            self._manifest = SAMStaticPlugin.model_validate(self.manifest_sections)
+            self._manifest = self._pydantic_model.model_validate(self.manifest_sections)
             logger.debug("initialized from manifest data for %s %s", self.kind, self.name)
             return self._manifest
 
@@ -353,7 +352,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
             status = self.plugin_status_pydantic()
 
             # initialize the SAMStaticPlugin manifest with child models
-            self._manifest = SAMStaticPlugin(
+            self._manifest = self._pydantic_model(
                 apiVersion=self.api_version,
                 kind=self.kind,
                 metadata=metadata,
@@ -689,9 +688,9 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
             created=datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
             modified=datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
         )
-        example_manifest = SAMStaticPlugin(
+        example_manifest = self._pydantic_model(
             apiVersion=SmarterApiVersions.V1,
-            kind=SAMKinds.STATIC_PLUGIN.value,
+            kind=self.kind,
             metadata=manifest_meta,
             spec=manifest_spec,
             status=manifest_status,
@@ -709,7 +708,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
         The returned manifest contains the following top-level fields:
 
         - ``apiVersion``: Manifest API version string.
-        - ``kind``: Manifest kind (usually "Plugin").
+        - ``kind``: Manifest kind (usually "StaticPlugin").
         - ``metadata``: Plugin metadata (name, description, version, tags, annotations, plugin class).
         - ``spec``: Specification details (prompt configuration, selector criteria, static plugin data).
         - ``status``: Creation and last modification timestamps.
@@ -720,7 +719,7 @@ class SAMStaticPluginBroker(SAMPluginBaseBroker):
 
            {
                "apiVersion": "smarter.sh/v1",
-               "kind": "Plugin",
+               "kind": "StaticPlugin",
                "metadata": {
                    "name": "cli_test_plugin",
                    "description": "...",

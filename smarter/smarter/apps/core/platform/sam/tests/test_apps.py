@@ -89,6 +89,7 @@ class TestSamApps(SmarterTestBase):
                 SAMKinds.USER.value,
                 SAMKinds.BUDGET.value,
                 SAMKinds.PROMPT.value,
+                SAMKinds.AUTH_TOKEN_V2.value,
                 SAMKinds.AUTH_TOKEN.value,
             },
         )

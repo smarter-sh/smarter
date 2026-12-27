@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 648" width="1200" height="648" role="img" aria-labelledby="t d">
 <title id="t">The core: five questions, answered once for everything</title>
-<desc id="d">An LLMClient, a Guardrail, a Proxy and any new kind of resource all stand on one foundation, the core, which answers five questions for each of them. Who is asking? A person or a program (User, SmarterAuthToken). What may they do? Their role, and who owns it (Account). What may it spend? Over the limit, it is refused (Budget). Which credential? Stored encrypted, and used by name (Secret). What record is left? An entry for every operation (Journal). The front office and the back office stand on the core.</desc>
+<desc id="d">An LLMClient, a Guardrail, a Proxy and any new kind of resource all stand on one foundation, the core, which answers five questions for each of them. Who is asking? A person or a program (User, AuthToken). What may they do? Their role, and who owns it (Account). What may it spend? Over the limit, it is refused (Budget). Which credential? Stored encrypted, and used by name (Secret). What record is left? An entry for every operation (Journal). The front office and the back office stand on the core.</desc>
 <rect width="1200" height="648" fill="#FFFFFF"/>
 <text x="600.0" y="40" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="29" font-weight="700" fill="#1C2A4A" text-anchor="middle">Five questions, answered once for everything</text>
 <rect x="24" y="72" width="276" height="76" rx="14" fill="#FFFFFF" stroke="#1C2A4A" stroke-width="3"/>
@@ -32,7 +32,7 @@
 <text x="133.0" y="406" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">A person or a</text>
 <text x="133.0" y="432" font-family="Inter, 'Helvetica Neue', Lato, Arial, sans-serif" font-size="20" font-weight="400" fill="#5B6478" text-anchor="middle">program</text>
 <text x="113" y="488" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">User</text>
-<text x="51" y="515" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">SmarterAuthToken</text>
+<text x="51" y="515" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="600" fill="#2558BF" xml:space="preserve">AuthToken</text>
 <rect x="257.5" y="200" width="218" height="340" rx="14" fill="#FFFFFF"/>
 <circle cx="366.5" cy="256" r="36" fill="#14A39E"/>
 <g transform="translate(344.9,234.4) scale(1.800)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></g>

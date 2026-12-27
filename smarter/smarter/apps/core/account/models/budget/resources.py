@@ -7,21 +7,29 @@ converts between the locator and the resource itself.
 
 - :func:`resource_locators_for` returns the locators for a resource. A User has one for each of their UserProfiles.
 - :func:`resolve_resource` returns the resource that a locator identifies.
-- :func:`resource_to_manifest` describes a resource by its kind and name, as a Budget's manifest does, with the kinds of
-  :data:`RESOURCE_MODELS`.
+- :func:`nameable_kinds` returns the kinds that a Budget's manifest can name, and :func:`resource_model` the model of one.
+- :func:`resource_to_manifest` describes a resource by its kind and name, as a Budget's manifest does.
 - :func:`is_visible` decides whether a user may see the budgets of a resource.
 """
 
-from typing import Optional, Union
+from typing import TYPE_CHECKING, Optional, Union
 
 from django.contrib.auth.models import User
+from smarter_types import SAMKinds
 
 from smarter.apps.core.account.models.account import Account
 from smarter.apps.core.account.models.user_profile import UserProfile
+from smarter.apps.core.platform.sam import registry
+from smarter.apps.core.platform.sam.kinds import kind_of_instance
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib.django.models import TimestampedModel
 from smarter.lib.manifest.record_locator import models_by_record_locator_prefix
 from smarter.lib.typing import SmarterDictType
+
+if TYPE_CHECKING:
+    from smarter.apps.core.account.models.metadata_with_ownership import (
+        MetaDataWithOwnershipModel,
+    )
 
 
 def resource_locators_for(resource: Union[str, User, TimestampedModel]) -> list[str]:
@@ -64,33 +72,41 @@ def resolve_resource(resource_locator: str) -> Optional[TimestampedModel]:
     return instance
 
 
-RESOURCE_MODELS = {
-    "ApiConnection": "connection.ApiConnection",
-    "SqlConnection": "connection.SqlConnection",
-    "LLMClient": "llmclient.LLMClient",
-    "LLMHost": "llmhost.LLMHost",
-    "LLMHostCompute": "llmhost.LLMHostCompute",
-    "MCPClient": "mcpclient.MCPClient",
-    "Orchestrator": "orchestrator.Orchestrator",
-    "Provider": "provider.Provider",
-    "Proxy": "proxy.Proxy",
-    "Vectorsearch": "vectorsearch.Vectorsearch",
-    "ApiPlugin": "llmtool.PluginMeta",
-    "SkillPlugin": "llmtool.PluginMeta",
-    "SqlPlugin": "llmtool.PluginMeta",
-    "Plugin": "llmtool.PluginMeta",
-    # another spelling of Plugin, which budgets' manifests may still use.
-    "StaticPlugin": "llmtool.PluginMeta",
-    "WebsearchPlugin": "llmtool.PluginMeta",
-    "ImageSearchPlugin": "llmtool.PluginMeta",
-    "FileLibraryPlugin": "llmtool.PluginMeta",
-    "SmarterAuthToken": "drf.SmarterAuthToken",
-}
-"""
-The Django model of each kind of resource that a user owns, and that a Budget's manifest can name.
+def nameable_kinds() -> tuple[str, ...]:
+    """
+    Return the kinds of resource that a Budget's manifest can name by kind and name, instead of by record locator.
 
-The keys are the kinds, and the values are model labels. Account and User aren't here, because no user owns them.
-"""
+    :returns: The kinds to which ``smarter_types`` says that a Budget may refer.
+    """
+    references = SAMKinds.BUDGET.references["resources.name"]
+    return tuple(kind.value for kind in references)
+
+
+def resource_model(kind: str) -> type["MetaDataWithOwnershipModel"]:
+    """
+    Return the Django model that holds the name and owner of a kind's resources, e.g. ``PluginMeta`` for ``SqlPlugin``.
+
+    The kind's broker declares the model. The broker comes from the registry, in which each app registers its own, so
+    the account app needs no knowledge of the apps that are built on it.
+
+    :param kind: The kind, e.g. ``LLMClient``.
+    :returns: The model.
+    :raises SmarterValueError: If no broker is registered for the kind, or a user doesn't own its resources, as with
+        Account and User.
+    """
+    # imported here because metadata_with_ownership imports this package, to check a resource's budgets.
+    # pylint: disable=import-outside-toplevel
+    from smarter.apps.core.account.models.metadata_with_ownership import (
+        MetaDataWithOwnershipModel,
+    )
+
+    broker_class = registry.get_broker(kind)
+    if broker_class is None:
+        raise SmarterValueError(f"No broker is registered for the kind {kind}.")
+    model = broker_class.ORMMetaModelClass
+    if not issubclass(model, MetaDataWithOwnershipModel):
+        raise SmarterValueError(f"The resources of the kind {kind} have no owner.")
+    return model
 
 
 def resource_to_manifest(resource_locator: str) -> SmarterDictType:
@@ -99,22 +115,20 @@ def resource_to_manifest(resource_locator: str) -> SmarterDictType:
 
     :param resource_locator: The resource's record locator, e.g. ``llmclient-rc2x``.
     :returns: The resource's kind and name, and its owner's account number if it has one. A resource that no longer
-        exists, or whose kind isn't in :data:`RESOURCE_MODELS`, is described by its ``recordLocator``.
+        exists, or whose kind isn't one of :func:`nameable_kinds`, is described by its ``recordLocator``.
     """
     resource = resolve_resource(resource_locator)
     if isinstance(resource, Account):
-        return {"kind": "Account", "name": resource.account_number}
+        return {"kind": SAMKinds.ACCOUNT.value, "name": resource.account_number}
     if isinstance(resource, UserProfile):
         return {
-            "kind": "User",
+            "kind": SAMKinds.USER.value,
             "name": resource.user.username,
             "accountNumber": resource.account.account_number,
         }
     if resource is not None and isinstance(getattr(resource, "user_profile", None), UserProfile):
-        model_label = resource._meta.label  # pylint: disable=protected-access
-        kind = getattr(resource, "kind", None) if model_label == "llmtool.PluginMeta" else None
-        kind = str(kind) if kind else next((k for k, label in RESOURCE_MODELS.items() if label == model_label), None)
-        if kind:
+        kind = kind_of_instance(resource)
+        if kind in nameable_kinds():
             return {
                 "kind": kind,
                 "name": resource.name,  # type: ignore[attr-defined]
@@ -155,9 +169,10 @@ def is_visible(user_profile: UserProfile, resource_locator: str) -> bool:
 
 
 __all__ = [
-    "RESOURCE_MODELS",
     "is_visible",
+    "nameable_kinds",
     "resolve_resource",
     "resource_locators_for",
+    "resource_model",
     "resource_to_manifest",
 ]

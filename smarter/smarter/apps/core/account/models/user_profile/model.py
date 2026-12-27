@@ -249,7 +249,8 @@ class UserProfile(UserProfileLookups):
 
         :param args: Passed to Django's ``save()``.
         :param kwargs: Passed to Django's ``save()``.
-        :raises SmarterValueError: If the user or the account is None.
+        :raises SmarterValueError: If the user or the account is None, or if either differs from that of the saved
+            profile. Nothing is saved then.
         """
         logger.debug(
             "called for UserProfile with user: %s and account: %s",
@@ -260,16 +261,29 @@ class UserProfile(UserProfileLookups):
 
         if self.user is None or self.account is None:
             raise SmarterValueError("User and Account cannot be null")
+        if not is_new:
+            self._refuse_new_user_or_account()
         super().save(*args, **kwargs)
         if is_new:
             # ensure that at least one person is on the account contact list
             is_primary = AccountContact.objects.filter(account=self.account, is_primary=True).count() == 0
             self.add_to_account_contacts(is_primary=is_primary)
             new_user_created.send(sender=self.__class__, user_profile=self)
-        else:
-            orig = UserProfile.objects.get(pk=self.pk)
-            if orig.account != self.account or orig.user != self.user:
-                raise SmarterValueError("Cannot change the account or user of an existing UserProfile")
+
+    def _refuse_new_user_or_account(self) -> None:
+        """
+        Check that this profile still has the user and the account with which it was saved.
+
+        The profile owns resources, which would move to the new user or account with it.
+
+        :raises SmarterValueError: If the user or the account differs from the saved one.
+        """
+        saved = UserProfile.objects.filter(pk=self.pk).values("user_id", "account_id").first()
+        if saved is None:
+            # a row with a chosen primary key, which isn't in the database yet.
+            return
+        if saved["user_id"] != self.user.pk or saved["account_id"] != self.account.pk:
+            raise SmarterValueError("Cannot change the account or user of an existing UserProfile")
 
     def __str__(self) -> str:
         """

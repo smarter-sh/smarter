@@ -240,7 +240,7 @@ class ConsoleAppView(View):
         html = console_index_html()
         if html is None:
             logger.error(
-                "%s is missing. Run make react-build.",
+                "%s is missing. Run make console, and then make collectstatic.",
                 Path(settings.STATIC_ROOT) / CONSOLE_INDEX_PATH,
             )
             return HttpResponse(

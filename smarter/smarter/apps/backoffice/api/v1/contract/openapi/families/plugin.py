@@ -1,7 +1,5 @@
 """The plugins' REST reads, under ``/api/v1/plugins/``: the llmtool app's plugins."""
 
-from smarter_types import SAMKinds
-
 from smarter.apps.backoffice.api.v1.contract.models import OpenApiPathItem
 from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
     API_KEY_ONLY,
@@ -12,8 +10,8 @@ from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
 )
 from smarter.apps.backoffice.llmtool.contract.models import PluginApiPluginMeta
 
-PLUGIN = SAMKinds.STATIC_PLUGIN.value.lower()
-"""A plugin, as the descriptions name it: the kind of a static plugin, in lowercase, e.g. plugin."""
+PLUGIN = "plugin"
+"""A plugin of any kind, as the descriptions and the operations' ids name it."""
 
 PLUGINS = ApiFamily(
     name=PLUGIN,

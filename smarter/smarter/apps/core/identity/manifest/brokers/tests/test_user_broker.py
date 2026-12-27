@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 from django.http import HttpRequest
 from taggit.managers import TaggableManager
 
-from smarter.apps.core.account.models import User, UserProfile
+from smarter.apps.core.account.models import User
 from smarter.apps.core.identity.manifest.brokers.user import (
     SAMUserBroker,
     SAMUserBrokerError,
@@ -376,12 +376,12 @@ class TestSmarterUserBroker(TestSAMBrokerBaseClass):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_user_not_found(self):
-        """``delete()`` raises SAMBrokerNotFoundError when the broker has no user."""
+        """``delete()`` raises SAMBrokerNotFoundError when no user has the name."""
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
-        self._broker = self.SAMBrokerClass(self.request)
+        broker = self.SAMBrokerClass(self.request, name="nonexistent-user")
         with self.assertRaises(SAMBrokerNotFoundError):
-            self.broker.delete(self.request, {"name": "nonexistent-user"})
+            broker.delete(self.request)
 
     def test_describe_user_not_found(self):
         """Always skipped: the fixtures supply a manifest, so a missing user cannot be reproduced."""
@@ -452,6 +452,8 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
         self.assertIsNone(broker.account_contact)
 
         patch.stopall()
+        broker._manifest = None
+        broker._manifest_data = None
         broker._name = "no_such_user"
         self.assertIsNone(broker.brokered_user)
 
@@ -534,33 +536,38 @@ class TestSmarterUserBrokerBranches(TestSAMBrokerBaseClass):
                 broker.describe(self.request)
         with (
             patch.object(User.objects, "get", return_value=self.admin_user),
-            patch(
-                "smarter.apps.core.identity.manifest.brokers.user.commands.UserProfile.get_cached_object",
-                side_effect=UserProfile.DoesNotExist,
-            ),
+            patch.object(SAMUserBroker, "brokered_user_profile", new_callable=PropertyMock, return_value=None),
         ):
             with self.assertRaises(SAMBrokerNotFoundError):
                 broker.describe(self.request)
         with (
             patch.object(User.objects, "get", return_value=self.admin_user),
-            patch("smarter.apps.core.identity.manifest.brokers.user.commands.UserProfile.get_cached_object"),
+            patch.object(
+                SAMUserBroker, "brokered_user_profile", new_callable=PropertyMock, return_value=self.user_profile
+            ),
             patch.object(SAMUser, "model_dump", side_effect=RuntimeError("bad manifest")),
         ):
             with self.assertRaises(SAMUserBrokerError):
                 broker.describe(self.request)
 
-    def test_delete_guards_and_failure(self):
+    def test_delete_failure(self):
+        """A user who can't be deleted is a SAMUserBrokerError."""
         broker = self.broker
-        self.patch_property("brokered_user", MagicMock())
-        with patch.object(SAMUserBroker, "params", new_callable=PropertyMock, return_value="not a dict"):
-            with self.assertRaises(SAMBrokerNotImplementedError):
-                broker.delete(self.request)
         user = MagicMock()
         user.delete.side_effect = RuntimeError("database down")
-        with (
-            patch.object(SAMUserBroker, "params", new_callable=PropertyMock, return_value={"username": "someone"}),
-            patch.object(User.objects, "get", return_value=user),
-            patch.object(SAMUserBroker, "verify_no_dependencies"),
-        ):
+        self.patch_property("brokered_user", user)
+        with patch.object(SAMUserBroker, "verify_no_dependencies"):
             with self.assertRaises(SAMUserBrokerError):
                 broker.delete(self.request)
+
+    def test_lookup_username(self):
+        """A manifest's user is found by its username, and a command's by its name."""
+        broker = self.broker
+        broker._manifest = None
+        broker._manifest_data = {"metadata": {"name": "a_name", "username": "a_username"}}
+        broker._name = "a_name"
+        self.assertEqual(broker.lookup_username, "a_username")
+        broker._manifest_data = {"metadata": {"name": "a_name"}}
+        self.assertEqual(broker.lookup_username, "a_name")
+        broker._manifest_data = None
+        self.assertEqual(broker.lookup_username, "a_name")

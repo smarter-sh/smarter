@@ -425,7 +425,7 @@ class TestLoadFromGithub(TestAccountMixin):
             patch.object(Command, "keep_deployed", side_effect=lambda m, u: m),
             patch.object(Command, "apply", return_value=None) as apply,
         ):
-            output = self.run_command(include_kind=["LLMClient", "Plugin"], verbose=True)
+            output = self.run_command(include_kind=["LLMClient", "StaticPlugin"], verbose=True)
         self.assertEqual([os.path.basename(call.args[0]) for call in apply.call_args_list], ["p.yaml", "c.yaml"])
         self.assertIn("Skipped secrets/s.yaml: Secret is not included.", output)
         self.assertIn("Applied the 2 manifests", output)

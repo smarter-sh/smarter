@@ -1,4 +1,4 @@
-"""Test Api v1 CLI commands for SmarterAuthToken."""
+"""Test Api v1 CLI commands on API keys, by the kind AuthToken and by its deprecated name, SmarterAuthToken."""
 
 from http import HTTPStatus
 from typing import Tuple
@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from knox import crypto
 
 from smarter.apps.backoffice.api.v1.cli.urls import ApiV1CliReverseViews
-from smarter.apps.core.drf.manifest.brokers.auth_token import SAMSmarterAuthToken
+from smarter.apps.core.drf.manifest.brokers.auth_token import SAMAuthToken
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -22,17 +22,14 @@ from smarter.lib.typing import SmarterDictType
 
 from .base_class import ApiV1CliTestBase
 
-KIND = SAMKinds.AUTH_TOKEN.value
-
-
 logger = logging.getSmarterLogger(
     __name__, any_switches=[waffle.SmarterWaffleSwitches.API_LOGGING, waffle.SmarterWaffleSwitches.PLUGIN_LOGGING]
 )
 
 
-class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
+class TestApiCliV1AuthToken(ApiV1CliTestBase):
     """
-    Test Api v1 CLI commands for SmarterAuthToken.
+    Test Api v1 CLI commands for AuthToken.
 
     This class is a subclass of ApiV1TestBase, which gives us access to the
     setUpClass and tearDownClass methods, which are used to uniformly
@@ -42,13 +39,14 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
     Account.
     """
 
+    kind = SAMKinds.AUTH_TOKEN_V2.value
     test_token_record: SmarterAuthToken
     test_token: str
 
     def setUp(self) -> None:
         """Set up test fixtures."""
         super().setUp()
-        self.kwargs = {SAMKeys.KIND.value: KIND}
+        self.kwargs = {SAMKeys.KIND.value: self.kind}
         self.query_params = urlencode({"name": self.name})
         self.user = self.admin_user
         self.test_token_record, self.test_token = self.auth_token_factory()
@@ -85,7 +83,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
         self.assertIn(SmarterJournalApiResponseKeys.DATA, response.keys())
         data = response[SmarterJournalApiResponseKeys.DATA]
         self.assertEqual(data[SAMKeys.APIVERSION.value], SmarterApiVersions.V1)
-        self.assertEqual(data[SAMKeys.KIND.value], SAMKinds.AUTH_TOKEN.value)
+        self.assertEqual(data[SAMKeys.KIND.value], self.kind)
 
         # validate the metadata
         self.assertIn(SmarterJournalApiResponseKeys.METADATA, data.keys())
@@ -108,7 +106,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
     def test_example_manifest(self) -> None:
         """Test example-manifest command."""
 
-        kwargs = {"kind": KIND}
+        kwargs = {"kind": self.kind}
         path = reverse(self.namespace + ApiV1CliReverseViews.example_manifest, kwargs=kwargs)
         response, status = self.get_response(path=path)
 
@@ -134,10 +132,11 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
 
         # load the manifest from the yaml file
         manifest_data = read_manifest_file("smarter/apps/core/drf/tests/data/auth-token.yaml")
+        manifest_data["kind"] = self.kind
         self.assertTrue(manifest_data, msg="the manifest is empty")
 
         # use the manifest to creata a new sqlconnection Pydantic model
-        manifest = SAMSmarterAuthToken(**manifest_data)
+        manifest = SAMAuthToken(**manifest_data)
 
         # dump the manifest to json
         manifest_json = json.loads(manifest.model_dump_json())
@@ -165,6 +164,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
         :returns: The response's message, the new key, and what was journaled.
         """
         manifest = read_manifest_file("smarter/apps/core/drf/tests/data/auth-token.yaml")
+        manifest["kind"] = self.kind
         manifest["metadata"]["name"] = name
         manifest["spec"]["config"]["username"] = username
         self.addCleanup(SmarterAuthToken.objects.filter(name=name).delete)
@@ -263,7 +263,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
         self.assertIn(SmarterJournalApiResponseKeys.DATA, response.keys())
         data = response[SmarterJournalApiResponseKeys.DATA]
         self.assertEqual(data[SAMKeys.APIVERSION.value], SmarterApiVersions.V1)
-        self.assertEqual(data[SAMKeys.KIND.value], SAMKinds.AUTH_TOKEN.value)
+        self.assertEqual(data[SAMKeys.KIND.value], self.kind)
 
         # validate the metadata
         self.assertIn(SmarterJournalApiResponseKeys.METADATA, data.keys())
@@ -285,7 +285,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
 
     def test_deploy(self) -> None:
         """Test deploy command."""
-        kwargs = {"kind": KIND}
+        kwargs = {"kind": self.kind}
         path = reverse(self.namespace + ApiV1CliReverseViews.deploy, kwargs=kwargs)
         query_params = urlencode({"name": self.test_token_record.name})
         url_with_query_params = f"{path}?{query_params}"
@@ -299,7 +299,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
 
     def test_undeploy(self) -> None:
         """Test undeploy command."""
-        kwargs = {"kind": KIND}
+        kwargs = {"kind": self.kind}
         path = reverse(self.namespace + ApiV1CliReverseViews.undeploy, kwargs=kwargs)
         query_params = urlencode({"name": self.test_token_record.name})
         url_with_query_params = f"{path}?{query_params}"
@@ -319,7 +319,7 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
 
         self.assertEqual(status, HTTPStatus.OK)
         self.assertIn("deleted successfully", response["message"])
-        self.assertEqual(response["metadata"]["thing"], "SmarterAuthToken")
+        self.assertEqual(response["metadata"]["thing"], self.kind)
         self.assertEqual(response["api"], "smarter.sh/v1")
         self.assertIn("metadata", response)
 
@@ -339,3 +339,21 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
         # validate the response and status are both good
         self.assertEqual(status, HTTPStatus.NOT_IMPLEMENTED)
         self.assertIsInstance(response, dict)
+
+
+class TestApiCliV1SmarterAuthToken(TestApiCliV1AuthToken):
+    """
+    Test the same commands for the deprecated kind SmarterAuthToken.
+
+    Its broker is a subclass of AuthToken's, so every command must work, and answer with the kind that was asked for.
+    """
+
+    kind = SAMKinds.AUTH_TOKEN.value
+
+    def test_both_kinds_are_one_resource(self) -> None:
+        """A key that is applied as a SmarterAuthToken is changed, not created again, as an AuthToken."""
+        name = f"test_both_kinds_{self.hash_suffix}".lower()
+        _, auth_token, _ = self.apply_new_key(name, self.admin_user.username)
+        with patch.object(self, "kind", SAMKinds.AUTH_TOKEN_V2.value):
+            _, applied_again, _ = self.apply_new_key(name, self.admin_user.username)
+        self.assertEqual((applied_again.pk, applied_again.digest), (auth_token.pk, auth_token.digest))

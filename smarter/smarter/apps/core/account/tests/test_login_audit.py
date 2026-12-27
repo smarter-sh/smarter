@@ -99,6 +99,7 @@ class TestLogLoginFailure(SmarterTestBase):
                 [
                     "error",
                     "inactive_account",
+                    "inactive_subscription",
                     "invalid_form",
                     "no_password",
                     "unknown_account",

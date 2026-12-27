@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.15.0](https://github.com/smarter-sh/smarter/compare/v1.14.1...v1.15.0) (2026-12-27)
+
+### Features
+
+* **plugin:** add the kinds StaticPlugin and AuthToken ([d759806](https://github.com/smarter-sh/smarter/commit/d759806c7dc8a3af6d7bd99eba617c7fe3e402e7))
+
+### Bug Fixes
+
+* **account:** refuse an inactive subscription with a clear message ([a859401](https://github.com/smarter-sh/smarter/commit/a859401b741005d7c71bc5cb7ec13d13887c8f7c))
+* **console:** install web console 1.17.4 ([c332227](https://github.com/smarter-sh/smarter/commit/c3322277580812a9c92b234da690e3905700007f))
+* **infrastructure:** record deletions and honor passed credentials ([385d65e](https://github.com/smarter-sh/smarter/commit/385d65e66eaa3593f8e260af460e6f6304b82a1f))
+* **journal:** report a lost entry instead of failing the request ([b5a8863](https://github.com/smarter-sh/smarter/commit/b5a886335ad6816dd889f3dbc10de7c1f1e87852))
+* **platform:** remove dead code and send token signals once ([7e687e3](https://github.com/smarter-sh/smarter/commit/7e687e368824e4e7ddefd6358dda0f47cf40cee8))
+* **plugin:** remove the llm directive and report deleted secrets ([c60f2da](https://github.com/smarter-sh/smarter/commit/c60f2dac4b07eec919c5d5370210e92ce4a729ef))
+* **secret:** repair secret, user and account manifests and caches ([9f6782c](https://github.com/smarter-sh/smarter/commit/9f6782c1fd869edb0b63d67a954facfcd40f6d65))
+* **security:** refuse probes for wp-config and Vite files ([3954b1d](https://github.com/smarter-sh/smarter/commit/3954b1d3137223f0963a45fd2af255c3fe8178c9)), closes [#1345](https://github.com/smarter-sh/smarter/issues/1345)
+
 ## [1.14.1](https://github.com/smarter-sh/smarter/compare/v1.14.0...v1.14.1) (2026-12-27)
 
 ### Bug Fixes

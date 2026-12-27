@@ -17,6 +17,7 @@ from smarter.apps.core.customdomain.signals import (
     custom_domain_verified,
 )
 from smarter.apps.core.customdomain.tasks.verify_custom_domain import (
+    _attempts_text,
     _ns_records_verified,
     _verification_blocker,
     verify_custom_domain,
@@ -146,7 +147,7 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
     def test_failure_after_last_attempt_notifies_the_owner(self):
         """A domain that isn't ready at the last check becomes Failed, and the email has the reason."""
         with patch(f"{MODULE}._verification_blocker", return_value="The certificate issuer is not ready yet."):
-            self.assertFalse(verify_custom_domain(self.hosted_zone_id, max_attempts=3, attempt=2))
+            self.assertFalse(verify_custom_domain(self.hosted_zone_id, sleep_interval=600, max_attempts=10, attempt=9))
         self.apply_async.assert_not_called()
         domain = self.refreshed()
         self.assertEqual(domain.verification_status, Status.FAILED)
@@ -154,6 +155,22 @@ class TestVerifyCustomDomain(TestAccountMixin, TestCustomDomainQueuedTasksMixin)
         kwargs = self.AccountContact.send_email_to_account.call_args.kwargs
         self.assertIn("Failure", kwargs["subject"])
         self.assertIn("The certificate issuer is not ready yet.", kwargs["body"])
+        self.assertIn("We made 10 attempts over a period of 1 hour and 30 minutes to verify", kwargs["body"])
+
+    def test_the_description_of_the_attempts(self):
+        """The email has the time between the first check and the last, whatever their interval."""
+        self.assertEqual(_attempts_text(48, 1800), "48 attempts over a period of 23 hours and 30 minutes")
+        self.assertEqual(_attempts_text(3, 1800), "3 attempts over a period of 1 hour")
+        self.assertEqual(_attempts_text(2, 60), "2 attempts over a period of 1 minute")
+        self.assertEqual(_attempts_text(1, 1800), "1 attempt")
+
+    def test_an_interval_of_more_than_a_day_is_one_check(self):
+        """A domain whose checks are more than 24 hours apart is checked once."""
+        with patch(f"{MODULE}._verification_blocker", return_value="The NS records are not delegated yet."):
+            self.assertFalse(verify_custom_domain(self.hosted_zone_id, sleep_interval=200000))
+        self.apply_async.assert_not_called()
+        body = self.AccountContact.send_email_to_account.call_args.kwargs["body"]
+        self.assertIn("We made 1 attempt to verify the domain.", body)
 
     def test_verified_domain_stays_verified_while_it_is_checked_again(self):
         """A Verified domain that is checked again stays Verified until its last attempt fails."""

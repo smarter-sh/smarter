@@ -31,10 +31,12 @@ from .models.file_library_plugin.model import SAMFileLibraryPlugin
 from .models.image_search_plugin.model import SAMImageSearchPlugin
 from .models.skill_plugin.model import SAMSkillPlugin
 from .models.sql_plugin.model import SAMSqlPlugin
+from .models.static_plugin.deprecated import SAMPlugin
 from .models.static_plugin.model import SAMStaticPlugin
 from .models.websearch_plugin.model import SAMWebsearchPlugin
 
 VALID_MANIFEST_KINDS = [
+    SAMKinds.STATIC_PLUGIN_V2.value,
     SAMKinds.STATIC_PLUGIN.value,
     SAMKinds.SQL_PLUGIN.value,
     SAMKinds.API_PLUGIN.value,
@@ -80,6 +82,7 @@ SAMPlugins = Optional[
 PLUGIN_MAP: dict[str, PluginType] = {
     SAMKinds.API_PLUGIN.value: ApiPlugin,
     SAMKinds.SQL_PLUGIN.value: SqlPlugin,
+    SAMKinds.STATIC_PLUGIN_V2.value: StaticPlugin,
     SAMKinds.STATIC_PLUGIN.value: StaticPlugin,
     SAMKinds.SKILL_PLUGIN.value: SkillPlugin,
     SAMKinds.WEBSEARCH_PLUGIN.value: WebsearchPlugin,
@@ -107,7 +110,8 @@ PLUGIN_META_CLASS_MAP: dict[str, PluginType] = build_plugin_meta_class_map()
 SAM_MAP: dict[str, SAMPluginType] = {
     SAMKinds.API_PLUGIN.value: SAMApiPlugin,
     SAMKinds.SQL_PLUGIN.value: SAMSqlPlugin,
-    SAMKinds.STATIC_PLUGIN.value: SAMStaticPlugin,
+    SAMKinds.STATIC_PLUGIN_V2.value: SAMStaticPlugin,
+    SAMKinds.STATIC_PLUGIN.value: SAMPlugin,
     SAMKinds.SKILL_PLUGIN.value: SAMSkillPlugin,
     SAMKinds.WEBSEARCH_PLUGIN.value: SAMWebsearchPlugin,
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: SAMImageSearchPlugin,

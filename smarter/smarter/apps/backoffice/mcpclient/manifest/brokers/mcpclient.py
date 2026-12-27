@@ -592,7 +592,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @classmethod
     def references(cls, instance: MCPClient) -> SAMDependents:
-        """Return the resources that an MCPClient uses: the Secrets of its credentials and of its OAuth client.
+        """Return the resources that an MCPClient uses: the Secrets of its credentials, tokens and OAuth client.
 
         The OAuth client's Secret is the one that the manifest's ``spec.config.oauth.clientSecret`` names, and the one
         that Smarter signs in with once the MCPClient is authorized, which are usually the same.
@@ -613,7 +613,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
             name = settings.get("clientSecret")
             if name:
                 names.append(name)
-        is_credentials = Q(pk=instance.credentials_id)
+        is_credentials = Q(pk__in=[instance.credentials_id, instance.oauth_refresh_token_id])
         is_client_secret = Q(user_profile_id=instance.user_profile_id, name__in=names)
         return [(SAMKinds.SECRET.value, Secret.objects.filter(is_credentials | is_client_secret))]
 

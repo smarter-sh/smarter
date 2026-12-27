@@ -158,7 +158,10 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
                 SAMKinds.CUSTOM_DOMAIN.value,
                 rows_with_pk(CustomDomain.objects, instance.custom_domain_id),  # type: ignore[attr-defined]
             ),
-            (SAMKinds.AUTH_TOKEN.value, SmarterAuthToken.objects.filter(pk__in=linked(LLMClientAPIKey, "api_key_id"))),
+            (
+                SAMKinds.AUTH_TOKEN_V2.value,
+                SmarterAuthToken.objects.filter(pk__in=linked(LLMClientAPIKey, "api_key_id")),
+            ),
             (
                 SAMKinds.SECRET.value,
                 rows_with_pk(Secret.objects, instance.authentication_secret_id),  # type: ignore[attr-defined]

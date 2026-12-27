@@ -8,6 +8,11 @@ usual, and then checks their subscription.
 - :class:`DjangoModelBackendMultitenant`: a username and password.
 - :class:`GoogleOAuth2Multitenant` and :class:`GithubOAuth2Multitenant`: Google and GitHub.
 
+A user whose subscription is inactive isn't signed in. With a password, the sign-in api responds with the reason
+(:func:`~smarter.apps.core.account.auth.sign_in.has_inactive_subscription`), and the sign-in page links to
+``/account/inactive/``. With Google or GitHub, the backend raises :class:`InactiveSubscriptionError`, for which
+:class:`~smarter.apps.core.account.auth.pipeline.SmarterSocialAuthExceptionMiddleware` redirects to the same page.
+
 **How it works**
 
 :func:`verify_payment_status` sends a request to the Account Manager (https://github.com/smarter-sh/account-manager),
@@ -41,13 +46,13 @@ import requests
 from cache_results import cache_results
 from django.contrib import messages
 from django.contrib.auth.backends import ModelBackend
-from django.shortcuts import redirect
+from django.core.exceptions import PermissionDenied
 from django.utils.translation import gettext as _
 from requests.exceptions import RequestException, Timeout
 from social_core.backends.github import GithubOAuth2
 from social_core.backends.google import GoogleOAuth2
+from social_core.exceptions import AuthException
 
-from smarter.apps.core.account.const import namespace as account_namespace
 from smarter.apps.core.account.models import User
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
@@ -58,8 +63,6 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
 logger = logging.getSmarterLogger(__name__)
 
 USERNAME = "username"
-# the account app's url name, in its namespace: a url name alone isn't found.
-INACTIVE_ACCOUNT_REDIRECT_URL = f"{account_namespace}:account_inactive"
 SUBSCRIPTION_STATUS_API_URL = f"https://api.am.{smarter_settings.platform_root_domain}/accounts/subscription-status/"
 """
 The url of the Account Manager's endpoint that returns the status of a user's subscription.
@@ -109,6 +112,25 @@ def email_or_none(email: object) -> Optional[str]:
     if not stripped:
         return None
     return stripped
+
+
+def inactive_subscription_message() -> str:
+    """
+    Return the message for a user who can't sign in because their subscription is inactive.
+
+    :returns: The message, in the language of the request.
+    """
+    return _("Your subscription is not active. Please check the status of your account.")
+
+
+class InactiveSubscriptionError(AuthException):
+    """
+    Raised when a user signs in with Google or GitHub, and their subscription is inactive.
+
+    It stops the social sign-in pipeline at its first step, so no user is created, updated or signed in.
+    :class:`~smarter.apps.core.account.auth.pipeline.SmarterSocialAuthExceptionMiddleware` handles it by redirecting to
+    the inactive account page.
+    """
 
 
 class SubscriptionStatusUnavailableError(Exception):
@@ -221,9 +243,8 @@ class PaymentVerifiedUserDetailsMixin:
     GoogleOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GoogleOAuth2)``. The mixin's :meth:`get_user_details` then
     replaces the backend's own, calls it through ``super()``, and checks the subscription of the user it returns.
 
-    A user whose subscription is inactive receives an error message, and their session's ``account_status`` is set to
-    ``inactive``, for :func:`~smarter.apps.core.account.auth.pipeline.redirect_inactive_account`. A subclass can
-    override :meth:`allow_unpaid_user` to make exceptions.
+    For a user whose subscription is inactive, it raises :class:`InactiveSubscriptionError`. A subclass can override
+    :meth:`allow_unpaid_user` to make exceptions.
     """
 
     def allow_unpaid_user(self, details: dict) -> bool:
@@ -237,18 +258,17 @@ class PaymentVerifiedUserDetailsMixin:
 
     def get_user_details(self, response):
         """
-        Return the user's details from the provider, or None if their subscription is inactive.
+        Return the user's details from the provider, if their subscription is active.
 
-        A user whose subscription is inactive receives an error message, and their session's ``account_status`` is set
-        to ``inactive``, unless :meth:`allow_unpaid_user` makes an exception. If the details have no username, the
-        subscription isn't checked.
+        If the details have no username, the subscription isn't checked.
 
         :param response: The provider's data about the user.
-        :returns: The user's details, or None.
+        :returns: The user's details, or None if the provider's backend returned none.
+        :raises InactiveSubscriptionError: If the subscription is inactive, unless :meth:`allow_unpaid_user` makes an
+            exception.
         """
         # the backend that this mixin precedes in the MRO, e.g. GoogleOAuth2, defines get_user_details().
         details = super().get_user_details(response)  # type: ignore[misc]
-        logger.debug("Retrieved user details: %s", details)
         if details is None:
             # authentication failed, so no point in checking payment status
             return None
@@ -271,11 +291,7 @@ class PaymentVerifiedUserDetailsMixin:
             return details
         if self.allow_unpaid_user(details):
             return details
-        request = getattr(self, "strategy", None)
-        if request and hasattr(request, "request"):
-            messages.error(request.request, _("Your subscription is not active. Please check your payment status."))
-            request.request.session["account_status"] = "inactive"
-        return None
+        raise InactiveSubscriptionError(self, inactive_subscription_message())  # type: ignore[arg-type]
 
 
 class GoogleOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GoogleOAuth2):
@@ -309,10 +325,7 @@ class GithubOAuth2Multitenant(PaymentVerifiedUserDetailsMixin, GithubOAuth2):
         :returns: True in the local environment.
         """
         if smarter_settings.environment == SmarterEnvironments.LOCAL:
-            logger.warning(
-                "Skipping payment status check for user %s in local environment.",
-                details.get(USERNAME),
-            )
+            logger.warning("the subscription is inactive, which is allowed in the local environment.")
             return True
         return False
 
@@ -325,8 +338,8 @@ class DjangoModelBackendMultitenant(ModelBackend):
     user's subscription. A hosted platform lists it in ``AUTHENTICATION_BACKENDS`` in place of
     ``django.contrib.auth.backends.ModelBackend``.
 
-    Unlike other Django backends, :meth:`authenticate` can return a redirect instead of a user, if the subscription is
-    inactive.
+    If the subscription is inactive, :meth:`authenticate` raises ``PermissionDenied``, so that Django doesn't try the
+    backends that follow, which might accept the password.
     """
 
     def authenticate(self, request, username=None, password=None, **kwargs):
@@ -337,8 +350,8 @@ class DjangoModelBackendMultitenant(ModelBackend):
         :param username: The username.
         :param password: The password.
         :param kwargs: Passed to Django's ``ModelBackend.authenticate()``.
-        :returns: The user, or None if the credentials are wrong, or a redirect to the inactive account page if the
-            subscription is inactive.
+        :returns: The user, or None if the credentials are wrong.
+        :raises PermissionDenied: If the subscription is inactive. Django's ``authenticate()`` then returns None.
         """
         user = super().authenticate(request, username, password, **kwargs)
         if user:
@@ -348,6 +361,7 @@ class DjangoModelBackendMultitenant(ModelBackend):
             email = email_or_none(getattr(user, "email", None))
             if not verify_payment_status(user.get_username(), email):
                 if request is not None:
-                    messages.error(request, _("Your subscription is not active. Please check your payment status."))
-                return redirect(INACTIVE_ACCOUNT_REDIRECT_URL)
+                    # the Django admin's sign-in page shows it.
+                    messages.error(request, inactive_subscription_message())
+                raise PermissionDenied("The user's subscription is not active.")
         return user

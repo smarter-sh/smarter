@@ -47,6 +47,12 @@ From `plugins/static/everlasting-gobstopper.yaml <https://github.com/smarter-sh/
 
 An LLMClient uses the plugin by listing its name in ``spec.plugins``.
 
+.. note::
+
+   The manifest's ``kind`` is ``StaticPlugin``. Its former name, ``Plugin``, was deprecated on 2027-01-01 and is planned to
+   be removed on 2028-01-01. Until then, a manifest with either name declares the same plugin. To migrate one, change its
+   ``kind``, and apply it again.
+
 .. _llmtool-plugin-selector:
 
 When the LLM Is Offered a Plugin
@@ -58,9 +64,6 @@ Every kind of plugin has a ``spec.selector``, whose ``directive`` decides which 
   message matches a term that it has every word of, in any order. See :doc:`../nlp` for how typos and synonyms count.
 - ``always`` offers it with every message. Choose this for a plugin that the LLMClient exists to use, and for one whose
   subject people may describe in words that you can't foresee.
-
-The schema accepts a third directive, ``llm``, which Smarter doesn't act on yet: a plugin that has it is never offered. Use one
-of the two above.
 
 Choosing Another Kind
 ---------------------

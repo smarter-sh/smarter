@@ -72,10 +72,11 @@ from .errors import SmarterBudgetExceededError, SmarterChargeAuthorizationError
 from .lock import ResourceLock
 from .periods import BUDGET_PERIOD_ADJECTIVES, BudgetPeriod, add_periods, period_start
 from .resources import (
-    RESOURCE_MODELS,
     is_visible,
+    nameable_kinds,
     resolve_resource,
     resource_locators_for,
+    resource_model,
     resource_to_manifest,
 )
 
@@ -93,8 +94,9 @@ __all__ = [
     "evaluate_resource_constraints",
     "get_resource_lock_message",
     "is_visible",
-    "RESOURCE_MODELS",
+    "nameable_kinds",
     "resolve_resource",
+    "resource_model",
     "resource_to_manifest",
     "resource_locators_for",
     "BUDGET_PERIOD_ADJECTIVES",

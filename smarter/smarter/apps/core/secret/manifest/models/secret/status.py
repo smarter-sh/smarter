@@ -64,7 +64,7 @@ class SAMSecretStatus(AbstractSAMStatusBase):
     )
 
     username: str = Field(
-        description=f"{class_identifier}.account_number: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
     )
 
     last_accessed: Optional[datetime] = Field(

@@ -90,7 +90,7 @@ is a single request to the platform's cli api, ``/api/v1/cli/``.
 - **delete** permanently, unrecoverably destroys a Smarter resource.
 - **deploy** and **undeploy** manage the deployment of the kinds that have
   one: LLMClient, LLMHost, LLMHostCompute, VectorStore, CustomDomain,
-  SmarterAuthToken (``apikey``) and User, which deploying activates.
+  AuthToken (``apikey``) and User, which deploying activates.
   ``smarter resources`` reports which kinds deploy. Deploying can create real,
   billable infrastructure, such as an LLMHostCompute's node group.
   CustomDomains and LLMHostComputes can't be undeployed yet.
@@ -146,7 +146,7 @@ Kind
 
 Every command that takes a ``<kind>`` accepts each kind of resource that a
 manifest can declare, such as ``llmclient``, ``guardrail``, ``secret``,
-``plugin`` or ``vectorstore``. ``smarter resources`` lists them all, and
+``staticplugin`` or ``vectorstore``. ``smarter resources`` lists them all, and
 ``smarter get --help`` shows their command names.
 
 Broker Model

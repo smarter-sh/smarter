@@ -187,6 +187,24 @@ def kubectl_namespace_problem(namespace: str, stderr: str) -> str:
     return problem
 
 
+def listed_names(output: str) -> list[tuple[str, str]]:
+    """
+    Return the resources that ``kubectl get -o name`` listed.
+
+    kubectl prints one resource per line, as ``<kind>/<name>``, or as ``<kind>.<api group>/<name>`` for a kind outside
+    the core API group, e.g. ``statefulset.apps/qdrant``.
+
+    :param output: The output of kubectl.
+    :returns: The kind, in lower case and without its API group, and the name of each resource.
+    """
+    retval: list[tuple[str, str]] = []
+    for line in output.split():
+        qualified_kind, _, name = line.partition("/")
+        kind = qualified_kind.split(".")[0].lower()
+        retval.append((kind, name))
+    return retval
+
+
 def billable_resources(manifest: str) -> list[tuple[str, str]]:
     """
     Return the resources of a manifest for which the cloud provider will charge.
@@ -970,10 +988,10 @@ class KubectlKubernetesService(KubernetesService):
         """
         Delete the resources of several kinds that match a label selector, with one ``kubectl delete``.
 
-        Signals are sent only for the kinds in
-        :data:`~smarter.apps.core.infrastructure.const.BILLABLE_KUBERNETES_KINDS`. One signal covers all the deleted
-        resources of the kind, and its resource name is the selector, because kubectl is not asked which resources
-        matched.
+        kubectl first lists the resources that match, so that the signals name each of them, as
+        :meth:`apply_manifest` and :meth:`delete_resource` do, and the ledger closes the row of each. A destroyed signal
+        is sent for every resource, and a destroying signal for those whose kind is in
+        :data:`~smarter.apps.core.infrastructure.const.BILLABLE_KUBERNETES_KINDS`.
 
         :param kinds: The kinds, e.g. ``["statefulset", "service"]``.
         :param namespace: The namespace.
@@ -986,12 +1004,22 @@ class KubectlKubernetesService(KubernetesService):
             raise KubernetesServiceError("delete_resources() requires kinds and a label selector.")
         if not self.ready:
             return False
-        billable = [
-            self.destroying_resource(f"{RESOURCE_TYPE_PREFIX}.{kind.lower()}", selector, selector, billable=True)
-            for kind in kinds
-            if kind.lower() in BILLABLE_KUBERNETES_KINDS
-        ]
-        result = self._kubectl("delete", ",".join(kinds), "-n", namespace, "-l", selector, "--ignore-not-found")
+        matching = ["-n", namespace, "-l", selector, "--ignore-not-found"]
+        listing = self._kubectl("get", ",".join(kinds), *matching, "-o", "name")
+        if listing.returncode != 0:
+            logger.error(
+                "failed to list %s %s, so nothing was deleted: %s",
+                kinds,
+                selector,
+                listing.stderr,
+            )
+            return False
+        resources = []
+        for kind, name in listed_names(listing.stdout):
+            billable = kind in BILLABLE_KUBERNETES_KINDS
+            resource = self.destroying_resource(f"{RESOURCE_TYPE_PREFIX}.{kind}", name, name, billable=billable)
+            resources.append(resource)
+        result = self._kubectl("delete", ",".join(kinds), *matching)
         if result.returncode != 0:
             logger.error(
                 "failed to delete %s %s: %s",
@@ -1000,7 +1028,7 @@ class KubectlKubernetesService(KubernetesService):
                 result.stderr,
             )
             return False
-        for resource in billable:
+        for resource in resources:
             self.destroyed_resource(resource)
         return True
 

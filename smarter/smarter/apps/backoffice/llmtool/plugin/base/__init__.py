@@ -22,6 +22,7 @@ from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.model import 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.core.account.mixins import AccountMixin
 from smarter.apps.core.account.models import Account, User, UserProfile
+from smarter.apps.core.platform.sam.kinds import names_of_kind
 from smarter.lib import logging
 from smarter.lib.manifest.enum import SAMKeys
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -264,8 +265,10 @@ class PluginBase(PluginLifecycle, PluginSelection, PluginTools, PluginSerializat
         """
         manifest_data = parse_manifest(data)
         self.api_version = manifest_data.get("apiVersion", self.api_version)
-        if manifest_data.get(SAMKeys.KIND.value) != self.kind:
-            raise SAMValidationError(f"Expected kind of {self.kind}, but got {manifest_data.get('kind')}.")
+        manifest_kind = manifest_data.get(SAMKeys.KIND.value)
+        # a manifest may use a deprecated name of the kind, e.g. Plugin for a StaticPlugin.
+        if manifest_kind not in names_of_kind(self.kind):
+            raise SAMValidationError(f"Expected kind of {self.kind}, but got {manifest_kind}.")
         return self.SAMPluginType.model_validate(manifest_data)
 
     def __str__(self) -> str:

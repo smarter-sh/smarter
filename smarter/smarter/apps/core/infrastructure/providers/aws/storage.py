@@ -165,12 +165,15 @@ class S3StorageService(StorageService):
 
         :param key: The key.
         :param expires_in: The lifetime of the URL, in seconds.
-        :param filename: The name under which the browser saves the file, or None to let the browser decide.
+        :param filename: The name under which the browser saves the file, or None to let the browser decide. Double
+            quotes are removed from it.
         :returns: The URL.
         """
         params = {"Bucket": self.bucket, "Key": key}
         if filename:
-            params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
+            # A double quote would end the header's quoted file name early, so it is left out.
+            safe_filename = filename.replace('"', "")
+            params["ResponseContentDisposition"] = f'attachment; filename="{safe_filename}"'
         client = self.signing_client()
         url = client.generate_presigned_url("get_object", Params=params, ExpiresIn=expires_in)
         return str(url)

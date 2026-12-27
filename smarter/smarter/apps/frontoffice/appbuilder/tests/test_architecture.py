@@ -123,7 +123,7 @@ class TestArchitecture(TestAppProjectBase):
         llmclient = plan.REFERENCES[SAMKinds.LLM_CLIENT.value]
         self.assertEqual(llmclient["plugins"], plan.PLUGINS)
         self.assertEqual(llmclient["extensions"], (plan.EXTENSION_KIND,))
-        self.assertEqual(llmclient["apiKey"], (SAMKinds.AUTH_TOKEN.value,))
+        self.assertEqual(llmclient["apiKey"], (SAMKinds.AUTH_TOKEN_V2.value, SAMKinds.AUTH_TOKEN.value))
         for path in ("config.approval.approvers", "config.agents.llmClients.accountNumber"):
             self.assertIn(path, SAMKinds.LLM_CLIENT.references)
             self.assertNotIn(path, llmclient)
@@ -166,7 +166,7 @@ class TestArchitecture(TestAppProjectBase):
         desk = {"desk": ["openai", "clinic_domain", "nurse", visits, "elsewhere", *made]}
         self.assertEqual(shape(root), {"Clinic": [desk, "monthly"]})
         elsewhere = root.children[0].children[4]
-        self.assertEqual((elsewhere.path, elsewhere.kind), ("", SAMKinds.STATIC_PLUGIN.value))
+        self.assertEqual((elsewhere.path, elsewhere.kind), ("", plan.ANY_PLUGIN))
 
     def test_resources_that_name_each_other(self):
         """Two LLMClients that ask each other are both in the tree, which ends."""

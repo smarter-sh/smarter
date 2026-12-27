@@ -27,6 +27,7 @@ from smarter.lib.django import waffle
 from smarter.lib.unittest.narrowing import http_response
 
 MODULE = "smarter.apps.core.drf.middleware"
+AUTHENTICATION = "smarter.apps.core.platform.api.token_authentication"
 API_PATH = "/api/v1/cli/whoami/"
 
 
@@ -63,9 +64,9 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         return request
 
     def test_valid_token(self):
-        """Test that a valid token makes its owner the request's user, and sends the success signal."""
+        """Test that a valid token makes its owner the request's user, and sends the success signal once."""
         request = self.request(authorization=f"Token {self.token_key}")
-        with patch(f"{MODULE}.smarter_token_authentication_success") as success:
+        with patch(f"{AUTHENTICATION}.smarter_token_authentication_success") as success:
             response = http_response(self.middleware(request))
         self.assertEqual(response.content, b"ok")
         self.assertEqual(request.user, self.admin_user)
@@ -96,8 +97,8 @@ class TestSmarterTokenAuthenticationMiddlewareEnabled(ApiV1TestBase):
         self.assertEqual(user, self.admin_user)
 
     def test_invalid_token(self):
-        """Test that an invalid token is a 401, and sends the failure signal."""
-        with patch(f"{MODULE}.smarter_token_authentication_failure") as failure:
+        """Test that an invalid token is a 401, and sends the failure signal once."""
+        with patch(f"{AUTHENTICATION}.smarter_token_authentication_failure") as failure:
             response = http_response(self.middleware(self.request(authorization="Token not-a-valid-token")))
         self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED)
         failure.send.assert_called_once()

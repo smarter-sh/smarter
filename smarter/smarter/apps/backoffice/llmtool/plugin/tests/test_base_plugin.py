@@ -6,17 +6,25 @@ SqlPlugin and ApiPlugin subclasses, since PluginBase is abstract.
 """
 
 import copy
+import importlib
 from typing import Optional, Union, cast
 from unittest import mock
 
+from django.apps import apps
 from django.db.models.query import QuerySet
 
 from smarter.apps.backoffice.connection.models import ApiConnection, SqlConnection
+from smarter.apps.backoffice.llmtool.manifest.enum import (
+    SAMPluginCommonSpecSelectorKeyDirectiveValues,
+)
 from smarter.apps.backoffice.llmtool.manifest.models.api_plugin.const import (
     MANIFEST_KIND as API_MANIFEST_KIND,
 )
 from smarter.apps.backoffice.llmtool.manifest.models.api_plugin.model import (
     SAMApiPlugin,
+)
+from smarter.apps.backoffice.llmtool.manifest.models.common.plugin.spec import (
+    SAMPluginCommonSpecSelector,
 )
 from smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.const import (
     MANIFEST_KIND as SQL_MANIFEST_KIND,
@@ -631,6 +639,33 @@ class TestPluginBase(PluginTestBase):
     def test_base_selected_always_without_input(self):
         """Test that an always plugin is selected without any input."""
         self.assertTrue(self.load_api_plugin().selected(user=self.admin_user))
+
+    def test_base_every_directive_selects_the_plugin(self):
+        """Every directive that a manifest accepts can select a plugin, so none is accepted and then has no effect."""
+        for directive in SAMPluginCommonSpecSelectorKeyDirectiveValues.all():
+            plugin = self.load_sql_plugin()
+            selector = plugin.plugin_selector
+            assert selector is not None
+            with self.subTest(directive=directive), mock.patch.object(selector, "directive", directive):
+                self.assertTrue(plugin.selected(user=self.admin_user, input_text="Tell me about the admin account."))
+
+    def test_llm_directive_is_refused(self):
+        """A manifest with the directive ``llm`` is refused, and the error names the directives to use instead."""
+        with self.assertRaises(SAMValidationError) as raised:
+            SAMPluginCommonSpecSelector(directive="llm", searchTerms=None)
+        self.assertIn("['search_terms', 'always']", str(raised.exception))
+
+    def test_llm_directive_is_migrated(self):
+        """The migration changes a stored directive ``llm`` to ``always``, and leaves the others alone."""
+        migration = importlib.import_module("smarter.apps.backoffice.llmtool.migrations.0020_remove_llm_directive")
+        selectors = PluginSelector.objects.filter(plugin=self.load_sql_plugin().plugin_meta)
+        original = selectors.get().directive
+        self.addCleanup(selectors.update, directive=original)
+        for before, after in (("llm", "always"), ("search_terms", "search_terms")):
+            with self.subTest(directive=before):
+                selectors.update(directive=before)
+                migration.replace_llm_directive(apps, None)
+                self.assertEqual(selectors.get().directive, after)
 
     def test_base_selected_by_input_text(self):
         """Test that a search term in the input text selects the plugin."""

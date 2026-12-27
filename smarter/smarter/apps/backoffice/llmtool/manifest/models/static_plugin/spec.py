@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.spec."""
+"""Smarter API Manifest - StaticPlugin.spec."""
 
 import os
 from typing import ClassVar
@@ -23,7 +23,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMPluginStaticSpecData(SmarterBasePydanticModel):
-    """Smarter API Plugin Manifest Plugin.spec.data."""
+    """Smarter API StaticPlugin Manifest StaticPlugin.spec.data."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.{SAMPluginSpecKeys.DATA.value}"
 
@@ -38,7 +38,7 @@ class SAMPluginStaticSpecData(SmarterBasePydanticModel):
 
 
 class SAMPluginStaticSpec(SAMPluginCommonSpec):
-    """Smarter API Plugin Manifest Plugin.spec."""
+    """Smarter API StaticPlugin Manifest StaticPlugin.spec."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

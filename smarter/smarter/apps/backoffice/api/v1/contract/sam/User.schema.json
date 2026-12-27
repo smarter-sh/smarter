@@ -43,7 +43,7 @@
       "type": "object"
     },
     "SAMUserMetadata": {
-      "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in, and ``apply`` gives it to a user that it creates. Every\ncommand finds an existing user by ``name``, so give ``name`` and ``username`` the same value. A username never\nchanges: applying a manifest to an existing user leaves it as it is.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
+      "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in. ``apply`` updates the user who has it, or creates them, and\nnever changes a username. The other commands receive only a name, which they compare with the username, so give\n``name`` and ``username`` the same value.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
       "properties": {
         "annotations": {
           "anyOf": [

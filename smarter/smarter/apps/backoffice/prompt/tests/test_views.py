@@ -290,19 +290,19 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
         self.assertTrue(self.client.get(url).json()["styled"])
 
     def test_architecture_api_key(self):
-        """Test that the LLMClient's api key is a SmarterAuthToken child of the tree's root, once it is attached."""
+        """Test that the LLMClient's api key is an AuthToken child of the tree's root, once it is attached."""
         self.detach_api_keys()
         LLMClientAPIKey.detach(self.resource)
         url = self.web_url("architecture_by_hashed_id", hashed_id=self.resource.hashed_id)
         kinds = [
             child.kind for child in LLMClientArchitecture.model_validate(self.client.get(url).json()).tree.children
         ]
-        self.assertNotIn("SmarterAuthToken", kinds)
+        self.assertNotIn("AuthToken", kinds)
 
         api_key = self.api_key("architecture")
         LLMClientAPIKey.objects.create(llmclient=self.resource, api_key=api_key)
         tree = LLMClientArchitecture.model_validate(self.client.get(url).json()).tree
-        api_keys = [child for child in tree.children if child.kind == "SmarterAuthToken"]
+        api_keys = [child for child in tree.children if child.kind == "AuthToken"]
         self.assertEqual([child.name for child in api_keys], [api_key.name])
         self.assertEqual(api_keys[0].icon, "key")
 

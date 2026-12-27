@@ -128,7 +128,8 @@ def verify_custom_domain(
         return False
     hours = 24
     sleep_interval = sleep_interval or 1800
-    max_attempts = max_attempts or int(hours * (3600 / sleep_interval))
+    # at least one check, also if the interval is longer than 24 hours.
+    max_attempts = max_attempts or max(1, int(hours * (3600 / sleep_interval)))
 
     zone = infrastructure.dns.get_zone_by_id(hosted_zone_id)
     if zone is None:
@@ -176,10 +177,31 @@ def verify_custom_domain(
         hosted_zone_id,
         domain_name,
         blocker,
-        f"{max_attempts} attempts over a period of {hours} hours",
+        _attempts_text(max_attempts, sleep_interval),
         task_id,
     )
     return False
+
+
+def _attempts_text(attempts: int, sleep_interval: int) -> str:
+    """
+    Describe the checks that were made, and the time between the first and the last, for the email.
+
+    :param attempts: The number of checks.
+    :param sleep_interval: The interval between two checks, in seconds.
+    :returns: The description, e.g. ``48 attempts over a period of 23 hours and 30 minutes``.
+    """
+    if attempts == 1:
+        return "1 attempt"
+    total_minutes = round((attempts - 1) * sleep_interval / 60)
+    hours, minutes = divmod(total_minutes, 60)
+    parts = []
+    if hours:
+        parts.append("1 hour" if hours == 1 else f"{hours} hours")
+    if minutes or not hours:
+        parts.append("1 minute" if minutes == 1 else f"{minutes} minutes")
+    duration = " and ".join(parts)
+    return f"{attempts} attempts over a period of {duration}"
 
 
 def _hosted_zone_id_of(custom_domain_id: Optional[int], task_id: Optional[str]) -> Optional[str]:
@@ -264,8 +286,8 @@ def _failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     :param hosted_zone_id: The id of the DNS zone.
     :param domain_name: The domain.
     :param blocker: The reason that the domain is not verified, which becomes its ``verification_message``.
-    :param attempts: A description of the checks that were made, for the email, e.g. ``48 attempts over a period of 24
-        hours``.
+    :param attempts: A description of the checks that were made, for the email, e.g. ``48 attempts over a period of 23
+        hours and 30 minutes``.
     :param task_id: The id of the first check's task, for the signal.
     """
     if custom_domain:

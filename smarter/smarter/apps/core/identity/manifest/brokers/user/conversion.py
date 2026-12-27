@@ -219,7 +219,7 @@ class UserBrokerConversion(UserBrokerIdentity):
                 self.user,
                 self.name,
             )
-            self._orm_instance = User.objects.get(username=self.name)
+            self._orm_instance = User.objects.get(username=self.lookup_username)
             logger.debug(
                 "retrieved %s instance: %s",
                 User.__name__,
@@ -260,7 +260,7 @@ class UserBrokerConversion(UserBrokerIdentity):
 
         self._orm_meta_instance = None
         try:
-            self._orm_meta_instance = User.objects.get(username=self.name)  # type: ignore
+            self._orm_meta_instance = User.objects.get(username=self.lookup_username)  # type: ignore
             logger.debug(
                 "initialized %s meta: %s",
                 User.__name__,

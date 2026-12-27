@@ -48,7 +48,7 @@ from smarter.lib.typing import required
 logger = logging.getSmarterLogger(__name__)
 
 EXAMPLE_KINDS_PER_ACCOUNT = [
-    SAMKinds.STATIC_PLUGIN.value,
+    SAMKinds.STATIC_PLUGIN_V2.value,
     SAMKinds.SQL_PLUGIN.value,
     SAMKinds.API_PLUGIN.value,
     SAMKinds.SKILL_PLUGIN.value,
