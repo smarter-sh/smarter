@@ -1,8 +1,10 @@
 """
-Determine from an error response of the chat completions api which parameter a model rejected.
+Determine from an error response which request parameter a model rejected.
 
-The caller uses this information to retry the request without the parameter, and to add the model to the corresponding
-set in :mod:`.known_models`.
+New models often accept different parameters than their predecessors, and are available before
+:mod:`~smarter.lib.openai.model_capabilities` describes them. If a request fails for this reason, the caller uses this
+module to find the parameter, removes it, and sends the request again, so that the user receives a response. It also
+logs the finding, so that the model can be added to :mod:`~smarter.lib.openai.model_quirks.known_models`.
 """
 
 from typing import Optional

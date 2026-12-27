@@ -1,4 +1,25 @@
-"""Functions that return the state of a waffle switch."""
+"""
+Read the state of waffle switches, quickly and without ever raising an exception.
+
+A waffle switch enables or disables a feature of the running platform without a deployment. :func:`switch_is_active` is
+called many times in each request, by loggers and middleware, so an error or a delay in it would affect the entire
+platform. It therefore differs from the function of the same name in django-waffle:
+
+- The state is cached in the process for :data:`SWITCH_CACHE_SECONDS`, in addition to waffle's cache in Redis.
+- If Redis is unavailable, the switch is read from the database.
+- If the database is unavailable as well, or isn't initialized yet, the switch is considered inactive.
+- A switch that doesn't exist in the database is created with its default state from
+  :mod:`smarter.lib.django.waffle.switches`.
+
+.. code-block:: python
+
+    from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
+
+    if switch_is_active(SmarterWaffleSwitches.API_LOGGING):
+        ...
+
+In async code, use ``async_switch_is_active()``, because Django doesn't permit database queries there.
+"""
 
 # The standard library's logging, not smarter.lib.logging: smarter.lib.logging imports this module
 # while it is still initializing, so it can't give this module a logger.

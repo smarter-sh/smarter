@@ -19,10 +19,10 @@ class ReceiversTestMixin:
     Use the mixin with a subclass of :class:`unittest.TestCase`.
     """
 
-    #: The module that defines the receivers.
     receivers_module: ModuleType
-    #: The names of receivers to exclude, e.g. those that write to the database.
+    """The module that defines the receivers."""
     skip: tuple[str, ...] = ()
+    """The names of receivers to exclude, e.g. those that write to the database."""
 
     def setUp(self) -> None:
         """Patch the Celery tasks in the module, and ``Task.apply_async``, for the duration of the test."""

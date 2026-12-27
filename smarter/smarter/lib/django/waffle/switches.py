@@ -1,4 +1,15 @@
-"""The definitions of Smarter's waffle switches."""
+"""
+The waffle switches of the platform, with their descriptions and default states.
+
+An administrator changes a switch in the Django admin, and the change takes effect within seconds and without a
+deployment. The platform has switches for two purposes:
+
+- **Logging.** Most subsystems have a ``..._LOGGING`` switch, which enables their messages below WARNING level.
+- **Features.** The ``ENABLE_...`` and ``ALLOW_...`` switches control middleware and optional features.
+
+:class:`SmarterWaffleSwitches` defines all of them. Code always refers to a switch by its attribute, never by its name
+as text, so that a misspelled name is detected.
+"""
 
 from dataclasses import dataclass
 
@@ -6,14 +17,28 @@ from dataclasses import dataclass
 # pylint: disable=C0115
 @dataclass(frozen=True)
 class SmarterWaffleSwitch:
-    """The definition of a waffle switch, which consists of its name, comment and default state."""
+    """
+    The definition of a waffle switch: its name, its description and its default state.
+
+    ``manage.py initialize_waffle`` creates the switch in the database from this definition. Afterwards, only the
+    database determines its state, so a change of ``default`` doesn't affect existing installations.
+    """
 
     name: str
+    """The name of the switch in the database, e.g. ``log_api``."""
+
     comment: str
+    """The description of the switch, which the Django admin shows."""
+
     default: bool
+    """Whether the switch is active when it is created."""
 
     def to_json(self) -> dict[str, str | bool]:
-        """Return the definition as a dictionary."""
+        """
+        Return the definition as a dictionary, e.g. for a log message.
+
+        :returns: The ``name``, ``comment`` and ``default`` of the switch.
+        """
         return {
             "name": self.name,
             "comment": self.comment,
@@ -165,9 +190,9 @@ class SmarterWaffleSwitches:
 
     ENABLE_DOODLE_LLM_ARTWORK = "enable_doodle_llm_artwork"
     """
-    Permits the Smarter Doodle Editor to select a holiday without a theme, for which the Smarter Doodle Artist draws.
+    Permits the Smarter Doodle Editor to select a holiday without a theme.
 
-    one.
+    The Smarter Doodle Artist then draws an illustration for it.
     """
 
     ENABLE_DOODLE_TRENDS = "enable_doodle_trends"

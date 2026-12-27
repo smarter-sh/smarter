@@ -1,4 +1,23 @@
-"""Base classes for template views, and utilities for views."""
+"""
+Base classes for the views that render a Django template, and control of browser caching.
+
+Most pages of the web console belong to a React app. Django renders the others, e.g. ``robots.txt``, the sitemap, pages
+that emails link to and error pages. A view for one of them inherits from the base class for its format, and sets the
+path of its template:
+
+.. code-block:: python
+
+    class RobotsTxtView(SmarterWebTxtView):
+        template_path = "robots.txt"
+
+- :class:`SmarterWebHtmlView` renders HTML, and :class:`SmarterNeverCachedWebView` renders HTML that browsers must not
+  cache.
+- :class:`SmarterWebTxtView` renders plain text, and :class:`SmarterWebXmlView` renders XML.
+- :func:`smarter_cache_page_by_user` caches the response of a view separately for each user.
+
+These classes don't require the user to be signed in. The base classes for that are in
+:mod:`smarter.apps.core.account.views.base`.
+"""
 
 import re
 from collections.abc import Callable
@@ -24,7 +43,9 @@ from . import waffle
 # pylint: disable=W0613
 def should_log(level: int) -> bool:
     """
-    Return whether messages of this module are logged.
+    Return whether the debug messages of this module are logged.
+
+    It is the condition of the module's logger.
 
     :param level: The log level of the message, which is ignored.
     :returns: True if the ``VIEW_LOGGING`` waffle switch is active.
@@ -38,14 +59,18 @@ HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->")
 """Matches a single-line HTML comment."""
 
 cache_prefix = f"{__name__}.smarter_cache_page_by_user"
+"""The prefix of the cache keys of :func:`smarter_cache_page_by_user`."""
 
 
 def redirect_and_expire_cache(path: str = "/") -> HttpResponseRedirect:
     """
-    Return a redirect that browsers and proxies must not cache.
+    Redirect the client with a response that browsers and proxies must not store.
+
+    Without these headers, a browser could repeat the redirect from its cache. For example, a user who was sent to the
+    login page would be sent there again after they have signed in.
 
     :param path: The path to which the client is redirected.
-    :returns: The redirect response.
+    :returns: The redirect response, with status ``302``.
     """
     response = redirect(path)
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -115,15 +140,25 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
 # ------------------------------------------------------------------------------
 class SmarterView(View):
     """
-    The base class of Smarter's template views.
+    The common base class of the views that render a template.
 
-    It renders templates, and removes comments and unnecessary whitespace from the result. Subclasses set
-    ``template_path`` and ``context``.
+    It provides :meth:`render_clean_html`, which renders the template, and removes comments and unnecessary whitespace.
+    Developers can therefore write comments in templates without publishing them. Use one of the subclasses, which also
+    implement ``get()`` and set the content type.
     """
 
     _ready: bool = False
     template_path: str = ""
+    """The path of the template, relative to the ``templates`` folder.
+
+    Subclasses set it.
+    """
+
     context: SmarterDictType = {}
+    """The variables of the template.
+
+    All instances share this dictionary, so a view must not modify it.
+    """
 
     @property
     def formatted_class_name(self) -> str:
@@ -146,10 +181,14 @@ class SmarterView(View):
 
     def remove_comments(self, html: str) -> str:
         """
-        Remove single-line comments from HTML.
+        Remove the HTML comments that begin and end on the same line.
+
+        .. code-block:: python
+
+            SmarterView().remove_comments("<p>Hello</p><!-- internal note -->")  # "<p>Hello</p>"
 
         :param html: The HTML.
-        :returns: The HTML without comments.
+        :returns: The HTML without these comments. A comment that spans several lines remains.
         """
         return HTML_COMMENT_PATTERN.sub("", html)
 
@@ -199,11 +238,15 @@ class SmarterView(View):
 
 
 class SmarterWebXmlView(SmarterView):
-    """The base class of views that render an XML template."""
+    """
+    The base class of views that render an XML document, e.g. a sitemap.
+
+    The document is returned exactly as the template renders it, because whitespace can be significant in XML.
+    """
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """
-        Render the template of the view.
+        Render the template of the view, without removing comments or whitespace.
 
         :param request: The HTTP request.
         :returns: The response.
@@ -222,7 +265,12 @@ class SmarterWebXmlView(SmarterView):
 
 
 class SmarterWebTxtView(SmarterView):
-    """The base class of views that render a plain text template."""
+    """
+    The base class of views that render a plain text document, e.g. ``robots.txt``.
+
+    The response has the content type ``text/plain``, so that a browser displays the text instead of interpreting it as
+    HTML.
+    """
 
     def get(self, request: HttpRequest) -> HttpResponse:
         """
@@ -249,9 +297,18 @@ class SmarterWebTxtView(SmarterView):
 
 class SmarterWebHtmlView(SmarterView):
     """
-    The base class of views that render an HTML template.
+    The base class of views that render an HTML page.
 
-    Comments and whitespace between tags are removed from the output.
+    Comments and the whitespace between tags are removed from the page. A subclass sets
+    :attr:`~SmarterView.template_path`, and overrides :meth:`get` if its context depends on the request:
+
+    .. code-block:: python
+
+        class AboutView(SmarterWebHtmlView):
+            template_path = "about.html"
+
+            def get(self, request, *args, **kwargs):
+                return self.clean_http_response(request, self.template_path, context={"year": 2026})
     """
 
     @property
@@ -329,9 +386,10 @@ class SmarterWebHtmlView(SmarterView):
 @method_decorator(never_cache, name="dispatch")
 class SmarterNeverCachedWebView(SmarterWebHtmlView):
     """
-    A public view whose responses must not be cached by browsers and proxies.
+    The base class of public HTML pages that browsers and proxies must not cache.
 
-    For a page that also requires authentication, use
+    Use it for a page whose content depends on the user or on a token in its URL, e.g. the page for unsubscribing from
+    emails. For a page that also requires authentication, use
     :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedNeverCachedWebView`.
     """
 

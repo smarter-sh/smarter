@@ -74,7 +74,12 @@ class CachedToolResult:
 
 
 class _ErrorResult(Exception):
-    """Raised by the cached function when a tool returns an error, which prevents the result from being cached."""
+    """
+    Raised when a tool returns an error, to prevent the error from being cached.
+
+    ``@cache_results`` stores every value that a function returns, but nothing if the function raises an exception. The
+    caller catches this exception, and returns its value as an ordinary result.
+    """
 
     def __init__(self, value: JsonValue):
         super().__init__("the tool returned an error")

@@ -1,4 +1,13 @@
-"""Provide :class:`OpenAIModelCapabilities`, which describes the request parameters that a chat model supports."""
+"""
+Describe which request parameters a chat model supports.
+
+OpenAI's models differ in the parameters that they accept. For example, reasoning models reject most temperatures, and
+some models reject function tools at certain reasoning efforts. The api responds to an unsupported combination with an
+error, and the user's prompt fails. :class:`OpenAIModelCapabilities` describes the rules of a model, so that Smarter can
+correct a request before sending it, and reject an LLMClient manifest with settings that its model doesn't support.
+
+:mod:`smarter.lib.openai.model_capabilities.table` contains the capabilities of each model.
+"""
 
 from typing import Literal, Optional
 
@@ -8,6 +17,7 @@ DEFAULT_TEMPERATURE = 1.0
 """The only temperature that reasoning models support while they reason."""
 
 REASONING_EFFORT_NONE = "none"
+"""The value of reasoning_effort with which a reasoning model responds without reasoning."""
 
 TemperatureRule = Literal[
     "any",
@@ -16,7 +26,16 @@ TemperatureRule = Literal[
     "default_only_with_effort",
     "rejected",
 ]
+"""The names of the rules for the temperature.
+
+See :attr:`OpenAIModelCapabilities.temperature`.
+"""
+
 ToolsRule = Literal["any", "no_explicit_effort", "effort_none_only", "rejected"]
+"""The names of the rules for function tools.
+
+See :attr:`OpenAIModelCapabilities.tools`.
+"""
 
 
 class OpenAIModelCapabilities(BaseModel):
@@ -82,6 +101,14 @@ class OpenAIModelCapabilities(BaseModel):
     def accepts_temperature(self, temperature: float, reasoning_effort: Optional[str]) -> bool:
         """
         Return whether the model supports a temperature at a given reasoning effort.
+
+        A request that specifies the default temperature is accepted by every model that supports the parameter at all.
+
+        .. code-block:: python
+
+            model = OpenAIModelCapabilities(reasoning_efforts=("low", "high"), max_tokens=False, temperature="default_only", tools="any")
+            model.accepts_temperature(1.0, "low")  # True
+            model.accepts_temperature(0.5, "low")  # False
 
         :param temperature: The temperature.
         :param reasoning_effort: The reasoning_effort of the request, or None if it is omitted.

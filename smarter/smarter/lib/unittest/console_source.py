@@ -19,6 +19,7 @@ CONSOLE_RAW_URL = "https://raw.githubusercontent.com/smarter-sh/smarter-console"
 """The base url of the console repository's files on GitHub."""
 
 TIMEOUT_SECONDS = 30
+"""The maximum duration of a request, in seconds."""
 
 
 def installed_console_version() -> str:

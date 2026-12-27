@@ -47,9 +47,11 @@ else:
 
 class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
     """
-    Remove the comments from HTML responses.
+    Remove the comments from HTML pages before they are sent to the browser.
 
-    If a page can't be parsed, the original response is returned.
+    Templates contain comments for developers, which make pages larger and shouldn't be public. If a page can't be
+    parsed, the original response is returned. :mod:`smarter.lib.django.middleware.html_minify` lists the responses that
+    aren't modified.
     """
 
     SKIP_PATH_PREFIXES = (
@@ -57,6 +59,7 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
         "/media/",
         "/api/",
     )
+    """The beginnings of the paths whose responses aren't modified: static files, media files and the api."""
 
     SKIP_PATHS = frozenset(
         {
@@ -65,12 +68,14 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
             "/sitemap.xml",
         }
     )
+    """Individual paths whose responses aren't modified."""
 
     SKIP_SUFFIXES = (
         ".xml",
         ".rss",
         ".feed",
     )
+    """The endings of the paths whose responses aren't modified, which are those of XML documents and feeds."""
 
     XML_PREFIXES = (
         "<?xml",
@@ -78,6 +83,7 @@ class HTMLMinifyMiddleware(SmarterMiddlewareMixin):
         "<feed",
         "<sitemap",
     )
+    """The beginnings of a response that identify it as XML, even if its content type is ``text/html``."""
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """

@@ -16,7 +16,10 @@ TOOLS_WITH_REASONING_MODEL_SUGGESTION = "gpt-5.2"
 """A model with support for function tools at every reasoning effort, which error messages recommend."""
 
 ALL_EFFORTS = ("none", "low", "medium", "high", "xhigh")
+"""Every reasoning effort, for models that can also respond without reasoning."""
+
 NO_NONE_EFFORTS = ("low", "medium", "high", "xhigh")
+"""The reasoning efforts of models that always reason."""
 
 
 LEGACY = OpenAIModelCapabilities(reasoning_efforts=(), max_tokens=True, temperature="any", tools="any")

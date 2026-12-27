@@ -64,7 +64,15 @@ def invalidate_listview_cache(kind: str, user_profile_id: Optional[int] = None) 
 
 
 def _listview_cache_receiver(kind: str) -> Callable[..., None]:
-    """Return a signal receiver that invalidates the cached pages of a list."""
+    """
+    Return a signal receiver that invalidates the cached pages of a list.
+
+    The receiver ignores the ``pre_`` actions of ``m2m_changed``, because the change is complete only after the
+    ``post_`` actions.
+
+    :param kind: The kind of resource that the list contains.
+    :returns: The receiver.
+    """
 
     def receiver(sender, **kwargs) -> None:  # pylint: disable=W0613
         # m2m_changed sends pre_ and post_ actions; a change is complete only after the post_ ones.

@@ -53,12 +53,24 @@ else:
 
 
 class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
-    """Convert error responses to JSON for clients that request JSON."""
+    """
+    Replace HTML error pages with a JSON object for clients that request JSON.
+
+    Django renders its error pages as HTML, which a program can't interpret. This middleware ensures that a client of
+    the api receives JSON even for errors that occur outside of a view, e.g. an unknown URL. The status code isn't
+    changed. See :mod:`smarter.lib.django.middleware.json` for the conditions and the format.
+    """
 
     JSON_CONTENT_TYPES = (
         "application/json",
         "application/problem+json",
     )
+    """
+    The content types that identify JSON.
+
+    A client requests JSON if its ``Accept`` header contains one of them, and a response with one of them isn't
+    converted.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """

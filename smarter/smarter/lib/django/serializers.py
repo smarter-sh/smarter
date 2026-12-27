@@ -1,4 +1,10 @@
-"""Utilities for Django REST Framework serializers."""
+"""
+Prevent the serializers of Django REST Framework from querying the database once per row.
+
+A serializer that reads a relation of each object, e.g. the plugins of an LLMClient, causes one query per object in a
+list. The list api avoids this by prefetching the relations of the entire page. :func:`related_rows` uses the prefetched
+rows, and queries the database only if there are none.
+"""
 
 from typing import TypeVar
 

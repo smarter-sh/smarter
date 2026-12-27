@@ -1,4 +1,13 @@
-"""Middleware that logs the type of each response, for debugging."""
+"""
+Middleware that helps to find a view or middleware that returns an invalid response.
+
+Each middleware and view must return an :class:`~django.http.HttpResponseBase`. If one of them returns something else,
+e.g. None or a coroutine that wasn't awaited, the error often occurs in a different middleware, and doesn't name the
+cause. :class:`MiddlewareDebugMiddleware` logs the type of each response, and raises an exception for an invalid one.
+
+It isn't enabled. To use it in development, uncomment its entry in ``MIDDLEWARE`` in :mod:`smarter.settings.base.apps`.
+Its position in the list determines which responses it examines: those of all entries below it.
+"""
 
 from collections.abc import Awaitable
 from functools import cached_property
@@ -18,7 +27,11 @@ logger.debug(
 
 
 class MiddlewareDebugMiddleware(SmarterMiddlewareMixin):
-    """Log each request and the type of its response at DEBUG level."""
+    """
+    Log each request and the type of its response, and raise an exception if the response is invalid.
+
+    The messages are logged at DEBUG level, if the ``MIDDLEWARE_LOGGING`` waffle switch is active.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """

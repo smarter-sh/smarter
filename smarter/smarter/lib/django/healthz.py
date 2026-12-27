@@ -27,11 +27,10 @@ HEALTHZ_PATHS = frozenset({"/healthz", "/healthz/"})
 
 class HealthzASGIMiddleware:
     """
-    Respond to ``GET`` and ``HEAD`` requests for ``/healthz/`` with ``200 OK``, and forward all others to the.
+    Respond to health checks with ``200 OK``, without running Django.
 
+    ``GET`` and ``HEAD`` requests for ``/healthz/`` are answered here. All other requests are forwarded to the
     application.
-
-    Example:
 
     .. code-block:: python
 

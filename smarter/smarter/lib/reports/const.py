@@ -1,4 +1,9 @@
-"""Constants of the usage reports."""
+"""
+The name that the URLs of all usage reports have in common.
+
+Several apps have usage reports of their resources. All of them use :data:`namespace`, so that the web console can build
+the URL of a report from the name of the app.
+"""
 
 namespace = "reports"
 """

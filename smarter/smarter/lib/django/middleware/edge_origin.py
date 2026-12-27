@@ -104,7 +104,14 @@ def carries_secret(value: str, secrets: list[str]) -> bool:
 
 
 class SmarterEdgeOriginMiddleware(SmarterMiddlewareMixin):
-    """Reject public requests for the platform and API hosts that weren't forwarded by CloudFront."""
+    """
+    Reject requests for the platform and API hosts that CloudFront and its firewall didn't forward.
+
+    A request is accepted if its ``X-Smarter-Edge`` header contains one of the secrets in the
+    ``platform_edge_origin_secrets`` setting. If the setting is empty, which is the default, nothing is rejected.
+    Several secrets can be valid at the same time, so that an operator can replace one without an interruption.
+    :mod:`smarter.lib.django.middleware.edge_origin` lists the requests that aren't checked.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """

@@ -74,11 +74,23 @@ class OpenAIMessageKeys:
 
     # the keys of an OpenAI message.
     MESSAGE_ROLE_KEY: Final = "role"
+    """The key of the role, which identifies the author of a message, e.g. ``user``."""
+
     MESSAGE_CONTENT_KEY: Final = "content"
+    """The key of the text of a message, or of its list of parts, e.g. a text and an image."""
+
     MESSAGE_NAME_KEY: Final = "name"
+    """The key of the optional name that distinguishes several authors with the same role."""
+
     TOOL_CALL_ID: Final = "tool_call_id"
+    """The key of the id in a tool message, which refers to the tool call that it answers."""
+
     TOOL_CALLS_KEY: Final = "tool_calls"
+    """The key of the tool calls that an LLM requests in an assistant message."""
+
     REFUSAL_KEY: Final = "refusal"
+    """The key of the text with which an LLM declines to respond."""
+
     TOOL_CALL_ID_KEY: Final = "id"
     """
     The key of a tool call's id in the ``tool_calls`` of an assistant message.
@@ -88,10 +100,20 @@ class OpenAIMessageKeys:
 
     # the roles of the OpenAI protocol.
     DEVELOPER_MESSAGE_KEY: Final[ChatCompletionRole] = _role_of(ChatCompletionDeveloperMessageParam, MESSAGE_ROLE_KEY)
+    """The role of instructions to a reasoning model, for which it replaces ``system``."""
+
     SYSTEM_MESSAGE_KEY: Final[ChatCompletionRole] = _role_of(ChatCompletionSystemMessageParam, MESSAGE_ROLE_KEY)
+    """The role of the instructions that determine how the LLM behaves."""
+
     USER_MESSAGE_KEY: Final[ChatCompletionRole] = _role_of(ChatCompletionUserMessageParam, MESSAGE_ROLE_KEY)
+    """The role of a message that the user wrote."""
+
     ASSISTANT_MESSAGE_KEY: Final[ChatCompletionRole] = _role_of(ChatCompletionAssistantMessageParam, MESSAGE_ROLE_KEY)
+    """The role of a response of the LLM."""
+
     TOOL_MESSAGE_KEY: Final[ChatCompletionRole] = _role_of(ChatCompletionToolMessageParam, MESSAGE_ROLE_KEY)
+    """The role of a message that contains the result of a tool call."""
+
     FUNCTION_MESSAGE_KEY: Final[ChatCompletionRole] = _role_of(ChatCompletionFunctionMessageParam, MESSAGE_ROLE_KEY)
     """
     The role of a function message.
@@ -184,6 +206,12 @@ _OPENAI_KEY_CONSTANTS = (
     (OpenAIMessageKeys.REFUSAL_KEY, ChatCompletionAssistantMessageParam),
     (OpenAIMessageKeys.TOOL_CALL_ID_KEY, ChatCompletionMessageToolCallParam),
 )
+"""
+Each key of the OpenAI protocol, and a message type of the openai package that must contain it.
+
+The loop below raises an ``ImportError`` if a new version of the package has renamed one of them.
+"""
+
 for _key, _message_type in _OPENAI_KEY_CONSTANTS:
     _fields = _message_type.__required_keys__ | _message_type.__optional_keys__
     if _key not in _fields:
@@ -203,17 +231,38 @@ OPENAI_REASONING_EFFORTS: tuple[str, ...] = get_args(OpenAIReasoningEffort)
 
 
 class OpenAIToolCall(SmarterEnumAbstract):
-    """The keys and values of a tool definition."""
+    """
+    The keys and values of a tool definition, which tells an LLM what a tool does and which arguments it requires.
+
+    The plugins create their definitions with these constants. See the example in :mod:`smarter.lib.openai.enum`.
+    """
 
     TYPE = "type"
+    """The key of the type of a tool, or of the type of a parameter."""
+
     FUNCTION = "function"
+    """The key of the description of the function."""
+
     NAME = "name"
+    """The key of the function's name, with which the LLM calls it."""
+
     DESCRIPTION = "description"
+    """The key of the description from which the LLM decides when to call the function."""
+
     DEFAULT = "default"
+    """The key of the default value of a parameter."""
+
     PARAMETERS = "parameters"
+    """The key of the JSON Schema of the function's arguments."""
+
     OBJECT = "object"
+    """The type of the arguments as a whole, which is always a JSON object."""
+
     PROPERTIES = "properties"
+    """The key of the individual parameters."""
+
     REQUIRED = "required"
+    """The key of the list of required parameters."""
 
     @classmethod
     def all(cls) -> list[str]:
@@ -236,8 +285,17 @@ class OpenAIToolCall(SmarterEnumAbstract):
 
 
 class OpenAIToolTypes(SmarterEnumAbstract):
-    """The types of tools that OpenAI defines."""
+    """
+    The types of tools that OpenAI has defined.
+
+    Smarter creates only tools of the type ``function``, which the platform itself executes. OpenAI executes the others.
+    """
 
     FUNCTION = "function"
+    """A function that the client executes at the request of the LLM."""
+
     CODE_INTERPRETER = "code_interpreter"
+    """A sandbox of OpenAI in which the LLM runs Python code."""
+
     RETRIEVAL = "retrieval"
+    """OpenAI's search in uploaded files."""

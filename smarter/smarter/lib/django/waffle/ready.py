@@ -1,4 +1,10 @@
-"""A check of whether the database is ready for waffle."""
+"""
+Determine whether waffle switches can be read from the database.
+
+Loggers check switches from the moment that their modules are imported, which is often before the database is available,
+e.g. while the first migration of a new installation runs, or in a build of the Docker image. :func:`is_database_ready`
+lets the caller treat the switches as inactive in that case, instead of failing.
+"""
 
 from django.core.exceptions import SynchronousOnlyOperation
 from django.db import connections
@@ -7,12 +13,18 @@ from django.db.utils import OperationalError, ProgrammingError
 
 # pylint: disable=C0115
 class DbState:
-    """Process-wide state, which records whether :func:`is_database_ready` has succeeded."""
+    """
+    The result of :func:`is_database_ready` for the current process.
+
+    Once the database is ready, it is assumed to remain so, and the check isn't repeated.
+    """
 
     ready = False
+    """Whether the check has succeeded."""
 
 
 db_state = DbState()
+"""The only instance of :class:`DbState`."""
 
 
 def is_database_ready(alias: str = "default") -> bool:

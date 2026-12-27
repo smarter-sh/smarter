@@ -1,4 +1,28 @@
-"""Enumerations for Smarter manifests (SAM) and for the responses of the cli api."""
+"""
+The keys of a Smarter manifest, and of the responses that the cli api returns for one.
+
+A manifest is a YAML document that describes a resource. Its top-level keys are the same for all kinds:
+
+.. code-block:: yaml
+
+    apiVersion: smarter.sh/v1
+    kind: Secret
+    metadata:
+      name: my_secret
+      description: An example.
+      version: 1.0.0
+    spec:
+      ...
+    status:
+      ...
+
+The brokers, which convert manifests to Django models and back, refer to the keys with these enumerations and not as
+text, so that a misspelled key is detected before the code runs. Use ``.value`` where the key itself is needed:
+
+.. code-block:: python
+
+    data = {SAMKeys.KIND.value: "Secret", SAMKeys.METADATA.value: {SAMMetadataKeys.NAME.value: "my_secret"}}
+"""
 
 from typing import Literal
 
@@ -16,11 +40,15 @@ account, and to the accounts with which that account shares its resources.
 
 
 class SAMEnumException(SAMException):
-    """Base exception of the manifest enumerations."""
+    """
+    Raised for an invalid value of one of the enumerations in this module.
+
+    Its message begins with ``Smarter API Manifest Enumeration Error``. No code in the platform currently raises it.
+    """
 
     @property
     def get_formatted_err_message(self) -> str:
-        """The prefix of the error message."""
+        """The text that precedes the message."""
         return "Smarter API Manifest Enumeration Error"
 
 
@@ -30,75 +58,109 @@ class SAMEnumException(SAMException):
 
 
 class SAMDataFormats(SmarterEnumAbstract):
-    """The data formats of a manifest."""
+    """
+    The formats in which a manifest can be written.
 
-    #: JSON.
+    :mod:`smarter.lib.manifest.parsing` accepts both formats without being told which one it is, because every JSON
+    document is also a YAML document.
+    """
+
     JSON = "json"
-    #: YAML.
+    """JSON."""
     YAML = "yaml"
-    #: An unsupported format.
+    """YAML."""
     UNKNOWN = "unknown"
+    """An unsupported format."""
 
 
 class SAMSpecificationKeyOptions(SmarterEnumAbstract):
-    """The options of a key in a manifest's specification."""
+    """
+    Whether a key of a manifest must, may or can't be set by the user.
 
-    #: The key must be present.
+    A read-only key, such as those of ``status``, is set by Smarter.
+    """
+
     REQUIRED = "required"
-    #: The key may be omitted.
+    """The key must be present."""
     OPTIONAL = "optional"
-    #: The platform sets the key, e.g. ``status``.
+    """The key may be omitted."""
     READONLY = "readonly"
+    """The platform sets the key, e.g. ``status``."""
 
 
 class SAMKeys(SmarterEnumAbstract):
-    """The top-level keys of a manifest."""
+    """
+    The top-level keys of a manifest, which are the same for all kinds of resources.
 
-    #: The version of the manifest format, e.g. ``smarter.sh/v1``.
+    The user writes all of them except ``status``, which the platform adds to the output of ``smarter describe``.
+    """
+
     APIVERSION = "apiVersion"
-    #: The kind of resource, e.g. ``LLMClient``.
+    """The version of the manifest format, e.g. ``smarter.sh/v1``."""
     KIND = "kind"
-    #: The name, description, version, tags and annotations of the resource.
+    """The kind of resource, e.g. ``LLMClient``."""
     METADATA = "metadata"
-    #: The desired configuration of the resource.
+    """The name, description, version, tags and annotations of the resource."""
     SPEC = "spec"
-    #: The current state of the resource, which is read-only.
+    """The desired configuration of the resource."""
     STATUS = "status"
+    """The current state of the resource, which is read-only."""
 
 
 class SAMMetadataKeys(SmarterEnumAbstract):
-    """The keys of a manifest's ``metadata``."""
+    """
+    The keys of ``metadata``, which identify and describe a resource and are the same for all kinds.
 
-    #: The author of the resource.
+    Use the members instead of string literals to read the metadata of a manifest, e.g.
+    ``metadata.get(SAMMetadataKeys.NAME.value)``.
+    """
+
     AUTHOR = "author"
-    #: The name of the resource, in snake case.
+    """The author of the resource."""
     NAME = "name"
-    #: A description of the resource.
+    """The name of the resource, in snake case."""
     DESCRIPTION = "description"
-    #: The semantic version of the resource, e.g. ``1.0.0``.
+    """A description of the resource."""
     VERSION = "version"
-    #: Keywords by which the resource can be found.
+    """The semantic version of the resource, e.g. ``1.0.0``."""
     TAGS = "tags"
-    #: Arbitrary key-value pairs.
+    """Keywords by which the resource can be found."""
     ANNOTATIONS = "annotations"
+    """Arbitrary key-value pairs."""
 
 
 ###############################################################################
 # Smarter API cli response Enumerations
 ###############################################################################
 class SCLIResponseGet(SmarterEnumAbstract):
-    """The keys of the ``data`` of a response to the cli command ``get``."""
+    """
+    The keys of the ``data`` in a response to ``smarter get``, which lists the resources of a kind.
 
-    #: The parameters of the command.
+    .. code-block:: json
+
+        {
+          "kwargs": {},
+          "data": {
+            "titles": [{"name": "name", "type": "CharField"}],
+            "items": [{"name": "my_secret"}]
+          }
+        }
+    """
+
     KWARGS = "kwargs"
-    #: The resources, with the keys of :class:`SCLIResponseGetData`.
+    """The parameters of the command."""
     DATA = "data"
+    """The resources, with the keys of :class:`SCLIResponseGetData`."""
 
 
 class SCLIResponseGetData(SmarterEnumAbstract):
-    """The keys of the resources in a response to the cli command ``get``."""
+    """
+    The keys of the table of resources in a response to ``smarter get``.
 
-    #: The column titles.
+    The cli prints the titles as the header of a table, and the items as its rows.
+    """
+
     TITLES = "titles"
-    #: The resources, one item per row.
+    """The column titles."""
     ITEMS = "items"
+    """The resources, one item per row."""

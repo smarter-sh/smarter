@@ -42,6 +42,7 @@ from .redis_log_handler import (
 )
 
 REQUEST_ID_HEADER = "X-Smarter-RequestId"
+"""The header with which the web console identifies a request, so that it can find the log records of that request."""
 
 logger = logging.getSmarterLogger(__name__)
 

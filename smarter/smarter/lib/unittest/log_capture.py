@@ -39,7 +39,14 @@ class WrappedLoggerCapture:
                 test_case.addCleanup(patcher.stop)
 
     def _record(self, level: int, msg, *args, **kwargs):  # pylint: disable=unused-argument
-        """Format and store a message."""
+        """
+        Format and store a message.
+
+        It replaces the ``log()`` method of the loggers.
+
+        :param level: The log level.
+        :param msg: The message, with %-style placeholders for ``args``.
+        """
         message = msg % args if args else msg
         self.records.append((level, message))
 

@@ -1,4 +1,10 @@
-"""The languages of the web console."""
+"""
+Provide the languages that a user can select in the web console.
+
+``settings.LANGUAGES`` contains the English names of the languages. A language selector should show each language in
+that language itself, so that users find theirs even if they don't understand the current one. :func:`console_languages`
+returns these names.
+"""
 
 from django.conf import settings
 from django.utils import translation

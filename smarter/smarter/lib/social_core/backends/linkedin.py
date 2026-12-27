@@ -28,13 +28,18 @@ class LinkedinOpenIdConnect(OpenIdConnectAuth):
     """
 
     name = "linkedin-openidconnect"
-    # Settings from https://www.linkedin.com/oauth/.well-known/openid-configuration
-    OIDC_ENDPOINT = "https://www.linkedin.com/oauth"
+    """The identifier of the backend in urls and in the ``SOCIAL_AUTH_*`` settings."""
 
-    # https://developer.okta.com/docs/reference/api/oidc/#response-example-success-9
-    # Override this value as it is not provided by Linkedin.
-    # else our request falls back to basic auth which is not supported.
+    OIDC_ENDPOINT = "https://www.linkedin.com/oauth"
+    """The url at which LinkedIn publishes its OpenID Connect configuration, ``/.well-known/openid-configuration``."""
+
     TOKEN_ENDPOINT_AUTH_METHOD = "client_secret_post"
+    """
+    Sends the client's secret in the body of the token request.
+
+    LinkedIn's configuration doesn't specify the method. Without this value, the base class would use HTTP basic
+    authentication, which LinkedIn doesn't support.
+    """
 
     def validate_claims(self, id_token: dict) -> None:
         """
@@ -60,16 +65,36 @@ class LinkedinOpenIdConnect(OpenIdConnectAuth):
 
 
 class LinkedinOAuth2(BaseOAuth2):
-    """LinkedIn OAuth2 backend, which requests the OpenID Connect scopes."""
+    """
+    The backend for LinkedIn's OAuth2 api, which requests the scopes of OpenID Connect.
+
+    LinkedIn has deprecated sign-in with its OAuth2 api. Prefer :class:`LinkedinOpenIdConnect`.
+    """
 
     name = "linkedin-oauth2"
+    """The identifier of the backend in urls and in the ``SOCIAL_AUTH_*`` settings."""
+
     AUTHORIZATION_URL = "https://www.linkedin.com/oauth/v2/authorization"
+    """The page of LinkedIn on which the user signs in and grants access."""
+
     ACCESS_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken"
+    """The endpoint that exchanges the authorization code for an access token."""
+
     USER_DETAILS_URL = "https://api.linkedin.com/v2/userinfo?projection=({projection})"
+    """The endpoint that returns the profile of the user."""
+
     USER_EMAILS_URL = "https://api.linkedin.com/v2/emailAddress?q=members&projection=(elements*(handle~))"
+    """The endpoint that returns the email address of the user."""
+
     ACCESS_TOKEN_METHOD = "POST"
+    """The HTTP method of the request for an access token."""
+
     REDIRECT_STATE = False
+    """Omits the state from the redirect url, because LinkedIn requires the url to match the registered one exactly."""
+
     DEFAULT_SCOPE = ["openid", "profile", "email"]
+    """The permissions that the user is asked to grant."""
+
     EXTRA_DATA = [
         ("id", "id"),
         ("expires_in", "expires"),
@@ -78,6 +103,7 @@ class LinkedinOAuth2(BaseOAuth2):
         ("refresh_token", "refresh_token"),
         ("refresh_token_expires_in", "refresh_expires_in"),
     ]
+    """The fields of LinkedIn's response that are stored with the user, and the names under which they are stored."""
 
     def _field_selectors(self) -> list:
         """

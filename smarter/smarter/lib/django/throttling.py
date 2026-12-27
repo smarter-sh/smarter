@@ -67,17 +67,18 @@ class SmarterCacheFailOpenThrottleMixin:
 
 class SmarterAnonRateThrottle(SmarterCacheFailOpenThrottleMixin, AnonRateThrottle):
     """
-    Limit the request rate of anonymous clients, per IP address.
+    Limit the number of requests that an IP address can send to the api without authentication.
 
     The rate is ``smarter_settings.app_api_throttle_rate_anon``. Authenticated requests are limited by
-    :class:`SmarterUserRateThrottle` instead.
+    :class:`SmarterUserRateThrottle` instead. If the cache is unavailable, all requests are permitted, see
+    :class:`SmarterCacheFailOpenThrottleMixin`.
     """
 
     cache = lazy_cache  # type: ignore[assignment]
 
     def get_rate(self) -> Optional[str]:
         """
-        Return the rate.
+        Return the rate from ``smarter_settings``, instead of from Django REST Framework's settings.
 
         :returns: The rate, e.g. ``120/minute``, or None if the limit is disabled.
         """
@@ -96,7 +97,7 @@ class SmarterUserRateThrottle(SmarterCacheFailOpenThrottleMixin, UserRateThrottl
 
     def get_rate(self) -> Optional[str]:
         """
-        Return the rate.
+        Return the rate from ``smarter_settings``, instead of from Django REST Framework's settings.
 
         :returns: The rate, e.g. ``600/minute``, or None if the limit is disabled.
         """
@@ -166,8 +167,8 @@ def credentials_throttle_wait(request: HttpRequest, view) -> Optional[int]:
     return max(1, int(wait))
 
 
-#: The throttles of every Smarter api, in the order in which they are checked.
 SMARTER_THROTTLE_CLASSES = [SmarterAnonRateThrottle, SmarterUserRateThrottle]
+"""The throttles of every Smarter api, in the order in which they are checked."""
 
 
 def throttle_wait(request: HttpRequest, view) -> Optional[int]:

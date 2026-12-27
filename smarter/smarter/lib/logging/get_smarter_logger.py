@@ -1,4 +1,18 @@
-"""Provide :func:`getSmarterLogger`, the factory of Smarter's loggers."""
+"""
+Create the loggers of the platform.
+
+Every module creates its logger with :func:`getSmarterLogger` instead of ``logging.getLogger()``:
+
+.. code-block:: python
+
+    from smarter.lib import logging
+    from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+    logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.API_LOGGING])
+
+The platform has too many debug messages to read all of them at once. The waffle switches allow an administrator to
+enable those of a single subsystem while the platform runs. Warnings and errors are always logged.
+"""
 
 from logging import getLogger
 from typing import Callable, Optional

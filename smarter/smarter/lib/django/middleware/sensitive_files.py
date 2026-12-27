@@ -96,6 +96,7 @@ else:
 
 
 ALLOWED_PATTERNS = SENSITIVE_FILES_AMNESTY_PATTERNS
+"""The exempt paths, from :data:`smarter.common.conf.const.SENSITIVE_FILES_AMNESTY_PATTERNS`."""
 
 SENSITIVE_FILES = frozenset(
     {
@@ -251,9 +252,18 @@ SENSITIVE_FILES = frozenset(
         ".vite",
     }
 )
+"""
+The names and glob patterns of the files and paths that vulnerability scanners request.
+
+They belong to software that the platform doesn't run, such as WordPress, or to files that must never be served, such as
+credentials, backups and version control data. No legitimate client requests them.
+"""
 
 EXACT_MATCHES = frozenset(pattern for pattern in SENSITIVE_FILES if "*" not in pattern)
+"""The entries of :data:`SENSITIVE_FILES` without a wildcard, for a fast lookup."""
+
 GLOB_MATCHES = frozenset(pattern for pattern in SENSITIVE_FILES if "*" in pattern)
+"""The entries of :data:`SENSITIVE_FILES` with a wildcard, e.g. ``*.sql``."""
 
 GLOB_REGEX = re.compile("|".join(fnmatch.translate(pattern) for pattern in sorted(GLOB_MATCHES)))
 """A regular expression that matches any of the patterns in :data:`GLOB_MATCHES`."""
@@ -266,14 +276,36 @@ REPEATED_SLASHES = re.compile(r"/+")
 
 
 class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
-    """Reject requests for sensitive files, and throttle the clients that send them."""
+    """
+    Respond with ``404`` to requests for sensitive files, and with ``429`` to clients that repeat them.
+
+    Only requests for sensitive files are affected. All other requests of the same client are processed normally,
+    because many users can share one IP address. The middleware is enabled by the ``ENABLE_MIDDLEWARE_SENSITIVE_FILES``
+    waffle switch. :mod:`smarter.lib.django.middleware.sensitive_files` describes the detection and the limits in
+    detail.
+    """
 
     THROTTLE_LIMIT = 5
+    """The number of requests for sensitive files after which an IP address is throttled."""
+
     THROTTLE_TIMEOUT = 600
+    """The duration of the throttle, in seconds."""
+
     NETWORK_THROTTLE_LIMIT = 10
+    """
+    The number of requests for sensitive files after which a network is throttled.
+
+    It prevents a scanner from avoiding the limit by using many addresses of one network.
+    """
+
     STRIKE_LIMIT = 2
+    """The number of times that an address can be throttled before the throttle is extended."""
+
     STRIKE_WINDOW = 86400
+    """The period, in seconds, in which the throttles of an address are counted."""
+
     HOLD_TIMEOUT = 86400
+    """The duration of the extended throttle, in seconds."""
 
     def __init__(self, get_response: GetResponseCallable | AsyncGetResponseCallable) -> None:
         super().__init__(get_response)

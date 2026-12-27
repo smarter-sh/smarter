@@ -62,6 +62,7 @@ A key is also sensitive if it ends with an underscore followed by one of these n
 """
 
 _CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+"""Matches the positions between two words of a camelCase name, at which it is split."""
 
 JSON_VALUE: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 """Validates that a parsed request body consists only of JSON types."""

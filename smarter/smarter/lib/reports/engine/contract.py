@@ -36,6 +36,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "resource-usage.schema.json"
 """The path of the generated JSON Schema."""
 SCHEMA_ID = smarter_schema_id("resource-usage.schema.json")
+"""The ``$id`` of the generated JSON Schema."""
 
 HISTORY_PAGE_SIZE = 50
 """The default number of requests on a page of the history."""
@@ -341,7 +342,11 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (ResourceUsageQuery, ResourceHisto
 
 
 def contract_schema() -> SmarterDictType:
-    """Return the JSON Schema of the contract (draft 2020-12), with a definition for each model."""
+    """
+    Return the JSON Schema of the contract (draft 2020-12), with a definition for each model.
+
+    :returns: The schema of all :data:`RESPONSE_MODELS` and :data:`REQUEST_MODELS`.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -356,7 +361,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """Return the content of ``resource-usage.schema.json``."""
+    """
+    Return the content of ``resource-usage.schema.json``.
+
+    :returns: The schema as indented JSON with sorted keys, so that a change of the contract results in a small diff.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

@@ -53,9 +53,15 @@ def as_restricted_worker(kind: str = SmarterKubernetesPodKinds.WORKER_TOOLS) -> 
     Context manager that provides the environment variables of a restricted worker.
 
     It removes the credentials that the worker must not have, as well as ``SERVICE_TYPE``, and generates an encryption
-    key for tool calls if there is none.
+    key for tool calls if there is none. The previous environment is restored at the end.
+
+    .. code-block:: python
+
+        with as_restricted_worker():
+            settings = Settings(database_unavailable=True)
 
     :param kind: The restricted worker.
+    :returns: A context manager without a value.
     """
     remaining = dict(os.environ)
     for variable in forbidden_credential_variables(kind):

@@ -1,8 +1,12 @@
 """
-Utilities that derive the name of a log message's caller from the call stack.
+Determine which function logged a message, so that each message in the log can be traced to its code.
 
-:class:`~smarter.lib.logging.waffle_switched_logger.WaffleSwitchedLoggerWrapper` uses them to prefix each message with
-the dotted name of the function or method that logged it.
+A prefix such as ``smarter.apps.core.secret.models.Secret.save()`` identifies the origin of a message. Writing it by
+hand is laborious, and the name becomes incorrect when code is renamed. The functions in this module derive it from the
+call stack instead. For an inherited method, the name is that of the subclass on which the method was called.
+
+:class:`~smarter.lib.logging.waffle_switched_logger.WaffleSwitchedLoggerWrapper` calls :func:`formatted_caller_name` for
+each message, so ordinary code doesn't use this module directly.
 """
 
 from types import FrameType

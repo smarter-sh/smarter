@@ -1,7 +1,11 @@
 """
-The base model and common types of the usage reports' api contracts.
+The base class and the common types of the data that the usage reports return to the web console.
 
-The module doesn't depend on Django, so that the JSON Schemas can be generated without it.
+The reports are written in Python and displayed by a React app in another repository. Both sides must agree on the names
+and types of the fields. The models that inherit from :class:`UsageReportModel` define them once. A JSON Schema is
+generated from the models, and TypeScript types from the schema.
+
+The module doesn't depend on Django, so that the schemas can be generated without it.
 """
 
 from typing import Literal
@@ -44,7 +48,11 @@ class UsageReportModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """Return the model as the JSON data of an api response."""
+        """
+        Return the model as the JSON data of an api response.
+
+        :returns: A dict with camelCase keys, whose values are JSON types. Dates, for example, are strings.
+        """
         return self.model_dump(mode="json")
 
 

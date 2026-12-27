@@ -78,8 +78,8 @@ class WaffleSwitchedLoggerWrapper:
         level of the wrapped logger alone determines this.
     """
 
-    #: Log entries are always emitted at this level and above, whatever the condition says.
     REQUIRED_LOG_LEVEL = logging.WARNING
+    """Log entries are always emitted at this level and above, whatever the condition says."""
 
     def __init__(
         self,
@@ -236,6 +236,11 @@ class WaffleSwitchedLoggerWrapper:
         return getattr(self._logger, name)
 
     def __repr__(self) -> str:
+        """
+        Return the names of the class and of the wrapped logger, for debugging.
+
+        :returns: The string representation.
+        """
         return f"<{self.__class__.__name__} logger={self._logger.name}>"
 
     def set_condition(self, condition_func: Callable[[int], bool]) -> None:

@@ -43,7 +43,12 @@ def mask_session_keys(text: str) -> str:
 
 
 class SmarterFormatter(logging.Formatter):
-    """Format a log record as :class:`logging.Formatter` does, and mask the session keys in the result."""
+    """
+    A formatter that masks the chat session keys in each message and its traceback.
+
+    The handlers in Django's ``LOGGING`` setting use it instead of :class:`logging.Formatter`, whose format strings it
+    supports. Masking takes place after a record is formatted, so it doesn't depend on the code that logged the record.
+    """
 
     def format(self, record: logging.LogRecord) -> str:
         """

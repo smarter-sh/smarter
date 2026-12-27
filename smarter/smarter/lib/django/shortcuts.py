@@ -1,4 +1,15 @@
-"""Extensions of Django's shortcut functions."""
+"""
+A variant of Django's ``reverse()`` that accepts the namespaces and the name of a view as separate arguments.
+
+Smarter's URL names consist of a namespace per app and the name of the view class. Each app defines them in a
+``<App>ReverseNames`` class, so that no URL or name is repeated as text. :func:`reverse` combines them:
+
+.. code-block:: python
+
+    from smarter.lib.django.shortcuts import reverse
+
+    reverse(SecretReverseNames.namespace, SecretReverseNames.listview)
+"""
 
 from typing import Optional
 

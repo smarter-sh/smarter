@@ -60,7 +60,13 @@ def cache_control(name: str) -> str:
 
 
 class SmarterStaticFilesStorage(S3Storage):
-    """An S3 storage for the static files, which sets the ``Cache-Control`` header of each file."""
+    """
+    A storage that uploads the static files to the S3 bucket of the CDN.
+
+    It sets a suitable ``Cache-Control`` header for each file, see :func:`cache_control`. ``STORAGES["staticfiles"]``
+    refers to this class if ``smarter_settings.platform_static_files_on_cdn`` is True. ``manage.py collectstatic`` then
+    uploads the files, and ``{% static %}`` returns their URLs on the CDN.
+    """
 
     location: str
 

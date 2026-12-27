@@ -52,6 +52,7 @@ DEDUPLICATION_SECONDS = 60 * 60
 """The period in which a repeated violation isn't logged again, in seconds."""
 
 CACHE_KEY_PREFIX = "smarter.lib.django.csp.violation."
+"""The prefix of the cache keys that record the violations that have been logged, which is followed by a digest."""
 
 MAX_VALUE_LENGTH = 200
 """The maximum length of a value in the log, in characters."""

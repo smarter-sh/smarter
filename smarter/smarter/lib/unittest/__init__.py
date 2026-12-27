@@ -1,4 +1,13 @@
-"""Helpers for unit tests."""
+"""
+Helpers for the unit tests of the platform, and a function that detects a test run.
+
+The base class of the tests is :class:`smarter.lib.unittest.base_classes.SmarterTestBase`. The other modules of this
+package support particular kinds of tests, e.g. :mod:`~smarter.lib.unittest.queued_tasks` replaces Celery tasks, and
+:mod:`~smarter.lib.unittest.cache_outage` simulates an outage of Redis.
+
+:func:`running_unit_tests` is the only object here that production code uses, as a safeguard against tests that change
+real infrastructure.
+"""
 
 import sys
 from typing import Protocol

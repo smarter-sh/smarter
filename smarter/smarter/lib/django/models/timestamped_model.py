@@ -1,4 +1,11 @@
-"""The abstract base class of Smarter's models."""
+"""
+The base class of the platform's Django models.
+
+:class:`TimestampedModel` provides what every model needs: the times of its creation and last change, validation before
+each save, an identifier for URLs that doesn't look like a sequential number, and a lookup by primary key that uses the
+cache. The cache matters because a single prompt reads the same few rows many times, e.g. the LLMClient, its Provider
+and its Account.
+"""
 
 import base64
 import binascii
@@ -23,12 +30,15 @@ from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
 cache_prefix = f"{__name__}."
+"""The dotted name of this module, as a prefix of cache keys."""
 
 
 # pylint: disable=W0613
 def should_log_verbose(level: int) -> bool:
     """
-    Return whether verbose messages are logged.
+    Return whether the detailed messages of this module are logged.
+
+    It is the condition of :data:`verbose_logger`.
 
     :param level: The log level of the message, which is ignored.
     :returns: The value of ``smarter_settings.verbose_logging``.
@@ -37,6 +47,7 @@ def should_log_verbose(level: int) -> bool:
 
 
 verbose_logger = logging.WaffleSwitchedLoggerWrapper(logger, should_log_verbose)
+"""A logger for messages about individual lookups, which are too frequent for ordinary debugging."""
 
 
 class TimestampedModel(models.Model, SmarterHelperMixin):
@@ -64,14 +75,25 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     """
 
     HASH_PREFIX = "r"
+    """The first character of a hashed id, which distinguishes it from other parts of a URL."""
+
     HASH_SUFFIX = "x"
+    """The last character of a hashed id."""
+
     HASH_FLOOR = 1000000
+    """The number that is added to the primary key before encoding, so that it has at least seven digits."""
+
     _hash_regex = None
-    #: Seconds that ``get_cached_object()`` caches a row, from ``smarter_settings.subsystem_cache_expiration``.
+    """The compiled expression that :meth:`hash_regex` creates on its first call."""
+
     cache_expiration: ClassVar[int] = smarter_settings.subsystem_cache_expiration
-    #: The row's primary key, which Django adds to every concrete model. Declared, without a value,
-    #: only so that type checkers know it: Django ignores a bare annotation.
+    """The time, in seconds, for which :meth:`get_cached_object` caches a row."""
     id: int
+    """
+    The primary key, which Django adds to every concrete model.
+
+    It is declared here without a value, so that type checkers know it. Django ignores such an annotation.
+    """
 
     # pylint: disable=missing-class-docstring
     class Meta:
@@ -124,7 +146,9 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @cached_property
     def ready(self) -> bool:
         """
-        Whether the instance has been saved to the database.
+        Whether the instance has a primary key, i.e. whether it has been saved to the database.
+
+        The value is stored when it is first read, so it doesn't change if the instance is saved afterwards.
 
         :returns: True if the instance has a primary key.
         """
@@ -394,8 +418,9 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @property
     def elapsed_updated(self, dt=None) -> Optional[int]:
         """
-        The time since the last update, in seconds.
+        The time since the instance was last saved, in seconds.
 
+        :param dt: The time to measure from, by default now. An attribute access can't pass it, so it is always now.
         :returns: The number of seconds, or None if the instance hasn't been saved.
         """
         utc = datetime.timezone.utc
@@ -418,9 +443,11 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
 
     def to_json(self) -> SmarterDictType:
         """
-        Convert the instance to a JSON-compatible dictionary.
+        Convert the instance to a dictionary that can be serialized as JSON, e.g. for a log message.
 
-        :returns: The values of the editable fields, the record locator and the time since the last update.
+        Fields that aren't editable, such as the timestamps, are omitted. Foreign keys are represented by their ids.
+
+        :returns: The values of the editable fields, ``record_locator`` and ``elapsed_updated``.
         :raises SmarterValueError: If the instance can't be serialized.
         """
         try:

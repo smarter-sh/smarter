@@ -28,7 +28,7 @@ class UsageQueryError(ValueError):
     """
     Raised if the parameters of a report are invalid, e.g. if the range ends before it starts.
 
-    The message is intended for the user.
+    The message is intended for the user, and explains how to correct the parameters.
     """
 
 
@@ -134,7 +134,11 @@ def report_range(
 
 
 def today_utc() -> date:
-    """Return the current date in UTC."""
+    """
+    Return the current date in UTC, which can differ from the date in the user's time zone.
+
+    :returns: The date.
+    """
     now = timezone.now().astimezone(dt_timezone.utc)
     retval = now.date()
     return retval

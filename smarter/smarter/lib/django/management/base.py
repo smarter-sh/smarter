@@ -1,4 +1,11 @@
-"""The base class of Smarter's management commands."""
+"""
+The base class of the platform's ``manage.py`` commands.
+
+Commands run in very different situations: in a terminal, in the Job that initializes the platform during a deployment,
+and from other commands. :class:`SmarterCommand` ensures that they behave consistently in all of them. Each command logs
+its start and its result, a failure results in a nonzero exit status, which causes the Kubernetes Job to fail, and an
+unexpected error is reported in a single line instead of a stack trace.
+"""
 
 import sys
 import threading
@@ -46,6 +53,9 @@ class SmarterCommand(BaseCommand):
     def is_nested(self) -> bool:
         """
         Whether the command was called by another ``SmarterCommand``, e.g. with ``call_command()``.
+
+        A nested command logs its start and success at DEBUG level only, because ``initialize_platform`` calls several
+        hundred commands.
 
         :returns: True if the command is nested.
         """

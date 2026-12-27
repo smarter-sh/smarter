@@ -41,7 +41,13 @@ if TYPE_CHECKING:
 
 # pylint: disable=C0415
 def __getattr__(name):
-    """Import an attribute of the package on first access, to avoid circular imports."""
+    """
+    Import an attribute of the package on first access, to avoid circular imports.
+
+    :param name: The name of the attribute.
+    :returns: The attribute.
+    :raises AttributeError: If the package has no such attribute.
+    """
     if name == "SmarterSwitchAdmin":
         from .admin import SmarterSwitchAdmin
 

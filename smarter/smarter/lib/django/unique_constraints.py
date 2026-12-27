@@ -29,7 +29,12 @@ The message also contains the total number of groups.
 
 
 class SmarterDuplicateRowsError(Exception):
-    """Raised if a table contains rows that violate a unique constraint that is about to be added."""
+    """
+    Raised if a table contains rows that violate a unique constraint that is about to be added.
+
+    The message contains the ids of the rows. The operator must delete or rename the duplicates, and run the migration
+    again.
+    """
 
 
 def duplicate_row_ids(model, fields: Sequence[str]) -> list[list[int]]:
@@ -61,6 +66,15 @@ def duplicate_row_ids(model, fields: Sequence[str]) -> list[list[int]]:
 
 def _forward(app_label: str, model_name: str, fields: tuple[str, ...]) -> MigrationFunction:
     # pylint: disable=W0613
+    """
+    Create the function that a migration runs, for :func:`refuse_duplicates`.
+
+    :param app_label: The label of the model's app.
+    :param model_name: The name of the model.
+    :param fields: The names of the fields of the constraint.
+    :returns: A ``RunPython`` function that raises :class:`SmarterDuplicateRowsError` if the table contains duplicates.
+    """
+
     def forward(apps, schema_editor) -> None:
         model = apps.get_model(app_label, model_name)
         groups = duplicate_row_ids(model, fields)

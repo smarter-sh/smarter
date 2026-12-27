@@ -1,6 +1,17 @@
 # pylint: disable=C0413,C0302
 """
-Validation of strings such as urls, hostnames, identifiers and names.
+Validation of the strings that users and clients provide, such as urls, email addresses and names.
+
+The same formats occur in many parts of the platform. For example, the settings, the manifests and the api all contain
+urls. :class:`SmarterValidator` contains one definition of each format, so that a value that is valid in one place is
+valid everywhere, and every error has the same class and a clear message.
+
+.. code-block:: python
+
+    from smarter.lib.django.validators import SmarterValidator
+
+    SmarterValidator.is_valid_port("8000")  # True
+    SmarterValidator.is_valid_port("99999")  # False
 
 Before you add a validator, check whether Python, Django or the ``validators`` package already provides it.
 """
@@ -21,6 +32,8 @@ from smarter.lib import json, logging
 
 # guard against Sphinx doc build circular import errors
 validator_logging_is_active: bool = False
+"""Whether the ``VALIDATOR_LOGGING`` waffle switch was active when the module was imported."""
+
 if apps.ready:
     try:
         # this resolves an import issue in collect static assets where Django apps are not yet importable
@@ -36,10 +49,12 @@ if apps.ready:
 # pylint: disable=W0613
 def should_log(level: int) -> bool:
     """
-    Return whether the validators log their calls.
+    Return whether the debug messages of the validators are logged.
+
+    It is the condition of the module's logger.
 
     :param level: The log level of the message, which is ignored.
-    :returns: Whether the ``VALIDATOR_LOGGING`` Waffle switch was active when the module was imported.
+    :returns: Whether the ``VALIDATOR_LOGGING`` waffle switch was active when the module was imported.
     """
     return validator_logging_is_active
 
@@ -50,11 +65,17 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 # pylint: disable=R0904
 class SmarterValidator:
     """
-    Static methods that validate strings.
+    Static methods that verify the format of a string.
 
-    For most formats, there is a pair of methods: ``validate_<format>()`` raises a
-    :class:`~smarter.common.exceptions.SmarterValueError` for an invalid value, and ``is_valid_<format>()`` returns
-    False.
+    Most formats have a pair of methods. Use ``validate_<format>()`` if an invalid value is an error, e.g. in the
+    validator of a Pydantic model. It returns the value, or raises a
+    :class:`~smarter.common.exceptions.SmarterValueError` that explains what is wrong. Use ``is_valid_<format>()`` in a
+    condition. It returns True or False.
+
+    .. code-block:: python
+
+        SmarterValidator.is_valid_account_number("1234-5678-9012")  # True
+        SmarterValidator.is_valid_account_number("123456789012")  # False
     """
 
     LOCAL_HOSTS = LOCAL_HOSTS
@@ -285,6 +306,11 @@ class SmarterValidator:
     def is_valid_json(value: str) -> bool:
         """
         Return whether a string is valid JSON.
+
+        .. code-block:: python
+
+            SmarterValidator.is_valid_json('{"a": 1}')  # True
+            SmarterValidator.is_valid_json("{a: 1}")  # False
 
         :param value: The JSON text.
         :returns: True if it is valid or empty.
@@ -739,7 +765,9 @@ class SmarterValidator:
     @staticmethod
     def validate_http_request_header_value(value: str) -> str:
         """
-        Validate the value of an HTTP request header.
+        Verify that a string can be the value of an HTTP header.
+
+        Line breaks aren't permitted, because a client could use them to add headers of its own.
 
         :param value: The value.
         :returns: The value.
@@ -757,7 +785,14 @@ class SmarterValidator:
     @staticmethod
     def is_valid_http_request_header_key(key: str) -> bool:
         """
-        Return whether a string is a valid name of an HTTP request header.
+        Return whether a string can be the name of an HTTP header.
+
+        Letters, digits and certain punctuation characters are permitted, but no spaces or colons.
+
+        .. code-block:: python
+
+            SmarterValidator.is_valid_http_request_header_key("X-Api-Key")  # True
+            SmarterValidator.is_valid_http_request_header_key("X Api Key")  # False
 
         :param key: The name of the header.
         :returns: True if it is valid.
@@ -773,10 +808,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_http_request_header_value(value: str) -> bool:
         """
-        Return whether a string is a valid value of an HTTP request header.
+        Return whether a string can be the value of an HTTP header.
+
+        Line breaks aren't permitted, because a client could use them to add headers of its own.
 
         :param value: The value.
-        :returns: True if it is valid.
+        :returns: True if it is valid. See :meth:`validate_http_request_header_value`.
         """
         logger.debug("checking a header value")
         try:
@@ -789,10 +826,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_session_key(session_key: str) -> bool:
         """
-        Return whether a string is a Smarter session key.
+        Return whether a string has the format of a chat session key.
+
+        The method doesn't determine whether the session exists.
 
         :param session_key: The session key.
-        :returns: True if it is valid.
+        :returns: True if it is valid. See :meth:`validate_session_key`.
         """
         logger.debug("checking a session key")
         try:
@@ -805,9 +844,11 @@ class SmarterValidator:
     @staticmethod
     def is_valid_account_number(account_number: str) -> bool:
         """
-        Return whether a string is a Smarter account number.
+        Return whether a string has the format of an account number, i.e. three groups of four digits.
 
-        :param account_number: The account number.
+        The method doesn't determine whether the Account exists.
+
+        :param account_number: The account number, e.g. ``1234-5678-9012``.
         :returns: True if it is valid.
         """
         logger.debug("%s", account_number)
@@ -821,7 +862,14 @@ class SmarterValidator:
     @staticmethod
     def is_valid_llmclient_slug(slug: str) -> bool:
         """
-        Return whether a string is a valid slug of an LLMClient.
+        Return whether a string can be the slug of an LLMClient, which is part of its url.
+
+        Letters, digits and hyphens are permitted.
+
+        .. code-block:: python
+
+            SmarterValidator.is_valid_llmclient_slug("my-chatbot")  # True
+            SmarterValidator.is_valid_llmclient_slug("my_chatbot")  # False
 
         :param slug: The slug.
         :returns: True if it is valid.
@@ -837,10 +885,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_username(username: str) -> bool:
         """
-        Return whether a string is a valid username.
+        Return whether a string can be the username of a new user.
 
         :param username: The username.
-        :returns: True if it is valid.
+        :returns: True if it is valid. See :meth:`validate_username`.
         """
         logger.debug("checking a username")
         try:
@@ -871,10 +919,15 @@ class SmarterValidator:
     @staticmethod
     def is_valid_email(email: str) -> bool:
         """
-        Return whether a string is an email address.
+        Return whether a string has the format of an email address.
+
+        .. code-block:: python
+
+            SmarterValidator.is_valid_email("ada@example.com")  # True
+            SmarterValidator.is_valid_email("ada@example")  # False
 
         :param email: The email address.
-        :returns: True if it is valid.
+        :returns: True if it is valid. The method doesn't determine whether the address exists.
         """
         logger.debug("checking an email address")
         try:
@@ -889,8 +942,13 @@ class SmarterValidator:
         """
         Return whether a string is an IPv4 address.
 
+        .. code-block:: python
+
+            SmarterValidator.is_valid_ip("192.168.0.1")  # True
+            SmarterValidator.is_valid_ip("::1")  # False
+
         :param ip: The IP address.
-        :returns: True if it is valid.
+        :returns: True if it is valid. IPv6 addresses aren't supported.
         """
         logger.debug("%s", ip)
         try:
@@ -903,10 +961,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_port(port: str) -> bool:
         """
-        Return whether a string is a port number.
+        Return whether a string is the number of a TCP port.
 
-        :param port: The port.
-        :returns: True if it is valid.
+        :param port: The port, as text.
+        :returns: True if it is valid. See :meth:`validate_port`.
         """
         logger.debug("%s", port)
         try:
@@ -937,10 +995,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_url_path(url_path: str) -> bool:
         """
-        Return whether a string is a valid url path.
+        Return whether a string can be the path of a url.
 
         :param url_path: The path.
-        :returns: True if it is valid.
+        :returns: True if it is valid. See :meth:`validate_url_path`.
         """
         logger.debug("%s", url_path)
         try:
@@ -972,6 +1030,10 @@ class SmarterValidator:
     def is_valid_uuid(uuid: str) -> bool:
         """
         Return whether a string is a UUID in lower case.
+
+        .. code-block:: python
+
+            SmarterValidator.is_valid_uuid("123e4567-e89b-12d3-a456-426614174000")  # True
 
         :param uuid: The UUID.
         :returns: True if it is valid.

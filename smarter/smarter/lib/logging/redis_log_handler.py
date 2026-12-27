@@ -53,7 +53,11 @@ if TYPE_CHECKING:
     from redis import Redis
 
 CONTEXT_NAME = "user_id"
+"""The name of :data:`user_id_context`."""
+
 REQUEST_ID_CONTEXT_NAME = "request_id"
+"""The name of :data:`request_id_context`."""
+
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 """
 The format of a request id: 1 to 64 letters, digits, underscores and hyphens.
@@ -62,6 +66,8 @@ The browser sends the request id in the ``X-Smarter-RequestId`` header, so it is
 records.
 """
 SESSION_KEY_CONTEXT_NAME = "session_key"
+"""The name of :data:`session_key_context`."""
+
 SESSION_KEY_PATTERN = re.compile(r"^[a-fA-F0-9]{64}$")
 """
 The format of a chat session key: 64 hexadecimal digits.
@@ -69,29 +75,50 @@ The format of a chat session key: 64 hexadecimal digits.
 The client sends the session key, e.g. as a query parameter, so it is validated before it is added to log records.
 """
 CHANNEL_PREFIX = "logs"
+"""The first part of the name of every pub/sub channel, e.g. ``logs`` in ``logs:global``."""
+
 GLOBAL_LOG_CHANNEL = "global"
+"""The name of the channel to which every log record is published."""
+
 MAX_BATCH = 100
+"""The maximum number of records that the worker publishes at once."""
+
 MAX_QUEUE_SIZE = 10000
+"""The maximum number of records that wait to be published.
+
+If the queue is full, new records are dropped.
+"""
+
 LOG_QUEUE_TIMEOUT = 0.05
+"""The time, in seconds, for which the worker waits for the first record of a batch."""
+
 WORKER_QUEUE_TIMEOUT = 1.00
+"""The time, in seconds, for which the process waits for the worker to finish when it exits."""
 
 USER_STREAM_TTL_SECONDS = (
     1 * 60 * 60
 )  # 1 hour for user/job-specific streams, which are expected to be consumed and then expire
+"""The time after which the stream of a user or job expires, in seconds (one hour)."""
+
 GLOBAL_STREAM_TTL_SECONDS = (
     24 * 60 * 60
 )  # 24 hours for the global stream, which is more of a firehose and may be consumed by multiple clients with different latencies
+"""The time after which the stream of the global channel expires, in seconds (24 hours)."""
 
 logger = WaffleSwitchedLoggerWrapper(logging.getLogger(__name__))
 
 
 class LogQueueItem(TypedDict):
-    """A log record in :data:`log_queue`."""
+    """
+    A log record that waits in :data:`log_queue` until the worker publishes it.
 
-    #: The pubsub channel to publish to, e.g. ``logs:global``.
+    The queue separates logging from Redis, so that a slow connection to Redis doesn't delay the code that logs.
+    """
+
     channel: str
-    #: The record, as compact JSON.
+    """The pubsub channel to publish to, e.g. ``logs:global``."""
     data: str
+    """The record, as compact JSON."""
 
 
 _redis_client: Optional["Redis"] = None
@@ -101,8 +128,14 @@ _redis_unconfigured_logged = False
 _publish_state = {"failing": False}
 """Whether the most recent :func:`flush` failed, so that an outage is logged once instead of once per batch."""
 user_id_context: ContextVar[str | None] = ContextVar(CONTEXT_NAME, default=None)
+"""The user whose request is being processed, as :func:`get_user_context` represents it, or None outside of a request."""
+
 request_id_context: ContextVar[str | None] = ContextVar(REQUEST_ID_CONTEXT_NAME, default=None)
+"""The id of the request that is being processed, from the :data:`~smarter.lib.logging.middleware.REQUEST_ID_HEADER`."""
+
 session_key_context: ContextVar[str | None] = ContextVar(SESSION_KEY_CONTEXT_NAME, default=None)
+"""The session key of the chat whose request is being processed."""
+
 log_queue: "queue.Queue[Optional[LogQueueItem]]" = queue.Queue(maxsize=MAX_QUEUE_SIZE)
 """
 The log records that are waiting to be published by :func:`redis_worker`.

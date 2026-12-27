@@ -60,12 +60,23 @@ else:
 
 
 class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
-    """Temporarily block anonymous clients that cause an excessive number of 404 responses."""
+    """
+    Block anonymous clients for a limited time if they request many URLs that don't exist.
+
+    A client that reaches :attr:`THROTTLE_LIMIT` receives ``403 Forbidden`` instead of ``404 Not Found``, until it
+    hasn't caused another one for :attr:`THROTTLE_TIMEOUT` seconds. Valid requests of the client are still processed,
+    because several users can share one IP address. See :mod:`smarter.lib.django.middleware.excessive_404` for the
+    requests that aren't counted.
+    """
 
     THROTTLE_LIMIT = 25
+    """The number of ``404`` responses after which a client is blocked."""
+
     THROTTLE_TIMEOUT = 600
+    """The time, in seconds, after the most recent counted request until the counter of a client expires."""
 
     LOG_SAMPLE_RATE = 10
+    """The number of counted requests per log message, which prevents a scanner from filling the log."""
 
     # JSON schema lookups, which editors (e.g. smarter-vscode-yaml) send in
     # bursts for every manifest kind they encounter, including obsolete ones.
@@ -73,6 +84,12 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         "/api/v1/cli/schema/",
         "/api/v1/cli/json-schema/",
     )
+    """
+    The beginnings of the paths whose ``404`` responses aren't counted, i.e. those of the JSON Schemas.
+
+    Editors such as VS Code request the schema of every kind of manifest that they encounter, including obsolete ones,
+    so an ordinary user can cause many ``404`` responses at once.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """

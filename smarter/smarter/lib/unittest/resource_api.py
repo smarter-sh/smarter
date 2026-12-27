@@ -48,8 +48,12 @@ class ResourceApiTestMixin:
     id_kwarg: str
     resource_name_prefix = "test_resource_api"
 
-    #: Declared for type checkers. The method is that of :class:`unittest.TestCase`.
     addCleanup: Callable[..., None]
+    """
+    Declared for type checkers.
+
+    The method is that of :class:`unittest.TestCase`.
+    """
 
     @classmethod
     def create_resource(cls, name: str) -> models.Model:

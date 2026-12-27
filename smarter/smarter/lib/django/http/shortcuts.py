@@ -65,7 +65,12 @@ class SmarterHttpResponse(HttpResponse):
 
 
 class SmarterHttpErrorResponse(SmarterHttpResponse):
-    """The base class of the error responses, which distinguishes them from other responses."""
+    """
+    The base class of the responses that report an error to the user.
+
+    It allows code that processes responses, e.g. a test or a middleware, to recognize every kind of error with one
+    ``isinstance()`` check. Return one of the subclasses, which set the status code.
+    """
 
 
 class SmarterHttpResponseBadRequest(SmarterHttpErrorResponse):

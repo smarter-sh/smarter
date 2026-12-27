@@ -1,4 +1,22 @@
-"""The base class of Smarter's unit tests."""
+"""
+The base class of the platform's unit tests.
+
+Unlike Django's ``TestCase``, :class:`SmarterTestBase` doesn't run each test in a transaction that is rolled back,
+because Celery workers and other processes couldn't see the test data. Tests must therefore delete what they create, and
+use names that don't conflict with those of other tests. The class generates such names.
+
+.. code-block:: python
+
+    class TestSecret(SmarterTestBase):
+
+        def test_save(self):
+            secret = Secret.objects.create(name=self.name, user_profile=self.user_profile)
+            self.addCleanup(secret.delete)
+            self.assertIsNotNone(secret.pk)
+
+Most tests need a user and an Account, and inherit from
+:class:`~smarter.apps.core.account.tests.mixins.TestAccountMixin`, which extends this class.
+"""
 
 import csv
 import unittest
@@ -29,10 +47,16 @@ class SmarterTestBase(unittest.TestCase, SmarterHelperMixin):
     """
 
     name: str
+    """A unique name for the resources of the test class, in snake case."""
+
     hash_suffix: str
+    """A random suffix, to be appended to the names of additional resources."""
+
     uid: str
-    #: The width of the banners that delimit the log messages of each test.
+    """A random 64-character identifier."""
+
     line_width = 150
+    """The width of the banners that delimit the log messages of each test."""
 
     @classmethod
     def _banner(cls, title: str, fill: str) -> str:

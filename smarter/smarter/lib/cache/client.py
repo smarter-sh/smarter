@@ -54,7 +54,11 @@ from smarter.lib.logging.waffle_switched_logger import WaffleSwitchedLoggerWrapp
 logger = WaffleSwitchedLoggerWrapper(logging.getLogger(__name__))
 
 DEFAULT_CIRCUIT_BREAKER_SECONDS = 5.0
-"""The time, in seconds, that a breaker remains open if the cache's ``OPTIONS`` don't set ``CIRCUIT_BREAKER_SECONDS``."""
+"""
+The time, in seconds, that a breaker remains open.
+
+It applies if the cache's ``OPTIONS`` don't set ``CIRCUIT_BREAKER_SECONDS``.
+"""
 
 UNREACHABLE_EXCEPTIONS: tuple[type[BaseException], ...] = (
     RedisConnectionError,
@@ -69,7 +73,11 @@ Kombu raises its ``OperationalError`` when it can't connect to the broker to pub
 """
 
 REDIS_ANSWERED_EXCEPTIONS: tuple[type[BaseException], ...] = (ConnectionInterrupted, RedisError)
-"""The exceptions that indicate an error response from a reachable server, unless :func:`is_unreachable` returns True."""
+"""
+The exceptions that indicate an error response from a reachable server.
+
+They don't if :func:`is_unreachable` returns True.
+"""
 
 GUARDED_COMMANDS: tuple[str, ...] = (
     "set",
@@ -195,9 +203,17 @@ def circuit_open_error() -> ConnectionInterrupted:
 
 class CircuitBreaker:
     """
-    The circuit breaker of a Redis server, shared by all threads of the process.
+    Stop sending commands to a Redis server that is unreachable, so that each caller doesn't wait for a timeout.
 
-    See :mod:`smarter.lib.cache.client` for its states.
+    A breaker counts as closed while the server is reachable. If a command fails to reach it, the breaker opens, and
+    subsequent commands fail immediately. After ``open_seconds``, one command is sent as a trial, and its result either
+    closes the breaker or keeps it open. All threads of a process share the breaker of a server, see
+    :func:`get_breaker`. :mod:`smarter.lib.cache.client` describes the states in detail.
+
+    .. code-block:: python
+
+        breaker = get_breaker(url, open_seconds=10)
+        breaker.call(functools.partial(task.delay, payload), circuit_open_error)
 
     :param name: The name of the server in log messages, e.g. ``smarter-redis:6379``. It must not be the URL, which can
         contain a password.

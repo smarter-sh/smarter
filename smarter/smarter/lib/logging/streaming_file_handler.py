@@ -1,4 +1,9 @@
-"""Provide :class:`StreamingFileHandler`, a logging handler that writes the log records of one job to a file."""
+"""
+Write the log records of an individual job to a file of its own.
+
+The log of the platform contains the messages of all requests and tasks. If a long-running job needs a log that can be
+read or sent separately, add a :class:`StreamingFileHandler` to its logger. No part of the platform currently does so.
+"""
 
 # The standard library's logging, not smarter.lib.logging: this module is imported while the
 # smarter.lib.logging package is still initializing, so importing the package here would be circular.
@@ -34,8 +39,8 @@ class StreamingFileHandler(logging.Handler):
         self.setFormatter(SmarterFormatter())
         log_dir = os.path.join(tempfile.gettempdir(), "logs")
         os.makedirs(log_dir, exist_ok=True)
-        #: The full path to the log file where records are written.
         self.path = os.path.join(log_dir, f"{job_id}.log")
+        """The full path to the log file where records are written."""
 
     def emit(self, record: logging.LogRecord) -> None:
         """
