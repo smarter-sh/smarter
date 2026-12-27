@@ -120,14 +120,14 @@ def _mask_account(account) -> Optional[str]:
     Mask a cloud account's id, except for its last four characters.
 
     :param account: The account's id, e.g. an AWS account number, or None.
-    :returns: The masked id, e.g. ``********3456``. An id of four characters or fewer is returned unchanged, and None if
-        there is no id.
+    :returns: The masked id, e.g. ``********3456``. An id of four characters or fewer is masked completely.
+        None if there is no id.
     """
     if not account:
         return None
     account = str(account)
     if len(account) <= 4:
-        return account
+        return "*" * len(account)
     return "*" * (len(account) - 4) + account[-4:]
 
 

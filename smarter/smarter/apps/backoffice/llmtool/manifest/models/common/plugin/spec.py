@@ -67,7 +67,7 @@ class SAMPluginCommonSpecSelector(SmarterBasePydanticModel):
             raise SAMValidationError(
                 f"Invalid value found in {cls.class_identifier}.{SAMPluginCommonSpecSelectorKeys.DIRECTIVE.value}: '{v}'. "
                 f"Must be one of {SAMPluginCommonSpecSelectorKeyDirectiveValues.all()}. "
-                "These values are case-sensitive and camelCase."
+                "These values are case-sensitive."
             )
         return v
 

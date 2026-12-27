@@ -252,6 +252,15 @@ class TestUserProfile(TestAccountMixin):
         qs = UserProfile.get_cached_objects(user=self.admin_user)
         assert hasattr(qs, "filter")
 
+    def test_get_cached_objects_filters(self):
+        """The filters apply with a user and without one."""
+        profiles = UserProfile.get_cached_objects(account=self.account)
+        self.assertIn(self.user_profile, profiles)
+        self.assertEqual(set(profiles.values_list("account_id", flat=True)), {self.account.pk})
+        user = self.admin_user
+        self.assertEqual(list(UserProfile.get_cached_objects(user=user, account=self.account)), [self.user_profile])
+        self.assertEqual(list(UserProfile.get_cached_objects(invalidate=True, user=user, pk=0)), [])
+
     def test_str_repr_edge_cases(self):
         up = UserProfile(user=None, account=None)
         assert "NoUser" in str(up) or "NoAccount" in str(up)
@@ -268,10 +277,9 @@ class TestUserProfile(TestAccountMixin):
 
 class TestUserProfileCoverageGaps(TestAccountMixin):
     """
-    Test that a profile can't be given a user who already has one in the same account.
+    Test that a saved profile can't be given another user or another account.
 
-    The database's unique constraint raises an IntegrityError. The test changes the non-admin user's profile to the
-    admin user and then restores it.
+    ``save()`` raises an error before it writes anything. The test changes copies of the non-admin user's profile.
     """
 
     def test_userprofile_save_change_user_or_account(self):
@@ -280,17 +288,19 @@ class TestUserProfileCoverageGaps(TestAccountMixin):
         user_profile = self.non_admin_user_profile
         user_profile.save()
 
-        # Try to change user or account
-        orig_user = user_profile.user
-        orig_account = user_profile.account
-
-        user_profile.user = self.admin_user
-        with pytest.raises(IntegrityError):
-            user_profile.save()
-
-        user_profile.account = orig_account
-        user_profile.user = orig_user
-        user_profile.save()  # Should succeed
+        other_account = Account.objects.create(company_name="Other account", phone_number="1", address1="1")
+        self.addCleanup(other_account.delete)
+        other_user = User.objects.create_user(f"other_{self.hash_suffix}")
+        self.addCleanup(other_user.delete)
+        for field, value in (("user", other_user), ("account", other_account)):
+            with self.subTest(field=field):
+                changed_profile = UserProfile.objects.get(pk=user_profile.pk)
+                setattr(changed_profile, field, value)
+                with pytest.raises(SmarterValueError):
+                    changed_profile.save()
+                saved_profile = UserProfile.objects.get(pk=user_profile.pk)
+                self.assertEqual(saved_profile.user, self.non_admin_user)
+                self.assertEqual(saved_profile.account, self.account)
 
 
 class TestUserProfileCoverageGaps2(TestAccountMixin):

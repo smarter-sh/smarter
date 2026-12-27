@@ -158,6 +158,18 @@ class DNSRecord:
         self.type = str(self.type).upper()
         self.values = [str(value) for value in self.values]
 
+    @property
+    def target(self) -> str:
+        """
+        The record's target as text: its values, joined with commas, or the host name of its alias.
+
+        AWS, the only provider that has aliases, names the host of an alias ``DNSName``.
+        """
+        if self.alias:
+            alias_host = self.alias.get("DNSName", "")
+            return normalize_name(str(alias_host))
+        return ",".join(self.values)
+
     def same_target(self, other: "DNSRecord") -> bool:
         """
         Return whether another record has the same values, or the same alias.

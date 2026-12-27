@@ -10,7 +10,7 @@ sign-in page. A view declares which of the three it is with one of these classes
 - :class:`SmarterAuthenticatedPermissionClass` is for a view that needs a user.
 - :class:`SmarterSuperuserPermissionClass` is for a view that needs a superuser.
 - :class:`UnauthenticatedPermissionClass` is for a public view, which normally gets it by extending
-  :class:`SmarterUnauthenticatedAPIView` or :class:`SmarterUnauthenticatedAPIListView`.
+  :class:`SmarterUnauthenticatedAPIView`.
 
 A view that names no permission class requires a user as well: that is the default in the project's DRF settings.
 
@@ -22,7 +22,6 @@ A view that names no permission class requires a user as well: that is the defau
   classes.
 """
 
-from rest_framework.generics import ListAPIView
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -37,7 +36,7 @@ class UnauthenticatedPermissionClass(BasePermission):
 
     The project's default is that an endpoint needs a user, so a public one has to say so. Naming this class in a view's
     ``permission_classes`` is a deliberate decision that is easy to find in the code.
-    :class:`SmarterUnauthenticatedAPIView` and :class:`SmarterUnauthenticatedAPIListView` do it for their subclasses.
+    :class:`SmarterUnauthenticatedAPIView` does it for its subclasses.
 
     The class decides only permission. DRF authenticates the request first, so a request with an invalid API key is
     still refused, and the rate limits still apply.
@@ -104,18 +103,6 @@ class SmarterUnauthenticatedAPIView(APIView):
 
     A subclass may still authenticate its caller in its own way. The Stackademy enrollment views do, with
     ``authentication_classes`` of their own. The rate limit for anonymous callers applies, unless the view replaces it.
-    """
-
-    permission_classes = [UnauthenticatedPermissionClass]
-
-
-class SmarterUnauthenticatedAPIListView(ListAPIView):
-    """
-    The base class of a public API endpoint that lists the rows of a model, which answers anyone.
-
-    It is :class:`SmarterUnauthenticatedAPIView` for a list: a DRF ``ListAPIView`` without a permission check. A
-    subclass sets a ``queryset`` and a ``serializer_class``, as for any ``ListAPIView``. Everything in the queryset
-    becomes public, so it must contain only rows that anyone on the internet may read.
     """
 
     permission_classes = [UnauthenticatedPermissionClass]

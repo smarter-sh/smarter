@@ -17,7 +17,7 @@ filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
-class SAMSmarterAuthTokenMetadata(AbstractSAMMetadataBase):
+class SAMAuthTokenMetadata(AbstractSAMMetadataBase):
     """
     The ``metadata`` of an API key's manifest: its name, and what the key is for.
 

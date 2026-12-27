@@ -228,7 +228,7 @@ class TestReceivers(InfrastructureTestBase):
             self.send(infrastructure_authenticated, identity={"account": "1234"})
             self.send(infrastructure_authenticated)
         accounts = [c.args[3] for c in logger.info.call_args_list]
-        self.assertEqual(accounts, ["********9012", "1234", None])
+        self.assertEqual(accounts, ["********9012", "****", None])
 
     def test_resource_id_is_logged_masked(self):
         """

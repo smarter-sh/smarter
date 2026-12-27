@@ -26,7 +26,7 @@ class PluginSelector(TimestampedModel):
 
     The ``PluginSelector`` model defines how and when a plugin is included in the prompt sent to the LLM (Large Language Model). Each instance is linked to a :class:`PluginMeta` object, representing the plugin whose selection logic is being configured.
 
-    The primary function of this model is to specify a selection directive—such as ``search_terms``, ``always``, or ``llm``—that determines the conditions under which the plugin should be activated. For example, when the directive is ``search_terms``, the ``search_terms`` field contains a list of keywords or phrases (in JSON format). If any of these terms are detected in the user's prompt, Smarter will prioritize loading and invoking the associated plugin. This enables context-aware, dynamic plugin routing based on user intent.
+    The primary function of this model is to specify a selection directive, ``search_terms`` or ``always``, that determines the conditions under which the plugin should be activated. For example, when the directive is ``search_terms``, the ``search_terms`` field contains a list of keywords or phrases (in JSON format). If any of these terms are detected in the user's prompt, Smarter will prioritize loading and invoking the associated plugin. This enables context-aware, dynamic plugin routing based on user intent.
 
     ``PluginSelector`` works in concert with other models in this module:
       - It references :class:`PluginMeta` to associate selection logic with a specific plugin.
@@ -50,10 +50,6 @@ class PluginSelector(TimestampedModel):
         (
             SAMPluginCommonSpecSelectorKeyDirectiveValues.ALWAYS.value,
             SAMPluginCommonSpecSelectorKeyDirectiveValues.ALWAYS.value,
-        ),
-        (
-            SAMPluginCommonSpecSelectorKeyDirectiveValues.LLM.value,
-            SAMPluginCommonSpecSelectorKeyDirectiveValues.LLM.value,
         ),
     ]
 

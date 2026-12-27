@@ -35,6 +35,21 @@ what, can reach a given resource. An automated service or a team member can be i
 restricted to exactly the resource it needs, with a budget of its own, and with no broader access
 implied.
 
+The Manifest
+------------
+
+A manifest of the kind ``AuthToken`` declares a key: its owner, whether it is active, and the networks it may be used from.
+
+.. literalinclude:: ../example-manifests/auth-token.yaml
+   :language: yaml
+   :caption: auth-token.yaml
+
+.. note::
+
+   ``SmarterAuthToken`` is the kind's former name. It was deprecated on 2027-01-01, and is planned to be removed on
+   2028-01-01. Until then, a manifest with either name declares the same key. To migrate one, change its ``kind``. Existing
+   keys are not affected: they authenticate as before, and keep their tokens.
+
 Managing API keys in the web console
 ------------------------------------
 

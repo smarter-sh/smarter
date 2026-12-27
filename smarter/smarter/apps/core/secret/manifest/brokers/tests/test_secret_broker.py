@@ -2,9 +2,11 @@
 """Test SAMSecretBroker."""
 
 import os
+from unittest.mock import patch
 
 from django.http import HttpRequest
 
+from smarter.apps.backoffice.llmtool.models import Extension, ExtensionSetting
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.core.secret.manifest.brokers.secret import SAMSecretBroker
@@ -21,6 +23,7 @@ from smarter.apps.core.secret.tests.factories import (
 )
 from smarter.lib import json, logging
 from smarter.lib.manifest.broker import (
+    SAMBrokerDependenciesError,
     SAMBrokerNotFoundError,
     SAMBrokerNotImplementedError,
 )
@@ -302,8 +305,52 @@ class TestSmarterSecretBroker(TestSAMBrokerBaseClass):
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
 
+    def test_apply_a_null_expiration_date(self):
+        """A manifest whose expiration date is null removes the stored one."""
+        self.broker.apply(self.request, **self.kwargs)
+        name = self.manifest_data["metadata"]["name"]
+        secret = Secret.objects.get(user_profile=self.user_profile, name=name)
+        self.assertIsNotNone(secret.expires_at)
+
+        self.manifest_data["spec"]["config"]["expiration_date"] = None
+        # the base class creates a new request and broker, from the changed manifest.
+        self._request = None  # type: ignore[assignment]
+        self._broker = None  # type: ignore[assignment]
+        self.broker.apply(self.request, **self.kwargs)
+        secret.refresh_from_db()
+        self.assertIsNone(secret.expires_at)
+
     def test_delete(self):
-        """A placeholder without assertions: ``delete()`` is not tested here."""
+        """``delete()`` deletes the Secret, and it is gone from the cache at once."""
+        self.broker.apply(self.request, **self.kwargs)
+        name = self.manifest_data["metadata"]["name"]
+        secret = Secret.get_cached_object(name=name, user_profile=self.user_profile)
+        self.assertIn(secret, Secret.get_cached_objects(user_profile=self.user_profile))
+        with patch.object(SAMSecretBroker, "cache_invalidations") as cache_invalidations:
+            response = self.broker.delete(self.request, **self.kwargs)
+        self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+        cache_invalidations.assert_called_once_with()
+        self.assertFalse(Secret.objects.filter(pk=secret.pk).exists())
+        with self.assertRaises(Secret.DoesNotExist):
+            Secret.get_cached_object(name=name, user_profile=self.user_profile)
+        self.assertNotIn(secret, Secret.get_cached_objects(user_profile=self.user_profile))
+
+    def test_delete_refuses_a_secret_that_an_extension_uses(self):
+        """A Secret that holds an Extension's setting can't be deleted, and the error names the Extension."""
+        self.broker.apply(self.request, **self.kwargs)
+        name = self.manifest_data["metadata"]["name"]
+        secret = Secret.objects.get(user_profile=self.user_profile, name=name)
+        self.addCleanup(secret.delete)
+        extension = Extension.objects.create(slug=f"secret-{self.hash_suffix}"[:32], display_name="Test Secret Setting")
+        self.addCleanup(extension.delete)
+        ExtensionSetting.objects.create(extension=extension, name="api_key", secret=secret)
+
+        with self.assertRaisesRegex(SAMBrokerDependenciesError, f"Extension {extension.slug}"):
+            self.broker.delete(self.request, **self.kwargs)
+        self.assertTrue(Secret.objects.filter(pk=secret.pk).exists())
+        # describe() lists it too, although no broker can be built for an Extension.
+        self.assertIn({"kind": "Extension", "name": extension.slug}, self.broker.dependencies_status())
+        self.assertEqual([dependency.name for dependency in self.broker.dependencies()], [extension.slug])
 
     def test_deploy(self):
         """A Secret can't be deployed: ``deploy()`` is not implemented."""

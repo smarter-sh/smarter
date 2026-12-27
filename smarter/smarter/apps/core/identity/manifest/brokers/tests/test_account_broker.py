@@ -545,6 +545,49 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         spec = manifest.spec.model_copy(update={"config": config})
         self.broker._manifest = manifest.model_copy(update={"spec": spec})  # pylint: disable=protected-access
 
+    def described_manifest(self, account: Account) -> SmarterDictType:
+        """
+        Return the manifest of an existing account, as ``describe()`` sends it.
+
+        :param account: The account.
+        :returns: The manifest's sections, by key.
+        """
+        self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
+        broker = self.SAMBrokerClass(self.request, name=account.name)
+        response = broker.describe(self.request)
+        return json.loads(response.content.decode("utf-8"))["data"]
+
+    def test_described_account_can_be_applied_again(self):
+        """An account without an address is described with nulls, and applying the result changes no field."""
+        account = Account.objects.create(
+            name=f"test_described_{self.hash_suffix}",
+            company_name="Described",
+            description="Not the company name",
+            timezone="America/Vancouver",
+        )
+        self.addCleanup(Account.objects.filter(pk=account.pk).delete)
+        account.refresh_from_db()
+        fields = [field.name for field in Account._meta.concrete_fields if field.name != "updated_at"]
+        before = Account.objects.filter(pk=account.pk).values(*fields).get()
+
+        manifest = self.described_manifest(account)
+        for field in ("phoneNumber", "address1", "address2", "city", "state", "postalCode"):
+            with self.subTest(field=field):
+                self.assertIsNone(manifest["spec"]["config"][field])
+        # an account without members has no administrator, and describing it creates none.
+        self.assertIsNone(manifest["status"]["adminAccount"])
+        self.assertFalse(UserProfile.objects.filter(account=account).exists())
+
+        broker = self.SAMBrokerClass(self.request, manifest=manifest)
+        self.assertEqual(broker.apply(self.request).status_code, HTTPStatus.OK)
+        after = Account.objects.filter(pk=account.pk).values(*fields).get()
+        self.assertEqual(before, after)
+
+    def test_described_administrator(self):
+        """``status.adminAccount`` is the username of the account's administrator."""
+        manifest = self.described_manifest(self.account)
+        self.assertEqual(manifest["status"]["adminAccount"], self.admin_user.username)
+
     def test_related_account_number(self):
         """An account's primary key is converted to its account number, and None to None."""
         root = Account.objects.get(account_number=SMARTER_ACCOUNT_NUMBER)

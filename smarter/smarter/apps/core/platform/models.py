@@ -20,7 +20,7 @@ from collections.abc import Collection
 from functools import cached_property
 from typing import Any, Optional, Self
 
-from cache_results import cache_results
+from cache_results import CachedFunction, cache_results
 from django.apps import apps
 from django.db import models
 from django.db.models.query import QuerySet
@@ -351,6 +351,48 @@ class MetaDataModel(TimestampedModel):
         _get_tags_by_model_and_pk.invalidate(self._meta.label, self.pk)
 
     @classmethod
+    def _cached_by_name(cls) -> CachedFunction[..., "MetaDataModel"]:
+        """
+        Return the cached function that finds a row by its name alone.
+
+        The cache key is built from the function's qualified name and its arguments, so the function that one call
+        returns reads and invalidates the entries of the one that another call returned.
+
+        :returns: The function, whose arguments are the name and the model's class name.
+        """
+
+        @cache_results(timeout=cls.cache_expiration)
+        def _get_object_by_name(name: str, class_name: str = cls.__name__) -> "MetaDataModel":
+            try:
+                # taggit has no type information, so django-stubs doesn't know that tags is a relation.
+                retval = cls._default_manager.prefetch_related("tags").get(name=name)  # type: ignore[misc]
+                verbose_logger.debug(
+                    "fetched and cached %s name: %s",
+                    class_name,
+                    name,
+                )
+                return retval
+            except cls.DoesNotExist as e:
+                verbose_logger.debug(
+                    "no %s object found for name: %s",
+                    class_name,
+                    name,
+                )
+                raise cls.DoesNotExist(f"{class_name} object with name '{name}' does not exist.") from e
+            except cls.MultipleObjectsReturned as e:
+                # DEBUG: the raise tells the caller, which decides whether it is an error. A save of a
+                # row whose name other rows share, e.g. one user's profiles in several accounts,
+                # expects it: see invalidate_cached_name().
+                verbose_logger.debug(
+                    "Multiple %s objects found for name '%s'.",
+                    class_name,
+                    name,
+                )
+                raise cls.MultipleObjectsReturned(f"Multiple {class_name} objects found for name '{name}'.") from e
+
+        return _get_object_by_name
+
+    @classmethod
     def get_cached_object(
         cls, *args, invalidate: Optional[bool] = False, pk: Optional[int] = None, name: Optional[str] = None, **kwargs
     ) -> "MetaDataModel":
@@ -390,48 +432,16 @@ class MetaDataModel(TimestampedModel):
         if not pk and not name:
             raise cls.DoesNotExist(f"Must provide either 'pk' or 'name' to retrieve a {cls.__name__} object.")
 
-        @cache_results(timeout=cls.cache_expiration)
-        def _get_object_by_name(name: str, class_name: str = cls.__name__) -> "MetaDataModel":
-            try:
-                verbose_logger.debug(
-                    "called with pk: %s, name: %s, invalidate: %s",
-                    pk,
-                    name,
-                    invalidate,
-                )
-                # taggit has no type information, so django-stubs doesn't know that tags is a relation.
-                retval = cls._default_manager.prefetch_related("tags").get(name=name)  # type: ignore[misc]
-                verbose_logger.debug(
-                    "fetched and cached %s name: %s",
-                    class_name,
-                    name,
-                )
-                return retval
-            except cls.DoesNotExist as e:
-                verbose_logger.debug(
-                    "no %s object found for name: %s",
-                    class_name,
-                    name,
-                )
-                raise cls.DoesNotExist(f"{class_name} object with name '{name}' does not exist.") from e
-            except cls.MultipleObjectsReturned as e:
-                # DEBUG: the raise tells the caller, which decides whether it is an error. A save of a
-                # row whose name other rows share, e.g. one user's profiles in several accounts,
-                # expects it: see invalidate_cached_name().
-                verbose_logger.debug(
-                    "Multiple %s objects found for name '%s'.",
-                    class_name,
-                    name,
-                )
-                raise cls.MultipleObjectsReturned(f"Multiple {class_name} objects found for name '{name}'.") from e
+        verbose_logger.debug("called with pk: %s, name: %s, invalidate: %s", pk, name, invalidate)
+        object_by_name = cls._cached_by_name()
 
         # without a name there is no lookup, so no entry to invalidate.
         if invalidate and name:
-            _get_object_by_name.invalidate(name, cls.__name__)
+            object_by_name.invalidate(name, cls.__name__)
 
         if name:
             # same args as invalidate() above, so that both produce the same cache key
-            return _get_object_by_name(name, cls.__name__)
+            return object_by_name(name, cls.__name__)
 
         # TimestampedModel.get_cached_object() takes no positional arguments after cls.
         return super().get_cached_object(invalidate=invalidate, pk=pk, **kwargs)  # type: ignore[return-value]

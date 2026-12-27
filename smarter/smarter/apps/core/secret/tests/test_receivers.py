@@ -9,7 +9,9 @@ from unittest.mock import MagicMock, patch
 
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret import receivers
+from smarter.apps.core.secret.manifest.transformers.secret import SecretTransformer
 from smarter.apps.core.secret.models import Secret
+from smarter.apps.core.secret.signals import secret_deleted
 from smarter.lib.unittest.base_classes import SmarterTestBase
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 from smarter.lib.unittest.receivers import ReceiversTestMixin
@@ -124,3 +126,37 @@ class TestSecretLogging(TestAccountMixin):
         self.assertEqual(len(edited), 1)
         self.assertIn(self.secret.name, edited[0])
         self.assertNotIn(self.ciphertext, " ".join(info))
+
+    def test_every_deletion_sends_one_signal(self):
+        """Deleting a Secret sends secret_deleted once, whichever code deletes it, and logs it at INFO once."""
+
+        def delete_with_the_transformer(secret: Secret) -> None:
+            SecretTransformer(user_profile=self.user_profile, name=secret.name).delete()
+
+        def delete_the_row(secret: Secret) -> None:
+            secret.delete()
+
+        def delete_in_bulk(secret: Secret) -> None:
+            Secret.objects.filter(pk=secret.pk).delete()
+
+        for delete in (delete_with_the_transformer, delete_the_row, delete_in_bulk):
+            with self.subTest(delete=delete.__name__):
+                name = f"{delete.__name__}_{self.hash_suffix}"
+                secret = secret_factory(self.user_profile, name, "deletion test", "plaintext")
+                self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
+                secret_id = secret.pk
+                listener = MagicMock()
+                secret_deleted.connect(listener)
+                self.addCleanup(secret_deleted.disconnect, listener)
+                capture = WrappedLoggerCapture(self, receivers.logger)
+
+                delete(secret)
+
+                secret_deleted.disconnect(listener)
+                listener.assert_called_once_with(
+                    signal=secret_deleted, sender=Secret, secret_id=secret_id, secret_name=name
+                )
+                info = [message for message in capture.messages(logging.INFO) if name in message]
+                deletions = [message for message in info if "delete" in message.split(name)[0]]
+                self.assertEqual(len(deletions), 1, info)
+                self.assertFalse(Secret.objects.filter(pk=secret_id).exists())

@@ -898,6 +898,22 @@ class RestrictedUserProfileAdmin(SmarterSuperUserOnlyModelAdmin):
 
     list_display = ("user", "account", "created_at", "updated_at")
 
+    def get_readonly_fields(self, request, obj=None):
+        """
+        Return the read-only fields, which include the user and the account of an existing profile.
+
+        The profile owns resources, which would move with it, so
+        :meth:`UserProfile.save() <smarter.apps.core.account.models.UserProfile.save>` refuses to change either.
+
+        :param request: The admin request.
+        :param obj: The profile that is being edited, or None when one is being added.
+        :returns: The names of the fields.
+        """
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if obj is None:
+            return readonly_fields
+        return (*readonly_fields, "user", "account")
+
     # this probably is not necessary since the module
     # permission is limited to superusers.
     def get_queryset(self, request: HttpRequest):

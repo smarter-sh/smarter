@@ -15,6 +15,7 @@ from django.utils import timezone
 from pydantic import JsonValue
 
 from smarter.apps.backoffice.guardrail.models import Guardrail
+from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.storage import databases, server
 from smarter.apps.backoffice.storage.files import save_file
 from smarter.apps.backoffice.storage.models import Database, FileStore
@@ -390,3 +391,13 @@ class TestDeboard(TestAppProjectBase, TestStorageBase, TestLLMClientQueuedTasksM
         for kind in ("Budget", "Nonsense", "SqlPlugin"):
             identity = ManifestIdentity(kind=kind, name="deboard_nothing")
             self.assertIsNone(own_resource(self.non_admin_user_profile, identity))
+
+    def test_a_manifest_of_a_deprecated_kind_finds_its_resource(self):
+        """An app whose manifest says Plugin still finds its plugin, whose own kind is StaticPlugin."""
+        name = f"deboard_plugin_{self.hash_suffix}".lower()
+        plugin = PluginMeta.objects.create(name=name, user_profile=self.non_admin_user_profile, plugin_class="static")
+        self.addCleanup(PluginMeta.objects.filter(pk=plugin.pk).delete)
+        for kind in ("Plugin", "StaticPlugin"):
+            identity = ManifestIdentity(kind=kind, name=name)
+            self.assertEqual(own_resource(self.non_admin_user_profile, identity), plugin)
+        self.assertIsNone(own_resource(self.non_admin_user_profile, ManifestIdentity(kind="SqlPlugin", name=name)))

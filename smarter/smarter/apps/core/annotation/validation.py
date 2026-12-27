@@ -48,11 +48,17 @@ from .const import (
 )
 
 DNS_LABEL = r"[a-z0-9]([-a-z0-9]*[a-z0-9])?"
-DNS_SUBDOMAIN_PATTERN = re.compile(rf"^{DNS_LABEL}(\.{DNS_LABEL})*$")
-"""A DNS subdomain as Kubernetes defines it (RFC 1123): lowercase labels separated by dots."""
+DNS_SUBDOMAIN_PATTERN = re.compile(rf"{DNS_LABEL}(\.{DNS_LABEL})*")
+"""A DNS subdomain as Kubernetes defines it (RFC 1123): lowercase labels separated by dots.
 
-NAME_SEGMENT_PATTERN = re.compile(r"^([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$")
-"""A Kubernetes qualified name: alphanumeric at both ends, with ``-``, ``_`` and ``.`` between."""
+Use it with ``fullmatch()``.
+"""
+
+NAME_SEGMENT_PATTERN = re.compile(r"([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]")
+"""A Kubernetes qualified name: alphanumeric at both ends, with ``-``, ``_`` and ``.`` between.
+
+Use it with ``fullmatch()``.
+"""
 
 AnnotationsMap = dict[str, str]
 """A resource's annotations: string keys mapped to string values, as in Kubernetes."""
@@ -122,13 +128,13 @@ def validate_annotation_key(key: str) -> str:
         )
     prefix, name = split_annotation_key(key)
     if prefix is not None:
-        if len(prefix) > ANNOTATION_KEY_PREFIX_MAX_LENGTH or not DNS_SUBDOMAIN_PATTERN.match(prefix):
+        if len(prefix) > ANNOTATION_KEY_PREFIX_MAX_LENGTH or not DNS_SUBDOMAIN_PATTERN.fullmatch(prefix):
             raise SmarterAnnotationError(
                 f"Annotation key {key!r} has an invalid prefix {prefix!r}. A prefix must be a lowercase DNS "
                 f"subdomain of at most {ANNOTATION_KEY_PREFIX_MAX_LENGTH} characters, e.g. 'acme.com'."
             )
     for segment in name.split("/"):
-        if len(segment) > ANNOTATION_KEY_SEGMENT_MAX_LENGTH or not NAME_SEGMENT_PATTERN.match(segment):
+        if len(segment) > ANNOTATION_KEY_SEGMENT_MAX_LENGTH or not NAME_SEGMENT_PATTERN.fullmatch(segment):
             raise SmarterAnnotationError(
                 f"Annotation key {key!r} has an invalid name segment {segment!r}. Each part of the name between "
                 f"slashes must be 1 to {ANNOTATION_KEY_SEGMENT_MAX_LENGTH} characters, begin and end with a letter "

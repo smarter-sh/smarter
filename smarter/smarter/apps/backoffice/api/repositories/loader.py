@@ -43,7 +43,7 @@ from smarter.apps.core.annotation.validation import (
     normalize_annotations,
 )
 from smarter.apps.core.platform.sam.apps import kind_is_enabled
-from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.apps.core.platform.sam.kinds import SAMKinds, current_kind
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.tasks.queue import queue_deploy_default_api
 from smarter.common.exceptions import SmarterValueError
@@ -600,13 +600,17 @@ class RepositoryLoader(SmarterCommand):
         :returns: The manifests to apply, in the same order.
         :rtype: list[RepositoryManifest]
         """
+        # a manifest, or the caller, may use a deprecated name of a kind, e.g. Plugin for a StaticPlugin.
+        included_kinds = {current_kind(kind) for kind in included}
+        excluded_kinds = {current_kind(kind) for kind in excluded}
         retval: list[RepositoryManifest] = []
         for item in manifests:
-            if included and item.kind not in included:
+            kind = current_kind(item.kind)
+            if included and kind not in included_kinds:
                 if self.verbose:
                     self.stdout.write(f"Skipped {item.path}: {item.kind} is not included.")
                 continue
-            if item.kind in excluded:
+            if kind in excluded_kinds:
                 self.stdout.write(f"Skipped {item.path}: {item.kind} is excluded.")
                 continue
             retval.append(item)

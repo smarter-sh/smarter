@@ -112,7 +112,7 @@ Decision
    - **A Proxy's custom domain is resolved in the owner's account only** too
      (``smarter.apps.backoffice.proxy.custom_domains.resolve_custom_domain``): the owner's own, else the account's
      newest that they may read, so that a Proxy is never served on another account's domain.
-   - **An api key (``SmarterAuthToken``) is the user's own**, and nobody else's: Local only.
+   - **An api key (``AuthToken``) is the user's own**, and nobody else's: Local only.
    - **An Extension is found by its slug** among those installed on the platform, then checked with
      ``Extension.is_available_to(account)``. Extensions are a platform-wide registry, like Python's built-ins,
      with no owner's copy to prefer.

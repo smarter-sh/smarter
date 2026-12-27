@@ -137,7 +137,7 @@ def register_annotation_handler(prefix: str, handler: AnnotationHandler) -> Anno
     :returns: The handler, so that the function can be used as a decorator.
     :raises SmarterAnnotationError: If the prefix isn't a DNS subdomain, or is reserved.
     """
-    if not DNS_SUBDOMAIN_PATTERN.match(prefix):
+    if not DNS_SUBDOMAIN_PATTERN.fullmatch(prefix):
         raise SmarterAnnotationError(f"Annotation handler prefix {prefix!r} must be a lowercase DNS subdomain.")
     module = getattr(handler, "__module__", "")
     if not module:

@@ -54,8 +54,9 @@ class LoginFailure(StrEnum):
     instead.
 
     The reason appears only in the log. The sign-in page doesn't show it, because it would reveal which email addresses
-    have accounts. The one thing that the page tells a user, and only after a correct password, is that they still have
-    to follow the activation link. :func:`password_failure` chooses the reason when the user exists.
+    have accounts. The page tells a user only two things, and only after a correct password: that they still have to
+    follow the activation link, or that their subscription is inactive. :func:`password_failure` chooses the reason when
+    the user exists.
     """
 
     INVALID_FORM = "invalid_form"
@@ -66,6 +67,9 @@ class LoginFailure(StrEnum):
 
     INACTIVE_ACCOUNT = "inactive_account"
     """The user exists but is not active."""
+
+    INACTIVE_SUBSCRIPTION = "inactive_subscription"
+    """The password is correct, but the user's subscription to a hosted platform is not active."""
 
     NO_PASSWORD = "no_password"
     """The user has no password, e.g. because they signed up with Google or GitHub."""

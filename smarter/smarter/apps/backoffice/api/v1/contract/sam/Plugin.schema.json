@@ -151,7 +151,7 @@
       "description": "Smarter API Plugin Manifest - Spec - Selector class.",
       "properties": {
         "directive": {
-          "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always', 'llm']",
+          "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always']",
           "title": "Directive",
           "type": "string"
         },
@@ -236,11 +236,11 @@
       "type": "object"
     },
     "SAMPluginStaticSpec": {
-      "description": "Smarter API Plugin Manifest Plugin.spec.",
+      "description": "Smarter API StaticPlugin Manifest StaticPlugin.spec.",
       "properties": {
         "data": {
           "$ref": "#/$defs/SAMPluginStaticSpecData",
-          "description": "Plugin.spec.data[obj]: the json data returned by the Plugin. This should be one of the following kinds: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']"
+          "description": "StaticPlugin.spec.data[obj]: the json data returned by the StaticPlugin. This should be one of the following kinds: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']"
         },
         "prompt": {
           "$ref": "#/$defs/SAMPluginCommonSpecPrompt",
@@ -277,11 +277,11 @@
       "type": "object"
     },
     "SAMPluginStaticSpecData": {
-      "description": "Smarter API Plugin Manifest Plugin.spec.data.",
+      "description": "Smarter API StaticPlugin Manifest StaticPlugin.spec.data.",
       "properties": {
         "staticData": {
           "additionalProperties": true,
-          "description": "Plugin.spec.data.staticData[obj]: Required. The static data returned by the Plugin when the class is 'static'. LLM's are adept at understanding the context of json data structures. Try to provide granular and specific data elements.",
+          "description": "StaticPlugin.spec.data.staticData[obj]: Required. The static data returned by the StaticPlugin when the class is 'static'. LLM's are adept at understanding the context of json data structures. Try to provide granular and specific data elements.",
           "title": "Staticdata",
           "type": "object"
         }
@@ -293,7 +293,8 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - Plugin.",
+  "deprecated": true,
+  "description": "The manifest of a static plugin, under the former name of its kind, ``Plugin``.\n\n.. deprecated:: 1.15.0\n    Deprecated on 2027-01-01. Maintenance of this kind stops on that date, and it is planned to be removed on\n    2028-01-01. Use the kind ``StaticPlugin`` instead.\n\nThe two kinds have the same fields and declare the same resource. To migrate a manifest, change its ``kind`` to\n``StaticPlugin``.",
   "externalDocs": {
     "description": "The documentation of Plugin.",
     "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/static.html"
@@ -315,7 +316,7 @@
     },
     "spec": {
       "$ref": "#/$defs/SAMPluginStaticSpec",
-      "description": "Plugin.spec[obj]: Required, the Plugin specification."
+      "description": "StaticPlugin.spec[obj]: Required, the StaticPlugin specification."
     },
     "status": {
       "anyOf": [
@@ -336,6 +337,6 @@
     "metadata",
     "spec"
   ],
-  "title": "SAMStaticPlugin",
+  "title": "SAMPlugin",
   "type": "object"
 }

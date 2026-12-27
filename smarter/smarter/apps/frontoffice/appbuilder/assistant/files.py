@@ -37,6 +37,7 @@ CLI. While a folder is connected, App Builder writes each file to the folder fir
 
 from typing import Literal, Optional
 
+from smarter.apps.core.platform.sam.kinds import current_kind
 from smarter.apps.frontoffice.appbuilder.folder.contract import OperationResult
 from smarter.apps.frontoffice.appbuilder.manifests import (
     ManifestIdentity,
@@ -233,7 +234,10 @@ class FileTools:
         :returns: The path of the other manifest, or None if there is none.
         """
         for other, file in self.context.manifests.items():
-            if other != path and (file.kind, file.name) == (identity.kind, identity.name):
+            if other == path or file.name != identity.name:
+                continue
+            # a manifest may use a deprecated name of its kind, e.g. Plugin for a StaticPlugin.
+            if current_kind(file.kind) == current_kind(identity.kind):
                 return other
         return None
 

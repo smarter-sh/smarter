@@ -23,7 +23,8 @@ class PluginConfig(SmarterAppConfig):
         SAMKinds.IMAGE_SEARCH_PLUGIN.value: "smarter.apps.backoffice.llmtool.manifest.brokers.image_search_plugin.SAMImageSearchPluginBroker",
         SAMKinds.SKILL_PLUGIN.value: "smarter.apps.backoffice.llmtool.manifest.brokers.skill_plugin.SAMSkillPluginBroker",
         SAMKinds.SQL_PLUGIN.value: "smarter.apps.backoffice.llmtool.manifest.brokers.sql_plugin.SAMSqlPluginBroker",
-        SAMKinds.STATIC_PLUGIN.value: "smarter.apps.backoffice.llmtool.manifest.brokers.static_plugin.SAMStaticPluginBroker",
+        SAMKinds.STATIC_PLUGIN_V2.value: "smarter.apps.backoffice.llmtool.manifest.brokers.static_plugin.SAMStaticPluginBroker",
+        SAMKinds.STATIC_PLUGIN.value: "smarter.apps.backoffice.llmtool.manifest.brokers.plugin.SAMPluginBroker",
         SAMKinds.WEBSEARCH_PLUGIN.value: "smarter.apps.backoffice.llmtool.manifest.brokers.websearch_plugin.SAMWebsearchPluginBroker",
     }
     """The brokers of the app's SAM kinds: see :mod:`smarter.apps.core.platform.sam.registry`."""

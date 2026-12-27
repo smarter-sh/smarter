@@ -130,7 +130,7 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         .. code-block:: python
 
             plugin.plugin_class = 'static'
-            plugin.kind  # SAMKinds.STATIC_PLUGIN
+            plugin.kind  # SAMKinds.STATIC_PLUGIN_V2
         """
         try:
             sam_plugin = SAMKinds.plugin_of_class(self.plugin_class)

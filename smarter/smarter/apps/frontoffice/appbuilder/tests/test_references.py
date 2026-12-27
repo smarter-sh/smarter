@@ -58,12 +58,16 @@ class TestReferences(SmarterTestBase):
         self.assertTrue(references.filespec_of("docs/source/smarter-resources/smarter-database.rst").is_file())
 
     def test_every_kind_has_its_page(self):
-        """The page that smarter-types gives for each kind is in the image, and App Builder is told where to read it."""
+        """Each kind's page is in the image, and App Builder is told where to read it, unless the kind is deprecated."""
         text = references.index_text()
         for kind in SAMKinds:
             with self.subTest(kind=kind.value):
                 self.assertTrue(references.filespec_of(kind.docs_source).is_file())
-                self.assertIn(f"- {kind.value}: `{kind.docs_source}`. {kind.summary}", text)
+                line = f"- {kind.value}: `{kind.docs_source}`. {kind.summary}"
+                if kind.deprecation is None:
+                    self.assertIn(line, text)
+                else:
+                    self.assertNotIn(line, text)
 
     def test_the_guardrail_that_an_app_needs(self):
         """App Builder finds a built-in Guardrail with the person's words, and learns whether it stops anything."""

@@ -19,6 +19,7 @@ from typing import Optional
 from smarter.apps.backoffice.proxy.const import TASK_NAME_PREFIX
 from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.customdomain.cluster_issuer import cluster_issuer_name
+from smarter.apps.core.customdomain.models import CustomDomainDNS
 from smarter.apps.core.infrastructure.services import infrastructure, is_taskable
 from smarter.apps.frontoffice.llmclient.tasks.utils import apply_ingress_manifest
 from smarter.common.conf import smarter_settings
@@ -61,11 +62,13 @@ def deploy_custom_host(proxy_id: int) -> Optional[str]:
 
     if smarter_settings.app_llmclient_tasks_create_dns_record:
         # the custom host's A record is a copy of the platform API domain's, in the custom domain's own DNS zone.
-        _, created = infrastructure.dns.create_domain_a_record(
+        record, created = infrastructure.dns.create_domain_a_record(
             hostname=custom_host,
             api_host_domain=smarter_settings.environment_api_domain,
             zone_id=custom_domain.aws_hosted_zone_id,
         )
+        # the owner reads the record in the custom domain's manifest and in the web console.
+        CustomDomainDNS.save_copy(custom_domain, record)
         action = "created" if created else "verified"
         logger.info("%s the A record of %s", action, custom_host)
     if smarter_settings.app_llmclient_tasks_create_ingress_manifest:
@@ -100,6 +103,7 @@ def delete_custom_host(hostname: str, zone_id: str) -> None:
             logger.info("deleted the A record of %s", hostname)
         else:
             logger.info("no A record for %s, so there is nothing to delete.", hostname)
+        CustomDomainDNS.delete_copy(zone_id, hostname, "A")
     if smarter_settings.app_llmclient_tasks_create_ingress_manifest:
         deleted = infrastructure.kubernetes.delete_ingress_resources(
             hostname=hostname, namespace=smarter_settings.environment_namespace

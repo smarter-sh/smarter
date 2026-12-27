@@ -357,7 +357,7 @@ You apply them with the CLI:
    smarter apply -f my-manifest.yaml
 
 The ``kind`` field selects the resource type:
-``Secret``, ``Provider``, ``ProviderModel``, ``LLMClient``, ``Plugin``, etc.
+``Secret``, ``Provider``, ``ProviderModel``, ``LLMClient``, ``StaticPlugin``, etc.
 
 Providers and Models
 ~~~~~~~~~~~~~~~~~~~~

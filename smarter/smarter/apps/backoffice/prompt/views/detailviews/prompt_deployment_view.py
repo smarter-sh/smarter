@@ -289,7 +289,7 @@ class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
     The base class of the "Deployment" tab's api key actions: POST only, JSON in and out.
 
     Each enforces the rules of the
-    :class:`~smarter.apps.core.drf.manifest.brokers.auth_token.SAMSmarterAuthTokenBroker` and of applying
+    :class:`~smarter.apps.core.drf.manifest.brokers.auth_token.SAMAuthTokenBroker` and of applying
     ``spec.apiKey``:
 
     - the api keys are those of the llmclient's account that the user may manage;

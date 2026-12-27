@@ -2,10 +2,12 @@
 
 # pylint: disable=W0718,W0212
 
+import asyncio
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlsplit
 
-from django.test import override_settings
+from django.http import HttpResponse
+from django.test import RequestFactory, override_settings
 
 from smarter.lib.django import waffle
 from smarter.lib.django.middleware.cors import SmarterCorsMiddleware
@@ -43,6 +45,20 @@ class TestSmarterCorsMiddleware(SmarterTestBase):
                 self.middleware.__call__(self.request)
             except Exception:
                 pass  # DjangoSmarterCorsMiddleware.__call__ expects more setup
+
+    def test_async_health_check(self):
+        """An asynchronous health check gets its response unchanged, without a look at the waffle switch."""
+        response = HttpResponse("ok")
+
+        async def get_response(request):
+            return response
+
+        middleware = SmarterCorsMiddleware(get_response=get_response)
+        request = RequestFactory().get("/healthz/", HTTP_ORIGIN="https://example.com")
+        with patch("smarter.lib.django.middleware.cors.waffle.async_switch_is_active") as switch:
+            result = asyncio.run(middleware.__acall__(request))
+        self.assertIs(result, response)
+        switch.assert_not_called()
 
     @override_settings(CORS_ALLOWED_ORIGINS=["null"])
     def test_origin_found_in_white_lists_in_origins(self):

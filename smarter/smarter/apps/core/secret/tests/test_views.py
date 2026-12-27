@@ -16,9 +16,6 @@ from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.core.secret.api.web.urls import SecretApiWebReverseNames
-from smarter.apps.core.secret.caching import (
-    invalidate_all_cached_secrets_for_user_profile,
-)
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.urls import SecretReverseNames
 from smarter.tests.resource_views import (
@@ -40,7 +37,6 @@ class TestSecretViews(ResourceViewsTestMixin, TestAccountMixin):
     reverse_names = SecretReverseNames
     web_reverse_names = SecretApiWebReverseNames
     id_kwarg = "secret_id"
-    invalidate_cache = staticmethod(invalidate_all_cached_secrets_for_user_profile)
     resource_name_prefix = "test_secret_views"
 
     @classmethod

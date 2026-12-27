@@ -61,12 +61,14 @@ class TestPluginController(TestPluginClassBase):
 
     def test_plugin_maps_follow_smarter_types(self):
         """Each kind of plugin in smarter-types' table has its plugin, under its kind and under its class."""
-        self.assertEqual(len(PLUGIN_META_CLASS_MAP), len(SAMKinds.plugins()))
+        plugin_classes = {sam_plugin.plugin_class.value for sam_plugin in SAMKinds.plugins()}
+        self.assertEqual(set(PLUGIN_META_CLASS_MAP), plugin_classes)
         for sam_plugin in SAMKinds.plugins():
             with self.subTest(kind=sam_plugin.kind):
                 plugin = PLUGIN_MAP[sam_plugin.kind.value]
                 self.assertIs(PLUGIN_META_CLASS_MAP[sam_plugin.plugin_class.value], plugin)
-                self.assertIs(plugin.SAMPluginType, SAM_MAP[sam_plugin.kind.value])
+                # the manifest of a deprecated kind is a subclass of its replacement's.
+                self.assertTrue(issubclass(SAM_MAP[sam_plugin.kind.value], plugin.SAMPluginType))
 
     def test_plugin_class_of_a_manifest(self):
         """The controller reads a manifest's plugin class from smarter-types' table, and None for no manifest."""

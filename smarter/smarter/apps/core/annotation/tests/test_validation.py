@@ -32,6 +32,8 @@ VALID_KEYS = (
     "a" * 253 + "/" + "b" * 63,
 )
 INVALID_KEYS = (
+    "owner\n",
+    "acme.com\n/owner",
     "",
     "/name",
     "acme.com/",

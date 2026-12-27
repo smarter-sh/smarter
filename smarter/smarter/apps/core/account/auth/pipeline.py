@@ -34,6 +34,8 @@ from smarter.apps.core.account.urls import AccountReverseNames
 from smarter.common.mixins import SmarterHelperMixin, SmarterMiddlewareMixin
 from smarter.lib import logging
 
+from .multitenant import InactiveSubscriptionError
+
 logger = logging.getSmarterLogger(__name__)
 logger.debug(
     "is %s",
@@ -46,12 +48,15 @@ AsyncGetResponseCallable = Callable[[HttpRequest], Awaitable[HttpResponse]]
 
 class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, SmarterMiddlewareMixin):
     """
-    Middleware that shows a page instead of an error when social sign-in fails because the identity is already in use.
+    Middleware that shows a page instead of an error when a user can't sign in with Google or GitHub.
 
     ``social_core`` raises ``AuthAlreadyAssociated`` when a signed-in user tries to connect a Google or GitHub identity
     that belongs to another Smarter user. :meth:`process_exception` redirects that user to
-    ``/account/already-associated/``, which explains the problem. Every other exception is handled by the parent class,
-    ``social_django``'s own middleware.
+    ``/account/already-associated/``, which explains the problem.
+
+    On a hosted platform, the backends of :mod:`smarter.apps.core.account.auth.multitenant` raise
+    ``InactiveSubscriptionError`` if the user's subscription is inactive. That user is redirected to
+    ``/account/inactive/``. Every other exception is handled by the parent class, ``social_django``'s own middleware.
 
     ``settings.MIDDLEWARE`` includes the class. It supports synchronous and asynchronous requests, and doesn't alter
     requests that raise no exception.
@@ -79,11 +84,12 @@ class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, Smarte
 
     def process_exception(self, request, exception):
         """
-        Return a redirect to the "account already associated" page if a social identity belongs to another user.
+        Return a redirect to the page that explains why the user can't sign in.
 
         :param request: The request.
         :param exception: The exception that the request raised.
-        :returns: The redirect for :class:`AuthAlreadyAssociated`, or otherwise the parent class's response.
+        :returns: The redirect for ``AuthAlreadyAssociated`` and ``InactiveSubscriptionError``, or otherwise the parent
+            class's response.
         """
         # strategy = getattr(request, "social_strategy", None)
         # if strategy is None or self.raise_exception(request, exception):
@@ -96,6 +102,9 @@ class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, Smarte
                 exception,
             )
             return redirect(AccountReverseNames.namespace + ":" + AccountReverseNames.ACCOUNT_ALREADY_ASSOCIATED)
+        if isinstance(exception, InactiveSubscriptionError):
+            logger.info("a user with an inactive subscription was not signed in.")
+            return redirect(AccountReverseNames.namespace + ":" + AccountReverseNames.ACCOUNT_INACTIVE)
         return super().process_exception(request, exception)
 
 
@@ -230,25 +239,29 @@ def provider_profile_image_url(response) -> Optional[str]:
 
 def save_profile_image_url(user, profile_image_url: str) -> None:
     """
-    Save the url of the provider's profile image in a user's profile, if it changed.
+    Save the url of the provider's profile image in each of a user's profiles, one per account, if it changed.
 
     If the user has no profile, one is created in the Smarter account and an error is logged.
 
     :param user: The signed-in user.
     :param profile_image_url: The url, from :func:`provider_profile_image_url`.
     """
-    user_profile: UserProfile
-    try:
-        user_profile = UserProfile.objects.get(user=user)
-    except UserProfile.DoesNotExist:
+    user_profiles = list(UserProfile.objects.filter(user=user))
+    if not user_profiles:
         user_profile = UserProfile.objects.create(
             user=user, account=smarter_cached_objects.smarter_account, language=active_language()
         )
+        user_profiles.append(user_profile)
         logger.error("No UserProfile found for user: %s. This is a bug.", user)
 
-    if user_profile.profile_image_url is None or user_profile.profile_image_url != profile_image_url:
-        user_profile.profile_image_url = profile_image_url
-        user_profile.save()
+    changed = False
+    for user_profile in user_profiles:
+        if user_profile.profile_image_url != profile_image_url:
+            user_profile.profile_image_url = profile_image_url
+            user_profile.save()
+            changed = True
+
+    if changed:
         get_cached_avatar_url(user_id=user.id, invalidate=True)
         logger.info("Updated profile image URL for user: %s", user)
 
@@ -258,7 +271,7 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
     Update the user from the provider's details, on every social sign-in.
 
     It replaces ``social_core.pipeline.user.user_details`` in ``settings.SOCIAL_AUTH_PIPELINE``. It updates the user's
-    names and email address, and the image url of their profile. An image that the user uploaded,
+    names and email address, and the image url of their profiles. An image that the user uploaded,
     ``UserProfile.profile_image``, still takes precedence over the provider's.
 
     :param strategy: Unused.
@@ -285,36 +298,27 @@ def user_details(strategy, details, backend, *args, user=None, **kwargs):
 
 def redirect_inactive_account(strategy, details, *args, user=None, **kwargs):
     """
-    Redirect a user who may not sign in to the inactive account page, ``/account/inactive/``.
+    Redirect an inactive user to the inactive account page, ``/account/inactive/``.
 
     It is the last step of ``settings.SOCIAL_AUTH_PIPELINE``. A response from a step stops the pipeline, so the user
-    isn't signed in. There are two cases:
+    isn't signed in. A user is inactive, for example, after their first sign-in, until an administrator activates them.
 
-    - The session's ``account_status`` is ``inactive``, which
-      :class:`~smarter.apps.core.account.auth.multitenant.PaymentVerifiedUserDetailsMixin` sets on a hosted platform if
-      the subscription is inactive. The value is then removed from the session.
-    - The user is inactive, e.g. because they signed in for the first time and no administrator has activated them.
-
-    :param strategy: The Django strategy of ``social_django``, which holds the request.
-    :param details: The user's details from the provider, which are only logged.
+    :param strategy: The Django strategy of ``social_django``, which is only logged.
+    :param details: The user's details from the provider, of which only the names are logged.
     :param args: Unused.
     :param user: The user who is signing in, or None.
     :param kwargs: The pipeline's other values. Only their names are logged, because they include the access token.
     :returns: The redirect, or None, so that the pipeline continues.
     """
     logger.debug(
-        "called with strategy=%s, details=%s, user=%s, kwargs keys=%s",
+        "called with strategy=%s, details keys=%s, user=%s, kwargs keys=%s",
         strategy,
-        details,
+        # the values are personal data, e.g. the email address.
+        sorted(details),
         user,
         # kwargs["response"] is the OAuth provider's response, with its access token.
         sorted(kwargs),
     )
-    request = strategy.request if hasattr(strategy, "request") else None
-    if request and request.session.get("account_status") == "inactive":
-        # clear the flag so it doesn't persist
-        del request.session["account_status"]
-        return redirect(AccountReverseNames.namespace + ":" + AccountReverseNames.ACCOUNT_INACTIVE)
 
     # Self-onboarded user who registered with oauth but their account is
     # not active.

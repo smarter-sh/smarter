@@ -25,7 +25,7 @@ from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.core.account.api.web.listview import ListviewPageRequest
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.manifest.broker import AbstractBroker, SAMDependents
-from smarter.apps.core.platform.sam.kinds import kind_of_instance
+from smarter.apps.core.platform.sam.kinds import current_kind, kind_of_instance
 from smarter.lib import json, logging
 from smarter.lib.manifest.parsing import manifest_to_yaml
 from smarter.lib.manifest.record_locator import (
@@ -107,6 +107,27 @@ def readable_instance(user, record_locator: str) -> Optional[models.Model]:
     return None
 
 
+def is_of_another_kind(kind: str, instance: models.Model) -> bool:
+    """
+    Return whether a resource has a kind of its own, as a plugin does, that isn't the given one.
+
+    A url may have a deprecated name of the kind, e.g. ``Plugin`` for a ``StaticPlugin``, which is the same kind.
+
+    :param kind: The SAM kind, in any case.
+    :type kind: str
+    :param instance: The resource's Django ORM instance.
+    :type instance: models.Model
+    :returns: True if the resource's own kind is another one.
+    :rtype: bool
+    """
+    own_kind = getattr(instance, "kind", None)
+    own_kind = getattr(own_kind, "value", own_kind)
+    if not isinstance(own_kind, str) or not own_kind:
+        return False
+    asked_kind = Brokers.get_broker_kind(kind) or kind
+    return current_kind(own_kind) != current_kind(asked_kind)
+
+
 def instance_of_kind(broker, kind: str, instance: models.Model) -> Optional[models.Model]:
     """
     Return a resource as a row of a kind's model, or None if it is not of the kind.
@@ -126,9 +147,7 @@ def instance_of_kind(broker, kind: str, instance: models.Model) -> Optional[mode
     :returns: The resource's row of the kind's model, or None.
     :rtype: Optional[models.Model]
     """
-    own_kind = getattr(instance, "kind", None)
-    own_kind = getattr(own_kind, "value", own_kind)
-    if isinstance(own_kind, str) and own_kind and Brokers.get_broker(own_kind) is not Brokers.get_broker(kind):
+    if is_of_another_kind(kind, instance):
         return None
     model_classes: list[type[models.Model]] = []
     for attribute in ("ORMMetaModelClass", "ORMModelClass"):

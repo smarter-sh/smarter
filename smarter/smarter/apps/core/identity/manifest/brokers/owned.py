@@ -29,7 +29,7 @@ import functools
 from typing import Optional
 
 from smarter.apps.core.account.models import MetaDataWithOwnershipModel
-from smarter.apps.core.platform.sam.kinds import SAMKinds
+from smarter.apps.core.platform.sam.kinds import SAMKinds, current_kind
 from smarter.apps.core.platform.sam.registry import broker_classes
 
 NOT_OWNED_RESOURCES: tuple[str, ...] = (SAMKinds.PROMPT.value,)
@@ -46,7 +46,8 @@ def owned_models() -> tuple[tuple[Optional[str], type[MetaDataWithOwnershipModel
     Return the models of every kind of resource that a user can own.
 
     The result contains the subclasses of :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel`, except
-    those of the kinds in :data:`NOT_OWNED_RESOURCES`. A model that several kinds share, such as the plugins'
+    those of the kinds in :data:`NOT_OWNED_RESOURCES`. Deprecated kinds are left out, because the kinds that replace them
+    have the same models. A model that several kinds share, such as the plugins'
     ``PluginMeta``, appears once, without a kind, because each of its rows names its own.
 
     The registry is complete once Django's apps are ready, so the result is computed once per process. It is a tuple, so
@@ -58,6 +59,9 @@ def owned_models() -> tuple[tuple[Optional[str], type[MetaDataWithOwnershipModel
     kinds_of_model: dict[type[MetaDataWithOwnershipModel], list[str]] = {}
     for kind, broker_class in broker_classes().items():
         if kind in NOT_OWNED_RESOURCES:
+            continue
+        # a deprecated kind shares its model with the kind that replaces it, which names the model's rows.
+        if current_kind(kind) != kind:
             continue
         model = broker_class.ORMMetaModelClass
         if not issubclass(model, MetaDataWithOwnershipModel):

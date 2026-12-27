@@ -370,7 +370,11 @@ def docs_text() -> str:
     :returns: The site's URL, an example of a link, and the documentation page and description of each kind.
     """
     site = str(smarter_settings.platform_branding_docs_url).rstrip("/")
-    pages = [f"- {kind.value}: `{kind.docs_source}`. {kind.summary}" for kind in SAMKinds]
+    pages = []
+    for kind in SAMKinds:
+        # App Builder writes new manifests, so it learns of the kinds that replace the deprecated ones.
+        if kind.deprecation is None:
+            pages.append(f"- {kind.value}: `{kind.docs_source}`. {kind.summary}")
     return (
         f"The documentation site, {site}/, is built from `{DOCS_FOLDER}/`, so search and read the pages there. To show the "
         f"person one, link to it: `{DOCS_FOLDER}/smarter-resources/smarter-database.rst` is "
