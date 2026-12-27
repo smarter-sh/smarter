@@ -238,6 +238,37 @@ class TestSmarterSqlConnectionBroker(TestSmarterConnectionBrokerBase):
         self.assertEqual(password.name, self.test_secret_name)
         self.assertEqual(broker.connection, connection)
 
+    def test_apply_and_describe_without_a_port(self):
+        """
+        A SqlConnection whose manifest omits the port, or sets it to null, can be applied and described.
+
+        A null port once raised an AttributeError in the manifest's validator. describe builds the manifest from the
+        row, whose port is null in both cases, so it failed for a manifest that merely omitted the port too.
+        """
+        omitted = self.manifest_for_a_new_connection()
+        del omitted["spec"]["connection"]["port"]
+        null = self.manifest_for_a_new_connection(port=None)
+        name = omitted["metadata"]["name"]
+        self.addCleanup(SqlConnection.objects.filter(name=name).delete)
+        for label, manifest_data in (("omitted", omitted), ("null", null)):
+            with self.subTest(port=label):
+                SqlConnection.objects.filter(name=name).delete()
+                broker = self.SAMBrokerClass(self.request, manifest=manifest_data)
+                response = broker.apply(self.request, **self.kwargs)
+                self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+                connection = SqlConnection.objects.get(name=name)
+                self.assertIsNone(connection.port)
+                self.assertEqual(connection.database_port, 3306)
+
+                # a broker without manifest data builds the manifest from the row, as describe does.
+                reader = self.SAMBrokerClass(self.request, name=name, kind="SqlConnection")
+                self.assertIsNone(reader.manifest_data)
+                response = reader.describe(self.request, name=name)
+                self.assertTrue(self.validate_smarter_journaled_json_response_ok(response))
+                described = json.loads(response.content)["data"]
+                self.assertEqual(described["metadata"]["name"], name)
+                self.assertIsNone(described["spec"]["connection"]["port"])
+
     def test_apply_logs_no_connection_settings(self):
         """
         Creating a SqlConnection logs its name, never its settings, e.g. its host or database user.

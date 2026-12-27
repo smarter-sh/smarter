@@ -22,6 +22,7 @@ from smarter.apps.backoffice.connection.execution import (
     SshTunnelSettings,
 )
 from smarter.apps.backoffice.connection.manifest.models.sql_connection.enum import (
+    DEFAULT_PORTS,
     DbEngines,
     DBMSAuthenticationMethods,
 )
@@ -238,7 +239,7 @@ class SqlConnection(ConnectionBase):
     )
     """The port of the database.
 
-    The default, and the port that is used if the field is empty, is MySQL's, 3306.
+    If it is empty, :attr:`database_port` supplies the usual port of the engine.
     """
     database = models.CharField(max_length=255, help_text="The name of the database to connect to.")
     """The name of the database."""
@@ -329,6 +330,23 @@ class SqlConnection(ConnectionBase):
     """
 
     @property
+    def database_port(self) -> int:
+        """
+        Return the port to which Smarter connects: :attr:`port`, or the usual port of the engine if that is empty.
+
+        .. code-block:: python
+
+            SqlConnection(db_engine="django.db.backends.postgresql", port=None).database_port  # 5432
+
+        :returns: The port. For SQLite, which ignores it, and for an unknown engine, it is MySQL's.
+        """
+        if self.port:
+            return self.port
+        engine = self.db_engine or DbEngines.MYSQL.value
+        mysql_port = DEFAULT_PORTS[DbEngines.MYSQL.value]
+        return DEFAULT_PORTS.get(engine, mysql_port)
+
+    @property
     def connection(self) -> Optional[BaseDatabaseWrapper]:
         """
         Return the open database connection, and open one first if necessary.
@@ -400,7 +418,7 @@ class SqlConnection(ConnectionBase):
             "USER": self.username,
             "PASSWORD": self.password.get_secret() if self.password else None,
             "HOST": self.hostname,
-            "PORT": str(self.port),
+            "PORT": str(self.database_port),
             "OPTIONS": driver_options(self.db_engine, self.db_options),
         }
         return retval
@@ -494,7 +512,7 @@ class SqlConnection(ConnectionBase):
                 password=ssh.password,
                 known_hosts=ssh.known_hosts,
                 remote_host=self.hostname,
-                remote_port=self.port or 3306,
+                remote_port=self.database_port,
                 timeout=self.timeout or self.DBMS_DEFAULT_TIMEOUT,
             )
             tunnel.open()
@@ -622,7 +640,7 @@ class SqlConnection(ConnectionBase):
             username=self.username,
             password=password,
             host=self.hostname,
-            port=self.port or 3306,
+            port=self.database_port,
             options=self.db_options,
             ssh=self.ssh_tunnel_settings(),
             sql=sql,
@@ -780,7 +798,7 @@ class SqlConnection(ConnectionBase):
         else:
             password = self.password.get_secret() if self.password else None
         userinfo = f"{self.username}:{password}" if password else self.username
-        return f"{self.db_engine}://{userinfo}@{self.hostname}:{self.port}/{self.database}"
+        return f"{self.db_engine}://{userinfo}@{self.hostname}:{self.database_port}/{self.database}"
 
     def validate(self) -> bool:
         """

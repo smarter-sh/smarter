@@ -54,6 +54,19 @@ class DbEngines(SmarterEnumAbstract):
     """
 
 
+DEFAULT_PORTS: dict[str, int] = {
+    DbEngines.POSTGRES.value: 5432,
+    DbEngines.MYSQL.value: 3306,
+    DbEngines.ORACLE.value: 1521,
+    DbEngines.MSSQL.value: 1433,
+    DbEngines.SYBASE.value: 5000,
+}
+"""The port on which each database engine usually listens.
+
+SQLite has none, since its database is a file.
+"""
+
+
 class DBMSAuthenticationMethods(Enum):
     """
     How a SqlConnection reaches its database and signs in to it: the values of ``spec.connection.authenticationMethod``.

@@ -132,30 +132,21 @@ class Connection(SmarterBasePydanticModel):
         raise SAMValidationError(f"Invalid SQL connection host: {v}. Must be a valid domain, IPv4, or IPv6 address.")
 
     @field_validator("port")
-    def validate_port(cls, v, values) -> Optional[int]:
+    def validate_port(cls, v) -> Optional[int]:
         """
-        Validate that ``port`` is between 1 and 65535.
+        Validate that ``port``, when set, is between 1 and 65535.
 
-        If a manifest omits the port, this method isn't called, and
-        :class:`~smarter.apps.backoffice.connection.models.SqlConnection` connects to port 3306, whichever the engine.
+        A manifest without a port stays without one. :attr:`SqlConnection.database_port
+        <smarter.apps.backoffice.connection.models.SqlConnection.database_port>` supplies the default of the engine when
+        Smarter connects.
 
         :param v: The port, or None.
-        :param values: Pydantic's description of the field that is being validated.
         :returns: The port, unchanged.
         :raises SAMValidationError: If the port isn't between 1 and 65535.
-        :raises AttributeError: If the manifest sets the port to null, since ``values`` isn't the mapping of fields that
-            the code expects.
         """
         if v is None:
-            db_engine = values.get("dbEngine")
-            default_port = None
-            for engine, port in SqlConnectionORM.DBMS_CHOICES:
-                if engine == db_engine:
-                    default_port = port
-                    break
-            if default_port is not None:
-                return int(default_port)
-        if v and (v < 1 or v > 65535):
+            return v
+        if v < 1 or v > 65535:
             raise SAMValidationError(f"Invalid SQL connection port: {v}. Must be between 1 and 65535.")
         return v
 
