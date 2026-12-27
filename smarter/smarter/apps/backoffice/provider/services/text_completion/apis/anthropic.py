@@ -102,15 +102,17 @@ JSON_OBJECT = "json_object"
 """The type of the ``response_format`` of OpenAI's JSON mode."""
 
 CODE_FENCE = re.compile(r"^```[a-z]*\n(?P<text>.*)\n```$", re.DOTALL)
-"""A markdown code fence around a whole text: a first line of three backticks, followed by a language such as json.
+"""
+A markdown code fence around a whole text, whose group ``text`` is the text inside the fence.
 
-or by nothing, then the text, then a last line of three backticks. Its group ``text`` is the text inside the fence.
+The first line is three backticks, which a language such as ``json`` may follow, and the last line is three backticks.
 """
 
 REJECTED_PARAMETER = re.compile(r"^(?P<parameter>[a-z_]+)(\.[\w.]+)?: ")
-"""The parameter that an Anthropic error message names first, e.g. ``temperature`` in.
+"""
+The parameter that an Anthropic error message names first, as its group ``parameter``.
 
-``temperature: Input should be less than or equal to 1``.
+E.g. ``temperature`` in ``temperature: Input should be less than or equal to 1``.
 """
 
 _http_client: Optional[anthropic.DefaultHttpxClient] = None
@@ -487,6 +489,18 @@ class AnthropicMessagesApi(ProviderApi):
             **self.client_options(),
         )
         return client
+
+    @property
+    def request_url(self) -> Optional[str]:
+        """
+        Return the url of the Provider's messages, e.g. ``https://api.anthropic.com/v1/messages``.
+
+        :returns: The url, or None without a base url, when the SDK uses its own.
+        """
+        root_url = sdk_base_url(self.base_url)
+        if root_url is None:
+            return None
+        return f"{root_url}/v1/messages"
 
     def complete(self, completions_kwargs: SmarterDictType) -> ChatCompletion:
         """

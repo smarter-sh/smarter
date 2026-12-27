@@ -6,7 +6,7 @@ The harness's helpers for a prompt's request and response, and for the conversat
 The harness (:mod:`smarter.apps.backoffice.harness`) uses them at each end of a
 prompt:
 
-- :func:`get_request_body` decodes a prompt's request body, which may be JSON, a dictionary or base64, and checks it
+- :func:`get_request_body` decodes a prompt's request body, which may be JSON or a dictionary, and checks it
   with :mod:`.validators`; :func:`parse_request` returns its messages and the text of its latest user message;
 - :func:`get_content_for_role` returns the latest message of a role, e.g. the system prompt;
 - :func:`pair_tool_messages` pairs each tool call with its tool reply, as the LLM providers require, and
@@ -19,7 +19,6 @@ prompt:
 Its logger writes only while the ``PROMPT_LOGGING`` waffle switch is on.
 """
 
-import base64
 import sys  # libraries for error management
 import traceback  # libraries for error management
 from collections.abc import Sequence
@@ -45,12 +44,8 @@ from smarter.lib.openai.messages import content_text
 from smarter.lib.typing import SmarterDictType
 
 from .validators import (
-    validate_endpoint,
-    validate_max_completion_tokens,
     validate_messages,
-    validate_object_types,
     validate_request_body,
-    validate_temperature,
 )
 
 
@@ -161,22 +156,11 @@ def _decode_request_body(data) -> SmarterDictType:
     """
     Return a request's body as a dictionary, decoding it from JSON if it is text.
 
-    Base64 is decoded only for an object that has an ``isBase64Encoded`` attribute. A dictionary with a key of that name
-    has no such attribute, so it is taken to be the body itself.
-
     :param data: The body: a dictionary, or JSON as a string or bytes.
     :returns: The body.
     :raises SmarterValueError: If the body isn't valid JSON, or is of a type that JSON can't be read from.
     """
-    if hasattr(data, "isBase64Encoded") and bool(data["isBase64Encoded"]):
-        # pylint: disable=line-too-long
-        #  https://stackoverflow.com/questions/9942594/unicodeencodeerror-ascii-codec-cant-encode-character-u-xa0-in-position-20
-        #  https://stackoverflow.com/questions/53340627/typeerror-expected-bytes-like-object-not-str
-        request_body = str(data["body"]).encode("ascii")
-        request_body = base64.b64decode(request_body)
-    else:
-        request_body = data
-
+    request_body = data
     if not isinstance(request_body, dict):
         try:
             request_body = json.loads(request_body)
@@ -185,34 +169,6 @@ def _decode_request_body(data) -> SmarterDictType:
         except TypeError as exc:
             raise SmarterValueError(f"Invalid request body type: {exc}") from exc
     return request_body
-
-
-def _validate_optional_fields(request_body: SmarterDictType) -> None:
-    """
-    Check the body's temperature, max_completion_tokens, end_point and object_type, if it has them as attributes.
-
-    A dictionary has keys rather than attributes, so for the dictionary that :func:`_decode_request_body` returns,
-    nothing is checked. The harness reads these settings from the LLMClient, not from the request.
-
-    :param request_body: The request's body.
-    :raises SmarterValueError: If one of the fields is invalid.
-    :raises TypeError: If one of the fields has the wrong type.
-    """
-    if hasattr(request_body, "temperature"):
-        temperature = request_body["temperature"]
-        validate_temperature(temperature=temperature)
-
-    if hasattr(request_body, "max_completion_tokens"):
-        max_completion_tokens = request_body["max_completion_tokens"]
-        validate_max_completion_tokens(max_completion_tokens=max_completion_tokens)
-
-    if hasattr(request_body, "end_point"):
-        end_point = request_body["end_point"]
-        validate_endpoint(end_point=end_point)
-
-    if hasattr(request_body, "object_type"):
-        object_type = request_body["object_type"]
-        validate_object_types(object_type=object_type)
 
 
 def get_request_body(data) -> SmarterDictType:
@@ -235,8 +191,6 @@ def get_request_body(data) -> SmarterDictType:
     request_body = _decode_request_body(data)
 
     validate_request_body(request_body=request_body)
-
-    _validate_optional_fields(request_body)
 
     validate_messages(request_body=request_body)
     # an assistant message that only calls tools may omit its content. The rest of the

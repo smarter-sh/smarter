@@ -7,18 +7,12 @@ that tells the client what to correct.
 
 - :func:`validate_request_body` and :func:`validate_messages` check every prompt's body.
   :func:`~smarter.apps.backoffice.harness.utils.get_request_body` calls them.
-- :func:`validate_temperature`, :func:`validate_max_completion_tokens`, :func:`validate_endpoint` and
-  :func:`validate_object_types` each check one optional setting.
 - :func:`validate_completion_request` and :func:`validate_embedding_request` check a whole request of the OpenAI Lambda
   functions that Smarter grew out of. Only their tests call them.
 """
 
-from typing import Any, cast
+from typing import cast
 
-from smarter.apps.backoffice.provider.services.text_completion.const import (
-    OpenAIEndPoint,
-    OpenAIObjectTypes,
-)
 from smarter.apps.backoffice.provider.services.text_completion.lib.thread import (
     SmarterThreadMessage,
     role_of,
@@ -27,76 +21,6 @@ from smarter.apps.backoffice.provider.services.text_completion.lib.thread import
 from smarter.common.exceptions import SmarterValueError
 from smarter.lib import json
 from smarter.lib.openai.enum import OpenAIMessageKeys
-
-####################################################################################################
-# Legacy openai validators
-####################################################################################################
-
-
-def validate_temperature(temperature: Any) -> None:
-    """
-    Check that a temperature is a number between 0 and 1.
-
-    A number that is written as a string, e.g. ``"0.5"``, is valid.
-
-    :param temperature: The temperature.
-    :raises SmarterValueError: If the number is below 0 or above 1.
-    :raises ValueError: If a string isn't a number.
-    :raises TypeError: If the value is of a type that can't be converted to a number, e.g. None.
-    """
-    try:
-        float_temperature = float(temperature)
-        if float_temperature < 0 or float_temperature > 1:
-            raise SmarterValueError("temperature should be between 0 and 1")
-    except SmarterValueError as exc:
-        raise SmarterValueError("Temperature must be a float") from exc
-
-
-def validate_max_completion_tokens(max_completion_tokens: Any) -> None:
-    """
-    Check that the most tokens of a completion is an integer between 1 and 2048.
-
-    :param max_completion_tokens: The number of tokens.
-    :raises TypeError: If the value isn't an integer.
-    :raises SmarterValueError: If it is below 1 or above 2048.
-    """
-    if not isinstance(max_completion_tokens, int):
-        raise TypeError("max_completion_tokens should be an int")
-
-    if max_completion_tokens < 1 or max_completion_tokens > 2048:
-        raise SmarterValueError("max_completion_tokens should be between 1 and 2048")
-
-
-def validate_endpoint(end_point: Any) -> None:
-    """
-    Check that an endpoint is one of OpenAI's that Smarter knows.
-
-    :param end_point: The endpoint, one of ``OpenAIEndPoint.all_endpoints``.
-    :raises TypeError: If the value isn't a string.
-    :raises SmarterValueError: If the endpoint is unknown.
-    """
-    if not isinstance(end_point, str):
-        raise TypeError(f"Invalid end_point '{end_point}'. end_point should be a string.")
-
-    if end_point not in OpenAIEndPoint.all_endpoints:
-        raise SmarterValueError(f"Invalid end_point {end_point}. Should be one of {OpenAIEndPoint.all_endpoints}")
-
-
-def validate_object_types(object_type: Any) -> None:
-    """
-    Check that an object type is one of OpenAI's that Smarter knows.
-
-    :param object_type: The object type, one of ``OpenAIObjectTypes.all_object_types``.
-    :raises TypeError: If the value isn't a string.
-    :raises SmarterValueError: If the object type is unknown.
-    """
-    if not isinstance(object_type, str):
-        raise TypeError(f"Invalid object_type '{object_type}'. object_type should be a string.")
-
-    if object_type not in OpenAIObjectTypes.all_object_types:
-        raise SmarterValueError(
-            f"Invalid object_type {object_type}. Should be one of {OpenAIObjectTypes.all_object_types}"
-        )
 
 
 def validate_request_body(request_body) -> None:

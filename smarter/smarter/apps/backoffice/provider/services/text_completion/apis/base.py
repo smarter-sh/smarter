@@ -36,9 +36,11 @@ class ProviderRejection:
     """
 
     status_code: int
-    """The HTTP status that the client gets: the provider's own, e.g. 400 or 404, or 502 and 504 when it can't be.
+    """
+    The HTTP status that the client gets.
 
-    reached or doesn't answer in time.
+    It is the provider's own, e.g. 400 or 404, or else 502 for a provider that can't be reached and 504 for one that
+    doesn't answer in time.
     """
 
     message: str
@@ -48,15 +50,18 @@ class ProviderRejection:
     """The request's parameter that the provider rejected, e.g. ``temperature`` or ``tools``, if it names one."""
 
     supported_reasoning_efforts: Optional[tuple[str, ...]] = None
-    """The reasoning efforts that the model accepts, when it rejected the request's: an empty tuple for a model that.
+    """
+    The reasoning efforts that the model accepts, when it rejected the request's.
 
-    doesn't reason, or None when the error isn't about the reasoning effort's value.
+    It is an empty tuple for a model that doesn't reason, and None when the error isn't about the reasoning effort's
+    value.
     """
 
     rejects_tools_at_reasoning_effort: bool = False
-    """Whether the model rejected the request's tools because of its reasoning effort, which a reasoning effort of.
+    """
+    Whether the model rejected the request's tools because of its reasoning effort.
 
-    'none' fixes.
+    A reasoning effort of ``none`` fixes it.
     """
 
     exceeds_context_window: bool = False
@@ -123,6 +128,15 @@ class ProviderApi(ABC):
         if self.max_retries is not None:
             options["max_retries"] = self.max_retries
         return options
+
+    @property
+    @abstractmethod
+    def request_url(self) -> Optional[str]:
+        """
+        Return the url that :meth:`complete` sends its requests to, to show to a person.
+
+        :returns: The url, or None without a base url, when the SDK uses its own.
+        """
 
     @abstractmethod
     def complete(self, completions_kwargs: SmarterDictType) -> ChatCompletion:

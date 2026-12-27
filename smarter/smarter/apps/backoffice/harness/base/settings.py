@@ -46,14 +46,14 @@ class ProviderSettings(ProviderState):
     @property
     def url(self) -> Optional[str]:
         """
-        Return the url that the note about the prompt's settings shows.
+        Return the url that the prompt's requests are sent to, which the note about the prompt's settings shows.
 
-        It is the base url followed by ``prompt/completions``. No request is sent to it: :attr:`provider_api` adds the
-        provider's own path to the base url.
+        It depends on the api that the Provider speaks, e.g. ``https://api.openai.com/v1/chat/completions``, or
+        ``https://api.anthropic.com/v1/messages``.
 
         :returns: The url, or None if the harness has no base url.
         """
-        return self._base_url + "prompt/completions" if self._base_url else None
+        return self.provider_api.request_url
 
     @property
     def api_key(self) -> Optional[str]:
