@@ -7,6 +7,7 @@ Test the web console's CustomDomain list, and the API that lists, clones, rename
 from http import HTTPStatus
 
 from smarter.apps.backoffice.console.context_processors import sidebar_context
+from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.customdomain.api.web.urls import CustomDomainApiWebReverseNames
 from smarter.apps.core.customdomain.models import CustomDomain, CustomDomainDNS
@@ -47,6 +48,25 @@ class TestCustomDomainViews(ResourceViewsTestMixin, TestAccountMixin, TestLLMCli
 
     def test_clone(self):
         super().test_clone()
+
+    def test_clone_keeps_the_verification_only_in_the_account(self):
+        """A clone is as verified as the original in the same account, and unregistered in another account."""
+        custom_domain = self.throwaway("verified")
+        assert isinstance(custom_domain, CustomDomain)
+        custom_domain.aws_hosted_zone_id = "ZVERIFIED"
+        custom_domain.save()
+        custom_domain.set_verification_status(CustomDomain.VerificationStatusChoices.VERIFIED)
+
+        own_clone = custom_domain.clone(new_name=f"{custom_domain.name}_own", user_profile=self.non_admin_user_profile)
+        self.assertTrue(own_clone.is_verified)
+        self.assertEqual(own_clone.aws_hosted_zone_id, "ZVERIFIED")
+
+        other_profile = smarter_cached_objects.smarter_admin_user_profile
+        other_clone = custom_domain.clone(new_name=f"{custom_domain.name}_other", user_profile=other_profile)
+        other_clone.refresh_from_db()
+        self.assertFalse(other_clone.is_verified)
+        self.assertIsNone(other_clone.verified_at)
+        self.assertEqual(other_clone.aws_hosted_zone_id, "")
 
     def test_delete(self):
         super().test_delete()

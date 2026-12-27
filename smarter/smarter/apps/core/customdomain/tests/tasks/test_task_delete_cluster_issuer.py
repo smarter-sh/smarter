@@ -58,6 +58,25 @@ class TestDeleteClusterIssuer(TestAccountMixin, TestCustomDomainQueuedTasksMixin
             self.assertFalse(delete_cluster_issuer(self.domain_name))
         self.delete_cluster_issuer_of.assert_not_called()
 
+    def test_shared_issuer(self):
+        """The issuer of a domain is kept while a clone needs it, and deleted with the last custom domain."""
+        custom_domain = self.create_custom_domain("ZISSUER")
+        clone = custom_domain.clone(new_name=f"clone_{self.hash_suffix}")
+        self.addCleanup(CustomDomain.objects.filter(pk=clone.pk).delete)
+        self.assertEqual(clone.aws_hosted_zone_id, "ZISSUER")
+
+        clone.delete()
+        self.assertFalse(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_not_called()
+
+        custom_domain.delete()
+        self.assertTrue(delete_cluster_issuer(self.domain_name))
+        self.delete_cluster_issuer_of.assert_called_once_with(self.domain_name)
+
+    def test_unregistered_domain_does_not_keep_the_issuer(self):
+        self.create_custom_domain("")
+        self.assertTrue(delete_cluster_issuer(self.domain_name))
+
     # -------------------------------------------------------------------------
     # what queues it
     # -------------------------------------------------------------------------

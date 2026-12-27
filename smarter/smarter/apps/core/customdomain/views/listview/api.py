@@ -97,7 +97,8 @@ class CustomDomainListApiCloneView(CustomDomainListApiActionMixin, SmarterListAp
     Copies a custom domain that the user may read to a new one that the user owns.
 
     The endpoint is ``/api/web/customdomain/clone/<custom_domain_id>/<new_name>/``. The response is the clone, as a
-    row of the list, or ``404`` if the user may not read the custom domain.
+    row of the list, or ``404`` if the user may not read the custom domain. A clone in another account isn't verified
+    (:meth:`CustomDomain.clone() <smarter.apps.core.customdomain.models.CustomDomain.clone>`).
 
     The base class is :class:`~smarter.apps.core.account.api.web.listview.actions.SmarterListApiCloneView`.
     """

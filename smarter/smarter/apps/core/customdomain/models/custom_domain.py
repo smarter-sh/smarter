@@ -19,12 +19,13 @@ from datetime import datetime
 from typing import Optional
 
 from cache_results import cache_results
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from smarter.apps.core.account.models import (
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
+    UserProfile,
 )
 from smarter.apps.core.customdomain.signals import (
     custom_domain_verification_status_changed,
@@ -235,6 +236,38 @@ class CustomDomain(MetaDataWithOwnershipModel):
         :returns: The domain names. See :func:`get_cached_verified_domains`.
         """
         return get_cached_verified_domains()
+
+    def clone(
+        self,
+        new_name: Optional[str] = None,
+        new_version: Optional[str] = None,
+        user_profile: Optional[UserProfile] = None,
+    ) -> "CustomDomain":
+        """
+        Save a copy of this custom domain, with a new name, version or owner.
+
+        A copy in the same account refers to the same DNS zone, and is as verified as the original. A copy in another
+        account is neither registered nor verified, because verification is the proof that an organization controls the
+        domain, and that proof must not pass to another organization.
+
+        :param new_name: The copy's name. See
+            :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.clone`.
+        :param new_version: The copy's version. Defaults to this version.
+        :param user_profile: The copy's owner. Defaults to this owner.
+        :returns: The copy.
+        """
+        # the copy must never be visible as verified in another account, not even briefly.
+        with transaction.atomic():
+            copy: CustomDomain = super().clone(  # type: ignore[assignment]
+                new_name=new_name, new_version=new_version, user_profile=user_profile
+            )
+            if copy.user_profile.account_id != self.user_profile.account_id:  # type: ignore[attr-defined]
+                copy.aws_hosted_zone_id = ""
+                copy.verification_status = self.VerificationStatusChoices.NOT_VERIFIED
+                copy.verified_at = None
+                copy.verification_message = ""
+                copy.save()
+        return copy
 
     def save(self, *args, **kwargs):
         """

@@ -80,7 +80,8 @@ def custom_domain_deleted(sender, instance: CustomDomain, **kwargs):
 
     The ClusterIssuer is cluster-scoped, so nothing else deletes it. Only a domain with a DNS zone can have an issuer,
     because verification creates the issuer after the domain is delegated to the zone. The task is queued when the
-    transaction commits, so a deletion that is rolled back leaves the issuer in place.
+    transaction commits, so a deletion that is rolled back leaves the issuer in place. The task keeps an issuer that
+    another CustomDomain of the same domain needs.
 
     :param sender: The model class, ``CustomDomain``.
     :param instance: The deleted CustomDomain.
