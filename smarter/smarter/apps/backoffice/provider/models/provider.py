@@ -1,62 +1,28 @@
 # pylint: disable=W0613,C0115
 """
-The database models of Providers: the LLM vendors' apis that answer prompts, and their models.
+The ``Provider`` model: an LLM vendor's api that Smarter sends prompts to.
 
-A :class:`Provider` is an LLM vendor's api that Smarter sends prompts to, e.g. OpenAI's, Anthropic's, or a
-self-hosted model's behind an OpenAI-compatible server. It is a SAM resource, declared by a ``Provider`` manifest and
-owned by a user, and it holds what the harness needs to reach it: its base url, the Secret that holds its API key,
-and the api that it speaks (:class:`ProviderApis`, ADR-045), plus the vendor's contact details and terms.
+- :class:`Provider` is the model, with the methods that verify, activate, suspend, deprecate and flag a Provider, and
+  that authenticate a request to its api.
+- :class:`ProviderStatus` is where a Provider stands in its verification.
+- :class:`ProviderApis` lists the apis that a Provider may speak (ADR-045).
 
-A Provider is checked before LLMClients may use it. :class:`ProviderVerification` records each check of the Provider
-(:class:`ProviderVerificationTypes`: that its api answers, that its urls and emails work, that its terms were
-accepted), and :class:`ProviderModel` lists the models that it offers, each with what it supports and its own
-capability checks (:class:`ProviderModelVerification`). The checks run in a Celery task, and :class:`ProviderStatus`
-is where the Provider stands.
+A Provider's models are in :mod:`smarter.apps.backoffice.provider.models.provider_model`, and its checks in
+:mod:`smarter.apps.backoffice.provider.models.provider_verification`.
 """
 
-import datetime
 import os
 import urllib.parse
 from collections.abc import Sequence
-from typing import Optional, TypedDict
+from typing import Optional
 
 import httpx
 from cache_results import cache_results
 from django.conf import settings
 from django.db import models
 
-from smarter.apps.core.account.caching import (
-    get_cached_account_for_user,
-    get_cached_user_for_username,
-    smarter_cached_objects,
-)
-from smarter.apps.core.account.models import (
-    MetaDataWithOwnershipModel,
-    MetaDataWithOwnershipModelManager,
-    User,
-    UserProfile,
-)
-from smarter.apps.core.secret.models import Secret
-from smarter.common.exceptions import (
-    SmarterBusinessRuleViolationError,
-    SmarterConfigurationError,
-    SmarterValueError,
-)
-from smarter.common.utils import mask_email, rfc1034_compliant_str
-from smarter.lib import logging
-from smarter.lib.django import waffle
-from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.shortcuts import reverse
-from smarter.lib.typing import SmarterDictType
-
-from .const import (
-    ANTHROPIC_API_HOST,
-    ANTHROPIC_VERSION,
-    VERIFICATION_LEAD_TIME,
-    VERIFICATION_LIFETIME,
-)
-from .manifest.enum import ProviderModelEnum
-from .signals import (
+from smarter.apps.backoffice.provider.const import ANTHROPIC_API_HOST, ANTHROPIC_VERSION
+from smarter.apps.backoffice.provider.signals import (
     provider_activated,
     provider_deactivated,
     provider_deprecated,
@@ -67,66 +33,30 @@ from .signals import (
     provider_unsuspended,
     provider_verification_requested,
 )
+from smarter.apps.core.account.caching import (
+    get_cached_account_for_user,
+    smarter_cached_objects,
+)
+from smarter.apps.core.account.models import (
+    MetaDataWithOwnershipModel,
+    MetaDataWithOwnershipModelManager,
+    User,
+    UserProfile,
+)
+from smarter.apps.core.secret.models import Secret
+from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
+from smarter.common.utils import rfc1034_compliant_str
+from smarter.lib import logging
+from smarter.lib.django.shortcuts import reverse
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
 
-
-def should_log(level):
-    """
-    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
-
-    :param level: The level of the message, not used.
-    :returns: True if the module's messages are logged.
-    """
-    return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
-        waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
-    )
-
-
-logger = logging.getSmarterLogger(__name__, condition_func=should_log)
+logger = logging.getSmarterLogger(
+    __name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING, SmarterWaffleSwitches.PLUGIN_LOGGING]
+)
 
 CONNECTIVITY_TIMEOUT = 10
 """Seconds that :meth:`Provider.test_connectivity` waits for the API."""
-
-CACHE_TIMEOUT = int(60 / 2)  # 30 seconds
-"""
-Seconds that this module's functions, e.g. :func:`get_provider`, cache a Provider or a model: 30.
-
-A prompt reads its Provider on every request, so the lookups are cached. The time is short so that a Provider that is
-deactivated stops answering prompts soon after.
-"""
-
-
-class ProviderModelTypedDict(TypedDict):
-    """
-    The settings of one Provider's model, with its Provider's name, url and API key.
-
-    :func:`get_model_for_provider` returns one, so that a caller can send the model a request without reading either
-    row. Its keys are the values of :class:`~smarter.apps.backoffice.provider.manifest.enum.ProviderModelEnum`.
-    ``api_key`` is the key itself, not masked, so the dictionary must never be logged.
-    """
-
-    api_key: str
-    provider_name: str
-    provider_id: int
-    # None for a provider whose client uses its own default url.
-    base_url: Optional[str]
-    model: str
-    max_completion_tokens: int
-    temperature: float
-    top_p: float
-    supports_streaming: bool
-    supports_tools: bool
-    supports_text_input: bool
-    supports_image_input: bool
-    supports_audio_input: bool
-    supports_embedding: bool
-    supports_fine_tuning: bool
-    supports_search: bool
-    supports_code_interpreter: bool
-    supports_image_generation: bool
-    supports_audio_generation: bool
-    supports_text_generation: bool
-    supports_translation: bool
-    supports_summarization: bool
 
 
 class ProviderStatus(models.TextChoices):
@@ -156,94 +86,6 @@ class ProviderStatus(models.TextChoices):
 
     DEPRECATED = "deprecated", "Deprecated"
     """An administrator deprecated the Provider, which also deactivated it."""
-
-
-class ProviderVerificationTypes(models.TextChoices):
-    """
-    The checks that a Provider's verification consists of.
-
-    Each is one function of :mod:`smarter.apps.backoffice.provider.verification.provider`, and its result is one
-    :class:`ProviderVerification` row.
-    """
-
-    API_CONNECTIVITY = "api_connectivity", "Api Connectivity"
-    """The API answers a request that is authenticated with the Provider's API key."""
-
-    LOGO = "logo", "Logo"
-    """The Provider has a logo, which is a PNG, JPEG or SVG file."""
-
-    CONTACT_EMAIL = "contact_email", "Contact Email"
-    """The Provider has a contact email address, which has been verified."""
-
-    SUPPORT_EMAIL = "support_email", "Support Email"
-    """The Provider has a support email address, which has been verified."""
-
-    WEBSITE_URL = "website_url", "Website URL"
-    """The website url returns an HTML page."""
-
-    TOS_URL = "tos_url", "Terms of Service URL"
-    """The terms of service url returns an HTML page that contains "Terms of Service"."""
-
-    DOCS_URL = "docs_url", "Documentation URL"
-    """The documentation url returns an HTML page that contains "Documentation"."""
-
-    PRIVACY_POLICY_URL = "privacy_policy_url", "Privacy Policy URL"
-    """The privacy policy url returns an HTML page that contains "Privacy Policy"."""
-
-    TOS_ACCEPTANCE = "tos_acceptance", "Terms of Service Acceptance"
-    """A user accepted the vendor's terms of service, on a recorded date."""
-
-    PRODUCTION_API_KEY = "production_api_key", "Production API Key"
-    """The Provider has an API key, in the environment or in its Secret: see :meth:`Provider.resolve_api_key`."""
-
-
-class ProviderModelVerificationTypes(models.TextChoices):
-    """
-    The capabilities of a Provider's model that its verification checks.
-
-    Each is one function of :mod:`smarter.apps.backoffice.provider.verification.provider_model`, which runs only if the
-    model claims the capability with the matching ``supports_*`` field, and its result is one
-    :class:`ProviderModelVerification` row.
-    """
-
-    STREAMING = "streaming", "Streaming"
-    """The model streams its answer (``supports_streaming``)."""
-
-    TOOLS = "tools", "Tools"
-    """The model accepts a request that offers it a tool (``supports_tools``)."""
-
-    TEXT_INPUT = "text_input", "Text Input"
-    """The model accepts a text prompt (``supports_text_input``)."""
-
-    IMAGE_INPUT = "image_input", "Image Input"
-    """The model accepts a prompt that contains an image (``supports_image_input``)."""
-
-    AUDIO_INPUT = "audio_input", "Audio Input"
-    """The Provider transcribes an audio file (``supports_audio_input``)."""
-
-    FINE_TUNING = "fine_tuning", "Fine Tuning"
-    """The Provider accepts a fine-tuning job of the model (``supports_fine_tuning``)."""
-
-    SEARCH = "search", "Search"
-    """The Provider's search endpoint, which OpenAI has withdrawn, so this check always fails (``supports_search``)."""
-
-    CODE_INTERPRETER = "code_interpreter", "Code Interpreter"
-    """The model is one of those known to have a code interpreter (``supports_code_interpreter``)."""
-
-    TEXT_TO_IMAGE = "text_to_image", "Text to Image"
-    """The model generates an image from a text prompt (``supports_image_generation``)."""
-
-    TEXT_TO_AUDIO = "text_to_audio", "Text to Audio"
-    """The model generates speech from text (``supports_audio_generation``)."""
-
-    TEXT_TO_TEXT = "text_to_text", "Text to Text"
-    """The model answers a text prompt with text (``supports_text_generation``)."""
-
-    TRANSLATION = "translation", "Translation"
-    """The model translates a word into Spanish (``supports_translation``)."""
-
-    SUMMARIZATION = "summarization", "Summarization"
-    """The model summarizes a paragraph in ten words or fewer (``supports_summarization``)."""
 
 
 class ProviderApis(models.TextChoices):
@@ -394,7 +236,7 @@ class Provider(MetaDataWithOwnershipModel):
         :returns: The path, whose last part is the Provider's hashed id, e.g. ``/provider/providers/<hashed_id>/``.
         """
         # pylint: disable=C0415
-        from .urls import ProviderReverseNames
+        from smarter.apps.backoffice.provider.urls import ProviderReverseNames
 
         return reverse(
             f"{ProviderReverseNames.namespace}:{ProviderReverseNames.detailview}",
@@ -471,7 +313,7 @@ class Provider(MetaDataWithOwnershipModel):
         :returns: The headers, or an empty dictionary when the Provider has no api key.
         """
         # pylint: disable=import-outside-toplevel
-        from .services.text_completion.apis.base import (
+        from smarter.apps.backoffice.provider.services.text_completion.apis.base import (
             build_provider_api,
         )
 
@@ -553,7 +395,7 @@ class Provider(MetaDataWithOwnershipModel):
         :raises SmarterValueError: If the Provider has no base url.
         """
         # pylint: disable=import-outside-toplevel
-        from .egress import provider_http_client
+        from smarter.apps.backoffice.provider.egress import provider_http_client
 
         url = self.connectivity_test_url
         headers: SmarterDictType = {}
@@ -879,359 +721,4 @@ class Provider(MetaDataWithOwnershipModel):
         return f"{self.name} ({self.user_profile}) - {self.status}"
 
 
-class ProviderModel(TimestampedModel):
-    """
-    A model that a Provider offers, e.g. ``gpt-5`` or ``claude-sonnet-5-5``.
-
-    Its ``supports_*`` flags say what it can do, e.g. tools, streaming or image input, and its verifications
-    (:class:`ProviderModelVerification`) check them. One of a Provider's models may be its default.
-    """
-
-    class Meta:
-        verbose_name = "Provider Model"
-        verbose_name_plural = "Provider Models"
-        constraints = [
-            models.UniqueConstraint(fields=["provider", "name"], name="provider_providermodel_unique"),
-        ]
-
-    provider = models.ForeignKey(Provider, on_delete=models.CASCADE, blank=False, null=False)
-    name = models.CharField(max_length=255, blank=False, null=False)
-    description = models.TextField(blank=True, null=True)
-
-    # good things
-    is_default = models.BooleanField(default=False, blank=False, null=False)
-    is_active = models.BooleanField(default=False, blank=False, null=False)
-
-    # bad things
-    is_deprecated = models.BooleanField(default=False, blank=False, null=False)
-    is_flagged = models.BooleanField(default=False, blank=False, null=False)
-    is_suspended = models.BooleanField(default=False, blank=False, null=False)
-
-    # model configuration
-    max_completion_tokens = models.PositiveIntegerField(default=4096, blank=False, null=False)
-    temperature = models.FloatField(default=0.7, blank=False, null=False)
-    top_p = models.FloatField(default=1.0, blank=False, null=False)
-
-    #: The most tokens that one request and its answer may hold together, or null when Smarter doesn't know it.
-    #: ``initialize_providers`` reads it from the vendor's model listing, when the vendor reports it, and the
-    #: harness writes it when the model rejects a request as longer than its window. See
-    #: :mod:`smarter.apps.backoffice.harness.base.compaction`.
-    #: Example: 200000
-    context_window = models.PositiveIntegerField(blank=True, null=True, default=None)
-
-    # verifiable features - defaults to True
-    supports_text_input = models.BooleanField(default=True, blank=False, null=False)
-    supports_text_generation = models.BooleanField(default=True, blank=False, null=False)
-    supports_translation = models.BooleanField(default=True, blank=False, null=False)
-    supports_summarization = models.BooleanField(default=True, blank=False, null=False)
-
-    # verifiable features - defaults to False
-    supports_streaming = models.BooleanField(default=False, blank=False, null=False)
-    supports_tools = models.BooleanField(default=False, blank=False, null=False)
-    supports_image_input = models.BooleanField(default=False, blank=False, null=False)
-    supports_audio_input = models.BooleanField(default=False, blank=False, null=False)
-    supports_embedding = models.BooleanField(default=False, blank=False, null=False)
-    supports_fine_tuning = models.BooleanField(default=False, blank=False, null=False)
-    supports_search = models.BooleanField(default=False, blank=False, null=False)
-    supports_code_interpreter = models.BooleanField(default=False, blank=False, null=False)
-    supports_image_generation = models.BooleanField(default=False, blank=False, null=False)
-    supports_audio_generation = models.BooleanField(default=False, blank=False, null=False)
-
-    def __str__(self) -> str:
-        """String representation of the model."""
-        return f"{self.provider.name} - {self.name}"
-
-
-# ------------------------------------------------------------------------------
-# Verification history for providers and provider models
-# ------------------------------------------------------------------------------
-class ProviderVerification(TimestampedModel):
-    """
-    One check of a Provider, of one :class:`ProviderVerificationTypes`, and its result.
-
-    E.g. that its api answers, or that its terms of service url works. A failed check keeps its error message.
-    """
-
-    class Meta:
-        verbose_name = "Provider Verification"
-        verbose_name_plural = "Provider Verifications"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["provider", "verification_type"], name="provider_providerverification_unique"
-            ),
-        ]
-
-    provider = models.ForeignKey(Provider, on_delete=models.CASCADE, blank=False, null=False)
-    verification_type = models.CharField(
-        max_length=32,
-        choices=ProviderVerificationTypes,
-        default=ProviderVerificationTypes.API_CONNECTIVITY,
-        blank=False,
-        null=False,
-    )
-    is_successful = models.BooleanField(default=False, blank=False, null=False)
-    error_message = models.TextField(blank=True, null=True)
-
-    @property
-    def is_valid(self) -> bool:
-        """
-        Return whether the check succeeded less than ``VERIFICATION_LIFETIME`` seconds ago.
-
-        A check with a valid result need not run again. A verification saved within the last second has an
-        ``elapsed_updated`` of 0, which is valid.
-
-        :returns: True if the result still holds. A failed check, or a row that has not been saved, is never valid.
-        """
-        if self.elapsed_updated is None:
-            return False
-        return self.is_successful and self.elapsed_updated < VERIFICATION_LIFETIME
-
-    @property
-    def next_verification(self) -> Optional[datetime.datetime]:
-        """
-        Return when the check is due again: ``VERIFICATION_LEAD_TIME`` seconds before its result expires.
-
-        :returns: The time, or None for a verification that has not been saved yet.
-        """
-        if self.updated_at is None:
-            return None
-        return self.updated_at + datetime.timedelta(seconds=VERIFICATION_LIFETIME - VERIFICATION_LEAD_TIME)
-
-    def __str__(self) -> str:
-        """String representation of the verification."""
-        return f"{self.provider.name} - {self.verification_type}: {'Success' if self.is_successful else 'Failed'}"
-
-
-class ProviderModelVerification(TimestampedModel):
-    """
-    One capability check of a Provider's model, of one :class:`ProviderModelVerificationTypes`, and its result.
-
-    E.g. that the model accepts tools, or streams its answers. A failed check keeps its error message.
-    """
-
-    class Meta:
-        verbose_name = "Provider Model Verification"
-        verbose_name_plural = "Provider Model Verifications"
-        constraints = [
-            models.UniqueConstraint(
-                fields=["provider_model", "verification_type"], name="provider_providermodelverification_unique"
-            ),
-        ]
-
-    provider_model = models.ForeignKey(ProviderModel, on_delete=models.CASCADE, blank=False, null=False)
-    verification_type = models.CharField(
-        max_length=32,
-        choices=ProviderModelVerificationTypes,
-        default=ProviderModelVerificationTypes.TEXT_INPUT,
-        blank=False,
-        null=False,
-    )
-    is_successful = models.BooleanField(default=False, blank=False, null=False)
-    error_message = models.TextField(blank=True, null=True)
-
-    @property
-    def is_valid(self) -> bool:
-        """
-        Return whether the check succeeded less than ``VERIFICATION_LIFETIME`` seconds ago.
-
-        A check with a valid result need not run again. A verification saved within the last second has an
-        ``elapsed_updated`` of 0, which is valid.
-
-        :returns: True if the result still holds. A failed check, or a row that has not been saved, is never valid.
-        """
-        if self.elapsed_updated is None:
-            return False
-        return self.is_successful and self.elapsed_updated < VERIFICATION_LIFETIME
-
-    @property
-    def next_verification(self) -> Optional[datetime.datetime]:
-        """
-        Return when the check is due again: ``VERIFICATION_LEAD_TIME`` seconds before its result expires.
-
-        :returns: The time, or None for a verification that has not been saved yet.
-        """
-        if self.updated_at is None:
-            return None
-        return self.updated_at + datetime.timedelta(seconds=VERIFICATION_LIFETIME - VERIFICATION_LEAD_TIME)
-
-    def __str__(self) -> str:
-        """String representation of the verification."""
-        return f"{self.provider_model.name} - {self.verification_type}: {'Success' if self.is_successful else 'Failed'}"
-
-
-@cache_results(timeout=CACHE_TIMEOUT)
-def get_provider(provider_name: str) -> Provider:
-    """
-    Return the active Provider of this name, whoever owns it.
-
-    It checks no permission: :func:`get_cached_active_provider_for_user` returns only a Provider that a user may read.
-    The result is cached for :data:`CACHE_TIMEOUT` seconds.
-
-    :param provider_name: The Provider's name, e.g. ``openai``.
-    :returns: The Provider.
-    :raises SmarterValueError: If no Provider has this name.
-    :raises SmarterBusinessRuleViolationError: If the Provider, or the account that owns it, is not active.
-    """
-
-    try:
-        provider = Provider.objects.get(name=provider_name)
-    except Provider.DoesNotExist as e:
-        raise SmarterValueError(f"Provider {provider_name} does not exist.") from e
-
-    if not provider.user_profile.account.is_active:
-        raise SmarterBusinessRuleViolationError(
-            f"Provider account {provider.user_profile.account.account_number} is not active."
-        )
-
-    # the Provider might be inactive for a variety of reasons: suspended, flagged, deprecated, or something else.
-    # We don't care why we just want to know if it is active or not.
-    if not provider.is_active:
-        raise SmarterBusinessRuleViolationError(f"Provider {provider_name} is not active.")
-
-    logger.debug("Fetched and cached provider %s for provider_name: %s", provider, provider_name)
-    return provider
-
-
-@cache_results(timeout=CACHE_TIMEOUT)
-def get_cached_active_provider_for_user(provider_name: str, username: str) -> Optional[Provider]:
-    """
-    Return the active Provider of this name that the user may read, or None.
-
-    Prompts and guardrails look up their Provider on every request, so the result is cached for :data:`CACHE_TIMEOUT`
-    seconds.
-
-    .. code-block:: python
-
-        provider = get_cached_active_provider_for_user("openai", request.user.username)
-
-    :param provider_name: The Provider's name.
-    :param username: The username of the user who reads the Provider.
-    :returns: The Provider, or None if there is no such active Provider that the user may read.
-    """
-    try:
-        user = get_cached_user_for_username(username=username)
-    except User.DoesNotExist:
-        return None
-    provider = Provider.objects.filter(is_active=True, name=provider_name).with_read_permission_for(user).first()  # type: ignore[attr-defined]
-    logger.debug(
-        "Fetched and cached provider %s for provider_name: %s, username: %s",
-        provider,
-        provider_name,
-        mask_email(username),
-    )
-    return provider
-
-
-@cache_results(timeout=CACHE_TIMEOUT)
-def get_providers() -> list[Provider]:
-    """
-    Return every active Provider, whoever owns it, with its owner and account already read.
-
-    It checks no permission. The result is cached for :data:`CACHE_TIMEOUT` seconds.
-
-    :returns: The Providers, or an empty list if none is active.
-    """
-    try:
-        providers = Provider.objects.filter(is_active=True).select_related(
-            "user_profile", "user_profile__account", "user_profile__user"
-        )
-    except Provider.DoesNotExist as e:
-        raise SmarterValueError("No active providers found.") from e
-
-    logger.debug("Fetched and cached providers: %s", list(providers))
-    return list(providers)
-
-
-@cache_results(timeout=CACHE_TIMEOUT)
-def get_model_for_provider(provider_name: str, model_name: Optional[str] = None) -> ProviderModelTypedDict:
-    """
-    Return the settings of one of a Provider's active models, with the Provider's url and production API key.
-
-    The result is cached for :data:`CACHE_TIMEOUT` seconds.
-
-    .. code-block:: python
-
-        model = get_model_for_provider("openai", "gpt-5.5")
-        model["base_url"]  # https://api.openai.com/v1/
-        model["supports_tools"]  # True
-
-    :param provider_name: The Provider's name, e.g. ``openai``.
-    :param model_name: The model's name, or None for the Provider's default model.
-    :returns: The model's settings. They contain the API key itself, so never log them.
-    :raises SmarterValueError: If there is no such Provider or model, or the Provider has no default model.
-    :raises SmarterBusinessRuleViolationError: If the Provider, its owner's account, or the model is not active.
-    :raises SmarterConfigurationError: If the environment has no production API key for the Provider.
-    """
-    provider = get_provider(provider_name=provider_name)
-
-    # the Provider might be inactive for a variety of reasons: suspended, flagged, deprecated, or something else.
-    # We don't care why we just want to know if it is active or not.
-    if not provider.is_active:
-        raise SmarterBusinessRuleViolationError(f"Provider {provider_name} is not active.")
-
-    # 3.) get the model for the provider
-    if model_name is not None:
-        try:
-            model = ProviderModel.objects.get(provider=provider, name=model_name)
-        except ProviderModel.DoesNotExist as e:
-            raise SmarterValueError(f"Model {model_name} for provider {provider_name} does not exist.") from e
-    else:
-        try:
-            model = ProviderModel.objects.get(provider=provider, is_default=True)
-        except ProviderModel.DoesNotExist as e:
-            raise SmarterValueError(f"No default model found for provider {provider_name}.") from e
-
-    # The model is periodically re-verified and is therefore subject to being inactived if any of
-    # it's verification tests fail.
-    # Again, we don't care why it is inactive, we just want to know if it is active or not.
-    if not model.is_active:
-        raise SmarterBusinessRuleViolationError(f"Model {model_name} for provider {provider_name} is not active.")
-
-    logger.debug("Fetched and cached model %s for provider_name: %s, model_name: %s", model, provider_name, model_name)
-    return {
-        ProviderModelEnum.API_KEY.value: provider.production_api_key(mask=False),
-        ProviderModelEnum.PROVIDER_NAME.value: provider.name,
-        ProviderModelEnum.PROVIDER_ID.value: provider.id,  # type: ignore[union-attr]
-        ProviderModelEnum.BASE_URL.value: provider.base_url,
-        ProviderModelEnum.MODEL.value: model.name,
-        ProviderModelEnum.MAX_TOKENS.value: model.max_completion_tokens,
-        ProviderModelEnum.TEMPERATURE.value: model.temperature,
-        ProviderModelEnum.TOP_P.value: model.top_p,
-        ProviderModelEnum.SUPPORTS_STREAMING.value: model.supports_streaming,
-        ProviderModelEnum.SUPPORTS_TOOLS.value: model.supports_tools,
-        ProviderModelEnum.SUPPORTS_TEXT_INPUT.value: model.supports_text_input,
-        ProviderModelEnum.SUPPORTS_IMAGE_INPUT.value: model.supports_image_input,
-        ProviderModelEnum.SUPPORTS_AUDIO_INPUT.value: model.supports_audio_input,
-        ProviderModelEnum.SUPPORTS_EMBEDDING.value: model.supports_embedding,
-        ProviderModelEnum.SUPPORTS_FINE_TUNING.value: model.supports_fine_tuning,
-        ProviderModelEnum.SUPPORTS_SEARCH.value: model.supports_search,
-        ProviderModelEnum.SUPPORTS_CODE_INTERPRETER.value: model.supports_code_interpreter,
-        ProviderModelEnum.SUPPORTS_IMAGE_GENERATION.value: model.supports_image_generation,
-        ProviderModelEnum.SUPPORTS_AUDIO_GENERATION.value: model.supports_audio_generation,
-        ProviderModelEnum.SUPPORTS_TEXT_GENERATION.value: model.supports_text_generation,
-        ProviderModelEnum.SUPPORTS_TRANSLATION.value: model.supports_translation,
-        ProviderModelEnum.SUPPORTS_SUMMARIZATION.value: model.supports_summarization,
-    }
-
-
-@cache_results(timeout=CACHE_TIMEOUT)
-def get_models_for_provider(provider_name: str) -> list[ProviderModelTypedDict]:
-    """
-    Return the settings of each of a Provider's active models, as :func:`get_model_for_provider` returns one's.
-
-    The result is cached for :data:`CACHE_TIMEOUT` seconds.
-
-    :param provider_name: The Provider's name, e.g. ``openai``.
-    :returns: The models' settings, or an empty list if the Provider has no active model.
-    :raises SmarterValueError: If no Provider has this name.
-    :raises SmarterBusinessRuleViolationError: If the Provider, or the account that owns it, is not active.
-    :raises SmarterConfigurationError: If the environment has no production API key for the Provider.
-    """
-    provider = get_provider(provider_name=provider_name)
-    provider_models = ProviderModel.objects.filter(provider=provider, is_active=True)
-
-    logger.debug("Fetched and cached models for provider_name: %s, models: %s", provider_name, list(provider_models))
-    return [
-        get_model_for_provider(provider_name=provider_name, model_name=provider_model.name)
-        for provider_model in provider_models
-    ]
+__all__ = ["CONNECTIVITY_TIMEOUT", "Provider", "ProviderApis", "ProviderStatus"]
