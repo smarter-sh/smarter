@@ -11,6 +11,8 @@ often needs to know its kind as well, in order to find the broker that can descr
   `smarter-types <https://docs.smarter-types.smarter.sh/>`__ package, which the platform shares with its Python SDK, and
   is imported from here by the platform's code.
 - :func:`sam_kind_icon` returns the icon of a kind, from :data:`SAM_KIND_ICONS`.
+- :func:`current_kind` returns the name that replaces a deprecated kind's, and :func:`names_of_kind` every name of a
+  kind.
 - :func:`kind_of_instance` returns the kind of a resource, and :func:`model_has_kind` tells whether a model's rows have
   one.
 
@@ -37,6 +39,7 @@ SAM_KIND_ICON_DEFAULT = "abstract-26"
 
 SAM_KIND_ICONS: dict[str, str] = {
     # plugins
+    SAMKinds.STATIC_PLUGIN_V2.value: "document",
     SAMKinds.STATIC_PLUGIN.value: "document",
     SAMKinds.API_PLUGIN.value: "code",
     SAMKinds.SKILL_PLUGIN.value: "wrench",
@@ -52,6 +55,7 @@ SAM_KIND_ICONS: dict[str, str] = {
     SAMKinds.FILE_STORE.value: "archive",
     # account resources
     SAMKinds.ACCOUNT.value: "bank",
+    SAMKinds.AUTH_TOKEN_V2.value: "key",
     SAMKinds.AUTH_TOKEN.value: "key",
     SAMKinds.BUDGET.value: "wallet",
     SAMKinds.USER.value: "profile-circle",
@@ -78,7 +82,7 @@ The icon of each SAM kind in the web console.
 
 Each value is the name of a `Keen Icons <https://keenthemes.com/keenicons>`__ icon, without its ``ki-`` prefix. The
 console's global stylesheet provides the icons, e.g. ``<i class="ki-outline ki-lock-2"></i>`` for a Secret. Each kind
-has its own. See :func:`sam_kind_icon`.
+has its own, except that a deprecated kind has that of the kind that replaces it. See :func:`sam_kind_icon`.
 """
 
 
@@ -122,7 +126,7 @@ KIND_BY_RECORD_LOCATOR_PREFIX: dict[str, str] = {
     "provider": "Provider",
     "proxy": "Proxy",
     "secret": "Secret",
-    "smarterauthtoken": "SmarterAuthToken",
+    "smarterauthtoken": "AuthToken",
     "sqlconnection": "SqlConnection",
     "vectorsearch": "Vectorsearch",
     "vectorstoremeta": "Vectorstore",
@@ -133,6 +137,52 @@ The SAM kind of the resources of each record locator prefix that has a manifest 
 A plugin's kind is its own ``kind`` field, so its prefix isn't here. A test checks the map against
 :func:`smarter.apps.backoffice.console.console_pages.console_paths`.
 """
+
+
+def current_kind(kind: str) -> str:
+    """
+    Return the current name of a kind: for a deprecated kind, the kind that replaces it.
+
+    A deprecated kind and its replacement declare the same resource, so compare two kinds by their current names.
+
+    .. code-block:: python
+
+        current_kind("Plugin")  # "StaticPlugin"
+        current_kind("Secret")  # "Secret"
+
+    :param kind: The kind, as a manifest spells it.
+    :type kind: str
+    :returns: The current name, or ``kind`` itself if it isn't deprecated, or isn't a SAM kind.
+    :rtype: str
+    """
+    for deprecated_kind, deprecation in SAMKinds.deprecations().items():
+        if deprecated_kind.value == kind:
+            return deprecation.replaced_by.value
+    return kind
+
+
+def names_of_kind(kind: str) -> tuple[str, ...]:
+    """
+    Return every name of a kind: its current name, then its deprecated ones.
+
+    Use it to find rows that store a kind, because an older row may have a deprecated name.
+
+    .. code-block:: python
+
+        names_of_kind("Plugin")  # ("StaticPlugin", "Plugin")
+        names_of_kind("Secret")  # ("Secret",)
+
+    :param kind: The kind, by any of its names.
+    :type kind: str
+    :returns: The names.
+    :rtype: tuple[str, ...]
+    """
+    current = current_kind(kind)
+    names = [current]
+    for deprecated_kind, deprecation in SAMKinds.deprecations().items():
+        if deprecation.replaced_by.value == current:
+            names.append(deprecated_kind.value)
+    return tuple(names)
 
 
 def kind_of_instance(instance: models.Model) -> Optional[str]:
@@ -174,7 +224,9 @@ __all__ = [
     "SAM_KIND_ICONS",
     "SAM_KIND_ICON_DEFAULT",
     "SAMKinds",
+    "current_kind",
     "kind_of_instance",
     "model_has_kind",
+    "names_of_kind",
     "sam_kind_icon",
 ]

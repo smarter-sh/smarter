@@ -88,10 +88,10 @@ class SAMDependencyReference:
 
     .. code-block:: python
 
-        dependency = SAMDependencyReference(kind="Plugin", name="everlasting_gobstopper", user_profile=user_profile)
+        dependency = SAMDependencyReference(kind="StaticPlugin", name="everlasting_gobstopper", user_profile=user_profile)
         print(dependency.kind, dependency.name, dependency.account)
 
-    :param kind: The SAM kind of the resource, e.g. ``SAMKinds.STATIC_PLUGIN.value``.
+    :param kind: The SAM kind of the resource, e.g. ``SAMKinds.STATIC_PLUGIN_V2.value``.
     :param name: The resource's manifest name.
     :param user_profile: The resource's owner.
     """

@@ -218,16 +218,18 @@
               "enum": [
                 "Account",
                 "User",
+                "AuthToken",
                 "SmarterAuthToken",
                 "ApiConnection",
                 "SqlConnection",
-                "Plugin",
+                "StaticPlugin",
                 "ApiPlugin",
                 "SkillPlugin",
                 "SqlPlugin",
                 "WebsearchPlugin",
                 "ImageSearchPlugin",
                 "FileLibraryPlugin",
+                "Plugin",
                 "LLMClient",
                 "LLMHost",
                 "LLMHostCompute",
@@ -235,8 +237,7 @@
                 "Orchestrator",
                 "Provider",
                 "Proxy",
-                "Vectorsearch",
-                "StaticPlugin"
+                "Vectorsearch"
               ],
               "type": "string"
             },

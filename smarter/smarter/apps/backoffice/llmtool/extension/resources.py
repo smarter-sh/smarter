@@ -21,6 +21,7 @@ from pydantic import JsonValue
 from smarter_types import SAMKinds
 from waffle import get_waffle_switch_model
 
+from smarter.apps.core.platform.sam.kinds import current_kind, names_of_kind
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.exceptions import SAMValidationError
@@ -96,6 +97,10 @@ def read_manifest(slug: str, text: str) -> ExtensionManifestDocument:
         raise SmarterExtensionInstallError(
             f"{slug}: an extension can't create a resource of the kind {kind}, only these: {permitted}"
         )
+    # record and apply the resource by its kind's current name, so that an update of the extension which replaces a
+    # deprecated name, e.g. Plugin, changes the resource rather than creates another and deletes the first.
+    kind = current_kind(kind)
+    data["kind"] = kind
     metadata = data.get("metadata")
     if not isinstance(metadata, dict):
         raise SmarterExtensionInstallError(f"{slug}: a manifest is not valid: it has no metadata")
@@ -185,7 +190,8 @@ def check_ownership(slug: str, document: ExtensionManifestDocument) -> None:
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.models import ExtensionResource
 
-    created = ExtensionResource.objects.filter(extension__slug=slug, kind=document.kind, name=document.name)
+    kinds = names_of_kind(document.kind)
+    created = ExtensionResource.objects.filter(extension__slug=slug, kind__in=kinds, name=document.name)
     if created.exists():
         return
     model = model_for_kind(document.kind)
@@ -255,6 +261,11 @@ def apply_extension_manifest(
     if response is None or response.status_code != 200:
         status = response.status_code if response is not None else None
         raise SmarterExtensionInstallError(f"{extension.slug}: could not apply {kind} {name} (status {status})")
+    # an earlier version of the extension may have recorded the resource by a deprecated name of its kind.
+    recorded = ExtensionResource.objects.filter(
+        extension=extension, kind__in=names_of_kind(kind), name=name, user_profile=user_profile
+    )
+    recorded.update(kind=kind)
     ExtensionResource.objects.update_or_create(
         extension=extension,
         kind=kind,

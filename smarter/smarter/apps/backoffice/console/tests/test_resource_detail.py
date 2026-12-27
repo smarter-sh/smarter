@@ -30,6 +30,9 @@ from smarter.apps.backoffice.guardrail.manifest.brokers.guardrail import (
 from smarter.apps.backoffice.guardrail.models import Guardrail
 from smarter.apps.backoffice.guardrail.serializers import GuardrailSerializer
 from smarter.apps.backoffice.guardrail.tests.base_classes import GUARDRAIL_DEFAULTS
+from smarter.apps.backoffice.llmtool.manifest.brokers.static_plugin import (
+    SAMStaticPluginBroker,
+)
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.core.account.api.web.listview import ListviewPageRequest
 from smarter.apps.core.account.models import Account, User, UserProfile
@@ -230,6 +233,15 @@ class TestResourceDetail(TestAccountMixin):
             kind = "StaticPlugin"
 
         self.assertEqual(kind_of_instance(Plugin()), "StaticPlugin")  # type: ignore[arg-type]
+
+    def test_instance_of_a_deprecated_kind(self):
+        """A url with a deprecated kind finds the resource, and one with another kind of plugin doesn't."""
+        plugin = PluginMeta(name="x", plugin_class="static")
+        request = self.create_generic_request()
+        broker = SAMStaticPluginBroker(request)
+        for kind in ("Plugin", "StaticPlugin", "plugin"):
+            self.assertIs(instance_of_kind(broker, kind, plugin), plugin)
+        self.assertIsNone(instance_of_kind(broker, "SqlPlugin", plugin))
 
     def test_kinds_of_the_manifest_pages(self):
         """

@@ -65,21 +65,11 @@ from .const import (
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
-OLD_STATIC_PLUGIN_KIND = "StaticPlugin"
-"""
-An older spelling of the kind ``Plugin``, which a budget's manifest may still use for a static plugin.
-
-At first, budgets accepted only this one, although the kind of a static plugin is ``Plugin``.
-"""
-
-RESOURCE_KINDS = (
-    *(kind.value for kind in SAMKinds.BUDGET.references["resources.name"]),
-    OLD_STATIC_PLUGIN_KIND,
-)
+RESOURCE_KINDS = tuple(kind.value for kind in SAMKinds.BUDGET.references["resources.name"])
 """
 The kinds of resource that a manifest can name by kind and name, instead of by record locator.
 
-They are the kinds to which ``smarter_types`` says that a Budget may refer. ``SmarterAuthToken`` is an API key.
+They are the kinds to which ``smarter_types`` says that a Budget may refer. ``AuthToken`` is an API key.
 """
 
 

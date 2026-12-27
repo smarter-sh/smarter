@@ -47,6 +47,12 @@ From `plugins/static/everlasting-gobstopper.yaml <https://github.com/smarter-sh/
 
 An LLMClient uses the plugin by listing its name in ``spec.plugins``.
 
+.. note::
+
+   The manifest's ``kind`` is ``StaticPlugin``. Its former name, ``Plugin``, was deprecated on 2027-01-01 and is planned to
+   be removed on 2028-01-01. Until then, a manifest with either name declares the same plugin. To migrate one, change its
+   ``kind``, and apply it again.
+
 .. _llmtool-plugin-selector:
 
 When the LLM Is Offered a Plugin

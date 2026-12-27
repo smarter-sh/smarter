@@ -81,6 +81,7 @@ class TestApiCliV1Brokers(SmarterTestBase):
             deployable,
             sorted(
                 [
+                    SAMKinds.AUTH_TOKEN_V2.value,
                     SAMKinds.AUTH_TOKEN.value,
                     SAMKinds.CUSTOM_DOMAIN.value,
                     SAMKinds.LLM_CLIENT.value,
@@ -109,7 +110,7 @@ class TestApiCliV1Brokers(SmarterTestBase):
             sorted(
                 [
                     SAMKinds.API_CONNECTION.value,
-                    SAMKinds.AUTH_TOKEN.value,
+                    SAMKinds.AUTH_TOKEN_V2.value,
                     SAMKinds.CATALOG.value,
                     SAMKinds.CUSTOM_DOMAIN.value,
                     SAMKinds.DATABASE.value,

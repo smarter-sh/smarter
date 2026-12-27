@@ -16598,6 +16598,239 @@
         "title": "SAMApiPluginSpec",
         "type": "object"
       },
+      "SAMAuthToken": {
+        "description": "The manifest of an API key, with which a program calls Smarter as the user who owns the key.\n\n``smarter apply`` creates or changes the key that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing key. For example, the following key works only from the network of a company's web servers:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: AuthToken\n    metadata:\n      name: website_chat\n      description: The chat window of www.example.com\n      version: 1.0.0\n    spec:\n      config:\n        username: jdoe\n        isActive: true\n        allowedNetworks:\n          - 203.0.113.0/24\n\n**The token is not in the manifest**\n\nThe token is the secret that the program sends. Neither ``smarter apply`` nor ``smarter describe`` returns it, and\nSmarter can't show it later. To get a key whose token you can use, issue it in the web console, which displays the\ntoken once. You can then manage the key with a manifest of the same name.\n\n**Fields**\n\n- ``metadata``: the key's name, and what it is for.\n- ``spec``: the key's owner, whether it is active, and from where it may be used.\n- ``status``: when the key was created, changed and last used. It is read-only, and absent from a manifest that is\n  applied.",
+        "externalDocs": {
+          "description": "The documentation of AuthToken.",
+          "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html"
+        },
+        "properties": {
+          "apiVersion": {
+            "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+            "title": "Apiversion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "AuthToken",
+            "description": "kind[String]: Required. The kind of resource described by the manifest.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SAMAuthTokenMetadata",
+            "description": "AuthToken.metadata[obj]: Required, the AuthToken metadata."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/SAMAuthTokenSpec",
+            "description": "AuthToken.spec[obj]: Required, the AuthToken specification."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMAuthTokenStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "AuthToken.status[obj]: Optional, Read-only. Stateful status information about the AuthToken."
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "metadata",
+          "spec"
+        ],
+        "title": "SAMAuthToken",
+        "type": "object"
+      },
+      "SAMAuthTokenMetadata": {
+        "description": "The ``metadata`` of an API key's manifest: its name, and what the key is for.\n\nA good name says which program has the key, such as ``website_chat`` or ``nightly_backup``, because the token itself\ncan't be shown again. Together with the owner's username, the name identifies the key: applying a manifest with a\nname that the owner already uses changes that key, and applying one with a new name creates another.\n\n**Fields**\n\n- ``name``: in snake case.\n- ``description``: what the key is for.\n- ``version``: the author's own version of the manifest, e.g. ``1.0.0``.\n- ``tags`` and ``annotations``: for organizing keys, for example by team or client.",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
+            "examples": [
+              {
+                "acme.com/crm-account-id": "A-10042",
+                "smarter.sh/llmclient/use-case": "customer support"
+              }
+            ],
+            "title": "Annotations"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+            "title": "Description"
+          },
+          "name": {
+            "description": "The camelCase name of the manifest resource",
+            "title": "Name",
+            "type": "string"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+            "title": "Tags"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The semantic version of the manifest. Example: 0.1.0",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "version"
+        ],
+        "title": "SAMAuthTokenMetadata",
+        "type": "object"
+      },
+      "SAMAuthTokenSpec": {
+        "description": "The ``spec`` of an API key's manifest: how the author wants the key to be set up.\n\nIt has one section, ``config``, with the key's owner, whether the key is active, and the networks from which it may\nbe used. ``smarter apply`` changes the key to match it, and ``smarter describe`` returns the key's current settings\nin the same form.\n\nA key can't be shared, so its spec has no ``sharing`` field. Everyone who needs access to Smarter has a key of their\nown.",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/SAMAuthTokenSpecConfig",
+            "description": "AuthToken.spec.config[object]. The configuration for the AuthToken."
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "title": "SAMAuthTokenSpec",
+        "type": "object"
+      },
+      "SAMAuthTokenSpecConfig": {
+        "description": "The settings of an API key: who owns it, whether it works, and from which networks.\n\nThe key acts as its owner, with the owner's permissions. Users can manage their own keys, and an account's\nadministrator can also manage those of the account's other users.\n\n**Fields**\n\n- ``username``: the owner's Smarter username.\n- ``isActive``: whether requests with the key are accepted. The default is false, so a manifest that omits it\n  creates a key that doesn't work yet, or turns an existing one off. In an account for students, activating a key\n  deletes the student's other keys in that account.\n- ``allowedNetworks``: the networks from which the key may be used, such as ``203.0.113.0/24``. A single address is\n  accepted, and becomes a network of one address. If the list is empty or omitted, the key may be used from\n  anywhere.",
+        "properties": {
+          "allowedNetworks": {
+            "description": "AuthToken.spec.configuration.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.",
+            "examples": [
+              [
+                "203.0.113.0/24",
+                "2001:db8::/32"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowednetworks",
+            "type": "array"
+          },
+          "isActive": {
+            "default": false,
+            "description": "AuthToken.spec.configuration.isActive[bool]. Required. Whether the AuthToken is activated.",
+            "title": "Isactive",
+            "type": "boolean"
+          },
+          "username": {
+            "description": "AuthToken.spec.configuration.username[str]. The Smarter username to which this AuthToken is attached.",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "title": "SAMAuthTokenSpecConfig",
+        "type": "object"
+      },
+      "SAMAuthTokenStatus": {
+        "description": "What Smarter reports about an API key: when it was created, changed and last used.\n\n``smarter describe`` returns it in the manifest of the key. It is read-only: a status in a manifest that is applied\nis ignored.\n\n**Fields**\n\n- ``lastUsedAt``: when the key last authenticated a request, to within a minute, or null if it never did. A key that\n  wasn't used for months can probably be deleted.\n- ``recordLocator``: identifies the key in Smarter's reports, budgets and journal. It contains the key's public id,\n  not its token.\n- ``created`` and ``modified``: when the key was created, and when it last changed.\n- ``dependencies``: the LLMClients that list the key, which must be changed or deleted before the key can be.",
+        "properties": {
+          "created": {
+            "description": "The date in which this resource was created. Read only.",
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "dependencies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SAMDependency"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+            "title": "Dependencies"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "AuthToken.status.modified: The date in which this AuthToken was most recently used for authentication. Read only.",
+            "title": "Lastusedat"
+          },
+          "modified": {
+            "description": "The date in which this resource was most recently changed. Read only.",
+            "format": "date-time",
+            "title": "Modified",
+            "type": "string"
+          },
+          "recordLocator": {
+            "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+            "title": "Recordlocator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordLocator",
+          "created",
+          "modified"
+        ],
+        "title": "SAMAuthTokenStatus",
+        "type": "object"
+      },
       "SAMBudget": {
         "description": "The manifest of a budget: how much may be spent, over what time, and by whom.\n\nA budget might be an allowance of $10 a month for each student of a course, a limit of $10,000 for a client's\nproject, or a rate limit of 50,000 tokens an hour for an application. It is a policy, not a pot of money: each\nperson or resource to which it applies has the whole limit to itself.\n\n``smarter apply`` creates or changes the budget that a manifest describes, which only a superuser may do. ``smarter\ndescribe`` returns its manifest, with what has been spent so far. For example:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: Budget\n    metadata:\n      name: biology_101_allowance\n      description: Each student may spend $10 a month.\n      version: 1.0.0\n    spec:\n      config:\n        unit: cost\n        period: month\n        periodicLimit: 10.00\n        action: block\n      resources:\n        - kind: User\n          name: student1\n\n**Fields**\n\n- ``metadata``: the budget's name, which is unique on the platform, and what the budget is for.\n- ``spec``: the limits, in ``config``, and the people and resources to which they apply, in ``resources``.\n- ``status``: what each of the resources has spent, and whether the budget blocks it now. It is read-only, and\n  ignored in a manifest that is applied.\n\nA user who isn't a superuser can describe only a budget that applies to them, or to something whose budgets they may\nsee.",
         "externalDocs": {
@@ -16864,16 +17097,18 @@
                 "enum": [
                   "Account",
                   "User",
+                  "AuthToken",
                   "SmarterAuthToken",
                   "ApiConnection",
                   "SqlConnection",
-                  "Plugin",
+                  "StaticPlugin",
                   "ApiPlugin",
                   "SkillPlugin",
                   "SqlPlugin",
                   "WebsearchPlugin",
                   "ImageSearchPlugin",
                   "FileLibraryPlugin",
+                  "Plugin",
                   "LLMClient",
                   "LLMHost",
                   "LLMHostCompute",
@@ -16881,8 +17116,7 @@
                   "Orchestrator",
                   "Provider",
                   "Proxy",
-                  "Vectorsearch",
-                  "StaticPlugin"
+                  "Vectorsearch"
                 ],
                 "type": "string"
               },
@@ -20849,6 +21083,7 @@
                   "ApiConnection",
                   "ApiPlugin",
                   "SmarterAuthToken",
+                  "AuthToken",
                   "Budget",
                   "Catalog",
                   "CustomDomain",
@@ -20872,6 +21107,7 @@
                   "SqlConnection",
                   "SqlPlugin",
                   "Plugin",
+                  "StaticPlugin",
                   "User",
                   "Vectorsearch",
                   "Vectorstore",
@@ -20986,6 +21222,7 @@
                   "ApiConnection",
                   "ApiPlugin",
                   "SmarterAuthToken",
+                  "AuthToken",
                   "Budget",
                   "Catalog",
                   "CustomDomain",
@@ -21009,6 +21246,7 @@
                   "SqlConnection",
                   "SqlPlugin",
                   "Plugin",
+                  "StaticPlugin",
                   "User",
                   "Vectorsearch",
                   "Vectorstore",
@@ -21224,6 +21462,7 @@
           "Account",
           "ApiConnection",
           "ApiPlugin",
+          "AuthToken",
           "Budget",
           "Catalog",
           "CustomDomain",
@@ -21247,6 +21486,7 @@
           "SmarterAuthToken",
           "SqlConnection",
           "SqlPlugin",
+          "StaticPlugin",
           "User",
           "Vectorsearch",
           "Vectorstore",
@@ -25472,6 +25712,7 @@
             "Account": "#/components/schemas/SAMAccount",
             "ApiConnection": "#/components/schemas/SAMApiConnection",
             "ApiPlugin": "#/components/schemas/SAMApiPlugin",
+            "AuthToken": "#/components/schemas/SAMAuthToken",
             "Budget": "#/components/schemas/SAMBudget",
             "Catalog": "#/components/schemas/SAMCatalog",
             "CustomDomain": "#/components/schemas/SAMCustomDomain",
@@ -25486,7 +25727,7 @@
             "LLMHostCompute": "#/components/schemas/SAMLLMHostCompute",
             "MCPClient": "#/components/schemas/SAMMCPClient",
             "Orchestrator": "#/components/schemas/SAMOrchestrator",
-            "Plugin": "#/components/schemas/SAMStaticPlugin",
+            "Plugin": "#/components/schemas/SAMPlugin",
             "Prompt": "#/components/schemas/SAMPrompt",
             "Provider": "#/components/schemas/SAMProvider",
             "Proxy": "#/components/schemas/SAMProxy",
@@ -25495,6 +25736,7 @@
             "SmarterAuthToken": "#/components/schemas/SAMSmarterAuthToken",
             "SqlConnection": "#/components/schemas/SAMSqlConnection",
             "SqlPlugin": "#/components/schemas/SAMSqlPlugin",
+            "StaticPlugin": "#/components/schemas/SAMStaticPlugin",
             "User": "#/components/schemas/SAMUser",
             "Vectorsearch": "#/components/schemas/SAMVectorsearch",
             "Vectorstore": "#/components/schemas/SAMVectorstore",
@@ -25511,6 +25753,9 @@
           },
           {
             "$ref": "#/components/schemas/SAMApiPlugin"
+          },
+          {
+            "$ref": "#/components/schemas/SAMAuthToken"
           },
           {
             "$ref": "#/components/schemas/SAMBudget"
@@ -25555,7 +25800,7 @@
             "$ref": "#/components/schemas/SAMOrchestrator"
           },
           {
-            "$ref": "#/components/schemas/SAMStaticPlugin"
+            "$ref": "#/components/schemas/SAMPlugin"
           },
           {
             "$ref": "#/components/schemas/SAMPrompt"
@@ -25580,6 +25825,9 @@
           },
           {
             "$ref": "#/components/schemas/SAMSqlPlugin"
+          },
+          {
+            "$ref": "#/components/schemas/SAMStaticPlugin"
           },
           {
             "$ref": "#/components/schemas/SAMUser"
@@ -25897,6 +26145,55 @@
         "title": "SAMOrchestratorStatus",
         "type": "object"
       },
+      "SAMPlugin": {
+        "deprecated": true,
+        "description": "The manifest of a static plugin, under the former name of its kind, ``Plugin``.\n\n.. deprecated:: 1.15.0\n    Deprecated on 2027-01-01. Maintenance of this kind stops on that date, and it is planned to be removed on\n    2028-01-01. Use the kind ``StaticPlugin`` instead.\n\nThe two kinds have the same fields and declare the same resource. To migrate a manifest, change its ``kind`` to\n``StaticPlugin``.",
+        "externalDocs": {
+          "description": "The documentation of Plugin.",
+          "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/static.html"
+        },
+        "properties": {
+          "apiVersion": {
+            "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+            "title": "Apiversion",
+            "type": "string"
+          },
+          "kind": {
+            "const": "Plugin",
+            "description": "kind[String]: Required. The kind of resource described by the manifest.",
+            "title": "Kind",
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/SAMPluginCommonMetadata",
+            "description": "Plugin.metadata[obj]: Required, the Plugin metadata."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/SAMPluginStaticSpec",
+            "description": "StaticPlugin.spec[obj]: Required, the StaticPlugin specification."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SAMPluginCommonStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin."
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "metadata",
+          "spec"
+        ],
+        "title": "SAMPlugin",
+        "type": "object"
+      },
       "SAMPluginCommonMetadata": {
         "description": "Smarter API Plugin Manifest - common Metadata class.",
         "properties": {
@@ -26112,11 +26409,11 @@
         "type": "object"
       },
       "SAMPluginStaticSpec": {
-        "description": "Smarter API Plugin Manifest Plugin.spec.",
+        "description": "Smarter API StaticPlugin Manifest StaticPlugin.spec.",
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SAMPluginStaticSpecData",
-            "description": "Plugin.spec.data[obj]: the json data returned by the Plugin. This should be one of the following kinds: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']"
+            "description": "StaticPlugin.spec.data[obj]: the json data returned by the StaticPlugin. This should be one of the following kinds: ['static', 'api', 'skill', 'sql', 'websearch', 'imagesearch', 'filelibrary']"
           },
           "prompt": {
             "$ref": "#/components/schemas/SAMPluginCommonSpecPrompt",
@@ -26153,11 +26450,11 @@
         "type": "object"
       },
       "SAMPluginStaticSpecData": {
-        "description": "Smarter API Plugin Manifest Plugin.spec.data.",
+        "description": "Smarter API StaticPlugin Manifest StaticPlugin.spec.data.",
         "properties": {
           "staticData": {
             "additionalProperties": true,
-            "description": "Plugin.spec.data.staticData[obj]: Required. The static data returned by the Plugin when the class is 'static'. LLM's are adept at understanding the context of json data structures. Try to provide granular and specific data elements.",
+            "description": "StaticPlugin.spec.data.staticData[obj]: Required. The static data returned by the StaticPlugin when the class is 'static'. LLM's are adept at understanding the context of json data structures. Try to provide granular and specific data elements.",
             "title": "Staticdata",
             "type": "object"
           }
@@ -27609,7 +27906,8 @@
         "type": "object"
       },
       "SAMSmarterAuthToken": {
-        "description": "The manifest of an API key, with which a program calls Smarter as the user who owns the key.\n\n``smarter apply`` creates or changes the key that a manifest describes, and ``smarter describe`` returns the\nmanifest of an existing key. For example, the following key works only from the network of a company's web servers:\n\n.. code-block:: yaml\n\n    apiVersion: smarter.sh/v1\n    kind: SmarterAuthToken\n    metadata:\n      name: website_chat\n      description: The chat window of www.example.com\n      version: 1.0.0\n    spec:\n      config:\n        username: jdoe\n        isActive: true\n        allowedNetworks:\n          - 203.0.113.0/24\n\n**The token is not in the manifest**\n\nThe token is the secret that the program sends. Neither ``smarter apply`` nor ``smarter describe`` returns it, and\nSmarter can't show it later. To get a key whose token you can use, issue it in the web console, which displays the\ntoken once. You can then manage the key with a manifest of the same name.\n\n**Fields**\n\n- ``metadata``: the key's name, and what it is for.\n- ``spec``: the key's owner, whether it is active, and from where it may be used.\n- ``status``: when the key was created, changed and last used. It is read-only, and absent from a manifest that is\n  applied.",
+        "deprecated": true,
+        "description": "The manifest of an API key, under the former name of its kind, ``SmarterAuthToken``.\n\n.. deprecated:: 1.15.0\n    Deprecated on 2027-01-01. Maintenance of this kind stops on that date, and it is planned to be removed on\n    2028-01-01. Use the kind ``AuthToken`` instead.\n\nThe two kinds have the same fields and declare the same resource. To migrate a manifest, change its ``kind`` to\n``AuthToken``. The API keys themselves don't change.",
         "externalDocs": {
           "description": "The documentation of SmarterAuthToken.",
           "url": "https://docs.smarter.sh/smarter-resources/smarter-authtoken.html"
@@ -27627,24 +27925,24 @@
             "type": "string"
           },
           "metadata": {
-            "$ref": "#/components/schemas/SAMSmarterAuthTokenMetadata",
-            "description": "SmarterAuthToken.metadata[obj]: Required, the SmarterAuthToken metadata."
+            "$ref": "#/components/schemas/SAMAuthTokenMetadata",
+            "description": "AuthToken.metadata[obj]: Required, the AuthToken metadata."
           },
           "spec": {
-            "$ref": "#/components/schemas/SAMSmarterAuthTokenSpec",
-            "description": "SmarterAuthToken.spec[obj]: Required, the SmarterAuthToken specification."
+            "$ref": "#/components/schemas/SAMAuthTokenSpec",
+            "description": "AuthToken.spec[obj]: Required, the AuthToken specification."
           },
           "status": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SAMSmarterAuthTokenStatus"
+                "$ref": "#/components/schemas/SAMAuthTokenStatus"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "SmarterAuthToken.status[obj]: Optional, Read-only. Stateful status information about the SmarterAuthToken."
+            "description": "AuthToken.status[obj]: Optional, Read-only. Stateful status information about the AuthToken."
           }
         },
         "required": [
@@ -27654,191 +27952,6 @@
           "spec"
         ],
         "title": "SAMSmarterAuthToken",
-        "type": "object"
-      },
-      "SAMSmarterAuthTokenMetadata": {
-        "description": "The ``metadata`` of an API key's manifest: its name, and what the key is for.\n\nA good name says which program has the key, such as ``website_chat`` or ``nightly_backup``, because the token itself\ncan't be shown again. Together with the owner's username, the name identifies the key: applying a manifest with a\nname that the owner already uses changes that key, and applying one with a new name creates another.\n\n**Fields**\n\n- ``name``: in snake case.\n- ``description``: what the key is for.\n- ``version``: the author's own version of the manifest, e.g. ``1.0.0``.\n- ``tags`` and ``annotations``: for organizing keys, for example by team or client.",
-        "properties": {
-          "annotations": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Annotations, as in Kubernetes: a map of keys to string values that clients and integrations attach to a resource for their own purposes, e.g. to associate it with a resource in another system. A key is an optional DNS-subdomain prefix that names its owner, then a slash and a name of one or more slash-separated segments, e.g. 'acme.com/crm-account-id'. The prefix 'smarter.sh' and its subdomains are reserved for the Smarter Project. Values are strings: unquoted YAML scalars such as true, 42 or dates are converted to strings, and structured data belongs in a JSON string. All annotations together are limited to 256 KiB. The list of one-key maps of older manifests, e.g. [{'acme.com/crm-account-id': 'A-10042'}], is also accepted.",
-            "examples": [
-              {
-                "acme.com/crm-account-id": "A-10042",
-                "smarter.sh/llmclient/use-case": "customer support"
-              }
-            ],
-            "title": "Annotations"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The description for this resource. Be brief. Keep it under 255 characters.",
-            "title": "Description"
-          },
-          "name": {
-            "description": "The camelCase name of the manifest resource",
-            "title": "Name",
-            "type": "string"
-          },
-          "tags": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
-            "title": "Tags"
-          },
-          "version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The semantic version of the manifest. Example: 0.1.0",
-            "title": "Version"
-          }
-        },
-        "required": [
-          "name",
-          "description",
-          "version"
-        ],
-        "title": "SAMSmarterAuthTokenMetadata",
-        "type": "object"
-      },
-      "SAMSmarterAuthTokenSpec": {
-        "description": "The ``spec`` of an API key's manifest: how the author wants the key to be set up.\n\nIt has one section, ``config``, with the key's owner, whether the key is active, and the networks from which it may\nbe used. ``smarter apply`` changes the key to match it, and ``smarter describe`` returns the key's current settings\nin the same form.\n\nA key can't be shared, so its spec has no ``sharing`` field. Everyone who needs access to Smarter has a key of their\nown.",
-        "properties": {
-          "config": {
-            "$ref": "#/components/schemas/SAMSmarterAuthTokenSpecConfig",
-            "description": "SmarterAuthToken.spec.config[object]. The configuration for the SmarterAuthToken."
-          }
-        },
-        "required": [
-          "config"
-        ],
-        "title": "SAMSmarterAuthTokenSpec",
-        "type": "object"
-      },
-      "SAMSmarterAuthTokenSpecConfig": {
-        "description": "The settings of an API key: who owns it, whether it works, and from which networks.\n\nThe key acts as its owner, with the owner's permissions. Users can manage their own keys, and an account's\nadministrator can also manage those of the account's other users.\n\n**Fields**\n\n- ``username``: the owner's Smarter username.\n- ``isActive``: whether requests with the key are accepted. The default is false, so a manifest that omits it\n  creates a key that doesn't work yet, or turns an existing one off. In an account for students, activating a key\n  deletes the student's other keys in that account.\n- ``allowedNetworks``: the networks from which the key may be used, such as ``203.0.113.0/24``. A single address is\n  accepted, and becomes a network of one address. If the list is empty or omitted, the key may be used from\n  anywhere.",
-        "properties": {
-          "allowedNetworks": {
-            "description": "SmarterAuthToken.spec.configuration.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as 203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address is refused with 403. Empty for anywhere.",
-            "examples": [
-              [
-                "203.0.113.0/24",
-                "2001:db8::/32"
-              ]
-            ],
-            "items": {
-              "type": "string"
-            },
-            "title": "Allowednetworks",
-            "type": "array"
-          },
-          "isActive": {
-            "default": false,
-            "description": "SmarterAuthToken.spec.configuration.isActive[bool]. Required. Whether the SmarterAuthToken is activated.",
-            "title": "Isactive",
-            "type": "boolean"
-          },
-          "username": {
-            "description": "SmarterAuthToken.spec.configuration.username[str]. The Smarter username to which this SmarterAuthToken is attached.",
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username"
-        ],
-        "title": "SAMSmarterAuthTokenSpecConfig",
-        "type": "object"
-      },
-      "SAMSmarterAuthTokenStatus": {
-        "description": "What Smarter reports about an API key: when it was created, changed and last used.\n\n``smarter describe`` returns it in the manifest of the key. It is read-only: a status in a manifest that is applied\nis ignored.\n\n**Fields**\n\n- ``lastUsedAt``: when the key last authenticated a request, to within a minute, or null if it never did. A key that\n  wasn't used for months can probably be deleted.\n- ``recordLocator``: identifies the key in Smarter's reports, budgets and journal. It contains the key's public id,\n  not its token.\n- ``created`` and ``modified``: when the key was created, and when it last changed.\n- ``dependencies``: the LLMClients that list the key, which must be changed or deleted before the key can be.",
-        "properties": {
-          "created": {
-            "description": "The date in which this resource was created. Read only.",
-            "format": "date-time",
-            "title": "Created",
-            "type": "string"
-          },
-          "dependencies": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/SAMDependency"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
-            "title": "Dependencies"
-          },
-          "lastUsedAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "SmarterAuthToken.status.modified: The date in which this SmarterAuthToken was most recently used for authentication. Read only.",
-            "title": "Lastusedat"
-          },
-          "modified": {
-            "description": "The date in which this resource was most recently changed. Read only.",
-            "format": "date-time",
-            "title": "Modified",
-            "type": "string"
-          },
-          "recordLocator": {
-            "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
-            "title": "Recordlocator",
-            "type": "string"
-          }
-        },
-        "required": [
-          "recordLocator",
-          "created",
-          "modified"
-        ],
-        "title": "SAMSmarterAuthTokenStatus",
         "type": "object"
       },
       "SAMSqlConnection": {
@@ -28016,9 +28129,9 @@
         "type": "object"
       },
       "SAMStaticPlugin": {
-        "description": "Smarter API Manifest - Plugin.",
+        "description": "Smarter API Manifest - StaticPlugin.",
         "externalDocs": {
-          "description": "The documentation of Plugin.",
+          "description": "The documentation of StaticPlugin.",
           "url": "https://docs.smarter.sh/smarter-resources/llmtool/plugin/static.html"
         },
         "properties": {
@@ -28028,7 +28141,7 @@
             "type": "string"
           },
           "kind": {
-            "const": "Plugin",
+            "const": "StaticPlugin",
             "description": "kind[String]: Required. The kind of resource described by the manifest.",
             "title": "Kind",
             "type": "string"
@@ -28039,7 +28152,7 @@
           },
           "spec": {
             "$ref": "#/components/schemas/SAMPluginStaticSpec",
-            "description": "Plugin.spec[obj]: Required, the Plugin specification."
+            "description": "StaticPlugin.spec[obj]: Required, the StaticPlugin specification."
           },
           "status": {
             "anyOf": [

@@ -7,7 +7,7 @@ record will there be that it happened? The core apps answer those questions once
 
 .. image:: /_static/landing/core.svg
    :alt: An LLMClient, a Guardrail, a Proxy and any new kind of resource all stand on the core, which answers five
-         questions for each of them: who is asking (User, SmarterAuthToken), what may they do (Account), what may it
+         questions for each of them: who is asking (User, AuthToken), what may they do (Account), what may it
          spend (Budget), which credential does it need (Secret), and what record is left (Journal).
    :width: 100%
    :class: img-bottom-margin

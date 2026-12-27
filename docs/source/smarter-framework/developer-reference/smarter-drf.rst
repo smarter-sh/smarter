@@ -4,7 +4,7 @@ Django Rest Framework
 The ``drf`` app, :mod:`smarter.apps.core.drf`, holds Smarter's API keys and its additions to the
 `Django REST framework <https://www.django-rest-framework.org/>`_ (DRF), on which the platform's REST api is built.
 
-- **API keys**: the ``SmarterAuthToken`` resource, its manifest, the pages and the api that manage it, and the
+- **API keys**: the ``AuthToken`` resource, its manifest, the pages and the api that manage it, and the
   authentication of a request by its key. Smarter stores only a key's digest, so the key itself is shown once, when it
   is created. See :doc:`smarter-drf/token-authentication` and :doc:`smarter-drf/api-key-manager`.
 - **Request handling**: middleware, parsers, serializers, throttling and base classes for views.

@@ -73,6 +73,7 @@ MODELS: dict[SAMKinds, type[models.Model]] = {
     SAMKinds.SQL_CONNECTION: SqlConnection,
     SAMKinds.DATABASE: Database,
     SAMKinds.FILE_STORE: FileStore,
+    SAMKinds.AUTH_TOKEN_V2: SmarterAuthToken,
     SAMKinds.AUTH_TOKEN: SmarterAuthToken,
     SAMKinds.SECRET: Secret,
     SAMKinds.GUARDRAIL: Guardrail,
@@ -327,7 +328,7 @@ class TestReferences(TestAccountMixin):
             values["is_active"] = True
         elif kind == SAMKinds.DATABASE:
             values["connection"] = self.create(SAMKinds.SQL_CONNECTION)
-        elif kind == SAMKinds.AUTH_TOKEN:
+        elif model is SmarterAuthToken:
             values["user"] = self.admin_user
             values["digest"] = f"{self.hash_suffix}{self.counter}"
         elif kind == SAMKinds.PROXY and "provider" not in fields:
@@ -447,7 +448,7 @@ class TestReferences(TestAccountMixin):
             (SAMKinds.IMAGE_SEARCH_PLUGIN, "imageSearchData.apiKey", SAMKinds.SECRET),
             (SAMKinds.LLM_HOST, "model.tokenSecret", SAMKinds.SECRET),
             (SAMKinds.MCP_CLIENT, "config.oauth.clientSecret", SAMKinds.SECRET),
-            (SAMKinds.CATALOG, "source.plugin", SAMKinds.STATIC_PLUGIN),
+            (SAMKinds.CATALOG, "source.plugin", SAMKinds.STATIC_PLUGIN_V2),
             (SAMKinds.CATALOG, "source.mcpClient", SAMKinds.MCP_CLIENT),
         )
         for kind, path, target_kind in cases:

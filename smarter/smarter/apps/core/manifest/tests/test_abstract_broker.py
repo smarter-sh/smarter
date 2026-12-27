@@ -324,6 +324,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
             SAMKinds.PROVIDER.value: Provider(),
             SAMKinds.PROXY.value: Proxy(),
             SAMKinds.SECRET.value: Secret(),
+            SAMKinds.AUTH_TOKEN_V2.value: SmarterAuthToken(),
             SAMKinds.AUTH_TOKEN.value: SmarterAuthToken(),
             SAMKinds.SQL_CONNECTION.value: SqlConnection(),
             SAMKinds.USER.value: User(),

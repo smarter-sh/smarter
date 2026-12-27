@@ -41,6 +41,7 @@ PluginDataType = (
 PLUGIN_DATA_MAP: dict[str, PluginDataType] = {
     SAMKinds.API_PLUGIN.value: PluginDataApi,
     SAMKinds.SQL_PLUGIN.value: PluginDataSql,
+    SAMKinds.STATIC_PLUGIN_V2.value: PluginDataStatic,
     SAMKinds.STATIC_PLUGIN.value: PluginDataStatic,
     SAMKinds.SKILL_PLUGIN.value: PluginDataSkill,
     SAMKinds.WEBSEARCH_PLUGIN.value: PluginDataWebsearch,
