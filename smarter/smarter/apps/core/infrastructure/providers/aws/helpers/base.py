@@ -277,7 +277,9 @@ class AWSBase(SmarterHelperMixin):
             self._identity = None
 
         if self._identity:
-            msg = f"{SmarterFormattedText.text('successfully fetched AWS IAM identity.', SmarterFormattedText.BRIGHT_GREEN)}: {self._identity}"
+            # the identity has the id of the AWS account, so it is not logged. handle_infrastructure_authenticated()
+            # logs the last four digits of the id, which are enough to distinguish accounts.
+            msg = SmarterFormattedText.text("successfully fetched AWS IAM identity.", SmarterFormattedText.BRIGHT_GREEN)
             logger.debug(msg)
         else:
             msg = f"{SmarterFormattedText.text('could not fetch AWS IAM identity.', SmarterFormattedText.DARK_RED)}"

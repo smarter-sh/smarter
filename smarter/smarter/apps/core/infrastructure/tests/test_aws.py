@@ -803,6 +803,17 @@ class TestAWSBase(AWSTestBase):
         self.session.return_value.client.return_value.get_caller_identity.side_effect = RuntimeError("no")
         self.assertEqual(base.identity, IDENTITY)
 
+    def test_identity_is_not_logged(self):
+        """The log says that the identity was fetched, without the id of the AWS account or the user's ARN."""
+        base = self.base(aws_profile="smarter")
+        self.session.return_value.client.return_value.get_caller_identity.return_value = IDENTITY
+        with patch(f"{HELPERS}.base.logger") as logger:
+            self.assertEqual(base.identity, IDENTITY)
+        logged = str(logger.mock_calls)
+        self.assertIn("successfully fetched AWS IAM identity", logged)
+        self.assertNotIn(IDENTITY["Account"], logged)
+        self.assertNotIn(IDENTITY["UserId"], logged)
+
     def test_identity_error(self):
         base = self.base(aws_profile="smarter")
         self.session.return_value.client.return_value.get_caller_identity.side_effect = RuntimeError("expired")
