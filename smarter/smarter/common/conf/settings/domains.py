@@ -6,11 +6,13 @@ An operator configures only a few values, such as the root domain, and this modu
 that they are consistent throughout the platform, its cloud resources and its documentation. With the root domain
 ``example.com`` and the default subdomain ``platform``, they are:
 
-==================  ======================================  ========================== Purpose             ``alpha``
-``prod`` ==================  ======================================  ========================== Web console
-``alpha.platform.example.com``          ``platform.example.com`` Api and LLMClients  ``alpha.api.platform.example.com``
-``api.platform.example.com`` CDN                 ``cdn.alpha.platform.example.com``      ``cdn.platform.example.com``
-==================  ======================================  ==========================
+==================  ==================================  ============================
+Purpose             ``alpha``                           ``prod``
+==================  ==================================  ============================
+Web console         ``alpha.platform.example.com``      ``platform.example.com``
+Api and LLMClients  ``alpha.api.platform.example.com``  ``api.platform.example.com``
+CDN                 ``cdn.alpha.platform.example.com``  ``cdn.platform.example.com``
+==================  ==================================  ============================
 
 A property whose name begins with ``environment_`` refers to the current environment, and one that begins with ``root_``
 refers to production, regardless of the current environment. In the local environment, the web console is located at
