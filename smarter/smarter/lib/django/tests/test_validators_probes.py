@@ -251,3 +251,25 @@ class TestSmarterValidatorBranches(SmarterTestBase):
         with patch.object(SmarterValidator, "trailing_slash", return_value=None):
             with self.assertRaises(SmarterValueError):
                 SmarterValidator.urlify("example.com")
+
+    def test_secrets_and_personal_data_are_not_logged(self):
+        """The validators of session keys, headers, JSON, email addresses and urls never log the value or raise it."""
+        secret = "sekret-value"
+        invalid_values = {
+            "session_key": secret,
+            "http_request_header_value": f"{secret}\x00{secret}",
+            "json": f"{{{secret}",
+            "email": secret,
+        }
+        with patch.object(validators_module, "logger") as mock_logger:
+            for name, value in invalid_values.items():
+                validate = getattr(SmarterValidator, f"validate_{name}")
+                with self.subTest(name=name), self.assertRaises(SmarterValueError) as context:
+                    validate(value)
+                self.assertNotIn(secret, str(context.exception))
+                is_valid = getattr(SmarterValidator, f"is_valid_{name}")
+                self.assertFalse(is_valid(value))
+            SmarterValidator.is_valid_url(f"https://example.com/?token={secret}")
+            SmarterValidator.base_url(f"https://example.com/?token={secret}")
+            logged = str(mock_logger.debug.call_args_list)
+        self.assertNotIn(secret, logged)

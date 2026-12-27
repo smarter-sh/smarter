@@ -1,10 +1,8 @@
 # pylint: disable=C0413,C0302
 """
-Internal validation features.
+Validation of strings such as urls, hostnames, identifiers and names.
 
-This module contains functions for validating various data types.
-Before adding anything to this module, please first check if there is a built-in Python function
-or a Django utility that can do the validation.
+Before you add a validator, check whether Python, Django or the ``validators`` package already provides it.
 """
 
 import re
@@ -38,10 +36,10 @@ if apps.ready:
 # pylint: disable=W0613
 def should_log(level: int) -> bool:
     """
-    Check if logging should be done based on the waffle switch.
+    Return whether the validators log their calls.
 
-    :param level: The log level of the message. It is ignored: the switch turns every level on or off.
-    :returns: True if the ``VALIDATOR_LOGGING`` waffle switch was active when this module was imported.
+    :param level: The log level of the message, which is ignored.
+    :returns: Whether the ``VALIDATOR_LOGGING`` Waffle switch was active when the module was imported.
     """
     return validator_logging_is_active
 
@@ -52,92 +50,90 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 # pylint: disable=R0904
 class SmarterValidator:
     """
-    Class for validating various data types.
+    Static methods that validate strings.
 
-    Before adding anything to this class, please
-    first check if there is a built-in Python function or a Django utility that can do the validation.
-
-    .. todo::
-
-        add ``import validators`` and study this library to see what can be removed and/or refactored here
-        see https://python-validators.github.io/validators/
+    For most formats, there is a pair of methods: ``validate_<format>()`` raises a
+    :class:`~smarter.common.exceptions.SmarterValueError` for an invalid value, and ``is_valid_<format>()`` returns
+    False.
     """
 
     LOCAL_HOSTS = LOCAL_HOSTS
-    """The local hosts, :data:`smarter.common.conf.const.LOCAL_HOSTS`, used for validation purposes."""
+    """The hosts of local development environments, from :data:`smarter.common.conf.const.LOCAL_HOSTS`."""
 
     LOCAL_URLS = [f"http://{host}" for host in LOCAL_HOSTS] + [f"https://{host}" for host in LOCAL_HOSTS]
-    """List of local URLs used for validation purposes."""
+    """The http and https urls of the :attr:`LOCAL_HOSTS`."""
 
     VALID_ALPHNUMERIC_NO_SPACES_PATTERN = r"^[a-zA-Z0-9]+$"
-    """Pattern for validating alphanumeric strings with no spaces."""
+    """One or more letters or digits."""
 
     VALID_ACCOUNT_NUMBER_PATTERN = r"^\d{4}-\d{4}-\d{4}$"
-    """Pattern for validating Smarter account numbers."""
+    """A Smarter account number, e.g. ``1234-5678-9012``."""
 
     VALID_LLM_CLIENT_SLUG_PATTERN = r"^[a-zA-Z0-9-]+$"
-    """Pattern for validating llmclient slugs (alphanumeric and hyphens)."""
+    """The slug of an LLMClient: letters, digits and hyphens."""
 
     VALID_PORT_PATTERN = r"^[0-9]{1,5}$"
-    """Pattern for validating port numbers."""
+    """A number with one to five digits."""
 
     VALID_URL_PATTERN = r"^(http|https)://[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}(:[0-9]{1,5})?$"
-    """Pattern for validating URLs."""
+    """An http or https url without a path, whose top-level domain has two to six letters."""
 
     VALID_HOSTNAME_PATTERN = r"^(?!-)[A-Za-z0-9_-]{1,63}(?<!-)$"
-    """Pattern for validating hostnames."""
+    """One label of a hostname, which may contain underscores."""
 
     VALID_UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-    """Pattern for validating UUIDs."""
+    """A UUID in lower case."""
 
     VALID_SESSION_KEY = r"^[a-fA-F0-9]{64}$"
-    """Pattern for validating Smarter session keys."""
+    """A Smarter session key: 64 hexadecimal digits."""
 
     VALID_SEMANTIC_VERSION = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$"
-    """Pattern for validating semantic version strings."""
+    """A semantic version (https://semver.org), e.g. ``1.2.3`` or ``1.2.3-alpha.1``."""
 
     VALID_URL_FRIENDLY_STRING = r"^[a-zA-Z0-9._/-]+$"
-    """Pattern for validating URL slugs (alphanumeric, hyphens, underscores)."""
+    """Letters, digits, periods, underscores, slashes and hyphens."""
 
     VALID_CLEAN_STRING = r"^(?!-)[A-Za-z0-9_-]{1,63}(?<!-)(\.[A-Za-z0-9_-]{1,63})*$"
-    """Pattern for validating clean strings."""
+    """Labels of letters, digits, underscores and hyphens, separated by periods."""
 
     VALID_CLEAN_STRING_WITH_SPACES = r"^[\w\-\.~:\/\?#\[\]@!$&'()*+,;= %]+$"
-    """Pattern for validating clean strings that may include spaces."""
+    """Characters that are valid in a url, and spaces."""
 
     VALID_EMAIL_PATTERN = r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
-    """Pattern for validating email addresses."""
+    """An email address."""
 
     VALID_URL_ENDPOINT = r"^/[a-zA-Z0-9/_\-\{\}]+/$"  # NOTE: this allows placeholders like {id} in the url
-    """Pattern for validating URL endpoints."""
+    """A url path with a leading and a trailing slash, which may contain placeholders such as ``{id}``."""
 
     VALID_CAMEL_CASE = r"^[a-zA-Z0-9]+(?:[A-Z][a-z0-9]+)*$"
-    """Pattern for validating camel case strings."""
+    """A camel case string.
+
+    The pattern also matches an uppercase first letter.
+    """
 
     VALID_SNAKE_CASE = r"^[a-z0-9]+(?:_[a-z0-9]+)*$"
-    """Pattern for validating snake case strings."""
+    """A snake case string."""
 
     VALID_PASCAL_CASE = r"^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)*$"
-    """Pattern for validating pascal case strings."""
+    """A Pascal case string."""
 
     SMARTER_ACCOUNT_NUMBER_REGEX = r"\b\d{4}-\d{4}-\d{4}\b"
-    """Regex for matching Smarter account numbers in text."""
+    """A Smarter account number within a longer text."""
 
     @staticmethod
     def validate_camel_case(value: str) -> str:
         """
-        Validate camel case format.
+        Validate a camel case string.
 
-        Checks if the provided string is in camel case format.
+        .. code-block:: python
 
-        :param value: The string to validate.
-        :raises SmarterValueError: If the value is not in camel case format.
-        :returns: The validated camel case string.
-
-        Example::
-
-            SmarterValidator.validate_camel_case("myCamelCase")  # returns "myCamelCase"
+            SmarterValidator.validate_camel_case("myCamelCase")  # "myCamelCase"
             SmarterValidator.validate_camel_case("NotCamelCase")  # raises SmarterValueError
+
+        :param value: The string.
+        :returns: The string.
+        :raises SmarterValueError: If the string is empty, contains anything but letters, or begins with an uppercase
+            letter.
         """
         logger.debug("%s", value)
         if not re.match(SmarterValidator.VALID_CAMEL_CASE, value):
@@ -157,17 +153,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_camel_case(value: str) -> bool:
         """
-        Check if the value is valid camel case.
+        Return whether a string is in camel case.
 
-        Checks whether the provided string is in camel case format.
+        See :meth:`validate_camel_case`.
 
-        :param value: The string to check.
-        :returns: True if the value is valid camel case, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_camel_case("myCamelCase")  # returns True
-            SmarterValidator.is_valid_camel_case("NotCamelCase")  # returns False
+        :param value: The string.
+        :returns: True if it is valid.
         """
         logger.debug("%s", value)
         try:
@@ -180,18 +171,15 @@ class SmarterValidator:
     @staticmethod
     def validate_snake_case(value: str) -> None:
         """
-        Validate snake case format.
+        Validate a snake case string.
 
-        Checks if the provided string is in snake case format.
+        .. code-block:: python
 
-        :param value: The string to validate.
-        :raises SmarterValueError: If the value is not in snake case format.
-        :returns: None if the value is valid.
+            SmarterValidator.validate_snake_case("my_snake_case")  # None
+            SmarterValidator.validate_snake_case("NotSnakeCase")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_snake_case("my_snake_case")  # returns None
-            SmarterValidator.validate_snake_case("NotSnakeCase")   # raises SmarterValueError
+        :param value: The string.
+        :raises SmarterValueError: If the string is empty or not in snake case.
         """
         logger.debug("%s", value)
         if not value:
@@ -203,21 +191,13 @@ class SmarterValidator:
     @staticmethod
     def is_valid_snake_case(value: str) -> bool:
         """
-        Check if the value is valid snake case.
+        Return whether a string is in snake case.
 
-        Checks whether the provided string is in snake case format.
+        Unlike the other methods, this one does not call its counterpart, because creating a ``SmarterValueError``
+        writes to the log, and callers use this method to find names that need to be converted.
 
-        :param value: The string to check.
-        :returns: True if the value is valid snake case, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_snake_case("my_snake_case")  # returns True
-            SmarterValidator.is_valid_snake_case("NotSnakeCase")   # returns False
-
-        It matches the pattern itself, rather than calling ``validate_snake_case()``, because
-        constructing a ``SmarterValueError`` logs an error, and a value that is not snake case
-        is an expected answer here, e.g. when the drf 0004 migration finds names to convert.
+        :param value: The string.
+        :returns: True if it is valid.
         """
         logger.debug("%s", value)
         valid = False
@@ -230,18 +210,16 @@ class SmarterValidator:
     @staticmethod
     def validate_pascal_case(value: str) -> str:
         """
-        Validate pascal case format.
+        Validate a Pascal case string that consists of a single word.
 
-        Checks if the provided string is in pascal case format.
+        .. code-block:: python
 
-        :param value: The string to validate.
-        :raises SmarterValueError: If the value is not in pascal case format.
-        :returns: The validated pascal case string.
+            SmarterValidator.validate_pascal_case("Pascal")  # "Pascal"
+            SmarterValidator.validate_pascal_case("MyPascalCase")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_pascal_case("MyPascalCase")  # returns "MyPascalCase"
-            SmarterValidator.validate_pascal_case("notPascalCase") # raises SmarterValueError
+        :param value: The string.
+        :returns: The string.
+        :raises SmarterValueError: If the string is anything but an uppercase letter followed by lowercase letters.
         """
         logger.debug("%s", value)
         if not re.match(SmarterValidator.VALID_PASCAL_CASE, value):
@@ -263,17 +241,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_pascal_case(value: str) -> bool:
         """
-        Check if the value is valid pascal case.
+        Return whether a string is a single word in Pascal case.
 
-        Checks whether the provided string is in pascal case format.
+        See :meth:`validate_pascal_case`.
 
-        :param value: The string to check.
-        :returns: True if the value is valid pascal case, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_pascal_case("MyPascalCase")  # returns True
-            SmarterValidator.is_valid_pascal_case("notPascalCase") # returns False
+        :param value: The string.
+        :returns: True if it is valid.
         """
         logger.debug("%s", value)
         try:
@@ -286,20 +259,18 @@ class SmarterValidator:
     @staticmethod
     def validate_json(value: str) -> Optional[str]:
         """
-        Validate JSON format.
+        Validate JSON text.
 
-        Checks if the provided string is valid JSON.
+        .. code-block:: python
 
-        :param value: The string to validate.
-        :raises SmarterValueError: If the value is not a string, or is not valid JSON.
-        :returns: The validated JSON string, or None if it is empty or only whitespace.
+            SmarterValidator.validate_json('{"key": "value"}')  # '{"key": "value"}'
+            SmarterValidator.validate_json("not json")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_json('{"key": "value"}')  # returns '{"key": "value"}'
-            SmarterValidator.validate_json('not json')          # raises SmarterValueError
+        :param value: The JSON text.
+        :returns: The text, or None if it is empty or consists of whitespace.
+        :raises SmarterValueError: If the value isn't a string, or isn't valid JSON.
         """
-        logger.debug("%s", value)
+        logger.debug("checking a JSON value")
         try:
             if not isinstance(value, str):
                 raise SmarterValueError("Value must be a string")
@@ -307,47 +278,38 @@ class SmarterValidator:
                 return None
             json.loads(value)
         except (ValueError, TypeError) as e:
-            raise SmarterValueError(f"Invalid JSON value {value}") from e
+            raise SmarterValueError("Invalid JSON value") from e
         return value
 
     @staticmethod
     def is_valid_json(value: str) -> bool:
         """
-        Check if the value is valid JSON.
+        Return whether a string is valid JSON.
 
-        Checks whether the provided string is valid JSON.
-
-        :param value: The string to check.
-        :returns: True if the value is valid JSON, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_json('{"key": "value"}')  # returns True
-            SmarterValidator.is_valid_json('not json')          # returns False
+        :param value: The JSON text.
+        :returns: True if it is valid or empty.
         """
-        logger.debug("%s", value)
+        logger.debug("checking a JSON value")
         try:
             SmarterValidator.validate_json(value)
             return True
         except SmarterValueError:
-            logger.debug("invalid %s", value)
+            logger.debug("the JSON value is invalid")
             return False
 
     @staticmethod
     def validate_semantic_version(version: str) -> str:
         """
-        Validate semantic version format (e.g., 1.12.1).
+        Validate a semantic version.
 
-        Checks if the provided string is a valid semantic version.
+        .. code-block:: python
 
-        :param version: The version string to validate.
-        :raises SmarterValueError: If the version is not a valid semantic version.
-        :returns: The validated semantic version string.
+            SmarterValidator.validate_semantic_version("1.2.3")  # "1.2.3"
+            SmarterValidator.validate_semantic_version("1.2")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_semantic_version("1.2.3")    # returns "1.2.3"
-            SmarterValidator.validate_semantic_version("1.2")      # raises SmarterValueError
+        :param version: The version.
+        :returns: The version.
+        :raises SmarterValueError: If the string isn't a semantic version.
         """
         logger.debug("%s", version)
         if not re.match(SmarterValidator.VALID_SEMANTIC_VERSION, version):
@@ -357,17 +319,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_semantic_version(version: str) -> bool:
         """
-        Check if the semantic version is valid.
+        Return whether a string is a semantic version.
 
-        Checks whether the provided string is a valid semantic version.
-
-        :param version: The version string to check.
-        :returns: True if the version is valid semantic version, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_semantic_version("1.2.3")    # returns True
-            SmarterValidator.is_valid_semantic_version("1.2")      # returns False
+        :param version: The version.
+        :returns: True if it is valid.
         """
         logger.debug("%s", version)
         try:
@@ -380,20 +335,13 @@ class SmarterValidator:
     @staticmethod
     def validate_is_not_none(value: Optional[str]) -> str:
         """
-        Validate that the value is not None.
+        Validate that a value is neither None nor empty.
 
-        Checks if the provided value is not None and not empty.
-
-        :param value: The value to validate.
+        :param value: The value.
+        :returns: The value.
         :raises SmarterValueError: If the value is None or empty.
-        :returns: The validated value.
-
-        Example::
-
-            SmarterValidator.validate_is_not_none("something")  # returns "something"
-            SmarterValidator.validate_is_not_none(None)         # raises SmarterValueError
         """
-        logger.debug("%s", value)
+        logger.debug("checking that a value is set")
         if value is None:
             raise SmarterValueError("Value cannot be None")
         if not value:
@@ -403,62 +351,50 @@ class SmarterValidator:
     @staticmethod
     def is_not_none(value: Optional[str]) -> bool:
         """
-        Check if the value is not None.
+        Return whether a value is neither None nor empty.
 
-        Checks whether the provided value is not None and not empty.
-
-        :param value: The value to check.
-        :returns: True if the value is not None and not empty, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_not_none("something")  # returns True
-            SmarterValidator.is_not_none(None)         # returns False
+        :param value: The value.
+        :returns: True if the value is set.
         """
-        logger.debug("%s", value)
+        logger.debug("checking that a value is set")
         try:
             SmarterValidator.validate_is_not_none(value)
             return True
         except SmarterValueError:
-            logger.debug("invalid %s", value)
+            logger.debug("the value is not set")
             return False
 
     @staticmethod
     def validate_session_key(session_key: str) -> str:
         """
-        Validate session key format.
+        Validate a Smarter session key.
 
-        Checks if the provided string is a valid session key.
+        .. code-block:: python
 
-        :param session_key: The session key to validate.
-        :raises SmarterValueError: If the session key is not valid.
-        :returns: The validated session key.
-
-        Example::
-
-            SmarterValidator.validate_session_key("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")  # returns the session key
             SmarterValidator.validate_session_key("invalid")  # raises SmarterValueError
+
+        :param session_key: The session key.
+        :returns: The session key.
+        :raises SmarterValueError: If the string doesn't consist of 64 hexadecimal digits.
         """
-        logger.debug("%s", session_key)
+        logger.debug("checking a session key")
         if not re.match(SmarterValidator.VALID_SESSION_KEY, session_key):
-            raise SmarterValueError(f"Invalid session key {session_key}")
+            raise SmarterValueError("Invalid session key")
         return session_key
 
     @staticmethod
     def validate_account_number(account_number: str) -> str:
         """
-        Validate account number format.
+        Validate a Smarter account number.
 
-        Checks if the provided string is a valid account number in the format XXXX-XXXX-XXXX.
+        .. code-block:: python
 
-        :param account_number: The account number to validate.
-        :raises SmarterValueError: If the account number is not valid.
-        :returns: The validated account number.
+            SmarterValidator.validate_account_number("1234-5678-9012")  # "1234-5678-9012"
+            SmarterValidator.validate_account_number("invalid")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_account_number("1234-5678-9012")  # returns "1234-5678-9012"
-            SmarterValidator.validate_account_number("invalid")         # raises SmarterValueError
+        :param account_number: The account number.
+        :returns: The account number.
+        :raises SmarterValueError: If the string doesn't have the format ``1234-5678-9012``.
         """
         logger.debug("%s", account_number)
         if not re.match(SmarterValidator.VALID_ACCOUNT_NUMBER_PATTERN, account_number):
@@ -468,18 +404,16 @@ class SmarterValidator:
     @staticmethod
     def validate_llmclient_slug(slug: str) -> str:
         """
-        Validate llmclient slug format.
+        Validate an LLMClient's slug.
 
-        Checks if the provided string is a valid llmclient slug.
+        .. code-block:: python
 
-        :param slug: The llmclient slug to validate.
-        :raises SmarterValueError: If the llmclient slug is not valid.
-        :returns: The validated llmclient slug.
-
-        Example::
-
-            SmarterValidator.validate_llmclient_slug("example-slug")  # returns "example-slug"
+            SmarterValidator.validate_llmclient_slug("example-slug")  # "example-slug"
             SmarterValidator.validate_llmclient_slug("invalid slug")  # raises SmarterValueError
+
+        :param slug: The slug.
+        :returns: The slug.
+        :raises SmarterValueError: If the string is empty, or contains anything but letters, digits and hyphens.
         """
         logger.debug("%s", slug)
         if not re.match(SmarterValidator.VALID_LLM_CLIENT_SLUG_PATTERN, slug):
@@ -489,39 +423,38 @@ class SmarterValidator:
     @staticmethod
     def validate_username(username: str) -> str:
         """
-        Validate username format.
+        Validate a username.
 
-        Checks if the provided string is a valid username.
+        .. code-block:: python
 
-        :param username: The username to validate.
-        :raises SmarterValueError: If the username is not valid.
-        :returns: The validated username.
+            SmarterValidator.validate_username("valid_username")  # "valid_username"
+            SmarterValidator.validate_username("invalid username")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_username("valid_username")  # returns "valid_username"
-            SmarterValidator.validate_username("invalid username") # raises SmarterValueError
+        :param username: The username.
+        :returns: The username.
+        :raises SmarterValueError: If the string is empty, or contains anything but letters, digits, underscores,
+            periods and hyphens.
         """
         logger.debug("checking a username")
         if not re.match(r"^[a-zA-Z0-9_.-]+$", username):
-            raise SmarterValueError(f"Invalid username {username}")
+            raise SmarterValueError("Invalid username")
         return username
 
     @staticmethod
     def validate_domain(domain: Optional[str]) -> Optional[str]:
         """
-        Validate domain format.
+        Validate a domain.
 
-        Checks if the provided string is a valid domain.
+        None, an empty string and the :attr:`LOCAL_HOSTS` are accepted. As in hostnames, underscores are allowed.
 
-        :param domain: The domain to validate.
-        :raises SmarterValueError: If the domain is not valid.
-        :returns: The validated domain or None.
+        .. code-block:: python
 
-        Example::
+            SmarterValidator.validate_domain("example.com")  # "example.com"
+            SmarterValidator.validate_domain("exa mple.com")  # raises SmarterValueError
 
-            SmarterValidator.validate_domain("example.com")  # returns "example.com"
-            SmarterValidator.validate_domain("invalid_domain")  # raises SmarterValueError
+        :param domain: The domain, which may include a port.
+        :returns: The domain.
+        :raises SmarterValueError: If the domain isn't a valid hostname.
         """
         logger.debug("%s", domain)
         if isinstance(domain, str) and domain not in SmarterValidator.LOCAL_HOSTS + [None, ""]:
@@ -532,40 +465,36 @@ class SmarterValidator:
     @staticmethod
     def validate_email(email: str) -> str:
         """
-        Validate email format.
+        Validate an email address.
 
-        Checks if the provided string is a valid email address.
+        .. code-block:: python
 
-        :param email: The email address to validate.
-        :raises SmarterValueError: If the email address is not valid.
-        :returns: The validated email address.
+            SmarterValidator.validate_email("user@example.com")  # "user@example.com"
+            SmarterValidator.validate_email("invalid")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_email("user@example.com")  # returns "user@example.com"
-            SmarterValidator.validate_email("invalid")           # raises SmarterValueError
+        :param email: The email address.
+        :returns: The email address.
+        :raises SmarterValueError: If the string isn't an email address.
         """
-        logger.debug("%s", email)
+        logger.debug("checking an email address")
 
         if not isinstance(email, str) or not re.match(SmarterValidator.VALID_EMAIL_PATTERN, email):
-            raise SmarterValueError(f"Invalid email {email}")
+            raise SmarterValueError("Invalid email address")
         return email
 
     @staticmethod
     def validate_ip(ip: str) -> str:
         """
-        Validate IP address format.
+        Validate an IPv4 address.
 
-        Checks if the provided string is a valid IP address.
+        .. code-block:: python
 
-        :param ip: The IP address to validate.
-        :raises SmarterValueError: If the IP address is not valid.
-        :returns: The validated IP address.
+            SmarterValidator.validate_ip("192.168.1.1")  # "192.168.1.1"
+            SmarterValidator.validate_ip("::1")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_ip("192.168.1.1")  # returns "192.168.1.1"
-            SmarterValidator.validate_ip("invalid")      # raises SmarterValueError
+        :param ip: The IP address.
+        :returns: The IP address.
+        :raises SmarterValueError: If the string isn't an IPv4 address.
         """
         logger.debug("%s", ip)
         try:
@@ -580,18 +509,16 @@ class SmarterValidator:
     @staticmethod
     def validate_port(port: str) -> str:
         """
-        Validate port format.
+        Validate a port number.
 
-        Checks if the provided string is a valid port number.
+        .. code-block:: python
 
-        :param port: The port to validate.
-        :raises SmarterValueError: If the port is not valid.
-        :returns: The validated port.
+            SmarterValidator.validate_port("8080")  # "8080"
+            SmarterValidator.validate_port("99999")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_port("8080")  # returns "8080"
-            SmarterValidator.validate_port("99999") # raises SmarterValueError
+        :param port: The port.
+        :returns: The port.
+        :raises SmarterValueError: If the string isn't a number from 0 to 65535.
         """
         logger.debug("%s", port)
         if not re.match(SmarterValidator.VALID_PORT_PATTERN, port):
@@ -606,18 +533,17 @@ class SmarterValidator:
     @staticmethod
     def validate_url_path(path: str) -> str:
         """
-        Validate URL path format.
+        Validate a url path.
 
-        Checks if the provided string is a valid URL path.
+        .. code-block:: python
 
-        :param path: The URL path to validate.
-        :raises SmarterValueError: If the URL path is not valid.
-        :returns: The validated URL path.
+            SmarterValidator.validate_url_path("/api/v1/resource/")  # "/api/v1/resource/"
+            SmarterValidator.validate_url_path("invalid_path")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_url_path("/api/v1/resource/")  # returns "/api/v1/resource/"
-            SmarterValidator.validate_url_path("invalid_path")       # raises SmarterValueError
+        :param path: The path.
+        :returns: The path.
+        :raises SmarterValueError: If the string doesn't begin with a slash, or contains characters that aren't valid in
+            a path.
         """
         logger.debug("%s", path)
         if not path.startswith("/"):
@@ -629,13 +555,13 @@ class SmarterValidator:
     @staticmethod
     def is_local_url(url: str) -> bool:
         """
-        Return whether a url's host is a local development host.
+        Return whether the host of a url is one of the :attr:`LOCAL_HOSTS`.
 
-        Only the url's own scheme and host count, so a url that merely mentions
-        ``http://localhost`` in its path or query string is not local.
+        Only the scheme and host are compared, so a url with ``http://localhost`` in its path or query string isn't
+        local.
 
         :param url: The url.
-        :returns: True for an http or https url whose host is ``localhost``, ``127.0.0.1`` or ``testserver``.
+        :returns: True if the url is an http or https url with a local host.
         """
         parsed = urlparse(url)
         if parsed.scheme not in ("http", "https"):
@@ -647,20 +573,21 @@ class SmarterValidator:
     @staticmethod
     def validate_url(url: str) -> str:
         """
-        Validate URL format.
+        Validate an http or https url.
 
-        Checks if the provided string is a valid URL.
+        Local urls are accepted. A url that Django rejects is validated again with less strict rules, so that hosts
+        without a top-level domain, e.g. Kubernetes services, are accepted.
 
-        :param url: The URL to validate.
-        :raises SmarterValueError: If the URL is not valid.
-        :returns: The validated URL.
+        .. code-block:: python
 
-        Example::
+            SmarterValidator.validate_url("https://example.com")  # "https://example.com"
+            SmarterValidator.validate_url("invalid_url")  # raises SmarterValueError
 
-            SmarterValidator.validate_url("https://example.com")  # returns "https://example.com"
-            SmarterValidator.validate_url("invalid_url")          # raises SmarterValueError
+        :param url: The url.
+        :returns: The url.
+        :raises SmarterValueError: If the url is empty, or isn't valid.
         """
-        logger.debug("%s", url)
+        logger.debug("checking a url")
         valid_protocols = ["http", "https"]
         if not url:
             raise SmarterValueError(f"Invalid url {url}")
@@ -684,18 +611,15 @@ class SmarterValidator:
     @staticmethod
     def _validate_url_rejected_by_django(url: str, valid_protocols: list[str], error: ValidationError) -> str:
         """
-        Validate a url that Django's ``URLValidator`` rejected, with more lenient rules, for :meth:`validate_url`.
+        Validate a url that Django's ``URLValidator`` rejected, with less strict rules.
 
-        Accepts a url with a scheme and a host, a url that starts with ``localhost``, an IP address,
-        and a url that the ``validators`` package accepts with an http or https scheme.
+        An http or https url is accepted if it has a host, or if the ``validators`` package accepts it.
 
-        :param url: The URL to validate.
-        :param valid_protocols: The accepted url schemes.
-        :param error: The ``ValidationError`` that Django's ``URLValidator`` raised, chained to the
-            exception that this method raises.
-        :raises SmarterValueError: If the url's scheme is not in ``valid_protocols``, or none of the
-            rules accepts the url.
-        :returns: The validated URL.
+        :param url: The url.
+        :param valid_protocols: The accepted schemes.
+        :param error: The ``ValidationError`` of Django's validator, which becomes the cause of the exception.
+        :returns: The url.
+        :raises SmarterValueError: If the url has another scheme, or none of the rules accepts it.
         """
         parsed = urlparse(url)
         if parsed.scheme not in valid_protocols:
@@ -715,18 +639,19 @@ class SmarterValidator:
     @staticmethod
     def validate_hostname(hostname: str) -> str:
         """
-        Validate hostname format.
+        Validate a hostname.
 
-        Checks if the provided string is a valid hostname.
+        The wildcards of Django's ``ALLOWED_HOSTS``, i.e. a leading period or ``*`` as the first label, are accepted.
 
-        :param hostname: The hostname to validate.
-        :raises SmarterValueError: If the hostname is not valid.
-        :returns: The validated hostname.
+        .. code-block:: python
 
-        Example::
-
-            SmarterValidator.validate_hostname("example.com")  # returns "example.com"
+            SmarterValidator.validate_hostname("example.com:80")  # "example.com"
+            SmarterValidator.validate_hostname(".api.localhost")  # "api.localhost"
             SmarterValidator.validate_hostname("invalid_hostname!")  # raises SmarterValueError
+
+        :param hostname: The hostname, which may include a port.
+        :returns: The hostname, without a port and without leading and trailing periods.
+        :raises SmarterValueError: If the hostname or port isn't valid.
         """
         logger.debug("%s", hostname)
         # Accept Django wildcard hostnames starting with a dot (e.g., .api.localhost)
@@ -758,18 +683,15 @@ class SmarterValidator:
     @staticmethod
     def validate_uuid(uuid: str) -> str:
         """
-        Validate UUID format.
+        Validate a UUID in lower case.
 
-        Checks if the provided string is a valid UUID.
+        .. code-block:: python
 
-        :param uuid: The UUID string to validate.
-        :raises SmarterValueError: If the UUID is not valid.
-        :returns: The validated UUID.
-
-        Example::
-
-            SmarterValidator.validate_uuid("123e4567-e89b-12d3-a456-426614174000")  # returns the UUID
             SmarterValidator.validate_uuid("invalid")  # raises SmarterValueError
+
+        :param uuid: The UUID.
+        :returns: The UUID.
+        :raises SmarterValueError: If the string isn't a UUID in lower case.
         """
         logger.debug("%s", uuid)
         if not re.match(SmarterValidator.VALID_UUID_PATTERN, uuid):
@@ -779,18 +701,16 @@ class SmarterValidator:
     @staticmethod
     def validate_clean_string(v: str) -> str:
         """
-        Validate clean string format.
+        Validate a string that consists of letters, digits, underscores, hyphens and periods.
 
-        Checks if the provided string is a valid "clean" string (alphanumeric, underscores, or hyphens, and may include dots).
+        .. code-block:: python
 
-        :param v: The string to validate.
-        :raises SmarterValueError: If the string is not a valid clean string.
-        :returns: The validated clean string.
+            SmarterValidator.validate_clean_string("valid_string-123")  # "valid_string-123"
+            SmarterValidator.validate_clean_string("invalid string!")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_clean_string("valid_string-123")  # returns "valid_string-123"
-            SmarterValidator.validate_clean_string("invalid string!")   # raises SmarterValueError
+        :param v: The string.
+        :returns: The string.
+        :raises SmarterValueError: If the string is empty, contains other characters, or begins with a hyphen or period.
         """
         logger.debug("%s", v)
         if not re.match(SmarterValidator.VALID_CLEAN_STRING, v):
@@ -800,18 +720,16 @@ class SmarterValidator:
     @staticmethod
     def validate_http_request_header_key(key: str) -> str:
         """
-        Validate HTTP request header key format.
+        Validate the name of an HTTP request header.
 
-        HTTP header name must be ASCII and cannot contain special characters like ()<>@,;:\"/[]?={} \t
+        .. code-block:: python
 
-        :param key: The HTTP header key to validate.
-        :raises SmarterValueError: If the header key contains invalid characters or is not ASCII.
-        :returns: The validated header key.
-
-        Example::
-
-            SmarterValidator.validate_http_request_header_key("X-Custom-Header")  # returns "X-Custom-Header"
+            SmarterValidator.validate_http_request_header_key("X-Custom-Header")  # "X-Custom-Header"
             SmarterValidator.validate_http_request_header_key("Invalid Header!")  # raises SmarterValueError
+
+        :param key: The name of the header.
+        :returns: The name.
+        :raises SmarterValueError: If the name is empty, or contains characters that RFC 9110 doesn't permit.
         """
         logger.debug("%s", key)
         if not key.isascii() or not re.match(r"^[!#$%&'*+\-.^_`|~0-9a-zA-Z]+$", key):
@@ -821,15 +739,14 @@ class SmarterValidator:
     @staticmethod
     def validate_http_request_header_value(value: str) -> str:
         """
-        Validate HTTP request header value format.
+        Validate the value of an HTTP request header.
 
-        HTTP header value must not contain control characters like escaped nor special characters.
-
-        :param value: The HTTP header value to validate.
-        :raises SmarterValueError: If the header value contains invalid characters.
-        :returns: The validated header value.
+        :param value: The value.
+        :returns: The value.
+        :raises SmarterValueError: If the value contains control characters other than tabs, or characters outside of
+            Latin-1.
         """
-        logger.debug("%s", value)
+        logger.debug("checking a header value")
         if not re.match(r"^[\t\x20-\x7E\x80-\xFF]*$", value):
             raise SmarterValueError("Header value contains invalid characters (e.g., control characters).")
         return value
@@ -840,17 +757,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_http_request_header_key(key: str) -> bool:
         """
-        Check if HTTP request header key is valid.
+        Return whether a string is a valid name of an HTTP request header.
 
-        Checks whether the provided HTTP request header key is valid.
-
-        :param key: The HTTP header key to check.
-        :returns: True if the header key is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_http_request_header_key("X-Custom-Header")  # returns True
-            SmarterValidator.is_valid_http_request_header_key("Invalid Header!")  # returns False
+        :param key: The name of the header.
+        :returns: True if it is valid.
         """
         logger.debug("%s", key)
         try:
@@ -863,61 +773,42 @@ class SmarterValidator:
     @staticmethod
     def is_valid_http_request_header_value(value: str) -> bool:
         """
-        Check if HTTP request header value is valid.
+        Return whether a string is a valid value of an HTTP request header.
 
-        Checks whether the provided HTTP request header value is valid.
-
-        :param value: The HTTP header value to check.
-        :returns: True if the header value is valid, otherwise False.
+        :param value: The value.
+        :returns: True if it is valid.
         """
-        logger.debug("%s", value)
+        logger.debug("checking a header value")
         try:
             SmarterValidator.validate_http_request_header_value(value)
             return True
         except SmarterValueError:
-            logger.debug(
-                "invalid %s",
-                value,
-            )
+            logger.debug("the header value is invalid")
             return False
 
     @staticmethod
     def is_valid_session_key(session_key: str) -> bool:
         """
-        Check if session key is valid.
+        Return whether a string is a Smarter session key.
 
-        Checks whether the provided session key is valid.
-
-        :param session_key: The session key to check.
-        :returns: True if the session key is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_session_key("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")  # returns True
-            SmarterValidator.is_valid_session_key("invalid")  # returns False
+        :param session_key: The session key.
+        :returns: True if it is valid.
         """
-        logger.debug("%s", session_key)
+        logger.debug("checking a session key")
         try:
             SmarterValidator.validate_session_key(session_key)
             return True
         except SmarterValueError:
-            logger.debug("invalid %s", session_key)
+            logger.debug("the session key is invalid")
             return False
 
     @staticmethod
     def is_valid_account_number(account_number: str) -> bool:
         """
-        Check if account number is valid.
+        Return whether a string is a Smarter account number.
 
-        Checks whether the provided account number is valid.
-
-        :param account_number: The account number to check.
-        :returns: True if the account number is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_account_number("1234-5678-9012")  # returns True
-            SmarterValidator.is_valid_account_number("invalid")         # returns False
+        :param account_number: The account number.
+        :returns: True if it is valid.
         """
         logger.debug("%s", account_number)
         try:
@@ -930,17 +821,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_llmclient_slug(slug: str) -> bool:
         """
-        Check if llmclient slug is valid.
+        Return whether a string is a valid slug of an LLMClient.
 
-        Checks whether the provided llmclient slug is valid.
-
-        :param slug: The llmclient slug to check.
-        :returns: True if the llmclient slug is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_llmclient_slug("example-slug")  # returns True
-            SmarterValidator.is_valid_llmclient_slug("invalid slug")  # returns False
+        :param slug: The slug.
+        :returns: True if it is valid.
         """
         logger.debug("%s", slug)
         try:
@@ -953,17 +837,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_username(username: str) -> bool:
         """
-        Check if username is valid.
+        Return whether a string is a valid username.
 
-        Checks whether the provided username is valid.
-
-        :param username: The username to check.
-        :returns: True if the username is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_username("valid_username")  # returns True
-            SmarterValidator.is_valid_username("invalid username") # returns False
+        :param username: The username.
+        :returns: True if it is valid.
         """
         logger.debug("checking a username")
         try:
@@ -976,17 +853,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_domain(domain: str) -> bool:
         """
-        Check if domain is valid.
+        Return whether a string is a valid domain.
 
-        Checks whether the provided domain is valid.
+        See :meth:`validate_domain`.
 
-        :param domain: The domain to check.
-        :returns: True if the domain is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_domain("example.com")      # returns True
-            SmarterValidator.is_valid_domain("invalid_domain")   # returns False
+        :param domain: The domain.
+        :returns: True if it is valid or empty.
         """
         logger.debug("%s", domain)
         try:
@@ -999,40 +871,26 @@ class SmarterValidator:
     @staticmethod
     def is_valid_email(email: str) -> bool:
         """
-        Check if email is valid.
+        Return whether a string is an email address.
 
-        Checks whether the provided email address is valid.
-
-        :param email: The email address to check.
-        :returns: True if the email address is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_email("user@example.com")  # returns True
-            SmarterValidator.is_valid_email("invalid")           # returns False
+        :param email: The email address.
+        :returns: True if it is valid.
         """
-        logger.debug("%s", email)
+        logger.debug("checking an email address")
         try:
             SmarterValidator.validate_email(email)
             return True
         except (SmarterValueError, ValueError):
-            logger.debug("invalid %s", email)
+            logger.debug("the email address is invalid")
             return False
 
     @staticmethod
     def is_valid_ip(ip: str) -> bool:
         """
-        Check if IP address is valid.
+        Return whether a string is an IPv4 address.
 
-        Checks whether the provided IP address is valid.
-
-        :param ip: The IP address to check.
-        :returns: True if the IP address is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_ip("192.168.1.1")  # returns True
-            SmarterValidator.is_valid_ip("invalid")      # returns False
+        :param ip: The IP address.
+        :returns: True if it is valid.
         """
         logger.debug("%s", ip)
         try:
@@ -1045,17 +903,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_port(port: str) -> bool:
         """
-        Check if port is valid.
+        Return whether a string is a port number.
 
-        Checks whether the provided port is valid.
-
-        :param port: The port to check.
-        :returns: True if the port is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_port("8080")  # returns True
-            SmarterValidator.is_valid_port("invalid")  # returns False
+        :param port: The port.
+        :returns: True if it is valid.
         """
         logger.debug("%s", port)
         try:
@@ -1068,40 +919,28 @@ class SmarterValidator:
     @staticmethod
     def is_valid_url(url: str) -> bool:
         """
-        Check if URL is valid.
+        Return whether a string is a valid http or https url.
 
-        Checks whether the provided URL is valid.
+        See :meth:`validate_url`.
 
-        :param url: The URL to check.
-        :returns: True if the URL is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_url("https://example.com")  # returns True
-            SmarterValidator.is_valid_url("invalid_url")          # returns False
+        :param url: The url.
+        :returns: True if it is valid.
         """
-        logger.debug("%s", url)
+        logger.debug("checking a url")
         try:
             SmarterValidator.validate_url(url)
             return True
         except SmarterValueError:
-            logger.debug("invalid %s", url)
+            logger.debug("the url is invalid")
             return False
 
     @staticmethod
     def is_valid_url_path(url_path: str) -> bool:
         """
-        Check if URL path is valid.
+        Return whether a string is a valid url path.
 
-        Checks whether the provided URL path is valid.
-
-        :param url_path: The URL path to check.
-        :returns: True if the URL path is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_url_path("/api/v1/tests/unauthenticated/list/")  # returns True
-            SmarterValidator.is_valid_url_path("invalid_url_path")                     # returns False
+        :param url_path: The path.
+        :returns: True if it is valid.
         """
         logger.debug("%s", url_path)
         try:
@@ -1114,17 +953,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_hostname(hostname: str) -> bool:
         """
-        Check if hostname is valid.
+        Return whether a string is a valid hostname.
 
-        Checks whether the provided hostname is valid (see :meth:`validate_hostname`).
+        See :meth:`validate_hostname`.
 
-        :param hostname: The hostname to check.
-        :returns: True if the hostname is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_hostname("example.com")         # returns True
-            SmarterValidator.is_valid_hostname("invalid_hostname!")   # returns False
+        :param hostname: The hostname.
+        :returns: True if it is valid.
         """
         logger.debug("%s", hostname)
         try:
@@ -1137,17 +971,10 @@ class SmarterValidator:
     @staticmethod
     def is_valid_uuid(uuid: str) -> bool:
         """
-        Check if UUID is valid.
+        Return whether a string is a UUID in lower case.
 
-        Checks whether the provided UUID is valid.
-
-        :param uuid: The UUID string to check.
-        :returns: True if the UUID is valid, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_uuid("123e4567-e89b-12d3-a456-426614174000")  # returns True
-            SmarterValidator.is_valid_uuid("invalid")                                # returns False
+        :param uuid: The UUID.
+        :returns: True if it is valid.
         """
         logger.debug("%s", uuid)
         try:
@@ -1160,17 +987,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_cleanstring(v: str) -> bool:
         """
-        Check if clean string is valid.
+        Return whether a string is a clean string.
 
-        Checks whether the provided string is a valid clean string (see :meth:`validate_clean_string`).
+        See :meth:`validate_clean_string`.
 
-        :param v: The string to check.
-        :returns: True if the string is a valid clean string, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_cleanstring("valid_string-123")  # returns True
-            SmarterValidator.is_valid_cleanstring("invalid string!")   # returns False
+        :param v: The string.
+        :returns: True if it is valid.
         """
         logger.debug("%s", v)
         try:
@@ -1183,17 +1005,12 @@ class SmarterValidator:
     @staticmethod
     def is_valid_url_endpoint(url: str) -> bool:
         """
-        Check if the URL is valid and ends with a trailing slash.
+        Return whether a string is a url path with a leading and a trailing slash.
 
-        Checks whether the provided URL is valid and ends with a trailing slash.
+        See :meth:`validate_url_endpoint`.
 
-        :param url: The URL to check.
-        :returns: True if the URL is valid and ends with a trailing slash, otherwise False.
-
-        Example::
-
-            SmarterValidator.is_valid_url_endpoint("/api/v1/tests/unauthenticated/list/")  # returns True
-            SmarterValidator.is_valid_url_endpoint("/api/v1/tests/unauthenticated/list")   # returns False
+        :param url: The path.
+        :returns: True if it is valid.
         """
         logger.debug("%s", url)
         try:
@@ -1206,19 +1023,18 @@ class SmarterValidator:
     @staticmethod
     def is_api_endpoint(url: str) -> bool:
         """
-        Check if the URL is an API endpoint.
+        Return whether a url is that of an api.
 
-        Checks whether the provided URL contains '/api/'.
+        .. code-block:: python
 
-        :param url: The URL to check.
-        :returns: True if the URL is an API endpoint, otherwise False.
+            SmarterValidator.is_api_endpoint("/api/v1/tests/")         # True
+            SmarterValidator.is_api_endpoint("https://api.example.com/x")  # True
+            SmarterValidator.is_api_endpoint("/v1/tests/")             # False
 
-        Example::
-
-            SmarterValidator.is_api_endpoint("/api/v1/tests/unauthenticated/list/")  # returns True
-            SmarterValidator.is_api_endpoint("/v1/tests/unauthenticated/list/")      # returns False
+        :param url: The url.
+        :returns: True if the url contains ``/api/``, or its host contains the api subdomain.
         """
-        logger.debug("%s", url)
+        logger.debug("checking a url")
         if not isinstance(url, str):
             return False
 
@@ -1231,7 +1047,7 @@ class SmarterValidator:
                 # checks for api subdomain in base url: api.example.com
                 return True
         except SmarterValueError:
-            logger.debug("invalid %s", url)
+            logger.debug("the url is invalid")
             return False
 
         return False
@@ -1242,18 +1058,15 @@ class SmarterValidator:
     @staticmethod
     def validate_url_endpoint(url: str) -> None:
         """
-        Validate URL endpoint format.
+        Validate a url path with a leading and a trailing slash, which may contain placeholders.
 
-        Checks if the provided string is a valid URL endpoint (must start and end with a slash).
+        .. code-block:: python
 
-        :param url: The URL endpoint to validate.
-        :raises SmarterValueError: If the URL endpoint is not valid.
-        :returns: None if the URL endpoint is valid.
+            SmarterValidator.validate_url_endpoint("/api/v1/resources/{id}/")  # None
+            SmarterValidator.validate_url_endpoint("/api/v1/resources")  # raises SmarterValueError
 
-        Example::
-
-            SmarterValidator.validate_url_endpoint("/api/v1/tests/unauthenticated/list/")  # returns None
-            SmarterValidator.validate_url_endpoint("/api/v1/tests/unauthenticated/list")   # raises SmarterValueError
+        :param url: The path.
+        :raises SmarterValueError: If a slash is missing, or the path contains invalid characters.
         """
         logger.debug("%s", url)
         if not re.match(SmarterValidator.VALID_URL_ENDPOINT, url):
@@ -1266,18 +1079,10 @@ class SmarterValidator:
     @staticmethod
     def validate_list_of_account_numbers(account_numbers: list[str]) -> None:
         """
-        Validate list of account numbers.
+        Validate each item of a list with :meth:`validate_account_number`.
 
-        Checks if each item in the provided list is a valid account number.
-
-        :param account_numbers: The list of account numbers to validate.
-        :raises SmarterValueError: If any account number in the list is not valid.
-        :returns: None if all account numbers are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_account_numbers(["1234-5678-9012", "2345-6789-0123"])  # returns None
-            SmarterValidator.validate_list_of_account_numbers(["invalid", "2345-6789-0123"])         # raises SmarterValueError
+        :param account_numbers: The account numbers.
+        :raises SmarterValueError: If any item is invalid.
         """
         logger.debug("%s", account_numbers)
         for account_number in account_numbers:
@@ -1286,18 +1091,10 @@ class SmarterValidator:
     @staticmethod
     def validate_list_of_domains(domains: list[str]) -> None:
         """
-        Validate list of domains.
+        Validate each item of a list with :meth:`validate_domain`.
 
-        Checks if each item in the provided list is a valid domain.
-
-        :param domains: The list of domains to validate.
-        :raises SmarterValueError: If any domain in the list is not valid.
-        :returns: None if all domains are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_domains(["example.com", "test.com"])  # returns None
-            SmarterValidator.validate_list_of_domains(["invalid_domain", "test.com"])  # raises SmarterValueError
+        :param domains: The domains.
+        :raises SmarterValueError: If any item is invalid.
         """
         logger.debug("%s", domains)
         for domain in domains:
@@ -1306,38 +1103,22 @@ class SmarterValidator:
     @staticmethod
     def validate_list_of_emails(emails: list[str]) -> None:
         """
-        Validate list of emails.
+        Validate each item of a list with :meth:`validate_email`.
 
-        Checks if each item in the provided list is a valid email address.
-
-        :param emails: The list of email addresses to validate.
-        :raises SmarterValueError: If any email address in the list is not valid.
-        :returns: None if all email addresses are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_emails(["user@example.com", "admin@test.com"])  # returns None
-            SmarterValidator.validate_list_of_emails(["invalid", "admin@test.com"])           # raises SmarterValueError
+        :param emails: The email addresses.
+        :raises SmarterValueError: If any item is invalid.
         """
-        logger.debug("%s", emails)
+        logger.debug("checking a list of email addresses")
         for email in emails:
             SmarterValidator.validate_email(email)
 
     @staticmethod
     def validate_list_of_ips(ips: list[str]) -> None:
         """
-        Validate list of IP addresses.
+        Validate each item of a list with :meth:`validate_ip`.
 
-        Checks if each item in the provided list is a valid IP address.
-
-        :param ips: The list of IP addresses to validate.
-        :raises SmarterValueError: If any IP address in the list is not valid.
-        :returns: None if all IP addresses are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_ips(["192.168.1.1", "10.0.0.1"])  # returns None
-            SmarterValidator.validate_list_of_ips(["invalid", "10.0.0.1"])      # raises SmarterValueError
+        :param ips: The IPv4 addresses.
+        :raises SmarterValueError: If any item is invalid.
         """
         logger.debug("%s", ips)
         for ip in ips:
@@ -1346,18 +1127,10 @@ class SmarterValidator:
     @staticmethod
     def validate_list_of_ports(ports: list[str]) -> None:
         """
-        Validate list of ports.
+        Validate each item of a list with :meth:`validate_port`.
 
-        Checks if each item in the provided list is a valid port.
-
-        :param ports: The list of ports to validate.
-        :raises SmarterValueError: If any port in the list is not valid.
-        :returns: None if all ports are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_ports(["8080", "443"])    # returns None
-            SmarterValidator.validate_list_of_ports(["invalid", "443"]) # raises SmarterValueError
+        :param ports: The port numbers.
+        :raises SmarterValueError: If any item is invalid.
         """
         logger.debug("%s", ports)
         for port in ports:
@@ -1366,45 +1139,22 @@ class SmarterValidator:
     @staticmethod
     def validate_list_of_urls(urls: list[str]) -> None:
         """
-        Validate list of URLs.
+        Validate each item of a list with :meth:`validate_url`.
 
-        Checks if each item in the provided list is a valid URL.
-
-        :param urls: The list of URLs to validate.
-        :raises SmarterValueError: If any URL in the list is not valid.
-        :returns: None if all URLs are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_urls(["https://example.com", "https://test.com"])  # returns None
-            SmarterValidator.validate_list_of_urls(["invalid_url", "https://test.com"])          # raises SmarterValueError
+        :param urls: The urls.
+        :raises SmarterValueError: If any item is invalid.
         """
-        logger.debug("%s", urls)
+        logger.debug("checking a list of urls")
         for url in urls:
             SmarterValidator.validate_url(url)
 
     @staticmethod
     def validate_list_of_uuids(uuids: list[str]) -> None:
         """
-        Validate list of UUIDs.
+        Validate each item of a list with :meth:`validate_uuid`.
 
-        Checks if each item in the provided list is a valid UUID.
-
-        :param uuids: The list of UUIDs to validate.
-        :raises SmarterValueError: If any UUID in the list is not valid.
-        :returns: None if all UUIDs are valid.
-
-        Example::
-
-            SmarterValidator.validate_list_of_uuids([
-                "123e4567-e89b-12d3-a456-426614174000",
-                "987e6543-e21b-12d3-a456-426614174111"
-            ])  # returns None
-
-            SmarterValidator.validate_list_of_uuids([
-                "invalid",
-                "987e6543-e21b-12d3-a456-426614174111"
-            ])  # raises SmarterValueError
+        :param uuids: The UUIDs.
+        :raises SmarterValueError: If any item is invalid.
         """
         logger.debug("%s", uuids)
         for uuid in uuids:
@@ -1416,19 +1166,17 @@ class SmarterValidator:
     @staticmethod
     def base_domain(url: str) -> Optional[str]:
         """
-        Get the base domain from a URL.
+        Return the host of a url, including its port.
 
-        Extracts the base domain from the provided URL string.
+        .. code-block:: python
 
-        :param url: The URL string to extract the base domain from.
-        :returns: The base domain as a string, or None if not found.
+            SmarterValidator.base_domain("https://example.com/path/")  # "example.com"
 
-        Example::
-
-            SmarterValidator.base_domain("https://example.com/path/")  # returns "example.com"
-            SmarterValidator.base_domain("")                           # returns None
+        :param url: The url.
+        :returns: The host, or None if the url is empty.
+        :raises SmarterValueError: If the url is invalid.
         """
-        logger.debug("%s", url)
+        logger.debug("checking a url")
         if not url:
             return None
         base_url = SmarterValidator.base_url(url)
@@ -1440,19 +1188,17 @@ class SmarterValidator:
     @staticmethod
     def base_url(url: str) -> Optional[str]:
         """
-        Get the base URL from a URL.
+        Return the scheme and host of a url, with a trailing slash.
 
-        Extracts the base URL from the provided URL string.
+        .. code-block:: python
 
-        :param url: The URL string to extract the base URL from.
-        :returns: The base URL as a string, or None if not found.
+            SmarterValidator.base_url("https://example.com/path/")  # "https://example.com/"
 
-        Example::
-
-            SmarterValidator.base_url("https://example.com/path/")  # returns "https://example.com"
-            SmarterValidator.base_url("")                           # returns None
+        :param url: The url.
+        :returns: The base url, or None if the url is empty.
+        :raises SmarterValueError: If the url is invalid.
         """
-        logger.debug("%s", url)
+        logger.debug("checking a url")
         if not url:
             return None
         SmarterValidator.validate_url(url)
@@ -1463,20 +1209,12 @@ class SmarterValidator:
     @staticmethod
     def trailing_slash(url: str) -> Optional[str]:
         """
-        Ensure that URL ends with a trailing slash.
+        Append a slash to a url, unless it already ends with one.
 
-        Appends a trailing slash to the URL if it does not already have one.
-
-        :param url: The URL to process.
-        :returns: The URL with a trailing slash, or None if the input is empty.
-
-        Example::
-
-            SmarterValidator.trailing_slash("https://example.com")   # returns "https://example.com/"
-            SmarterValidator.trailing_slash("https://example.com/")  # returns "https://example.com/"
-            SmarterValidator.trailing_slash("")                      # returns None
+        :param url: The url.
+        :returns: The url, or None if it is empty.
         """
-        logger.debug("%s", url)
+        logger.debug("checking a url")
         if not url:
             return None
         return url if url.endswith("/") else url + "/"
@@ -1484,18 +1222,10 @@ class SmarterValidator:
     @staticmethod
     def leading_slash(path: str) -> Optional[str]:
         """
-        Ensure that URL path starts with a leading slash.
+        Prepend a slash to a path, unless it already begins with one.
 
-        Appends a leading slash to the URL path if it does not already have one.
-
-        :param path: The URL path to process.
-        :returns: The URL path with a leading slash, or None if the input is empty.
-
-        Example::
-
-            SmarterValidator.leading_slash("api/v1/resource/")   # returns "/api/v1/resource/"
-            SmarterValidator.leading_slash("/api/v1/resource/")  # returns "/api/v1/resource/"
-            SmarterValidator.leading_slash("")                    # returns None
+        :param path: The path.
+        :returns: The path, or None if it is empty.
         """
         logger.debug("%s", path)
         if not path:
@@ -1505,24 +1235,22 @@ class SmarterValidator:
     @staticmethod
     def urlify(url: str, scheme: Optional[str] = None, environment: str = SmarterEnvironments.LOCAL) -> str:
         """
-        Ensure that URL starts with http:// or https:// and ends with a trailing slash.
+        Convert a host or url to a url with a scheme and a trailing slash.
 
-        A url without a scheme gets ``http`` in the local environment and ``https`` in any other.
+        If the scheme is missing, ``http`` is added in the local environment, and ``https`` in all others.
 
-        :param url: The URL to process.
-        :param scheme: Deprecated and ignored, except that a value other than ``"http"`` or
-            ``"https"`` raises.
-        :param environment: The environment to determine the default scheme.
-        :returns: The normalized URL with scheme and trailing slash.
-        :raises SmarterValueError: If the url is empty or invalid, or the scheme is invalid.
+        .. code-block:: python
 
-        Example::
+            SmarterValidator.urlify("example.com")                                        # "http://example.com/"
+            SmarterValidator.urlify("example.com", environment=SmarterEnvironments.PROD)  # "https://example.com/"
 
-            SmarterValidator.urlify("example.com")                                       # returns "http://example.com/"
-            SmarterValidator.urlify("example.com", environment=SmarterEnvironments.PROD) # returns "https://example.com/"
-            SmarterValidator.urlify("https://example.com")                               # returns "https://example.com/"
+        :param url: The host or url.
+        :param scheme: Deprecated. The value is validated but otherwise ignored.
+        :param environment: The environment, which determines the default scheme.
+        :returns: The url.
+        :raises SmarterValueError: If the url is empty or invalid, or the scheme is neither ``http`` nor ``https``.
         """
-        logger.debug("%s, %s", url, scheme)
+        logger.debug("checking a url")
         if not url:
             raise SmarterValueError("URL cannot be empty")
         if scheme:
@@ -1544,7 +1272,7 @@ class SmarterValidator:
     @staticmethod
     def raise_error(msg: str) -> None:
         """
-        Raise a SmarterValueError with the given message.
+        Raise a ``SmarterValueError``.
 
         :param msg: The error message.
         :raises SmarterValueError: Always.
@@ -1554,10 +1282,10 @@ class SmarterValidator:
     @staticmethod
     def validate_no_spaces(value: str) -> None:
         """
-        Validate that the string does not contain spaces.
+        Validate that a string doesn't contain spaces.
 
-        :param value: The string to validate.
-        :raises SmarterValueError: If the value contains a space.
+        :param value: The string.
+        :raises SmarterValueError: If the string contains a space.
         """
         if " " in value:
             raise SmarterValueError(f"Value must not contain spaces: {value}")
