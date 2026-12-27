@@ -10,7 +10,11 @@ MODULE = "smarter.apps.core.account.management.commands.reset_cache"
 
 
 class TestResetCache(CommandTestBase):
-    """The cache is patched, so that the command doesn't clear the cache that other tests share."""
+    """
+    Test that the command clears the cache, and reports an error if it can't.
+
+    The cache is patched, so that the command doesn't clear the one that other tests share.
+    """
 
     def test_reset_cache(self):
         with patch(f"{MODULE}.cache") as cache:

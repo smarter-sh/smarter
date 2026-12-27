@@ -1,24 +1,38 @@
 """
-The inventory: what exists in the platform's infrastructure, whoever created it.
+The inventory: how the ledger learns of resources that the platform did not create itself.
 
-The ledger, :class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`, records what the
-services create and destroy, as they do it. Much of the platform's infrastructure is not created
-that way: the Kubernetes cluster, its add-ons and node groups are provisioned outside the
-platform, e.g. with Terraform, nodes come and go with the cluster's autoscaler, and cert-manager
-issues certificates. :func:`sync_inventory` discovers them, see :class:`InventorySource`, and
-reconciles the ledger. Besides the cluster itself, i.e. the cluster, its add-ons, node groups
-and nodes, it discovers only the environment's resources, those of
-``smarter_settings.environment_namespace``, because the cluster is shared by every environment:
+The infrastructure services record in the ledger,
+:class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`, what they create and destroy. Much of the
+infrastructure changes without them: Terraform provisions the Kubernetes cluster with its add-ons and node groups, the
+autoscaler adds and removes nodes, and cert-manager issues certificates. The inventory lists what exists, and corrects
+the ledger.
 
-- a resource that the ledger does not know is recorded as created,
-- an active resource that no longer exists is recorded as destroyed,
+**What it provides**
 
-with the resource signals of :mod:`smarter.apps.core.infrastructure.signals`, so that the ledger is
-still written only by their receivers. A resource type that cannot be listed, e.g. because the
-cluster is unavailable, is left as it is, rather than recorded as destroyed.
+- :func:`sync_inventory`: the complete reconciliation. A Celery task runs it every 15 minutes
+  (:func:`smarter.apps.core.infrastructure.tasks.sync_infrastructure_inventory`), and ``manage.py
+  sync_infrastructure_inventory`` runs it on demand.
+- :func:`discover`: the resources that exist. The cloud provider describes the cluster, its add-ons and node groups, and
+  each :class:`InventorySource` of :data:`KUBERNETES_SOURCES` lists one kind of Kubernetes resource.
+- :func:`reconcile`: the comparison of one resource type with the ledger.
 
-The Celery Beat task :func:`smarter.apps.core.infrastructure.tasks.sync_infrastructure_inventory`
-runs it every few minutes, and ``manage.py sync_infrastructure_inventory`` on demand.
+**How it works**
+
+For example, the autoscaler replaces the node ``node-a`` with ``node-b``:
+
+1. :func:`discover` lists the nodes, and finds only ``node-b``.
+2. :func:`reconcile` finds that the ledger has an active row only for ``node-a``.
+3. It sends ``billable_resource_created`` for ``node-b`` and ``billable_resource_destroyed`` for ``node-a``, both with
+   ``reconciled=True``. The receivers of the signals update the ledger, as they do for any other change.
+
+**Rules**
+
+- **Nothing is created or destroyed** in the cloud or in the cluster.
+- **A type that cannot be listed is skipped**, e.g. because the cluster is unavailable. Its rows are left unchanged
+  instead of being recorded as destroyed.
+- **Only the environment's own resources are recorded**, because several environments share the cluster: those of the
+  namespace ``smarter_settings.environment_namespace``. The exceptions are the cluster, its add-ons, node groups and
+  nodes.
 """
 
 from dataclasses import dataclass
@@ -39,20 +53,35 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 def _spec(item: SmarterDictType) -> SmarterDictType:
-    """The ``spec`` of a Kubernetes resource, or an empty dict if it has none."""
+    """
+    Return the ``spec`` of a Kubernetes resource.
+
+    :param item: The resource, as ``kubectl get -o json`` returns it.
+    :returns: The ``spec``, or an empty dict if the resource has none.
+    """
     spec = item.get("spec") or {}
     return spec
 
 
 def _name(item: SmarterDictType) -> str:
-    """The ``metadata.name`` of a Kubernetes resource, or an empty string if it has none."""
+    """
+    Return the ``metadata.name`` of a Kubernetes resource.
+
+    :param item: The resource.
+    :returns: The name, or an empty string if the resource has none.
+    """
     metadata = item.get("metadata") or {}
     name = metadata.get("name", "")
     return str(name)
 
 
 def _load_balancer_hostname(item: SmarterDictType) -> str:
-    """The cloud load balancer's hostname, or IP address, of an Ingress or a Service."""
+    """
+    Return the address of the cloud load balancer of an Ingress or a Service.
+
+    :param item: The Ingress or Service.
+    :returns: The hostname, or else the IP address, or an empty string if the load balancer has not been assigned yet.
+    """
     status = item.get("status") or {}
     load_balancer = status.get("loadBalancer") or {}
     ingress = load_balancer.get("ingress") or [{}]
@@ -67,7 +96,12 @@ def _load_balancer_hostname(item: SmarterDictType) -> str:
 
 
 def _volume_id(item: SmarterDictType) -> str:
-    """The cloud volume's id of a PersistentVolume, e.g. an EBS volume id."""
+    """
+    Return the cloud's id of the volume behind a PersistentVolume, e.g. the id of an EBS volume.
+
+    :param item: The PersistentVolume, provisioned by a CSI driver or by the older ``awsElasticBlockStore``.
+    :returns: The id, or an empty string for any other kind of volume.
+    """
     spec = _spec(item)
     csi = spec.get("csi") or {}
     volume_handle = csi.get("volumeHandle")
@@ -81,25 +115,45 @@ def _volume_id(item: SmarterDictType) -> str:
 
 
 def _claimed_by_environment(item: SmarterDictType) -> bool:
-    """Whether a PersistentVolume is bound to a claim in the environment's namespace."""
+    """
+    Return whether a PersistentVolume is bound to a claim in the environment's namespace.
+
+    :param item: The PersistentVolume. It is not namespaced itself, but its claim is.
+    :returns: True if the claim belongs to this environment.
+    """
     claim = _spec(item).get("claimRef") or {}
     return claim.get("namespace") == smarter_settings.environment_namespace
 
 
 def _node_provider_id(item: SmarterDictType) -> str:
-    """The cloud id of a Node, its ``spec.providerID``, e.g. an EC2 instance's."""
+    """
+    Return the cloud's id of a node, e.g. that of its EC2 instance.
+
+    :param item: The Node.
+    :returns: Its ``spec.providerID``, or an empty string.
+    """
     provider_id = _spec(item).get("providerID", "")
     return str(provider_id)
 
 
 def _is_load_balancer_service(item: SmarterDictType) -> bool:
-    """Whether a Service is of type LoadBalancer."""
+    """
+    Return whether a Service provisions a cloud load balancer.
+
+    :param item: The Service.
+    :returns: True if its type is ``LoadBalancer``.
+    """
     service_type = _spec(item).get("type")
     return service_type == "LoadBalancer"
 
 
 def _certificate_secret_name(item: SmarterDictType) -> str:
-    """The name of the Secret that holds a cert-manager Certificate, its ``spec.secretName``."""
+    """
+    Return the name of the Secret in which cert-manager stores a certificate.
+
+    :param item: The cert-manager Certificate.
+    :returns: Its ``spec.secretName``, or an empty string.
+    """
     secret_name = _spec(item).get("secretName", "")
     return str(secret_name)
 
@@ -107,20 +161,25 @@ def _certificate_secret_name(item: SmarterDictType) -> str:
 @dataclass
 class InventorySource:
     """
-    A kind of Kubernetes resource that the inventory lists, and how it is recorded.
+    One kind of Kubernetes resource that the inventory lists, and the rules for recording it in the ledger.
 
-    Only the environment's resources are recorded, i.e. those of
-    ``smarter_settings.environment_namespace``: the cluster is shared by every environment.
+    :data:`KUBERNETES_SOURCES` contains one source for each kind: nodes, volumes, load balancers, ingresses and
+    certificates. :func:`discover` calls :meth:`find` on each. To add a kind to the inventory, add a source to the list,
+    and its type to :class:`~smarter.apps.core.infrastructure.const.KubernetesResourceTypes`.
 
-    :param resource_type: The ledger's resource type.
-    :param kind: The Kubernetes kind, e.g. ``node``.
-    :param namespaced: Whether to list the environment's namespace, rather than the cluster.
-        Resources are named as the Kubernetes service records them, e.g. when it deletes an
-        Ingress, so that the two agree.
-    :param billable: Whether the cloud bills for the resource.
-    :param resource_id: The resource's cloud id.
-    :param include: Whether a resource is recorded, e.g. only Services of type LoadBalancer, or
-        only the PersistentVolumes of the environment's claims.
+    **Fields**
+
+    - ``resource_type``: the type under which the ledger records the resource, e.g. ``kubernetes.loadbalancer``.
+    - ``kind``: the Kubernetes kind that is listed, e.g. ``service``. It can differ from the type, because a load
+      balancer is a Service of a particular type.
+    - ``namespaced``: whether to list only the environment's namespace, or the entire cluster for a kind that has no
+      namespace.
+    - ``billable``: whether the cloud bills for the resource.
+    - ``resource_id``: a function that returns the cloud's id of a resource.
+    - ``include``: a function that returns whether to record a resource. The default records all of them.
+
+    Resources are recorded under the same names as those that the Kubernetes service uses, e.g. when it deletes an
+    Ingress, so that both refer to the same row.
     """
 
     resource_type: str
@@ -131,7 +190,12 @@ class InventorySource:
     include: Callable[[SmarterDictType], bool] = lambda item: True
 
     def find(self, kubernetes: KubernetesService) -> Optional[list[DiscoveredResource]]:
-        """The resources of this source that exist, or None if they could not be listed."""
+        """
+        List the resources of this source that exist.
+
+        :param kubernetes: The Kubernetes service with which to list them.
+        :returns: The resources that have a name and that ``include`` accepts, or None if the kind could not be listed.
+        """
         namespace = smarter_settings.environment_namespace if self.namespaced else None
         items = kubernetes.find_resources(self.kind, namespace)
         if items is None:
@@ -182,14 +246,20 @@ KUBERNETES_SOURCES: list[InventorySource] = [
         resource_id=_certificate_secret_name,
     ),
 ]
-"""The Kubernetes resources that the inventory lists."""
+"""The kinds of Kubernetes resource that the inventory lists.
+
+:func:`discover` reads each in turn.
+"""
 
 
 def discover() -> dict[str, list[DiscoveredResource]]:
     """
-    Discover the platform's Kubernetes cluster: its cloud resources, and its own.
+    List the resources of the platform's Kubernetes cluster, from the cloud provider and from the cluster itself.
 
-    :returns: The resources, by resource type. A type that could not be listed is left out.
+    A failure to list one type is logged, and does not prevent the others from being listed.
+
+    :returns: The resources, by resource type. A type that could not be listed is omitted, and one that has no resources
+        is an empty list.
     """
     retval: dict[str, list[DiscoveredResource]] = {}
     try:
@@ -212,13 +282,17 @@ def discover() -> dict[str, list[DiscoveredResource]]:
 
 def reconcile(service: KubernetesService, resource_type: str, resources: list[DiscoveredResource]) -> dict[str, int]:
     """
-    Reconcile the ledger's active resources of a type with those that exist.
+    Correct the ledger's active rows of one resource type, so that they match the resources that exist.
 
-    :param service: The service that sends the resource signals, whose provider names the
-        ledger's resources.
+    It sends the created or destroyed signal for each difference, with ``reconciled=True``, and the receivers write the
+    ledger. If only the id of a resource changed, e.g. because an Ingress has received its load balancer, the row is
+    updated directly.
+
+    :param service: The Kubernetes service, which sends the signals. Only the rows of its provider are compared.
     :param resource_type: The resource type, e.g. ``kubernetes.node``.
     :param resources: The resources of the type that exist.
-    :returns: The number of resources that exist, and of those recorded as created and destroyed.
+    :returns: Three counts: ``found``, the resources that exist, and ``created`` and ``destroyed``, the changes that
+        were recorded.
     """
     found = {resource.resource_name: resource for resource in resources}
     active = {
@@ -254,10 +328,9 @@ def reconcile(service: KubernetesService, resource_type: str, resources: list[Di
 
 def sync_inventory() -> dict[str, dict[str, int]]:
     """
-    Discover the platform's Kubernetes cluster, and reconcile the ledger with it.
+    Reconcile the ledger with all the resources of the platform's Kubernetes cluster.
 
-    :returns: For each resource type that could be listed, the number of resources that exist,
-        and of those recorded as created and destroyed.
+    :returns: The counts of :func:`reconcile`, by resource type. A type that could not be listed is omitted.
     """
     kubernetes = infrastructure.kubernetes
     retval = {

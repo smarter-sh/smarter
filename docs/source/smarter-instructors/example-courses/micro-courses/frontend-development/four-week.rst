@@ -119,8 +119,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 4
      - Lecture 12
      - **The chat interface.** A tour of ``smarter.sh-chat``: Server-Sent Events for a prompt's
-       progress, Markdown with math and diagrams, branding from ``spec.config.styles``, the API
-       contract and its generated types, and embedding with `@smarter.sh/ui-chat
+       progress, Markdown with math and diagrams, branding from ``spec.config.styles``, the
+       ``ContentChoice`` and ``Cart`` components that draw an :doc:`Interview
+       </smarter-resources/smarter-interview>`'s questions and an order, the API contract and its
+       generated types, and embedding with `@smarter.sh/ui-chat
        <https://www.npmjs.com/package/@smarter.sh/ui-chat>`__. Pre-reading: "The second line: the
        reply is untrusted HTML" in the case study `Guardrails: Can You Trust the Model?
        <https://smarter.sh/case-studies/guardrails>`__, on how the chat renders a model's reply

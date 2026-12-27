@@ -1,9 +1,30 @@
 """
-The contract between the platform and ``smarter app connect``: Pydantic models of the JSON messages that they exchange.
+The contract with the Smarter CLI: the JSON messages that synchronize a folder with a project.
 
-The CLI initiates every request, over HTTPS, and receives operations to perform in the responses.
-:data:`CONTRACT_VERSION` must be incremented for any change that a CLI unaware of it would handle incorrectly. The
+``smarter app connect`` runs on the user's computer, and its release may be older or newer than the platform's.
+``contract.py`` defines each message between the two as a Pydantic model, so that both sides agree on every field.
+
+**How it works**
+
+The CLI sends every request, over HTTPS, and the platform answers each one:
+
+- :class:`ConnectRequest` connects the folder. :class:`ConnectResponse` contains the ``connection_id``, which every
+  later request includes.
+- :class:`SyncRequest` reports the files in the folder. :class:`SyncResponse` lists the files that the CLI must write,
+  delete and send.
+- :class:`ConnectedRequest` requests the next operation. :class:`NextResponse` contains an :class:`Operation`, such as a
+  command to run.
+- :class:`ResultRequest` submits an :class:`OperationResult`. :class:`FolderAccepted` acknowledges it.
+
+If the platform rejects a request, it answers with a :class:`FolderError`, whose ``code`` identifies the reason.
+
+**Changing the contract**
+
+Increment :data:`CONTRACT_VERSION` for any change that a CLI unaware of the change would handle incorrectly. The
 platform rejects a CLI whose contract version differs from its own, and instructs the user to update the CLI.
+
+The models are part of the platform's OpenAPI document. Pydantic adds the docstring of each model to the document, so
+write it for the developers of API clients, and run ``make api-contract`` after a change.
 """
 
 from typing import Literal, Optional
@@ -59,14 +80,35 @@ OperationStatus = Literal["done", "ask", "denied", "refused", "changed", "failed
 
 
 class GitChange(AppBuilderModel):
-    """A file that differs from the last commit."""
+    """
+    A file in the connected folder that differs from the last commit.
+
+    The CLI reads the changes from ``git status``, and sends them in the ``git`` field of each ``SyncRequest``. The web
+    console lists them beside its Commit button. ``path`` is the file's path in the folder. ``code`` is git's own status
+    for the file, such as ``M`` for a modified file or ``??`` for one that git doesn't track.
+    """
 
     path: str = Field(..., max_length=1_000)
     code: str = Field(..., max_length=2, description="git's own two letters for it, e.g. M, A, D or ??.")
 
 
 class GitState(AppBuilderModel):
-    """The state of the folder's git repository."""
+    """
+    The state of the git repository in the connected folder, as the CLI last reported it.
+
+    The CLI sends a ``GitState`` with each ``SyncRequest``. The platform cannot access the repository itself, so it
+    relies on the last report to tell the user and App Builder what is left to commit, push or pull. Every field has a
+    default, which stands for a folder without a repository.
+
+    **Fields**
+
+    - ``branch``: the current branch, or empty.
+    - ``remote``: the URL of the remote repository. The CLI removes any credentials from it. It is empty if there is no
+      remote.
+    - ``ahead`` and ``behind``: the number of commits that are not pushed, and not pulled.
+    - ``has_commits``: whether the repository has any commits.
+    - ``changes``: the files that differ from the last commit.
+    """
 
     branch: str = Field(default="", max_length=255)
     remote: str = Field(
@@ -79,13 +121,34 @@ class GitState(AppBuilderModel):
 
 
 class FolderRequest(AppBuilderModel):
-    """Base class of the CLI's requests, all of which identify a project."""
+    """
+    The base of every request from the CLI, which identifies the project that the request is about.
+
+    ``project_id`` is the hashed id, which the user copies as part of the ``smarter app connect`` command from the
+    project's page. The platform authenticates the request with the user's API key, and answers with the code
+    ``not_found`` if that user has no such project.
+    """
 
     project_id: str = Field(..., max_length=100, description="The project's hashed id, as its page's url has it.")
 
 
 class ConnectRequest(FolderRequest):
-    """A request to connect a folder to a project."""
+    """
+    The first request of ``smarter app connect``, which connects a folder to a project.
+
+    The platform answers with a ``ConnectResponse``. If the project is already connected to a folder, this one takes its
+    place, and the next request from the other folder is rejected with the code ``replaced``.
+
+    **Fields**
+
+    - ``contract_version``: the version of this contract that the CLI implements. If the platform's version differs, the
+      request is rejected with the code ``update_cli``.
+    - ``client_version``: the release of the CLI, for information only.
+    - ``folder_id``: a random id that the CLI creates once and stores in the folder. It lets the platform recognize a
+      folder that was connected before, even if the user has renamed it.
+    - ``folder_name``: the folder's own name, without the path that leads to it.
+    - ``computer``: the name of the computer, which the web console displays.
+    """
 
     contract_version: int = Field(..., ge=1, description="The version of the contract that the cli knows.")
     client_version: str = Field(..., max_length=50, description="The cli's own version.")
@@ -97,7 +160,18 @@ class ConnectRequest(FolderRequest):
 
 
 class ConnectResponse(AppBuilderModel):
-    """Confirmation that the folder is connected, replacing any previous connection of the project."""
+    """
+    Confirmation that the folder is connected, with the id that every later request must contain.
+
+    **Fields**
+
+    - ``connection_id``: identifies this connection. It changes each time a folder is connected, so that the platform
+      can reject the requests of a connection that was replaced.
+    - ``project_name``: the app's name, which the CLI can show to the user.
+    - ``files``: the number of files in the project, which the first synchronization compares with the folder.
+    - ``is_new_folder``: true if this folder is not the one that was connected last. The platform then treats a file
+      that is missing in the folder as one to write there, not as one that the user deleted.
+    """
 
     connection_id: str
     project_name: str
@@ -108,20 +182,53 @@ class ConnectResponse(AppBuilderModel):
 
 
 class ConnectedRequest(FolderRequest):
-    """Base class of the requests of a connected CLI, which also identify the connection."""
+    """
+    A request from a CLI that is connected, which identifies the connection as well as the project.
+
+    The CLI sends it as it is to ask for the next operation, and to disconnect. ``SyncRequest`` and ``ResultRequest``
+    add their own fields.
+
+    ``connection_id`` comes from the ``ConnectResponse``. A connection expires if the CLI sends no request for 75
+    seconds. The platform then rejects the request with the code ``expired``, and with ``replaced`` if another folder
+    was connected in the meantime.
+    """
 
     connection_id: str = Field(..., pattern=ID_PATTERN)
 
 
 class FolderFile(AppBuilderModel):
-    """A file and its text."""
+    """
+    A file's path and its whole text, as the CLI and the platform send files to each other.
+
+    In a ``SyncRequest``, a ``FolderFile`` is a file whose text the platform asked for. ``FileToWrite`` extends it for
+    the other direction. ``path`` is relative to the folder and uses forward slashes. ``content`` is text: a file that
+    is too long, or that isn't text, is not synchronized.
+    """
 
     path: str = Field(..., min_length=1, max_length=MAXIMUM_PATH_LENGTH)
     content: str = Field(..., max_length=MAXIMUM_FILE_LENGTH)
 
 
 class SyncRequest(ConnectedRequest):
-    """The current state of the folder."""
+    """
+    A report of what is in the folder, with which the CLI and the platform find out what has changed.
+
+    The CLI sends a ``SyncRequest`` when something in the folder changes, and otherwise about every 20 seconds. It
+    contains the digest of each file rather than the text, so most reports are small. The platform compares the digests
+    with the project, and answers with a ``SyncResponse``, which may ask for the text of some files. The CLI sends those
+    in ``contents`` of its next ``SyncRequest``.
+
+    **Fields**
+
+    - ``files``: the SHA-256 digest of each file, by its path. A file that the project has and that is missing here
+      counts as deleted by the user.
+    - ``skipped``: the files that neither side may change, so that the platform doesn't mistake them for deleted ones.
+    - ``contents``: the texts that the previous response asked for. The platform ignores a text that no longer matches
+      its digest in ``files``.
+    - ``rules``: the permission rules on the user's computer, from which the platform determines whether App Builder
+      must ask the user before it runs a command.
+    - ``git``: the state of the folder's git repository.
+    """
 
     files: dict[str, str] = Field(
         ...,
@@ -144,20 +251,44 @@ class SyncRequest(ConnectedRequest):
 
 
 class FileToWrite(FolderFile):
-    """A file that the CLI must write to the folder."""
+    """
+    A file that the CLI must create or replace in the folder, because the project has a newer version.
+
+    The user may change the file while the response is on its way. The CLI therefore writes ``content`` only if the file
+    in the folder still has the digest in ``expected_digest``. If ``expected_digest`` is empty, the file must not exist
+    yet. Otherwise, the CLI leaves the file alone, and the next ``SyncRequest`` reports the user's change.
+    """
 
     expected_digest: str = Field(..., description="Write it only if the file has this digest, or is missing if empty.")
 
 
 class FileToDelete(AppBuilderModel):
-    """A file that the CLI must delete from the folder."""
+    """
+    A file that the CLI must delete from the folder, because it was deleted from the project.
+
+    The CLI deletes the file at ``path`` only if it still has the digest in ``expected_digest``, so that a change that
+    the user makes in the meantime isn't lost.
+    """
 
     path: str
     expected_digest: str = Field(..., description="Delete it only if the file has this digest.")
 
 
 class SyncResponse(AppBuilderModel):
-    """The changes that the CLI must make to the folder, and the files that it must send."""
+    """
+    What the CLI must do so that the folder and the project have the same files.
+
+    All of the lists are empty if the two are already identical, as they usually are.
+
+    **Fields**
+
+    - ``write`` and ``delete``: the files that changed in the project, which the CLI writes to the folder or deletes
+      from it.
+    - ``send``: the paths of files that changed in the folder. The CLI sends their texts in the ``contents`` of its next
+      ``SyncRequest``.
+    - ``conflicts``: the paths of files that changed on both sides. The CLI must leave these alone. App Builder asks the
+      user which version to keep, and resolves the conflict with an ``Operation``.
+    """
 
     write: list[FileToWrite]
     delete: list[FileToDelete]
@@ -168,7 +299,26 @@ class SyncResponse(AppBuilderModel):
 
 
 class Operation(AppBuilderModel):
-    """An operation for the CLI to perform in the folder."""
+    """
+    Something that App Builder needs done in the folder: read, write or delete a file, or run a command.
+
+    The platform cannot reach the user's computer, so the CLI receives the ``Operation`` in a ``NextResponse``, performs
+    it, and sends the outcome in a ``ResultRequest``. The CLI evaluates the permission rules on the user's computer
+    before it does anything, and its decision is final.
+
+    **Fields**
+
+    - ``id``: identifies the operation, and is the ``operation_id`` of the result.
+    - ``kind``: ``read``, ``write``, ``delete`` or ``bash``. It determines which other fields apply: ``path`` for the
+      first three, ``content`` for ``write``, and ``command`` for ``bash``.
+    - ``expected_digest``: protects the user's changes to a file. If the file in the folder has another digest, the CLI
+      changes nothing, and the status of the result is ``changed``. An empty string means that the file must not exist,
+      and null that the CLI doesn't check.
+    - ``is_approved``: whether the user has already approved the operation. If the rules require approval and it is
+      false, the status of the result is ``ask``.
+    - ``is_always``: whether the user approved it for good. The CLI then adds a rule that allows exactly this command.
+    - ``timeout_seconds``: how long a command may run before the CLI stops it.
+    """
 
     id: str
     kind: OperationKind
@@ -187,13 +337,33 @@ class Operation(AppBuilderModel):
 
 
 class NextResponse(AppBuilderModel):
-    """The next operation, or null if there is none yet, in which case the CLI polls again."""
+    """
+    The next operation for the CLI to perform, or null if App Builder needs nothing at the moment.
+
+    The CLI asks for the next operation with a ``ConnectedRequest``. The platform delays its answer until there is an
+    operation, for up to 24 seconds. If ``operation`` is null, the CLI sends the request again at once, which also keeps
+    the connection from expiring.
+    """
 
     operation: Optional[Operation]
 
 
 class OperationResult(AppBuilderModel):
-    """The outcome of an operation."""
+    """
+    The outcome of an operation that the CLI performed, or refused to perform.
+
+    App Builder's LLM reads the result, and decides what to do next.
+
+    **Fields**
+
+    - ``status``: ``done`` if the operation was performed. ``ask`` or ``denied`` if the permission rules prevented it,
+      ``refused`` if the CLI never performs such an operation, ``changed`` if the file is not as App Builder last read
+      it, ``timeout`` if the command took too long, and ``failed`` for any other error.
+    - ``message``: the reason, for every status except ``done``.
+    - ``content``: the file's text, for ``read``, or the file's current text if the status is ``changed``.
+    - ``exit_code`` and ``output``: the command's exit code, and what it printed. A command that ran and failed has the
+      status ``done`` and an exit code other than 0.
+    """
 
     status: OperationStatus
     message: str = Field(default="", max_length=2_000, description="Why, for every status but done.")
@@ -203,20 +373,43 @@ class OperationResult(AppBuilderModel):
 
 
 class ResultRequest(ConnectedRequest):
-    """A request that submits the result of an operation."""
+    """
+    The request with which the CLI returns the result of an operation.
+
+    ``operation_id`` is the ``id`` of the ``Operation``, by which the platform finds the App Builder tool that waits for
+    the ``result``. The CLI should send it as soon as the operation has ended, because App Builder stops waiting a few
+    seconds after the operation's own time limit. The platform answers with a ``FolderAccepted``.
+    """
 
     operation_id: str = Field(..., pattern=ID_PATTERN)
     result: OperationResult
 
 
 class FolderAccepted(AppBuilderModel):
-    """An acknowledgement of a request that returns no data."""
+    """
+    Confirmation that the platform has processed a request for which it has nothing to return.
+
+    It is the answer to a ``ResultRequest``, and to the request that disconnects the folder. ``accepted`` is always
+    true: a request that is rejected gets a ``FolderError`` instead.
+    """
 
     accepted: Literal[True] = True
 
 
 class FolderError(AppBuilderModel):
-    """The response to a request that was rejected."""
+    """
+    The answer to a request that the platform rejected, with a reason for the user and a code for the CLI.
+
+    ``error`` is a sentence that the CLI can show to the user. ``code`` tells the CLI what to do, and the HTTP status
+    depends on it:
+
+    - ``invalid`` (400): the request doesn't conform to this contract. ``error`` names the fields, and not their values.
+    - ``not_found`` (404): the user has no such project. The answer is the same if the project belongs to somebody else.
+    - ``expired`` (409): the CLI sent no request for too long. It can connect the folder again.
+    - ``replaced`` (409): another folder was connected to the project, so this one must stop.
+    - ``update_cli`` (426): the CLI implements another version of this contract than the platform. The user must update
+      it.
+    """
 
     error: str
     code: Literal["invalid", "not_found", "expired", "replaced", "update_cli"] = Field(

@@ -1,13 +1,34 @@
 """
-The requests of a usage report: journal entries, and who may see them.
+Journal entries in reports: how a usage report finds, counts and pages the requests that it covers.
 
-Every request that a usage report counts is a :class:`~smarter.apps.core.journal.models.SAMJournal` entry, which records who
-sent it, with which Smarter API key, to which resource, and how it ended. The Proxy's reports
-(:mod:`smarter.apps.backoffice.proxy.reports.usage`) and the resource reports (:mod:`smarter.apps.core.account.reports.engine.usage`) filter, count
-and page through them with these helpers. Who sees which entries follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
+Every request that a usage report counts is a :class:`~smarter.apps.core.journal.models.SAMJournal` entry. The entry
+records who sent the request, with which Smarter API key, to which resource, and how it ended. The reports of Proxies
+(:mod:`smarter.apps.backoffice.proxy.reports.usage`) and of all other resources
+(:mod:`smarter.apps.core.account.reports.engine.usage`) use the functions of this module, so they count requests by the
+same rules.
 
-A history is paged with a keyset, not an offset: the cursor of a page is the time and key of its last request, and
-the next page is the requests before it, so that every page costs the same, however deep.
+**What it provides**
+
+- **Visibility**: :func:`visible_entries` restricts entries to those that the reader may see, by the reader's
+  :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
+- **Filters**: :func:`entries_of_user` and :func:`entries_of_api_key`, and the conditions :data:`IS_FAILED`,
+  :data:`IS_PROMPT` and :data:`IS_OWN_REQUEST`.
+- **Counts**: :func:`entry_counts` counts requests and errors by the values of a column, and
+  :func:`entry_account_counts` counts them by account.
+- **Range**: :func:`journal_range` keeps a report from starting on a day whose entries may have been deleted.
+- **Paging**: :func:`page_of` returns one page of a history, newest first.
+
+**How paging works**
+
+A history is paged by a keyset instead of an offset. The cursor of a page contains the time and the key of the page's
+last request, and the next page contains the requests before it. The database therefore never reads the rows that it
+skips, and page 1,000 takes no longer than page 1:
+
+.. code-block:: python
+
+   newest, cursor = page_of(entries, None, 50)
+   cursor  # "1796731200000000_3f2a...", or None if there are no more requests
+   older, cursor = page_of(entries, cursor, 50)
 """
 
 from collections.abc import Iterable
@@ -50,7 +71,7 @@ SERVER_ERROR_STATUS = 500
 """The lowest HTTP status of a failure of the platform, or of an LLM provider."""
 
 LIMIT_STATUSES = (402, 429)
-"""The HTTP statuses of a spent budget and of too many requests."""
+"""The HTTP statuses of requests that were refused because of a limit: an exhausted budget, or too many requests."""
 
 IS_FAILED = Q(status_code__gte=ERROR_STATUS)
 """The condition of the requests that failed, whatever the reason."""
@@ -69,18 +90,22 @@ IS_PROMPT = (IS_PROMPT_COMMAND & TO_LLMCLIENT) | Q(command=SmarterJournalCliComm
 """The condition of the prompts: those sent to an LLMClient, and those sent to a Proxy."""
 
 ANSWER_INTERVAL = timedelta(seconds=5)
-"""The longest time from an LLMClient's answer to the cli's entry of the same prompt, which follows it at once."""
+"""
+The longest time that can pass between an LLMClient's answer and the cli's own journal entry of the same prompt.
+
+The cli's entry is written immediately after the answer, so a later entry belongs to another prompt.
+"""
 
 CURSOR_SEPARATOR = "_"
-"""Separates the microseconds since the epoch and the entry's key, in a cursor."""
+"""The character that separates the two parts of a cursor: the microseconds since the epoch, and the entry's key."""
 
 
 def earliest_day(today: date) -> date:
     """
-    The first day whose journal entries are all kept.
+    Return the first day whose journal entries are guaranteed to be complete.
 
-    :param today: Today, in UTC.
-    :returns: The day after the retention's cutoff.
+    :param today: Today's date, in UTC.
+    :returns: The day after the retention cutoff, but never a day after ``today``.
     """
     cutoff = retention_cutoff()
     retval = min(as_date(cutoff) + timedelta(days=1), today)
@@ -91,14 +116,14 @@ def journal_range(
     granularity: Granularity, start: Optional[date], end: Optional[date], today: date
 ) -> tuple[date, date]:
     """
-    The range of days that a report of the journal alone covers: no day whose entries may have been deleted.
+    Return the range of days for a report that reads only the journal, without days whose entries may have been deleted.
 
     :param granularity: The length of the periods.
-    :param start: The range's first day, or None for :func:`~smarter.lib.reports.periods.report_range`'s default.
+    :param start: The range's first day, or None for the default of :func:`~smarter.lib.reports.periods.report_range`.
     :param end: The range's last day, or None for today.
-    :param today: Today, in UTC.
-    :returns: The first and last days. A start before :func:`earliest_day` is moved to it.
-    :raises UsageQueryError: if the range ends before it starts, or before the earliest day.
+    :param today: Today's date, in UTC.
+    :returns: The first and last days. A start before :func:`earliest_day` is replaced with that day.
+    :raises UsageQueryError: If the range ends before it starts, or before the earliest day.
     """
     first_day, last_day = report_range(granularity, start, end, today)
     first_day = max(first_day, earliest_day(today))
@@ -109,11 +134,14 @@ def journal_range(
 
 def unanswered_cli_prompts() -> Q:
     """
-    The condition of the cli's prompts that failed before an LLMClient answered them, e.g. for an invalid API key.
+    Return the condition that selects the CLI's prompts that failed before they reached an LLMClient.
 
-    :data:`IS_OWN_REQUEST` leaves the cli's entry of a prompt out, because the LLMClient's counts. These have no
-    LLMClient's entry, so a report of failures counts the cli's. The two entries share no key: an LLMClient's is of the
-    same prompt if it failed too, for the same user, within :data:`ANSWER_INTERVAL` before the cli's.
+    A prompt from the CLI is normally journaled twice, for the CLI and for the LLMClient. :data:`IS_OWN_REQUEST`
+    excludes the CLI's entry, so that the prompt counts once. A prompt that was rejected earlier, for example because of
+    an invalid API key, has only the CLI's entry, and a report of failures must include it.
+
+    The two entries have no key in common. This condition treats an LLMClient's entry as the same prompt if it also
+    failed, belongs to the same user, and was created at most :data:`ANSWER_INTERVAL` before the CLI's entry.
 
     :returns: The condition.
     """
@@ -134,17 +162,17 @@ def visible_entries(
     entries: QuerySet[SAMJournal], user_profile: UserProfile, scope: UsageScope
 ) -> QuerySet[SAMJournal]:
     """
-    The entries that a user may see.
+    Restrict journal entries to those that a user may see.
 
     An account's administrator sees the requests of the account's members, except those that a member sent with a
-    Smarter API key of another of their accounts: a user of several accounts, e.g. a company's IT staff who belong
-    to each department, has a key in each, and each request belongs to its key's account. A request without a key,
-    or with a key that was deleted, is seen in every account of its user.
+    Smarter API key of another account. A user can belong to several accounts, such as a company's IT staff who belong
+    to each department. Such a user has an API key in each account, and each request belongs to the account of its key.
+    A request without a key, or with a key that was deleted, is visible in every account of its user.
 
     :param entries: The entries.
     :param user_profile: The user's profile.
     :param scope: The user's :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
-    :returns: The entries.
+    :returns: The entries that the user may see.
     """
     if scope == "account":
         account_id = user_profile.account_id  # type: ignore[attr-defined]
@@ -160,10 +188,10 @@ def visible_entries(
 
 def other_accounts_api_key_locators(account_id: int) -> list[str]:
     """
-    The record locators of the Smarter API keys that an account's members hold in their other accounts.
+    Return the record locators of the Smarter API keys that an account's members hold in their other accounts.
 
     :param account_id: The account's id.
-    :returns: The locators, as journal entries record them.
+    :returns: The record locators, in the format in which journal entries store them.
     """
     account_users = UserProfile.objects.filter(account_id=account_id).values("user_id")
     # the drf app's token model, which is built on this app, so it is looked up by name.
@@ -177,10 +205,10 @@ def other_accounts_api_key_locators(account_id: int) -> list[str]:
 
 def api_key_accounts(record_locators: Iterable[str]) -> dict[str, int]:
     """
-    The account of each of some Smarter API keys: the account of the profile that the key was issued in.
+    Return the account to which each Smarter API key belongs.
 
-    :param record_locators: The keys' record locators, as journal entries record them.
-    :returns: Each existing key's account id, by locator. A deleted key has none.
+    :param record_locators: The API keys' record locators, as journal entries store them.
+    :returns: The account's id, by record locator. A deleted key is omitted.
     """
     locators_by_key_id: dict[str, str] = {}
     for record_locator in record_locators:
@@ -200,13 +228,15 @@ def api_key_accounts(record_locators: Iterable[str]) -> dict[str, int]:
 
 def entry_account_counts(entries: QuerySet[SAMJournal]) -> dict[Optional[int], tuple[int, int]]:
     """
-    The requests and errors of each account.
+    Count the requests and the errors of each account.
 
     A request belongs to the account of the Smarter API key that sent it. A request without a key, or with a deleted
-    key, belongs to its user's account: the first, for a user of several.
+    key, belongs to the account of its user. If the user belongs to several accounts, it is that of the user's oldest
+    profile.
 
-    :param entries: The entries.
-    :returns: The requests and errors of each account id; None for the requests of no user.
+    :param entries: The journal entries.
+    :returns: The number of requests and the number of errors, by account id. The key None contains the requests that
+        belong to no account, because they have neither an API key nor a user.
     """
     grouped_entries = entries.values("user_id", "api_key_locator").annotate(**entry_sums())
     rows: list[SmarterDictType] = [dict(row) for row in grouped_entries]
@@ -227,11 +257,11 @@ def entry_account_counts(entries: QuerySet[SAMJournal]) -> dict[Optional[int], t
 
 def entries_of_user(entries: QuerySet[SAMJournal], user: Optional[int]) -> QuerySet[SAMJournal]:
     """
-    Only the entries of one user.
+    Restrict journal entries to those of one user.
 
-    :param entries: The entries.
-    :param user: A user's profile id, or None for every entry.
-    :returns: The entries; none if the user doesn't exist.
+    :param entries: The journal entries.
+    :param user: The id of the user's profile, or None for the entries of every user.
+    :returns: The entries of the user, from all of their accounts. The result is empty if the profile does not exist.
     """
     if user is None:
         return entries
@@ -243,12 +273,13 @@ def entries_of_user(entries: QuerySet[SAMJournal], user: Optional[int]) -> Query
 
 def entries_of_api_key(entries: QuerySet[SAMJournal], api_key: Optional[str]) -> QuerySet[SAMJournal]:
     """
-    Only the entries of one Smarter API key, or of no key.
+    Restrict journal entries to the requests that one Smarter API key sent, or that were sent without a key.
 
-    :param entries: The entries.
-    :param api_key: A key id, :data:`~smarter.lib.reports.contract.NO_API_KEY`, or None for every entry.
+    :param entries: The journal entries.
+    :param api_key: The ``key_id`` of the API key, :data:`~smarter.lib.reports.contract.NO_API_KEY` for the requests
+        without a key, or None for every entry.
     :returns: The entries.
-    :raises UsageQueryError: if the key id is not a UUID.
+    :raises UsageQueryError: If ``api_key`` is not a valid UUID.
     """
     if api_key is None:
         return entries
@@ -259,18 +290,23 @@ def entries_of_api_key(entries: QuerySet[SAMJournal], api_key: Optional[str]) ->
 
 
 def entry_sums() -> SmarterDictType:
-    """The aggregates of a set of entries: their requests, and the errors among them."""
+    """
+    Return the aggregates that count a set of journal entries.
+
+    :returns: The keyword arguments for ``aggregate()`` or ``annotate()``: ``requests``, and ``errors``, the number of
+        requests that failed.
+    """
     retval: SmarterDictType = {"requests": Count("key"), "errors": Count("key", filter=IS_FAILED)}
     return retval
 
 
 def entry_counts(entries: QuerySet[SAMJournal], column: str) -> dict[object, tuple[int, int]]:
     """
-    The requests and errors of each value of a column.
+    Count the requests and the errors for each value of a column.
 
-    :param entries: The entries.
-    :param column: The column, e.g. ``user_id``.
-    :returns: The requests and errors of each value.
+    :param entries: The journal entries.
+    :param column: The column, such as ``user_id``.
+    :returns: The number of requests and the number of errors, by value.
     """
     rows = entries.values(column).annotate(**entry_sums())
     retval: dict[object, tuple[int, int]] = {}
@@ -281,10 +317,13 @@ def entry_counts(entries: QuerySet[SAMJournal], column: str) -> dict[object, tup
 
 def first_profiles(user_ids: Iterable[object]) -> dict[object, SmarterDictType]:
     """
-    The profile of each of some users: the first, for a user with several.
+    Return the profile of each user.
 
-    :param user_ids: The users' ids.
-    :returns: Each user's profile: its ``id``, ``account_id`` and ``user__username``.
+    For a user with several, it is the oldest.
+
+    :param user_ids: The users' ids. None is ignored.
+    :returns: The profile's ``id``, ``account_id`` and ``user__username``, by user id. A user without a profile is
+        omitted.
     """
     ids = [user_id for user_id in user_ids if user_id is not None]
     rows = (
@@ -303,10 +342,10 @@ def first_profiles(user_ids: Iterable[object]) -> dict[object, SmarterDictType]:
 ###############################################################################
 def cursor_of(entry: SAMJournal) -> str:
     """
-    The cursor after a request: its time, in microseconds since the epoch, and its entry's key.
+    Return the cursor of the page that follows a request.
 
     :param entry: The last request of a page.
-    :returns: The cursor, e.g. ``1796731200000000_3f2a...``.
+    :returns: The request's time, in microseconds since the epoch, and its key, such as ``1796731200000000_3f2a...``.
     """
     created_at: datetime = entry.created_at  # type: ignore[assignment]
     microseconds = round(created_at.timestamp() * 1_000_000)
@@ -315,11 +354,11 @@ def cursor_of(entry: SAMJournal) -> str:
 
 def parse_cursor(cursor: str) -> tuple[datetime, str]:
     """
-    The time and key of a cursor.
+    Parse a cursor into the time and the key of a request.
 
-    :param cursor: A cursor of :func:`cursor_of`.
+    :param cursor: A cursor from :func:`cursor_of`.
     :returns: The time, in UTC, and the key.
-    :raises UsageQueryError: if it isn't a cursor.
+    :raises UsageQueryError: If the cursor is malformed.
     """
     microseconds, separator, key = cursor.partition(CURSOR_SEPARATOR)
     if not separator or not microseconds.isdigit() or not key.isalnum():
@@ -330,12 +369,12 @@ def parse_cursor(cursor: str) -> tuple[datetime, str]:
 
 def before(entries: QuerySet[SAMJournal], cursor: Optional[str]) -> QuerySet[SAMJournal]:
     """
-    The requests before a cursor, or all of them without one.
+    Restrict requests to those before a cursor.
 
     :param entries: The requests.
-    :param cursor: The cursor, or None.
-    :returns: The requests.
-    :raises UsageQueryError: if the cursor is invalid.
+    :param cursor: The cursor, or None for all requests.
+    :returns: The requests that are older than the cursor's, or equally old with a lower key.
+    :raises UsageQueryError: If the cursor is malformed.
     """
     if cursor is None:
         return entries
@@ -347,13 +386,13 @@ def before(entries: QuerySet[SAMJournal], cursor: Optional[str]) -> QuerySet[SAM
 
 def page_of(entries: QuerySet[SAMJournal], cursor: Optional[str], limit: int) -> tuple[list[SAMJournal], Optional[str]]:
     """
-    A page of requests, newest first, and the cursor of the next page.
+    Return a page of requests, newest first, and the cursor of the next page.
 
     :param entries: The requests.
-    :param cursor: The previous page's cursor, or None for the newest.
-    :param limit: The most requests of the page.
-    :returns: The page's entries, and the cursor of the next page, or None on the last page.
-    :raises UsageQueryError: if the cursor is invalid.
+    :param cursor: The cursor that the previous page returned, or None for the first page.
+    :param limit: The maximum number of requests on the page.
+    :returns: The page's entries, and the cursor of the next page, or None if this is the last page.
+    :raises UsageQueryError: If the cursor is malformed.
     """
     newest_first = before(entries, cursor).order_by("-created_at", "-key")
     # one more than the page, to know whether there is a next page.

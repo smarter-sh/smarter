@@ -1,13 +1,40 @@
 """
-Issue API keys to students, and email them with setup instructions for the ``smarter`` command-line interface.
+API keys for students: how everyone in a course gets a key, by email, without the instructor's help.
+
+Students do their homework with the ``smarter`` command line, which needs an API key. A course may have hundreds of
+them, most of whom have never used an API key, so issuing each one by hand and explaining how to install it isn't
+practical. Smarter does both when the student's user is created. The email contains the key, and the commands that save
+it on the student's computer.
 
 A student is any user of an :class:`~smarter.apps.core.account.models.Account` whose ``has_students`` is set, which
-denotes the account of a course. ``manage.py create_user`` calls :func:`issue_student_api_key` for every such user,
-whether new or existing, except those with a test profile. The new key replaces the student's other keys in the account:
-see :meth:`~smarter.apps.core.drf.models.SmarterAuthToken.replace_student_keys`.
+denotes the account of a course.
 
-The plaintext key appears only in the email. It is never logged, printed or stored: the database contains only its
-digest.
+**What it provides**
+
+- :func:`issue_student_api_key` creates a key and arranges its delivery. It is the function that other apps call.
+- :func:`send_api_key_email` sends the email, in the student's language, and :func:`api_key_email_context` prepares the
+  values that its template shows.
+- :class:`StudentApiKey` holds the plaintext key until the email has been sent.
+
+**How it works**
+
+For example, an instructor runs ``manage.py create_user`` for Ana, in the account of the course:
+
+1. The command creates her user, and calls :func:`issue_student_api_key`. It does so for an existing user too, but not
+   for one with a test profile. The Account app can't import this module, so the call goes through
+   :mod:`smarter.apps.core.platform.services`.
+2. The function creates a key that expires after eight weeks, unless the instructor chose another number. Saving it
+   deletes any other key that Ana had in this account: see
+   :meth:`~smarter.apps.core.drf.models.SmarterAuthToken.replace_student_keys`.
+3. When the database transaction commits, :func:`deliver_api_key` emails the key to Ana.
+4. She loses the email. The instructor runs the command again, and Ana receives a new key, which replaces the first.
+
+**Rules**
+
+- The plaintext key appears only in the email. It is never logged, printed or stored: the database contains only its
+  digest. The platform's administrator receives no copy of the email.
+- A failed email doesn't undo the creation of the user or of the key. It is logged, and running the command again sends
+  another key.
 """
 
 from dataclasses import dataclass
@@ -35,16 +62,21 @@ from .models import SmarterAuthToken
 logger = logging.getSmarterLogger(__name__)
 
 API_KEY_EMAIL_TEMPLATE = "account/email/api-key.html"
-"""The template of the email that delivers an API key to a student."""
+"""The path of the template of the email that brings a student their API key."""
 
 
 @dataclass(frozen=True)
 class StudentApiKey:
     """
-    The details of an API key that are included in the email.
+    A student's new API key in plaintext, with what the email says about it.
 
-    :param token: The plaintext key, which must never be logged.
-    :param account_number: The number of the account to which the key belongs.
+    The database never contains the plaintext of a key, so after :func:`issue_student_api_key` has saved the key,
+    something must carry the plaintext to the email. It creates a ``StudentApiKey``, which :func:`api_key_email_context`
+    reads to fill in the template. Nothing keeps it after the email has been sent. The preview of the email,
+    :mod:`smarter.apps.core.drf.views.email`, creates one with a fictitious key.
+
+    :param token: The plaintext key. It is a ``SecretStr``, so that logging the object doesn't reveal it.
+    :param account_number: The number of the account to which the key belongs, which ``smarter configure`` requires.
     :param account_name: The name of the account, which is that of the course.
     :param expires_at: The date and time at which the key expires.
     """

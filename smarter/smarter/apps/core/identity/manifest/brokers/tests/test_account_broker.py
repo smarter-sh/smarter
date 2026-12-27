@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SAMAccountBroker."""
+"""Test :mod:`smarter.apps.core.identity.manifest.brokers.account`, the broker of Account manifests."""
 
 import os
 from http import HTTPStatus
@@ -42,20 +42,21 @@ logger = logging.getSmarterLogger(__name__)
 
 class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
     """
-    Test the Smarter SAMAccountBroker.
+    Test SAMAccountBroker's commands, and its rules for an account's number, locale and place in the account tree.
 
-    TestSAMBrokerBaseClass provides common setup for SAM broker tests,
-    including SmarterDictType and HttpRequest properties.
+    An Account is a container for users who belong together, such as a company, a department or a class section. A
+    superuser describes one in a manifest, and ``smarter apply`` creates or updates it. Other manifests refer to an
+    account by its number, so a manifest may choose the number of a new account, but never change that of an existing
+    one. Its ``parent`` and ``shareScope`` are such references: account numbers in the manifest, and accounts in the
+    database.
+
+    Each test has its own broker, which is initialized from ``data/account.yaml`` and authenticated with a superuser's
+    API key. The database is real, and only the ``broker_ready`` signal is patched. Manifests are frozen, so
+    :meth:`use_account_number` and :meth:`use_tree` replace the broker's manifest with a changed copy.
     """
 
     def setUp(self):
-        """
-        Test-level setup.
-
-        Before we delve into the actual unit tests, we need to
-        ensure that our test environment is properly configured and that we
-        can initialize the precursors for testing the SAMAccountBroker.
-        """
+        """Configure the base class with the broker's class and the test manifest."""
         super().setUp()
         self._broker_class = SAMAccountBroker
         self._here = os.path.abspath(os.path.dirname(__file__))
@@ -63,7 +64,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
 
     @property
     def ready(self) -> bool:
-        """Return True if the broker is ready."""
+        """Return True if the base class is ready, after asserting the types of the manifest and the request."""
         if not super().ready:
             return False
 
@@ -76,7 +77,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
 
     @property
     def SAMBrokerClass(self) -> type[SAMAccountBroker]:
-        """Return the SAMAccountBroker class definition for this test."""
+        """Return the class of the broker under test."""
         return SAMAccountBroker
 
     @property
@@ -85,7 +86,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
 
     @property
     def kwargs(self) -> SmarterDictType:
-        """Return default kwargs for broker methods."""
+        """Return the keyword arguments of the broker's commands: the name in the manifest's metadata."""
         if not self.ready:
             raise RuntimeError(f"{self.formatted_class_name}.kwargs accessed before ready state")
         manifest = self.broker.manifest
@@ -96,7 +97,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         }
 
     def test_setup(self):
-        """Verify that setup initialized the broker correctly."""
+        """The manifest, request and users are ready, and a broker is created from them."""
         self.assertTrue(self.ready)
         self.assertIsNotNone(self.non_admin_user_profile, "Non-admin user profile not initialized in base class setup.")
         self.assertIsInstance(self.manifest_data, dict)
@@ -110,11 +111,11 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         logger.info("SAMAccountBroker initialized successfully for testing.")
 
     def test_is_valid(self):
-        """Test that the is_valid property returns True."""
+        """A broker with a valid manifest is valid."""
         self.assertTrue(self.broker.is_valid)
 
     def test_immutability(self):
-        """Test that the broker instance is immutable after initialization."""
+        """The broker's kind and its manifest's fields can't be reassigned."""
 
         # each assignment below is to a read-only property or a frozen field, which the test proves is refused.
         with self.assertRaises(AttributeError):
@@ -141,7 +142,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
                 manifest.status.adminAccount = None  # type: ignore[misc,assignment]
 
     def test_ready_sends_broker_ready_once(self):
-        """A SAMAccountBroker sends broker_ready the first time it is ready, and not again."""
+        """The broker sends the ``broker_ready`` signal the first time that it is ready, and not again."""
         with patch("smarter.apps.core.identity.manifest.brokers.account.identity.broker_ready") as broker_ready:
             broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
             self.assertTrue(broker.ready)
@@ -149,11 +150,11 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         broker_ready.send.assert_called_once_with(sender=type(broker), broker=broker)
 
     def test_ready(self):
-        """Test that the test setup is ready."""
+        """The manifest, request and broker of the test are ready."""
         self.assertTrue(self.ready)
 
     def test_sam_broker_initialization(self):
-        """Test that the SAMAccountBroker initializes correctly."""
+        """The test manifest's sections are accepted by the SAMAccount model and its nested models."""
         # Verify that our SAM manifest is capable of initializing the SAM Model.
         manifest_metadata = self.manifest_data["metadata"]
         assert manifest_metadata is not None
@@ -172,7 +173,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         )
 
     def test_broker_initialization(self):
-        """Test that the broker initializes with required properties."""
+        """A new broker has the Account kind and ORM model."""
         broker: SAMAccountBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMAccountBroker)
         self.assertEqual(broker.kind, "Account")
@@ -180,40 +181,40 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertEqual(broker.ORMModelClass.__name__, "Account")
 
     def test_initialization_from_class(self):
-        """Test initialization of SAMAccountBroker from class."""
+        """A broker created from a request and a manifest dict is ready."""
         broker: SAMAccountBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
         self.assertIsInstance(broker, SAMAccountBroker)
         self.assertTrue(broker.ready)
 
     def test_to_json(self):
-        """Test to_json method returns JSON serializable output."""
+        """``to_json()`` returns a dict that serializes to JSON."""
         d = json.loads(json.dumps(self.broker.to_json()))
         self.assertIsInstance(d, dict)
 
     def test_manifest_initialization(self):
-        """Test that the manifest property can initialize the broker and model."""
+        """A broker is created from another broker's manifest model."""
         broker = self.SAMBrokerClass(self.request, self.broker.manifest)
         self.assertIsInstance(broker, SAMAccountBroker)
 
     def test_manifest_model_initialization(self):
-        """Test that the manifest property can initialize a SAMAccount model."""
+        """The manifest model is rebuilt from its own dump."""
         manifest = self.broker.manifest
         assert manifest is not None
         sam_account = SAMAccount(**manifest.model_dump())
         self.assertIsInstance(sam_account, SAMAccount)
 
     def test_formatted_class_name(self):
-        """Test formatted_class_name returns a string containing SAMAccountBroker."""
+        """The formatted class name includes SAMAccountBroker."""
         name = self.broker.formatted_class_name
         self.assertIsInstance(name, str)
         self.assertIn("SAMAccountBroker", name)
 
     def test_kind_property(self):
-        """Test kind property returns 'Account'."""
+        """The broker's kind is Account."""
         self.assertEqual(self.broker.kind, "Account")
 
     def test_manifest_property(self):
-        """Test manifest property returns a SAMAccount or None if not ready."""
+        """Reading the manifest doesn't raise."""
         try:
             _ = self.broker.manifest
         # pylint: disable=broad-except
@@ -221,24 +222,19 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
             self.fail(f"manifest property raised: {e}")
 
     def test_manifest_to_django_orm(self):
-        """Test manifest_to_django_orm returns a dict."""
+        """The manifest is converted to a dict of ORM fields."""
         if self.broker.manifest:
             orm_dict = self.broker.manifest_to_django_orm()
             self.assertIsInstance(orm_dict, dict)
 
     def test_django_orm_to_manifest_dict(self):
-        """Test django_orm_to_manifest_dict returns a dict or raises if manifest is not set."""
+        """The ORM instance is converted to a manifest dict."""
         if self.broker.manifest:
             manifest_dict = self.broker.django_orm_to_manifest_dict()
             self.assertIsInstance(manifest_dict, dict)
 
     def test_example_manifest(self):
-        """
-        Test example_manifest method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``example_manifest()`` returns a manifest with all of its required sections, in a journaled response."""
         response = self.broker.example_manifest(self.request)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -246,12 +242,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertTrue(is_valid_response)
 
     def test_get(self):
-        """
-        Test get method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``get()`` returns a list of accounts, with its titles and items, in a journaled response."""
         response = self.broker.get(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -259,7 +250,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertTrue(is_valid_response)
 
     def test_get_items_have_the_name_describe_looks_up(self):
-        """Test that each get() item carries the account's name, which describe, apply and delete look an account up by (#1160)."""
+        """Each item of ``get()`` has the account's name, by which the other commands find the account (#1160)."""
         kwargs = {"name": self.account.name}
         response = self.broker.get(self.request, **kwargs)
         self.assertTrue(self.validate_get(response))
@@ -279,12 +270,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertIn("accountNumber", title_names)
 
     def test_apply(self):
-        """
-        Test apply method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``apply()`` saves the manifest's name, tags, annotations and company details on the Account."""
         # apply() creates the manifest's Account, and UserProfile.admin_for_account() then adds
         # the platform admin to it. Delete both, or the admin user is left with a second account.
         manifest = self.broker.manifest
@@ -394,47 +380,32 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         )
 
     def test_describe(self):
-        """
-        Stub: test describe method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """``describe()`` succeeds with a journaled response."""
         response = self.broker.describe(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
         logger.info("Describe response: %s", response.content.decode())
 
     def test_delete(self):
-        """Stub: test delete method."""
+        """A placeholder without assertions: ``delete()`` is not tested here."""
 
     def test_deploy(self):
-        """
-        Test deploy method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """An account can't be deployed: ``deploy()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.deploy(self.request, **self.kwargs)
 
     def test_undeploy(self):
-        """
-        Test undeploy method.
-
-        Verify that it returns a SmarterJournaledJsonResponse with expected structure
-        (see user broker test for details)
-        """
+        """An account can't be undeployed: ``undeploy()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.undeploy(self.request, **self.kwargs)
 
     def test_chat_not_implemented(self):
-        """Test prompt method raises not implemented."""
+        """An account can't be prompted: ``prompt()`` is not implemented."""
         with self.assertRaises(SAMBrokerNotImplementedError):
             self.broker.prompt(self.request, **self.kwargs)
 
     def test_delete_account_not_found(self):
-        """Test delete method raises not found for missing account."""
+        """``delete()`` is not implemented for an account, whether or not the account exists."""
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         self.request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
         self._broker = self.SAMBrokerClass(self.request)
@@ -443,7 +414,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
             self.broker.delete(self.request, {"name": "nonexistent-account"})
 
     def test_describe_account_not_found(self):
-        """Test describe method raises not found for missing account."""
+        """Always skipped: the fixtures supply a manifest, so a missing account cannot be reproduced."""
         request = self.request
         # a request without a body, so that the broker has no manifest; HttpRequest types _body as bytes.
         request._body = None  # type: ignore[assignment]  # pylint: disable=protected-access
@@ -455,7 +426,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         )
 
     def test_logs_returns_ok(self):
-        """Stub: test logs method returns ok response."""
+        """``logs()`` succeeds with a journaled response."""
         response = self.broker.logs(self.request, **self.kwargs)
         is_valid_response = self.validate_smarter_journaled_json_response_ok(response)
         self.assertTrue(is_valid_response)
@@ -473,7 +444,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         return SAMAccountSpecConfig.model_validate(data)
 
     def test_invalid_locale_settings(self):
-        """An invalid timezone, currency, language or country is refused by its own validator, with its message."""
+        """An invalid timezone, currency, language or country is refused, with a message that names the standard."""
         cases = (
             ("timezone", "Invalid/Timezone", "Invalid IANA timezone"),
             ("currency", "INVALID", "Invalid ISO 4217 currency code"),
@@ -493,7 +464,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertEqual(values, ("Europe/Paris", "EUR", "fr-FR", "FRA"))
 
     def test_account_tree_fields(self):
-        """``parent`` and ``shareScope`` are account numbers, or omitted."""
+        """``parent`` and ``shareScope`` must be account numbers, and both may be omitted."""
         config = self.account_config(parent=SMARTER_ACCOUNT_NUMBER, shareScope=SMARTER_ACCOUNT_NUMBER)
         self.assertEqual((config.parent, config.shareScope), (SMARTER_ACCOUNT_NUMBER, SMARTER_ACCOUNT_NUMBER))
         config = self.account_config()
@@ -506,7 +477,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
                     self.account_config(**{field: "not-an-account"})
 
     def test_manifest_to_django_orm_resolves_the_tree(self):
-        """``apply`` turns ``parent`` and ``shareScope`` into accounts, and refuses an unknown one."""
+        """``parent`` and ``shareScope`` are converted from numbers to accounts, and an unknown number is refused."""
         self.broker.brokered_account = self.account
         self.use_tree(parent=SMARTER_ACCOUNT_NUMBER, shareScope=None, useSharedResources=False, hasStudents=True)
         data = self.broker.manifest_to_django_orm()
@@ -520,7 +491,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
             self.broker.manifest_to_django_orm()
 
     def test_cache_invalidations_add_no_member(self):
-        """Invalidating a new, empty account's caches doesn't add anyone to it, e.g. the platform's admin."""
+        """Invalidating the caches of an account without members does not add a member to it."""
         account = Account.objects.create(name=f"test_empty_{self.hash_suffix}", company_name="Empty")
         self.addCleanup(Account.objects.filter(pk=account.pk).delete)
         self.broker.brokered_account = account
@@ -528,14 +499,18 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertFalse(UserProfile.objects.filter(account=account).exists())
 
     def use_account_number(self, account_number):
-        """Give the broker a copy of its manifest whose metadata.accountNumber is the given one."""
+        """
+        Replace the broker's manifest with a copy that has another ``metadata.accountNumber``.
+
+        :param account_number: The account number, or None to omit it.
+        """
         manifest = self.broker.manifest
         assert manifest is not None
         metadata = manifest.metadata.model_copy(update={"accountNumber": account_number})
         self.broker._manifest = manifest.model_copy(update={"metadata": metadata})  # pylint: disable=protected-access
 
     def test_new_account_gets_the_manifest_number(self):
-        """A new account gets metadata.accountNumber, so that its number is the same on every platform."""
+        """A new account receives the manifest's ``accountNumber``, and keeps its default if the manifest has none."""
         self.use_account_number("2718-2818-9901")
         account = Account()
         self.broker.apply_account_number(account, SmarterJournalCliCommands.APPLY)
@@ -547,7 +522,7 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.assertEqual(unnumbered.account_number, Account().account_number)
 
     def test_account_number_is_refused(self):
-        """A number that another account has, or that differs from an existing account's own, is refused."""
+        """A number is refused if another account has it, or if it differs from the existing account's own."""
         self.use_account_number(self.account.account_number)
         with self.assertRaisesRegex(SAMAccountBrokerError, "Another account already has the number"):
             self.broker.apply_account_number(Account(), SmarterJournalCliCommands.APPLY)
@@ -560,9 +535,9 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
 
     def use_tree(self, **fields):
         """
-        Give the broker a copy of its manifest with other ``parent`` and ``shareScope``: manifests are frozen.
+        Replace the broker's manifest with a copy that has other values in ``spec.config``.
 
-        :param fields: ``parent`` and ``shareScope``.
+        :param fields: The values to replace, by field name, e.g. ``parent`` and ``shareScope``.
         """
         manifest = self.broker.manifest
         assert manifest is not None
@@ -571,14 +546,24 @@ class TestSmarterAccountBroker(TestSAMBrokerBaseClass):
         self.broker._manifest = manifest.model_copy(update={"spec": spec})  # pylint: disable=protected-access
 
     def test_related_account_number(self):
-        """``describe`` shows ``parent`` and ``shareScope`` as account numbers."""
+        """An account's primary key is converted to its account number, and None to None."""
         root = Account.objects.get(account_number=SMARTER_ACCOUNT_NUMBER)
         self.assertEqual(SAMAccountBroker.related_account_number(root.pk), SMARTER_ACCOUNT_NUMBER)
         self.assertIsNone(SAMAccountBroker.related_account_number(None))
 
 
 class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
-    """Test the SAMAccountBroker branches that the happy-path tests don't reach."""
+    """
+    Test how SAMAccountBroker fails: without an account, a manifest or a superuser, or when an operation raises.
+
+    Accounts belong to the whole platform, so only a superuser may list, apply or describe them. A broker whose name
+    matches no account can still list the accounts, but has none to describe, and a broker without a manifest has
+    nothing to apply. An unexpected error is reported to the client as a broker error, and a failed lookup is only
+    logged.
+
+    The broker is initialized as in :class:`TestSmarterAccountBroker`. The tests replace its properties with
+    :meth:`patch_property` or a patch of their own, and patch lookups and serializers to raise an exception.
+    """
 
     def setUp(self):
         super().setUp()
@@ -591,6 +576,12 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
         return super().broker  # type: ignore[return-value]
 
     def patch_property(self, name: str, value) -> None:
+        """
+        Replace a property of SAMAccountBroker until the end of the test.
+
+        :param name: The property's name.
+        :param value: The value that the property returns.
+        """
         patcher = patch.object(SAMAccountBroker, name, new_callable=PropertyMock, return_value=value)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -600,7 +591,7 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
         self.assertEqual(error.get_formatted_err_message, "Smarter API Account Manifest Broker Error")
 
     def test_without_a_name(self):
-        """Without a name there's no brokered account, nor ORM meta instance."""
+        """Without a name, the broker has no account, and setting the ORM meta instance does not raise."""
         broker = self.broker
         broker._brokered_account = None
         broker._orm_instance = None
@@ -609,7 +600,7 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
         broker.orm_meta_instance_setter()
 
     def test_orm_meta_instance_setter(self):
-        """The ORM instance is reused, and an account that's missing or can't be read leaves no ORM meta instance."""
+        """The ORM instance is reused, and an account that is missing or can't be read leaves no ORM meta instance."""
         broker = self.broker
         orm_instance = MagicMock(spec=Account)
         broker._orm_instance = orm_instance
@@ -639,7 +630,7 @@ class TestSmarterAccountBrokerBranches(TestSAMBrokerBaseClass):
             broker.manifest_to_django_orm()
 
     def test_commands_need_a_superuser(self):
-        """Get, apply and describe need a User, who is a superuser."""
+        """``get()``, ``apply()`` and ``describe()`` refuse a missing user, and one who isn't a superuser."""
         broker = self.broker
         not_superuser = MagicMock(spec=User)
         not_superuser.is_superuser = False

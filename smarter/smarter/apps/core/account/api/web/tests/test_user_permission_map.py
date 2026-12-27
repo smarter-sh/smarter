@@ -1,7 +1,7 @@
 """
-Test the diagram of what a user's permissions result in: :mod:`smarter.apps.core.account.api.web.user_permission_map`.
+Test the diagram of what a user's permissions result in, ``smarter.apps.core.account.api.web.user_permission_map``.
 
-No email is sent: the account contact's welcome email is patched.
+No email is sent, because the account contact's welcome email is patched.
 """
 
 from http import HTTPStatus
@@ -21,13 +21,18 @@ from smarter.lib.typing import SmarterDictType
 
 class TestUserPermissionMap(TestAccountMixin):
     """
-    A company has an IT department that shares with all of it, and a team under it.
+    Test what the diagram shows of a user's permissions, for saved and for unsaved settings.
 
-    A stranger's account is elsewhere.
+    The diagram names no account that the signed-in user may not see, and refuses settings that they couldn't save. The
+    class creates a company, an IT department that shares with all of it, a team under the company, and a separate
+    company, the stranger. Four users belong to them:
 
-    ``staff`` is staff of the company and of IT. ``ada`` is an ordinary user of both, whom they may change. ``bob`` is
-    an ordinary user of the company and of the stranger's account, whom they may only see. ``superuser`` is a
-    superuser of the stranger's account.
+    - ``staff``: a staff user of the company and of IT;
+    - ``ada``: an ordinary user of both, whom ``staff`` may change;
+    - ``bob``: an ordinary user of the company and of the stranger's account, whom ``staff`` may only see;
+    - ``superuser``: a superuser, who belongs to the stranger's account.
+
+    Welcome emails are patched.
     """
 
     company: Account
@@ -94,7 +99,7 @@ class TestUserPermissionMap(TestAccountMixin):
         return json.loads(response.content)
 
     def names(self, scope: SmarterDictType) -> list[str]:
-        """The names of a scope's accounts, without the prefix, and the Smarter account's as Smarter."""
+        """Return the names of a scope's accounts without the prefix, with the Smarter account named ``Smarter``."""
         retval = []
         for account in scope["accounts"]:
             if account["accountNumber"] == SMARTER_ACCOUNT_NUMBER:
@@ -104,11 +109,11 @@ class TestUserPermissionMap(TestAccountMixin):
         return retval
 
     def permissions(self, result: SmarterDictType) -> dict[str, SmarterDictType]:
-        """The response's permissions, by kind."""
+        """Return the response's permissions, by kind."""
         return {permission["kind"]: permission for permission in result["permissions"]}
 
     def states(self, result: SmarterDictType) -> dict[str, str]:
-        """Each permission's state and reason, by kind."""
+        """Return each permission's state and reason, by kind."""
         retval = {}
         for permission in result["permissions"]:
             retval[permission["kind"]] = f"{permission['state']}: {permission['reason']}"
@@ -144,7 +149,7 @@ class TestUserPermissionMap(TestAccountMixin):
         self.assertNotIn("IT", self.names(permissions["shared_resources"]["scope"]))
 
     def test_account_admin_that_is_not_saved(self):
-        """Account admin in the company manages its resources, and IT's not, in the diagram alone."""
+        """As the company's account admin, Ada would manage its resources, but not IT's; nothing is saved."""
         result = self.get(self.staff, self.ada, self.company, isAccountAdmin="true")
         administers = [account["administers"] for account in result["accounts"]]
         self.assertEqual(administers, ["account_admin", "no"])
@@ -204,7 +209,7 @@ class TestUserPermissionMap(TestAccountMixin):
         self.assertIn("You can't change some of these values.", errors["detail"])
 
     def test_refuses_what_the_user_could_not_save(self):
-        """So that nobody learns what a change would do that they couldn't make."""
+        """Settings that the user couldn't save are refused, so that they can't learn the effect of such a change."""
         bad_request = HTTPStatus.BAD_REQUEST
         errors = self.get(self.staff, self.ada, status=bad_request, role="superuser")
         self.assertIn("Only a superuser can make someone a superuser.", errors["detail"])
@@ -214,7 +219,7 @@ class TestUserPermissionMap(TestAccountMixin):
         self.assertIn("Invalid request.", errors["detail"])
 
     def test_keeps_a_superuser(self):
-        """The platform's only active superuser can't preview giving that up, as they couldn't save it."""
+        """The platform's only active superuser can't preview losing that role, because it couldn't be saved."""
         others = User.objects.filter(is_superuser=True, is_active=True).exclude(pk=self.superuser.pk)
         original = user_permission_map.check_superuser_remains
         with patch.object(user_permission_map, "check_superuser_remains", wraps=original) as check:
@@ -227,7 +232,7 @@ class TestUserPermissionMap(TestAccountMixin):
         self.assertTrue(self.superuser.is_superuser)
 
     def test_names_at_most_a_few(self):
-        """A scope names the first accounts, and counts the others."""
+        """A scope names a limited number of accounts, and counts the others."""
         builder = user_permission_map.UserPermissionMapBuilder(self.ada, [], self.superuser)
         account_ids = list(Account.objects.values_list("pk", flat=True))
         scope = builder.scope(account_ids)

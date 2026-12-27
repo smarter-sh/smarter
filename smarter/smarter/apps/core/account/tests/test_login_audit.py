@@ -1,4 +1,4 @@
-"""Test smarter.apps.core.account.auth.login_audit."""
+"""Test the audit of failed sign-ins, :mod:`smarter.apps.core.account.auth.login_audit`."""
 
 from unittest.mock import patch
 
@@ -10,7 +10,12 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 class TestLoginIdentity(SmarterTestBase):
-    """Test login_identity()."""
+    """
+    Test login_identity(), the short hash that replaces an email address in the log of failed sign-ins.
+
+    The same address always has the same hash on one platform, whatever its case, so that repeated failures can be
+    counted without logging the address. The hash is keyed with ``SECRET_KEY``.
+    """
 
     def test_is_a_short_hex_hash(self):
         """Test that the identity is LOGIN_IDENTITY_LENGTH hexadecimal characters, not the address."""
@@ -30,7 +35,7 @@ class TestLoginIdentity(SmarterTestBase):
         self.assertNotEqual(login_audit.login_identity("a@example.com"), login_audit.login_identity("b@example.com"))
 
     def test_no_address(self):
-        """Test that a missing or blank address is 'none'."""
+        """The identity of a missing or blank address is ``none``."""
         self.assertEqual(login_audit.login_identity(None), "none")
         self.assertEqual(login_audit.login_identity("   "), "none")
 
@@ -42,7 +47,12 @@ class TestLoginIdentity(SmarterTestBase):
 
 
 class TestPasswordFailure(SmarterTestBase):
-    """Test password_failure(), with unsaved users."""
+    """
+    Test password_failure(), which finds the reason that a user couldn't sign in with a password.
+
+    An inactive account is reported before a missing password, and a missing one before a wrong one. The users are
+    unsaved.
+    """
 
     def test_inactive_account(self):
         """Test that an inactive user is INACTIVE_ACCOUNT, even with a password."""
@@ -64,7 +74,11 @@ class TestPasswordFailure(SmarterTestBase):
 
 
 class TestLogLoginFailure(SmarterTestBase):
-    """Test log_login_failure()."""
+    """
+    Test log_login_failure(), which writes one WARNING with the reason and the hashed address.
+
+    The logger is patched. The help desk searches the logs for the reasons' values, so a change of one fails here.
+    """
 
     def test_logs_the_reason_and_identity_at_warning(self):
         """Test that the line is a WARNING with the reason and the identity, and not the address."""
@@ -78,7 +92,7 @@ class TestLogLoginFailure(SmarterTestBase):
         self.assertNotIn("someone@example.com", repr(args))
 
     def test_reason_values(self):
-        """Test that the reasons' values are the strings that the logs and the help desk search for."""
+        """The reasons have the values that the logs and the help desk search for."""
         self.assertEqual(
             sorted(str(failure) for failure in login_audit.LoginFailure),
             sorted(

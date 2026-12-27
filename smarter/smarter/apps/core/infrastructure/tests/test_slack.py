@@ -1,8 +1,8 @@
 """
 Test :mod:`smarter.apps.core.infrastructure.services.slack`.
 
-Nothing is posted to Slack: the Web API service's ``requests.post`` is a fake, and the other tests
-use the in-memory Slack service.
+Nothing is posted to Slack: the Web API service's ``requests.post`` is a mock, and the other tests use the in-memory
+Slack service.
 """
 
 from unittest.mock import MagicMock, patch
@@ -30,12 +30,23 @@ UPLOAD_URL = "https://files.slack.com/upload/v1/abc"
 
 
 def slack_settings(token=SecretStr(TOKEN)) -> MagicMock:
-    """Smarter_settings, with a Slack bot token."""
+    """
+    Return fake settings that contain a Slack bot token.
+
+    :param token: The token, or None if Slack is not configured.
+    :returns: The settings.
+    """
     return MagicMock(subsystem_slack_bot_token=token)
 
 
 def response(body=None, status_code: int = 200) -> MagicMock:
-    """A fake requests.Response, whose json() is ``body``."""
+    """
+    Return a fake ``requests.Response``.
+
+    :param body: The decoded JSON, or an exception for ``json()`` to raise.
+    :param status_code: The HTTP status.
+    :returns: The response.
+    """
     fake = MagicMock(status_code=status_code)
     if isinstance(body, Exception):
         fake.json.side_effect = body
@@ -45,7 +56,12 @@ def response(body=None, status_code: int = 200) -> MagicMock:
 
 
 class TestConfigureSlack(InfrastructureTestBase):
-    """Test configure_slack(), get_slack() and infrastructure.slack."""
+    """
+    Test which Slack service the platform uses, and how a test replaces it.
+
+    By default the service uses Slack's Web API, and is created once. ``configure_slack()`` installs another service,
+    which the platform then uses through ``infrastructure.slack``.
+    """
 
     def test_default_is_web_api(self):
         configure_slack(None)
@@ -60,7 +76,14 @@ class TestConfigureSlack(InfrastructureTestBase):
 
 
 class TestInMemorySlackService(InfrastructureTestBase):
-    """Test post_message() and upload_file(), with the in-memory Slack service."""
+    """
+    Test how messages and files are posted to Slack, with the service that keeps them in memory.
+
+    Like email, Slack never breaks its caller: a failed message returns None and a failed upload returns False, and the
+    log contains the reason, e.g. a scope that the bot lacks. Only a request to exit the process is raised. The tests
+    examine the service's ``messages`` and ``files``, and simulate Slack's errors with its ``errors``, or by patching
+    its requests.
+    """
 
     def setUp(self):
         super().setUp()
@@ -106,7 +129,7 @@ class TestInMemorySlackService(InfrastructureTestBase):
         self.assertIn("not_in_channel", str(logger.error.call_args))
 
     def test_upload_failure_is_not_raised(self):
-        """A bot without files:write can't upload: the error names the scope."""
+        """If the bot may not upload files, the logged error names the missing scope, ``files:write``."""
         error = SlackApiResponse(ok=False, error="missing_scope", needed="files:write")
         with patch.object(self.slack, "_api", return_value=error), patch(f"{MODULE}.logger") as logger:
             self.assertFalse(self.slack.upload_file("CSMARTER", "job.txt", b"log"))
@@ -119,7 +142,7 @@ class TestInMemorySlackService(InfrastructureTestBase):
         self.assertEqual(self.slack.files, [])
 
     def test_missing_response_fields(self):
-        """A response without the fields that the service needs is a failure."""
+        """A response that lacks a required field is a failure."""
         with patch.object(self.slack, "_api", return_value=MagicMock(ok=True, channel=None, ts=None)):
             self.assertIsNone(self.slack.post_message("smarter", "hello"))
         with patch.object(self.slack, "_api", return_value=MagicMock(ok=True, upload_url=None, file_id=None)):
@@ -148,7 +171,14 @@ class TestInMemorySlackService(InfrastructureTestBase):
 
 
 class TestSlackWebApiService(InfrastructureTestBase):
-    """Test SlackWebApiService, with requests.post faked."""
+    """
+    Test the requests with which the platform posts messages and files to Slack's Web API.
+
+    The bot's token is sent only to the API, and never logged. A file is uploaded to a URL that Slack provides, which is
+    refused unless it is an HTTPS URL of ``slack.com``. Failures of the network, HTTP errors and errors of Slack are
+    logged, and not raised. ``setUp()`` replaces ``requests.post`` with a mock, ``self.post``, and patches the settings
+    with a token.
+    """
 
     def setUp(self):
         super().setUp()
@@ -188,7 +218,7 @@ class TestSlackWebApiService(InfrastructureTestBase):
         )
 
     def test_upload_file(self):
-        """The upload is three requests: get the upload url, send the file there, complete the upload."""
+        """An upload takes three requests: one for the upload URL, one with the file, and one to complete it."""
         self.post.side_effect = [
             response({"ok": True, "upload_url": UPLOAD_URL, "file_id": "F0123"}),
             response(None),
@@ -233,7 +263,7 @@ class TestSlackWebApiService(InfrastructureTestBase):
                 self.assertIn(error, str(logger.error.call_args))
 
     def test_api_failures(self):
-        """Failures are logged, without the token, and never raised."""
+        """Failures are logged without the token, and are never raised."""
         for side_effect, error in (
             (requests.exceptions.Timeout("slow"), "Slack could not be reached: Timeout"),
             (response({"ok": False}, status_code=429), "HTTP 429"),
@@ -249,7 +279,7 @@ class TestSlackWebApiService(InfrastructureTestBase):
                 self.assertNotIn(TOKEN, str(logger.mock_calls))
 
     def test_token_removed(self):
-        """The token is checked again when each request is sent."""
+        """A request is not sent if the token has been removed from the settings since the service was ready."""
         with patch(f"{MODULE}.smarter_settings", slack_settings(token=None)):
             with patch.object(SlackWebApiService, "ready", True):
                 with patch(f"{MODULE}.logger") as logger:
@@ -259,21 +289,26 @@ class TestSlackWebApiService(InfrastructureTestBase):
 
 
 class TestReadingAChannel(InfrastructureTestBase):
-    """Test find_channel_id(), channel_history() and permalink(), with the in-memory Slack service."""
+    """
+    Test how the platform reads a Slack channel, with the service that keeps its messages in memory.
+
+    The dashboard shows the latest messages of a channel, with links to them. Unlike posting, reading raises an
+    exception if it fails, so that the dashboard's cache never stores a failure as a result.
+    """
 
     def setUp(self):
         super().setUp()
         self.slack = InMemorySlackService()
 
     def test_find_channel_id(self):
-        """A name is looked up; an id is returned as it is, without a request."""
+        """A channel's name is converted to its id, and an id is returned unchanged, without a request."""
         self.slack.post_message("smarter", "hello")
         self.assertEqual(self.slack.find_channel_id("smarter"), "CSMARTER")
         self.slack.errors["conversations.list"] = "should_not_be_called"
         self.assertEqual(self.slack.find_channel_id("C0123456789"), "C0123456789")
 
     def test_find_channel_id_failures(self):
-        """Reading raises, unlike posting: no such channel, a missing scope, or a service that isn't ready."""
+        """An unknown channel, a missing scope and a service that is not ready each raise an exception."""
         with self.assertRaisesRegex(SlackServiceError, "no public channel is named general"):
             self.slack.find_channel_id("general")
         self.slack.errors["conversations.list"] = "missing_scope"
@@ -289,7 +324,7 @@ class TestReadingAChannel(InfrastructureTestBase):
                 read()
 
     def test_channel_history(self):
-        """The newest first, without the replies in threads, at most the limit."""
+        """The history contains the newest messages first, up to the limit, without replies in threads."""
         first = self.slack.post_message("smarter", "first")
         assert first is not None
         self.slack.post_message("smarter", "a reply", thread_ts=first.ts)
@@ -309,7 +344,13 @@ class TestReadingAChannel(InfrastructureTestBase):
 
 
 class TestSlackWebApiServiceReading(InfrastructureTestBase):
-    """Test the Web API's reading of a channel, with requests.post faked: form-encoded, and paginated."""
+    """
+    Test the requests with which the platform reads a channel from Slack's Web API.
+
+    These methods of the API require form-encoded arguments, and return a long list of channels in pages. Only the
+    fields that the platform needs are kept from each message. ``setUp()`` replaces ``requests.post`` with a mock,
+    ``self.post``, and patches the settings with a token.
+    """
 
     def setUp(self):
         super().setUp()
@@ -322,7 +363,7 @@ class TestSlackWebApiServiceReading(InfrastructureTestBase):
         self.addCleanup(post.stop)
 
     def test_find_channel_id_pages(self):
-        """Conversations.list is read a page at a time, with the cursor of the page before."""
+        """The channels are read one page at a time, each with the cursor from the previous page."""
         self.post.side_effect = [
             response(
                 {
@@ -347,13 +388,13 @@ class TestSlackWebApiServiceReading(InfrastructureTestBase):
         self.assertEqual(second.kwargs["data"]["cursor"], "dGVhbTpDMDYx")
 
     def test_find_channel_id_last_page(self):
-        """A last page without response_metadata, and no such channel."""
+        """An exception is raised if the last page, which has no cursor, does not contain the channel."""
         self.post.side_effect = [response({"ok": True, "channels": [{"id": "C0000000001", "name": "general"}]})]
         with self.assertRaisesRegex(SlackServiceError, "no public channel is named smarter"):
             self.slack.find_channel_id("smarter")
 
     def test_channel_history(self):
-        """Only the fields that the platform reads are kept: never a message's author."""
+        """Each message keeps its time, text and subtype, but not its author."""
         self.post.side_effect = [
             response(
                 {

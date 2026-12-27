@@ -1,22 +1,49 @@
 """
-The account hierarchy, and the resources that it shares.
+The sharing rules of the account tree: whose resources an account may read, and which resource a name refers to.
 
-Accounts form a tree (:doc:`ADR-036 </adr/036-account-hierarchy>`). Each :class:`~smarter.apps.core.account.models.Account`
-has a ``parent``, and the Smarter account is the root: an account whose ``parent`` is null is directly under
-it. Separately from the tree, an account's ``share_scope`` names the audience of its resources: itself or one of
-its ancestors, whose whole subtree may then read them. Null means that the account shares nothing.
+Accounts form a tree (:doc:`ADR-036 </adr/036-account-hierarchy>`). Each
+:class:`~smarter.apps.core.account.models.Account` has a ``parent``, and the Smarter account is the root: an account
+whose ``parent`` is null is directly under it. A manifest refers to other resources by name, for example a plugin to its
+connection, so the platform needs one rule that says which accounts' resources are in reach, and which one is meant when
+several have the same name. This module is that rule, for every shared kind of resource.
 
-A user profile may read the resources of an account X if the profile's account is X, or descends from
-``X.share_scope``. An account whose ``use_shared_resources`` is off narrows that, for itself and every account under
-it, to the accounts of its own subtree and the Smarter account (:func:`shared_resources_boundary`). This module computes that list of accounts, nearest first, caches it, and resolves a
-resource's name against it, as Python resolves a name against its scopes (:doc:`ADR-043 </adr/043-name-resolution>`).
+**The rules**
+
+- **Who shares**: an account's ``share_scope`` names the audience of its resources: itself or one of its ancestors,
+  whose whole subtree may then read them. Null means that the account shares nothing. A user profile may read the
+  resources of an account X if the profile's account is X, or is ``X.share_scope`` or one of its descendants.
+- **Who refuses**: an account whose ``use_shared_resources`` is off limits itself, and every account under it, to the
+  accounts of its own subtree and the Smarter account (:func:`shared_resources_boundary`).
+- **Which name wins**: the nearest resource, as Python resolves a name against its scopes
+  (:doc:`ADR-043 </adr/043-name-resolution>`).
+
+**What it provides**
+
+- **The readable accounts**: :func:`readable_account_ids` returns them, nearest first, and caches them.
+  :class:`~smarter.apps.core.account.models.Account` calls :func:`invalidate_readable_account_ids` when the tree
+  changes.
+- **The resolver**: :func:`resolve_by_name` returns the resource that a name refers to, or raises ``DoesNotExist``.
+  :func:`resolve_by_name_or_none` returns None instead.
+- **The tree itself**: :func:`root_account_id`, :func:`ancestor_ids` and :func:`descendant_ids`.
+
+**How it works**
+
+For example, an IT department shares a SqlConnection named ``stackademy_hr`` with its whole company. A user in the HR
+department of the same company applies a plugin that names it:
 
 .. code-block:: python
 
     from smarter.apps.core.account.hierarchy.sharing import readable_account_ids, resolve_by_name
 
+    # HR's own account first, then the IT department's, then the Smarter account's
     account_ids = readable_account_ids(user_profile.account_id)
+
+    # the IT department's connection, unless HR has one of the same name, which is nearer
     connection = resolve_by_name(SqlConnection.objects, "stackademy_hr", user_profile)
+
+This module decides access by account only. A resource can also be private to its owner:
+:meth:`~smarter.apps.core.account.models.metadata_with_ownership.sharing.OwnedResourceSharing.restrict_readable`
+hides it, and :func:`resolve_by_name` applies that rule as well.
 """
 
 from typing import TYPE_CHECKING, Optional, TypeVar
@@ -38,18 +65,18 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 MAX_ACCOUNT_TREE_DEPTH = 32
 """
-The deepest that the account tree may be.
+The maximum number of levels in the account tree.
 
-An organization's chart is a handful of levels deep. The limit guards the walk up the tree against a cycle
-that a direct database edit could create.
+An organization's chart is a few levels deep, far below the limit. The limit stops the walk up the
+tree from running forever if a direct edit of the database creates a cycle.
 """
 
 READABLE_ACCOUNTS_CACHE_TIMEOUT = 60 * 60
 """
-How long, in seconds, an account's readable accounts are cached.
+The time, in seconds, for which the ids of the accounts that an account may read are cached.
 
-:class:`~smarter.apps.core.account.models.Account` invalidates them whenever the tree or its sharing changes, so the
-timeout only bounds how long a direct database edit that bypasses ``Account.save()`` goes unnoticed.
+:class:`~smarter.apps.core.account.models.Account` clears them when the tree or its sharing changes. The timeout matters
+only after a direct edit of the database, which bypasses ``Account.save()``: it limits how long the old ids are used.
 """
 
 _RT = TypeVar("_RT", bound="MetaDataWithOwnershipModel")
@@ -57,7 +84,7 @@ _RT = TypeVar("_RT", bound="MetaDataWithOwnershipModel")
 
 def root_account_id() -> Optional[int]:
     """
-    The id of the root of the account tree, the Smarter account.
+    Return the id of the root of the account tree, the Smarter account.
 
     :returns: The Smarter account's id, or None if this platform has not created it yet.
     """
@@ -75,10 +102,11 @@ def root_account_id() -> Optional[int]:
 
 def ancestor_ids(account_id: int) -> list[int]:
     """
-    The account and its ancestors, nearest first, ending with the root.
+    Return the ids of an account and its ancestors, nearest first, ending with the root.
 
-    It reads the database, not the cache, so that :meth:`Account.save` can validate a change to the tree
-    against the tree as it is.
+    It reads each account's parent from the database, not from the cache, so that
+    :meth:`Account.save() <smarter.apps.core.account.models.Account.save>` can validate a change to the tree against the
+    tree as it is.
 
     :param account_id: The account's id.
     :returns: ``[account_id, parent_id, grandparent_id, ..., root_id]``. An account whose ``parent`` is null
@@ -109,13 +137,13 @@ def ancestor_ids(account_id: int) -> list[int]:
 
 def descendant_ids(account_id: int) -> list[int]:
     """
-    The accounts under an account, at any depth, nearest first.
+    Return the ids of the accounts under an account, at any depth, nearest first.
 
-    It reads the database, not the cache, one query per level.
+    It reads the database, not the cache, with one query per level.
 
     :param account_id: The account's id.
-    :returns: The ids of its children, their children, and so on, without its own. Every other account is under the
-        root, the accounts whose ``parent`` is null too.
+    :returns: The ids of its children, their children, and so on, without its own. For the root, the ids of every other
+        account, including those whose ``parent`` is null.
     """
     # pylint: disable=C0415
     from smarter.apps.core.account.models import Account
@@ -135,13 +163,13 @@ def descendant_ids(account_id: int) -> list[int]:
 
 def shared_resources_boundary(ancestors: list[int]) -> Optional[int]:
     """
-    The nearest account, of an account and its ancestors, that may not use what is shared from outside its subtree.
+    Return the nearest account that refuses shared resources, among an account and its ancestors.
 
-    The nearest is the strictest, because its subtree is within those of the accounts above it.
+    The nearest one is the strictest, because its subtree is within those of the accounts above it.
 
     :param ancestors: The account and its ancestors, nearest first: see :func:`ancestor_ids`.
-    :returns: The id of the account whose ``use_shared_resources`` is off, or None if there is none. The root, which
-        every account is under, never is.
+    :returns: The id of the account whose ``use_shared_resources`` is off, or None if there is none. It is never the
+        root, because every account is under the root.
     """
     # pylint: disable=C0415
     from smarter.apps.core.account.models import Account
@@ -157,9 +185,9 @@ def shared_resources_boundary(ancestors: list[int]) -> Optional[int]:
 
 def within_boundary(account_ids: list[int], boundary_id: int) -> set[int]:
     """
-    Which accounts an account whose ``use_shared_resources`` is off, and those under it, may still read.
+    Return the accounts that remain readable under an account whose ``use_shared_resources`` is off.
 
-    :param account_ids: The accounts that share with them.
+    :param account_ids: The accounts that share with it, or with an account under it.
     :param boundary_id: The account whose ``use_shared_resources`` is off.
     :returns: Those in its subtree, and the Smarter account, which has the platform's Providers.
     """
@@ -173,18 +201,18 @@ def within_boundary(account_ids: list[int], boundary_id: int) -> set[int]:
 @cache_results(timeout=READABLE_ACCOUNTS_CACHE_TIMEOUT)
 def readable_account_ids(account_id: int) -> tuple[int, ...]:
     """
-    The accounts whose resources a member of this account may read, nearest first.
+    Return the accounts whose resources a member of an account may read, nearest first.
 
-    The account itself comes first. Then each account whose ``share_scope`` is this account or one of its
-    ancestors, ordered by how near that ``share_scope`` is: an IT department that shares with its company
-    comes before the Smarter account, which shares with everyone. Ties go to the lower id, so that the order
+    The account itself comes first. Then comes each account whose ``share_scope`` is this account or one of its
+    ancestors, ordered by the distance to that ``share_scope``: an IT department that shares with its company
+    comes before the Smarter account, which shares with everyone. The lower id comes first in a tie, so that the order
     is stable.
 
-    If the account, or one above it, has ``use_shared_resources`` off, only those in that account's own subtree are
-    left, and the Smarter account.
+    If the account, or one above it, has ``use_shared_resources`` off, the result has only the accounts of that
+    account's own subtree, and the Smarter account.
 
-    Cached until :func:`invalidate_readable_account_ids`, which :class:`Account` calls whenever the tree or
-    its sharing changes.
+    The result is cached until :func:`invalidate_readable_account_ids`, which
+    :class:`~smarter.apps.core.account.models.Account` calls whenever the tree or its sharing changes.
 
     :param account_id: The account's id.
     :returns: The ids of the readable accounts, nearest first.
@@ -220,10 +248,10 @@ def readable_account_ids(account_id: int) -> tuple[int, ...]:
 
 def invalidate_readable_account_ids() -> None:
     """
-    Forget every account's readable accounts.
+    Clear the cached :func:`readable_account_ids` of every account.
 
-    A change to one account's ``parent``, ``share_scope`` or ``use_shared_resources`` can change what the members of any other account
-    may read, so every entry goes. The tree changes rarely, so this is cheap enough.
+    A change to one account's ``parent``, ``share_scope`` or ``use_shared_resources`` can change what the members of any
+    other account may read, so every entry is cleared. The tree changes rarely, so the cost is acceptable.
     """
     # pylint: disable=C0415
     from smarter.apps.core.account.models import Account
@@ -239,7 +267,7 @@ def invalidate_readable_account_ids() -> None:
 
 def resolve_by_name(queryset: "SmarterQuerySetWithPermissions[_RT]", name: str, user_profile: "UserProfile") -> _RT:
     """
-    The resource that a user profile means by ``name``, in its account tree: the resolver of every shared kind.
+    Return the resource that ``name`` refers to for a user profile: the resolver of every shared kind.
 
     It works like Python's lookup of a name (the LEGB rule, :doc:`ADR-043 </adr/043-name-resolution>`): it searches a
     chain of scopes, nearest first, and returns the first resource of that name. The scopes are, in order:
@@ -250,14 +278,16 @@ def resolve_by_name(queryset: "SmarterQuerySetWithPermissions[_RT]", name: str, 
     4. Built-in: the Smarter account's, e.g. the built-in guardrails, which is last because it shares with everyone.
 
     :func:`readable_account_ids` returns the accounts of scopes 2 to 4, in that order. A nearer resource hides a
-    farther one of the same name, as a local variable named ``len`` hides the built-in. Two resources in the same
-    scope, e.g. owned by two members of one account, tie, and the most recently updated wins.
+    farther one of the same name, as a local variable named ``len`` hides the built-in. If two resources in the same
+    scope have the name, e.g. those of two members of one account, the most recently updated one is returned.
 
     The scopes are the owner's, never the caller's, as Python looks names up where a function was written, not
     where it was called. Pass the profile that owns the resource that holds the name, e.g. the plugin's owner. A
     superuser reads every account, and a user with profiles in several accounts reads all of them, but a resource
     that names another, e.g. an HR department's plugin that names a Connection, must find the same one whoever
     wrote it. Otherwise the members of HR would read, through the plugin, whatever its author can.
+
+    Another user's private resource is never returned, unless the profile's user is a superuser.
 
     Secrets, api keys and Extensions have narrower rules and don't use it: see ADR-043, rule 6.
 
@@ -305,9 +335,9 @@ def resolve_by_name_or_none(
     queryset: "SmarterQuerySetWithPermissions[_RT]", name: str, user_profile: "UserProfile"
 ) -> Optional[_RT]:
     """
-    The resource that a user profile means by ``name``, in its account tree, or ``None`` if it has none.
+    Return the resource that ``name`` refers to for a user profile, or None if there is none.
 
-    :func:`resolve_by_name`, for callers that answer a missing resource themselves, e.g. a broker that names it in
+    It is :func:`resolve_by_name` for callers that report a missing resource themselves, e.g. a broker that names it in
     a not-found error.
 
     :param queryset: The resources of one kind, e.g. ``PluginMeta.objects``.

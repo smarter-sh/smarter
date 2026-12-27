@@ -1,12 +1,26 @@
-"""Constants of Smarter annotations, which follow Kubernetes annotations."""
+"""
+The limits, reserved names and well-known keys of annotations, the notes that other software attaches to resources.
+
+- **Limits**: ``ANNOTATION_KEY_*`` and :data:`ANNOTATIONS_TOTAL_MAX_BYTES` say how long a key may be, and how much one
+  resource may hold. They are those of Kubernetes, so a team that already annotates its Kubernetes objects can use the
+  same keys and values here. :mod:`smarter.apps.core.annotation.validation` enforces them.
+- **Reserved names**: :data:`RESERVED_ANNOTATION_PREFIXES` are the domains whose keys belong to Smarter itself.
+- **Where a resource came from**: ``SOURCE_REPOSITORY_ANNOTATION``, ``SOURCE_PATH_ANNOTATION`` and
+  ``SOURCE_COMMIT_ANNOTATION`` are keys that Smarter writes. When ``manage.py load_from_github`` applies the manifests
+  of a Git repository, it notes on each resource the repository, the file and, if it is known, the commit, so that
+  someone who finds the resource later knows where to change it.
+- **Search**: :data:`ANNOTATION_SELECTOR_PARAM` is the query parameter with which the CLI's ``get`` API filters
+  resources by annotation.
+"""
 
 from django.utils.translation import gettext_noop
 
 namespace = "annotation"
 presentation_app_name = gettext_noop("Annotation")
-"""The app's name as people read it, e.g. in the Django admin.
+"""
+The app's display name, e.g. in the Django admin.
 
-Translated where it is shown.
+It is translated where it is displayed.
 """
 
 ANNOTATION_KEY_PREFIX_MAX_LENGTH = 253
@@ -37,10 +51,18 @@ The repository that a resource was applied from, e.g. ``https://github.com/smart
 """
 
 SOURCE_PATH_ANNOTATION = "smarter.sh/source-path"
-"""The manifest's file, relative to the root of :data:`SOURCE_REPOSITORY_ANNOTATION`, e.g. ``src/frontoffice/llm-clients/stackademy.yaml``."""
+"""
+The path of the manifest that a resource was applied from, relative to the root of its repository.
+
+For example, ``src/frontoffice/llm-clients/stackademy.yaml``. See :data:`SOURCE_REPOSITORY_ANNOTATION`.
+"""
 
 SOURCE_COMMIT_ANNOTATION = "smarter.sh/source-commit"
 """The commit of :data:`SOURCE_REPOSITORY_ANNOTATION` that the manifest was applied from."""
 
 ANNOTATION_SELECTOR_PARAM = "annotation"
-"""The query parameter of the cli ``get`` api that holds an annotation selector, e.g. ``?annotation=acme.com/crm-id=42``."""
+"""
+The query parameter of the CLI's ``get`` API that holds an annotation selector.
+
+For example, ``?annotation=acme.com/crm-id=42``. Repeat it to state several requirements, all of which must match.
+"""

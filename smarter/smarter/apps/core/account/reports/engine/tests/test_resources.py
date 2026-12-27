@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.account.reports.engine.resources`: the resources that record locators name."""
+"""Test the resources that record locators identify, :mod:`smarter.apps.core.account.reports.engine.resources`."""
 
 from smarter.apps.core.account.reports.engine.resources import (
     kind_of,
@@ -10,7 +10,14 @@ from .base_classes import ResourceReportsTestBase
 
 
 class TestResources(ResourceReportsTestBase):
-    """Record locators, resolved to kinds, ids and names."""
+    """
+    Test that a record locator resolves to its resource's kind, id and name.
+
+    Several locators are resolved in one call. A deleted resource, or one of an unknown kind, has no id and no name. The
+    resources are those of
+    :class:`~smarter.apps.core.account.reports.engine.tests.base_classes.ResourceReportsTestBase`, one of every kind
+    that the reports name.
+    """
 
     def test_kind_of(self):
         self.assertEqual(kind_of("llmclient-rc2x"), "llmclient")

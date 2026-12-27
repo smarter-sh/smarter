@@ -84,8 +84,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 4 (30 min)
      - **Instructions and skills.** ``CLAUDE.md``, Agent Skills, and how Smarter's skills grew
-       from repeated mistakes, such as the caching rules added by `commit eeb7a7a19
-       <https://github.com/smarter-sh/smarter/commit/eeb7a7a19bccd08c0b341feecf3ca444875a1f48>`__.
+       from repeated mistakes, such as the caching rules added by `commit 572130cfb
+       <https://github.com/smarter-sh/smarter/commit/572130cfbce2bf556a233f64ba5bb4c665700098>`__.
        The same format as a product feature: the
        :doc:`SkillPlugin </smarter-resources/llmtool/plugin/skill>`.
    * - 2

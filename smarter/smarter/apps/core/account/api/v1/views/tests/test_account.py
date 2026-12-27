@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test AccountView and AccountListView for API end points."""
+"""Test the REST API's views of one account and of the list of accounts, AccountView and AccountListView."""
 
 from functools import partial
 from http import HTTPStatus
@@ -28,7 +28,13 @@ User = get_user_model()
 
 
 class TestAccountView(TestAccountMixin):
-    """Test AccountView API end point."""
+    """
+    Test that a superuser reads, creates and changes accounts through AccountView, and that no one else does.
+
+    A successful POST or PATCH redirects. A body that isn't valid JSON is a 400, and an unknown account id is a 404.
+    :meth:`setUp` signs in the test account's admin user as a superuser. Deletion is tested in the classes that follow,
+    because it removes the account that the tests of this class share.
+    """
 
     def setUp(self):
         super().setUp()
@@ -47,7 +53,7 @@ class TestAccountView(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
     def test_get_non_superuser_success(self):
-        """Non-superuser get 403 response on anything."""
+        """A staff user who isn't a superuser gets a 403."""
         self.admin_user.is_superuser = False
         self.admin_user.save()
         self.client = Client()
@@ -105,7 +111,11 @@ class TestAccountView(TestAccountMixin):
 
 
 class TestAccountViewDeleteSuccess(TestAccountMixin):
-    """Test AccountView API end point."""
+    """
+    Test that a superuser can delete an account.
+
+    The test deletes the class's own account, so it is the only test of its class. The response is a redirect.
+    """
 
     def setUp(self):
         super().setUp()
@@ -128,7 +138,11 @@ class TestAccountViewDeleteSuccess(TestAccountMixin):
 
 
 class TestAccountViewDeleteNotFound(TestAccountMixin):
-    """Test AccountView API end point."""
+    """
+    Test that deleting an account that doesn't exist is a 404.
+
+    The admin user, a superuser, sends the request with an id that no account has.
+    """
 
     def setUp(self):
         super().setUp()
@@ -148,7 +162,12 @@ class TestAccountViewDeleteNotFound(TestAccountMixin):
 
 
 class TestAccountViewDeleteNonSuperuserForbidden(TestAccountMixin):
-    """Test AccountView API end point."""
+    """
+    Test that a user who isn't a superuser can't delete an account.
+
+    The admin user loses superuser status, and stays a staff user of the account that the request names. The response
+    may be a 403 or a 404.
+    """
 
     def setUp(self):
         super().setUp()
@@ -170,7 +189,12 @@ class TestAccountViewDeleteNonSuperuserForbidden(TestAccountMixin):
 
 
 class TestAccountListView(TestAccountMixin):
-    """Test AccountListView API end point."""
+    """
+    Test that only a superuser can list the accounts with AccountListView.
+
+    A signed-in user who isn't a superuser gets a 403, and an anonymous request a 401 or a 403. :meth:`setUp` makes the
+    admin user a superuser, and creates a client that isn't signed in, so each test signs in the user that it needs.
+    """
 
     def setUp(self):
         self.admin_user.is_superuser = True
@@ -183,7 +207,7 @@ class TestAccountListView(TestAccountMixin):
         self.url = reverse(self.reverse_name)
 
     def test_get_queryset_superuser(self):
-        """Superuser can GET all accounts."""
+        """A superuser gets the list."""
         self.client = Client()
         self.client.force_login(self.admin_user)
         logger.debug("Testing GET on AccountListView with superuser. URL: %s", self.url)
@@ -191,7 +215,7 @@ class TestAccountListView(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
     def test_get_queryset_non_superuser(self):
-        """Non-superuser gets only their account."""
+        """A staff user who isn't a superuser gets a 403."""
         self.admin_user.is_superuser = False
         self.admin_user.save()
         self.client = Client()
@@ -200,14 +224,20 @@ class TestAccountListView(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
 
     def test_get_queryset_unauthenticated(self):
-        """Unauthenticated user gets no accounts."""
+        """An anonymous request is a 401 or a 403."""
         self.client.logout()
         response = self.client.get(self.url)
         self.assertIn(response.status_code, (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN))
 
 
 class TestAccountViewErrors(TestAccountMixin):
-    """Test the error branches of the AccountView API end point."""
+    """
+    Test how AccountView reports a client's error and a failure of the server.
+
+    A body that isn't a JSON object, an unknown field, a value that fails validation and a refused delete are each a
+    400. Any other failure is a 500 that doesn't include the exception's text. The admin user is signed in as a
+    superuser, and ``Account.save()`` and ``Account.get_cached_object()`` are patched to produce the failures.
+    """
 
     def setUp(self):
         super().setUp()

@@ -7,12 +7,12 @@ seams between them are where students learn the most:
 
 - **A hybrid architecture used by many real applications.** Each page of the web console is a
   Django page that hosts one small React app. A `view
-  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/views/listview/view.py>`__
+  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/views/listview/view.py>`__
   and a `template
   <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/templates/react/guardrail-list.html>`__
   render a root element that carries the session's cookie names, the cookie domain and the API's
   URL as data attributes, and a `template tag
-  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/backoffice/guardrail/templatetags/react_guardrail_list.py>`__
+  <https://github.com/smarter-sh/smarter/blob/v0.42.10/smarter/smarter/apps/guardrail/templatetags/react_guardrail_list.py>`__
   reads Vite's build manifest, validated by `Pydantic models
   <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/lib/django/templatetags/smarter_react_contract.py>`__,
   to insert the app's hashed assets. The links to the view, template and template tag are to

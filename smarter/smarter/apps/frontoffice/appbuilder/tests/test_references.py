@@ -1,11 +1,13 @@
 """Test how App Builder lists, searches and reads Smarter's own skills, ADRs, documentation and source code."""
 
+import textwrap
 from pathlib import Path
 from unittest.mock import patch
 
 import yaml
 
 from smarter.apps.backoffice.mcpserver.services.manifests import manifest_kinds
+from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.apps.frontoffice.appbuilder.assistant import references
 from smarter.apps.frontoffice.appbuilder.assistant.toolkit import AppBuilderToolkit
 from smarter.apps.frontoffice.appbuilder.assistant.tools import (
@@ -13,6 +15,7 @@ from smarter.apps.frontoffice.appbuilder.assistant.tools import (
     READ_REFERENCE,
     SEARCH_REFERENCES,
 )
+from smarter.apps.frontoffice.appbuilder.manifests import check_manifest
 from smarter.common.conf import smarter_settings
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -22,7 +25,17 @@ ADR = "docs/source/adr/054-app-storage.rst"
 
 
 class TestReferences(SmarterTestBase):
-    """The files are those that the Dockerfile copied into the image that runs the tests."""
+    """
+    Test how App Builder finds and reads Smarter's own skills, ADRs, documentation and source code.
+
+    App Builder's knowledge of Smarter comes from these files, so the tests read the real ones, which the Dockerfile
+    copied into the image. They prove that every prompt lists each ADR, each skill and the page of each SAM kind, that a
+    search finds the right page for a user's own words, that a long file can be read completely in parts, and that each
+    kind has a valid example manifest.
+
+    Access is limited to the listed folders. A path that leads to credentials, settings or another Python package raises
+    :class:`~smarter.apps.frontoffice.appbuilder.assistant.references.UnknownReferenceError`.
+    """
 
     def test_every_prompt_lists_each_adr_and_skill(self):
         """An ADR or a skill that is added to the repository reaches App Builder without any other change."""
@@ -45,13 +58,29 @@ class TestReferences(SmarterTestBase):
         self.assertTrue(references.filespec_of("docs/source/smarter-resources/smarter-database.rst").is_file())
 
     def test_every_kind_has_its_page(self):
-        """A new kind needs its documentation page here, or App Builder isn't told where to read about it."""
-        self.assertEqual(sorted(references.KIND_PAGES), manifest_kinds())
+        """The page that smarter-types gives for each kind is in the image, and App Builder is told where to read it."""
         text = references.index_text()
-        for kind, page in references.KIND_PAGES.items():
-            path = f"{references.RESOURCES_FOLDER}/{page}.rst"
-            self.assertTrue(references.filespec_of(path).is_file(), path)
-            self.assertIn(f"- {kind}: `{path}`", text)
+        for kind in SAMKinds:
+            with self.subTest(kind=kind.value):
+                self.assertTrue(references.filespec_of(kind.docs_source).is_file())
+                self.assertIn(f"- {kind.value}: `{kind.docs_source}`. {kind.summary}", text)
+
+    def test_the_guardrail_that_an_app_needs(self):
+        """App Builder finds a built-in Guardrail with the person's words, and learns whether it stops anything."""
+        folder = "docs/source/smarter-resources"
+        page = "docs/source/smarter-resources/smarter-guardrail.rst"
+        for query in ("medical advice", "regulated advice"):
+            with self.subTest(query=query):
+                self.assertEqual(references.search(query, folder)[0].path, page)
+        text = (references.REFERENCE_FOLDER / page).read_text(encoding="utf-8")
+        self.assertIn("medical, legal or financial advice", text)
+        # the page's example, which App Builder adapts, is a manifest that the platform accepts.
+        example = text.split("The clinic declares a Guardrail of its own")[1].split(".. code-block:: yaml\n")[1]
+        example = textwrap.dedent(example.split("The assistant's LLMClient lists")[0])
+        self.assertIn("action: block", example)
+        # check_manifest() raises an exception if the manifest is invalid.
+        identity = check_manifest("src/backoffice/guardrails/clinic-medical-advice.yaml", example)
+        self.assertEqual((identity.kind, identity.name), ("Guardrail", "clinic_medical_advice_output"))
 
     def test_an_image_without_the_files(self):
         """The rest of the prompt is as before."""
@@ -71,6 +100,20 @@ class TestReferences(SmarterTestBase):
         names, _ = references.read("docs/source/adr/")
         self.assertIn(ADR, names.splitlines())
         self.assertIn("skills/smarter-sam-resource/", references.read("skills")[0].splitlines())
+
+    def test_the_smarter_types_package(self):
+        """The installed package that defines the kinds is listed, read and searched, and nothing beside it is."""
+        self.assertIn("`smarter_types/kinds/sam_kinds.py`", references.index_text())
+        names, _ = references.read("smarter_types")
+        self.assertIn("smarter_types/kinds/", names.splitlines())
+        self.assertIn("class SAMKinds", references.read("smarter_types/kinds/sam_kinds.py")[0])
+        found = references.search("SAMKinds apply_order", "smarter_types")
+        self.assertEqual(found[0].path, "smarter_types/kinds/apply_order.py")
+        everywhere = [path for path, _ in references.files_in("")]
+        self.assertIn("smarter_types/kinds/sam_kinds.py", everywhere)
+        for path in ("smarter_types/../yaml/__init__.py", "smarter_types_other", "yaml/__init__.py"):
+            with self.subTest(path=path), self.assertRaises(references.UnknownReferenceError):
+                references.read(path)
 
     def test_a_long_file_is_read_in_parts(self):
         whole = (references.REFERENCE_FOLDER / ADR).read_text(encoding="utf-8").splitlines()

@@ -1,4 +1,4 @@
-"""Test that every HTML email renders as something a mail client can show."""
+"""Test that every HTML email template renders to HTML that mail clients display."""
 
 import re
 
@@ -22,7 +22,12 @@ LINK = "https://platform.example.com/link/"
 
 
 class TestEmailTemplates(SmarterTestBase):
-    """Each email uses the shared layout: no scripts, styles or svgs, and absolute image urls."""
+    """
+    Test that each email uses the shared layout, without the HTML that mail clients remove.
+
+    An email has no scripts, stylesheets or svgs, its images have absolute urls, and its own link is in the text. The
+    class renders every template once, with example values, and the tests examine the HTML.
+    """
 
     rendered: dict[str, str]
 
@@ -38,7 +43,7 @@ class TestEmailTemplates(SmarterTestBase):
         cls.rendered = {template: render_to_string(template, context) for template in TEMPLATES}
 
     def test_no_scripts_styles_or_stylesheets(self):
-        """Mail clients strip these, so the layout must not depend on them."""
+        """Mail clients remove these, so the layout must not depend on them."""
         for template, html in self.rendered.items():
             with self.subTest(template=template):
                 self.assertNotIn("<script", html)

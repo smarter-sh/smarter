@@ -1,15 +1,35 @@
 """
-The accounts that the Add New User and Add New Account pages suggest as the user types, under the console's account api.
+Which accounts a user may administer in the web console, and the search that suggests them as the user types.
 
-``GET /api/web/account/administered-accounts/?q=<text>`` answers with the accounts whose company name contains the
-text, or whose account number starts with it. ``asParent=true`` leaves out the Smarter account, which every account is
-under anyway. ``toOpen=true`` is for the Account page's search: it adds the accounts under those that a staff user
-belongs to, which they may open there, but not add users to.
+The Account, Users, Add New Account and Add New User pages all start with an account. They can't offer a list of every
+account: a platform may have thousands, and an account's name may be confidential, such as a customer's. The pages
+therefore send what the user types to ``GET /api/web/account/administered-accounts/``, which returns only accounts
+that the user administers.
 
-An account's name may be confidential, e.g. a customer's, so the pages never receive a list of every account. The api
-suggests only the accounts that the user administers on those pages, at most :data:`MAX_ACCOUNT_CHOICES` at once:
-every account for a superuser, and the ones that they belong to for a staff user. Any other user gets a 403. The
-accounts above a suggestion are named by the same rule, so a department's staff don't learn who else is above them.
+**What it provides**
+
+- **The rules**, which the other modules of :mod:`smarter.apps.core.account.api.web` apply as well:
+  :func:`may_add_users`, whether a user may use these pages at all; :func:`accounts_to_add_to`, the accounts to which
+  they may add users and other accounts; :func:`accounts_below`, those whose settings a staff user may change; and
+  :func:`accounts_to_open`, those that they may open on the Account page.
+- **The search**: :class:`AdministeredAccountsView`, which calls :func:`suggest_accounts`.
+
+**How it works**
+
+For example, ``GET /api/web/account/administered-accounts/?q=bio`` returns at most
+:data:`~smarter.apps.core.account.api.web.reports.contract.MAX_ACCOUNT_CHOICES` accounts whose company name contains
+"bio", or whose number starts with it. Two parameters adapt the search to the page:
+
+- ``asParent=true`` omits the Smarter account, because every account is under it anyway.
+- ``toOpen=true`` is for the Account page. It adds the accounts under those to which a staff user belongs, which they
+  may open there but to which they may not add users.
+
+**Rules**
+
+- A superuser administers every account, and a staff user the accounts to which they belong. The response to anyone
+  else is ``403``.
+- A suggestion names the accounts above it by the same rule, so a department's staff don't learn who else is above
+  them.
 
 This endpoint is part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -46,10 +66,13 @@ from .views import errors_response
 
 def may_add_users(user: object) -> bool:
     """
-    Whether a user may add users and accounts: an active staff user or superuser.
+    Return whether a user may add users and accounts: whether they are an active staff user or superuser.
+
+    Every view of the account and user pages checks it first.
 
     :param user: The request's user.
-    :returns: True if they may.
+    :returns: True if they may. False for anything that isn't a :class:`~smarter.apps.core.account.models.User`, such
+        as an anonymous user.
     """
     if not isinstance(user, User):
         return False
@@ -60,10 +83,11 @@ def may_add_users(user: object) -> bool:
 
 def accounts_to_add_to(user: User) -> QuerySet[Account]:
     """
-    The accounts that a user may add users to, and put new accounts under.
+    Return the accounts to which a user may add users, and under which they may create accounts.
 
-    :param user: A user who may add users (:func:`may_add_users`).
-    :returns: Every account, for a superuser, or else the ones that they belong to, by name.
+    :param user: A user who may add users: see :func:`may_add_users`.
+    :returns: Every account for a superuser, or the accounts to which the user belongs for a staff user, by company
+        name. An account without a number is omitted.
     """
     accounts = Account.objects.exclude(account_number__isnull=True).order_by("company_name", "account_number")
     if user.is_superuser:
@@ -74,11 +98,10 @@ def accounts_to_add_to(user: User) -> QuerySet[Account]:
 
 def accounts_below(user: User) -> set[int]:
     """
-    The accounts that are under one that a staff user belongs to, at any depth.
+    Return the accounts under those to which a staff user belongs, at any depth: the accounts that they may change.
 
-    They are the ones that the staff user may change. Their own account isn't, unless they belong to one above it too.
-    Belonging to the Smarter account counts for nothing here: every account is under it, and changing any account is for
-    superusers.
+    A user's own account isn't one of them, unless the user also belongs to an account above it. Belonging to the
+    Smarter account grants nothing here: every account is under it, and only a superuser may change any account.
 
     :param user: The staff user.
     :returns: The accounts' ids.
@@ -92,10 +115,11 @@ def accounts_below(user: User) -> set[int]:
 
 def accounts_to_open(user: User) -> QuerySet[Account]:
     """
-    The accounts that a user may open on the Account page, to change or only to see.
+    Return the accounts that a user may open on the Account page, whether to change them or only to view them.
 
-    :param user: A user who may add users (:func:`may_add_users`).
-    :returns: Every account, for a superuser, or else the ones that they belong to and those under them, by name.
+    :param user: A user who may add users: see :func:`may_add_users`.
+    :returns: Every account for a superuser, or the accounts to which the user belongs and those under them for a
+        staff user, by company name. An account without a number is omitted.
     """
     if user.is_superuser:
         return accounts_to_add_to(user)
@@ -107,22 +131,22 @@ def accounts_to_open(user: User) -> QuerySet[Account]:
 
 def account_choice(account: Account) -> NewUserAccount:
     """
-    An account, as the pages show it.
+    Return an account in the form in which the pages display it.
 
     :param account: The account.
-    :returns: Its number and name.
+    :returns: The account's number and company name.
     """
     return NewUserAccount(account_number=str(account.account_number), name=account.company_name or "")
 
 
 def named_ancestors(account: Account, parent_ids: dict[int, Optional[int]], user: User) -> list[NewUserAccount]:
     """
-    The accounts above an account that a user may know of.
+    Return the accounts above an account whose names a user may see.
 
     :param account: The account.
     :param parent_ids: The id of each account's parent, by the account's id.
     :param user: The user.
-    :returns: Those that they administer, nearest first, without the Smarter account.
+    :returns: The accounts above it that the user administers, nearest first, without the Smarter account.
     """
     ancestor_ids: list[int] = []
     ancestor_id = parent_ids.get(account.pk)
@@ -142,13 +166,15 @@ def named_ancestors(account: Account, parent_ids: dict[int, Optional[int]], user
 
 def suggest_accounts(user: User, text: str, as_parent: bool, to_open: bool = False) -> AdministeredAccounts:
     """
-    The accounts that the pages suggest for some text.
+    Return the accounts that a page suggests for what the user has typed.
 
-    :param user: The user, who may add users.
-    :param text: What they typed: part of a company name, or the start of an account number.
-    :param as_parent: Whether to leave out the Smarter account.
-    :param to_open: Whether they are for the Account page to open, which staff may do with those under theirs too.
-    :returns: The accounts that they administer that match it, by name, at most :data:`MAX_ACCOUNT_CHOICES`.
+    :param user: The user, who may add users: see :func:`may_add_users`.
+    :param text: Part of a company name, or the start of an account number. Empty matches every account.
+    :param as_parent: Whether to omit the Smarter account.
+    :param to_open: Whether to include the accounts that the user may open but to which they may not add users: see
+        :func:`accounts_to_open`.
+    :returns: The matching accounts, by company name, at most
+        :data:`~smarter.apps.core.account.api.web.reports.contract.MAX_ACCOUNT_CHOICES`.
     """
     accounts = accounts_to_open(user) if to_open else accounts_to_add_to(user)
     if as_parent:
@@ -169,17 +195,27 @@ def suggest_accounts(user: User, text: str, as_parent: bool, to_open: bool = Fal
 
 
 class AdministeredAccountsView(SmarterAuthenticatedNeverCachedWebView):
-    """The accounts that the Add New User and Add New Account pages suggest as the user types."""
+    """
+    Search the accounts that the signed-in user administers.
+
+    Route: ``GET /api/web/account/administered-accounts/``. The Account, Users, Add New Account and Add New User pages
+    call it as the user types, and show the results as suggestions. It needs a staff user or a superuser, and answers
+    ``403`` to anyone else. The query parameters are ``q``, the text, and ``asParent`` and ``toOpen``, which the
+    module's docstring explains.
+    """
 
     http_method_names = ["get"]
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return the accounts that match the text that the user typed.
+        Return the accounts that match what the user has typed.
 
-        :param request: The request, whose ``q`` is the text.
-        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AdministeredAccounts`, as JSON, or 403 for a
-            user who is neither staff nor a superuser.
+        :param request: The request, whose query parameters are ``q``, ``asParent`` and ``toOpen``. A ``q`` that is
+            longer than a company name can be is truncated.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An :class:`~smarter.apps.core.account.api.web.contract.AdministeredAccounts`, as JSON; or ``403``
+            for a user who is neither staff nor a superuser.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User) or not may_add_users(user):

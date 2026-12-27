@@ -32,27 +32,60 @@ MODULE = "smarter.apps.core.account.views.base"
 
 
 class OkAdminView(SmarterAdminWebView):
+    """
+    Stand in for a page of the Django admin, which only staff may open.
+
+    :class:`TestSmarterViews` requests it as an anonymous, an ordinary and a staff user. A user who is admitted gets the
+    text ``admin ok``.
+    """
+
     def get(self, request, *args, **kwargs):
         return HttpResponse("admin ok")
 
 
 class NotFoundCachedView(SmarterAuthenticatedCachedWebView):
+    """
+    Stand in for a cached page whose response is an error.
+
+    It returns a 404, which :class:`TestSmarterViews` expects to receive unchanged from the cached base view.
+    """
+
     def get(self, request, *args, **kwargs):
         return HttpResponse("missing", status=HTTPStatus.NOT_FOUND)
 
 
 class OkOptionallyAuthenticatedApiView(SmarterOptionallyAuthenticatedApiView):
+    """
+    Stand in for an API view that anonymous users may post to.
+
+    :class:`TestSmarterViews` posts to it to test the throttle: ``api ok`` in a response means that the request reached
+    the handler.
+    """
+
     def post(self, request, *args, **kwargs):
         return HttpResponse("api ok")
 
 
 class PostOnlyHtmlView(SmarterWebHtmlView):
+    """
+    Stand in for a view that has no template and handles only POST.
+
+    :class:`TestSmarterViews` sends it a GET, which must be a 405 (issue #963).
+    """
+
     def post(self, request, *args, **kwargs):
         return HttpResponse("post ok")
 
 
 class TestSmarterViews(TestAccountMixin):
-    """Test the txt, xml, admin and cached views, and the html helpers."""
+    """
+    Test the base classes of Smarter's views: who may open a page, and which errors and methods they report.
+
+    An admin page redirects a user who isn't staff, a missing template is a 500, a method that a view doesn't handle is
+    a 405, and a throttled request a 429. The class also covers ``reverse()``, the HTML helpers and the txt and xml
+    views. The tests call the module's stand-in views with :meth:`request`, which returns a request with a session, from
+    an anonymous user unless the test names one. The throttle is patched.
+    """
 
     def setUp(self):
         super().setUp()
@@ -80,7 +113,7 @@ class TestSmarterViews(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def test_missing_template_is_a_server_error(self):
-        """Test that a view whose template is missing answers 500, not a 200 whose body is the error's repr."""
+        """A view whose template is missing is a 500, not a 200 whose body is the error's text."""
         html = SmarterWebHtmlView.as_view(template_path="not/a/template.html")(self.request())
         self.assertEqual(html.status_code, HTTPStatus.INTERNAL_SERVER_ERROR)
         txt = SmarterWebTxtView.as_view(template_path="not/a/template.txt")(self.request())
@@ -88,7 +121,7 @@ class TestSmarterViews(TestAccountMixin):
 
     def test_get_without_a_template_is_not_allowed(self):
         """
-        A GET to a view without a template, e.g. a POST-only JSON api, answers 405, not 500 (issue #963).
+        A GET to a view without a template, e.g. an API that handles only POST, is a 405, not a 500 (issue #963).
 
         The Allow header lists the methods that the view handles, without GET and HEAD.
         """
@@ -106,7 +139,7 @@ class TestSmarterViews(TestAccountMixin):
         self.assertEqual(post_response.status_code, HTTPStatus.OK)
 
     def test_get_to_a_post_only_web_api_is_not_allowed(self):
-        """A signed-in GET to the Proxy list's delete api, which only answers POST, receives 405 (issue #963)."""
+        """A signed-in GET to the Proxy list's delete API, which handles only POST, is a 405 (issue #963)."""
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.proxy.views.listview.api import (
             ProxyListApiDeleteView,
@@ -126,7 +159,7 @@ class TestSmarterViews(TestAccountMixin):
         self.assertEqual(reverse("llmtool", "plugin_list_view"), "/llm-tools/")
 
     def test_admin_view(self):
-        """Test that an anonymous user is sent to the login page, a mortal to the admin login, and staff get in."""
+        """An anonymous user is sent to the login page, an ordinary user to the admin login; staff get the page."""
         view = OkAdminView.as_view()
         self.assertEqual(view(self.request()).status_code, HTTPStatus.FOUND)
         response = view(self.request("/admin-page/", user=self.non_admin_user))
@@ -135,7 +168,7 @@ class TestSmarterViews(TestAccountMixin):
         self.assertEqual(http_response(view(self.request(user=self.admin_user))).content, b"admin ok")
 
     def test_cached_view_error_response(self):
-        """Test that an error response of a cached view is returned as is."""
+        """An error response of a cached view is returned unchanged."""
         response = NotFoundCachedView.as_view()(self.request(user=self.admin_user))
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
@@ -163,6 +196,12 @@ class TestSmarterViews(TestAccountMixin):
         """Test that a subclass that checks the throttle before dispatch() doesn't count the request twice."""
 
         class EarlyThrottledView(OkOptionallyAuthenticatedApiView):
+            """
+            A view that checks the throttle in its own ``dispatch()``, before the base class does.
+
+            The base class's ``dispatch()`` must then not count the request again.
+            """
+
             def dispatch(self, request, *args, **kwargs):
                 throttled = self.throttle(request)
                 if throttled is not None:
@@ -183,7 +222,12 @@ class TestSmarterViews(TestAccountMixin):
 
 
 class TestSmarterCachePageByUser(TestAccountMixin):
-    """Test that smarter_cache_page_by_user() caches a page for each user, and can be invalidated."""
+    """
+    Test smarter_cache_page_by_user(), which caches a view's page separately for each user.
+
+    Nothing is cached while the switch is off, and ``invalidate()`` clears the pages. :meth:`setUp` decorates a view
+    that counts its calls, so that the text of a response shows whether it came from the cache.
+    """
 
     def setUp(self):
         super().setUp()
@@ -223,7 +267,12 @@ class TestSmarterCachePageByUser(TestAccountMixin):
 
 
 class TestSmarterViewInheritance(TestAccountMixin):
-    """The signed-in views build on each other: an admin page is never cached, and a never-cached page is signed in."""
+    """
+    Test which of the base views inherit from which.
+
+    An admin page is never cached, and a page that is never cached requires a signed-in user, because each class
+    inherits from the next. The tests compare the classes, and send no request.
+    """
 
     def test_never_cached_view_is_authenticated(self):
         self.assertTrue(issubclass(SmarterAuthenticatedNeverCachedWebView, SmarterAuthenticatedWebView))

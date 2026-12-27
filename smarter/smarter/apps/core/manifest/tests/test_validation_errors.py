@@ -23,7 +23,12 @@ GUARDRAIL_MANIFEST = os.path.join(
 
 
 class RaisesSAMValidationError(BaseModel):
-    """A model whose validator raises a SAMValidationError, which Pydantic does not wrap."""
+    """
+    A model that rejects every manifest with a SAMValidationError, which Pydantic does not wrap.
+
+    :class:`SAMValidationErrorBroker` uses it, so that the tests can check how ``validation_errors()`` reports an
+    exception that isn't a Pydantic ``ValidationError``.
+    """
 
     @model_validator(mode="before")
     @classmethod
@@ -32,7 +37,12 @@ class RaisesSAMValidationError(BaseModel):
 
 
 class RaisesEmptyError(BaseModel):
-    """A model whose validator raises an exception without a message."""
+    """
+    A model that rejects every manifest with an exception that has no message.
+
+    :class:`EmptyErrorBroker` uses it, so that the tests can check what ``validation_errors()`` reports in place of the
+    message.
+    """
 
     @model_validator(mode="before")
     @classmethod
@@ -41,7 +51,12 @@ class RaisesEmptyError(BaseModel):
 
 
 class RecordsClientManifest(BaseModel):
-    """A model that records whether it was validated as a client's manifest."""
+    """
+    A model that accepts every manifest, and records whether it was validated as a client's manifest.
+
+    Its validator appends the result of ``is_client_manifest()`` to the class attribute ``seen``, which the test reads.
+    Validators use the same function to decide whether to perform external checks.
+    """
 
     seen: ClassVar[list[bool]] = []
 
@@ -53,28 +68,43 @@ class RecordsClientManifest(BaseModel):
 
 
 class RecordsClientManifestBroker(AbstractBroker):  # pylint: disable=abstract-method
-    """A broker whose model records whether it was validated as a client's manifest."""
+    """
+    A broker whose manifest model is :class:`RecordsClientManifest`.
+
+    ``validation_errors()`` is a classmethod, so the tests call it on the class and never create an instance.
+    """
 
     _pydantic_model = RecordsClientManifest  # type: ignore[assignment]
 
 
 class SAMValidationErrorBroker(AbstractBroker):  # pylint: disable=abstract-method
-    """A broker whose model raises a SAMValidationError.
+    """
+    A broker whose manifest model is :class:`RaisesSAMValidationError`.
 
-    validation_errors() is a classmethod, so it is never built.
+    ``validation_errors()`` is a classmethod, so the tests call it on the class and never create an instance.
     """
 
     _pydantic_model = RaisesSAMValidationError  # type: ignore[assignment]
 
 
 class EmptyErrorBroker(AbstractBroker):  # pylint: disable=abstract-method
-    """A broker whose model raises an exception without a message."""
+    """
+    A broker whose manifest model is :class:`RaisesEmptyError`.
+
+    ``validation_errors()`` is a classmethod, so the tests call it on the class and never create an instance.
+    """
 
     _pydantic_model = RaisesEmptyError  # type: ignore[assignment]
 
 
 class TestValidationErrors(SmarterTestBase):
-    """Test that validation_errors() reports a manifest's errors, with their paths, without saving it."""
+    """
+    Test that ``validation_errors()`` reports what is wrong with a manifest, and where, without saving it.
+
+    Each error has a ``loc``, the path of the field as strings, with a message and a type; an exception that Pydantic
+    doesn't wrap is reported with an empty ``loc``. The tests start from the guardrail app's valid test manifest, and
+    use the broker and model stubs of this module for the exceptions that no real kind raises.
+    """
 
     def setUp(self):
         super().setUp()

@@ -1,4 +1,33 @@
-"""Batch user creation view for smarter api."""
+"""
+The REST api's batch user creation, ``POST /api/v1/accounts/batch-create-users/``: add many users to an account at once.
+
+A superuser who sets up a class or a department sends the account's number and a list of people, instead of one
+request for each person.
+
+**How it works**
+
+1. :class:`BatchModel` validates the whole body. If any user is invalid, the response is ``400`` and nobody is
+   created.
+2. :meth:`BatchCreateUsersView.create_user` adds each user with
+   :func:`~smarter.apps.core.account.membership.new_users.run_create_user`, which runs ``manage.py create_user``.
+3. The response has one :class:`CreatedUserModel` for each user, in the request's order, with a ``status`` of
+   ``success`` or ``failure``.
+
+The users are independent of each other: one who can't be created doesn't undo the others or prevent them. The
+response is therefore ``200`` even if every user failed, and a client must check each ``status``.
+
+**Existing users**
+
+The command updates a user whose ``username`` exists already: it replaces their email address, their name and, if the
+request has one, their password, and adds them to the account. The ``status`` is ``success``, as for a new user. The
+web console's Add New User page never changes an existing user. Its api is
+:mod:`smarter.apps.core.account.api.web.new_users`, which runs the same command with ``keep_existing``, and which can
+also check the users without saving them.
+
+**Passwords**
+
+A new user without a ``password`` gets a random one. Neither a response nor a log entry ever contains a password.
+"""
 
 from typing import List, Optional
 
@@ -26,7 +55,18 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class UserFieldsModel(BaseModel):
-    """The fields of a user in batch user creation that may be sent back to the client: all but the password."""
+    """
+    The fields of a user that both the request and the response of a batch contain: everything but the password.
+
+    It is the base class of ``UserModel``, a user in the request, and ``CreatedUserModel``, a user in the response.
+    Keeping the password out of the shared fields guarantees that a response can't return one.
+
+    **Fields**
+
+    - ``username``, ``email``, ``first_name`` and ``last_name``: all required. The ``email`` must be a valid address.
+    - ``is_admin``: whether the user is staff, who may use the Django admin site, and who administers the accounts to
+      which they belong. The default is false.
+    """
 
     username: str
     email: EmailStr
@@ -36,13 +76,32 @@ class UserFieldsModel(BaseModel):
 
 
 class UserModel(UserFieldsModel):
-    """Pydantic model for user data in batch user creation."""
+    """
+    A user to create, as one item of the ``users`` of a ``BatchModel``.
+
+    It adds the ``password`` to the fields of ``UserFieldsModel``. If the ``password`` is omitted or null, a new user
+    gets a random one, and an existing user keeps their own. The password is never returned.
+
+    A ``username`` that exists already isn't an error: that user is updated with the other fields, and joins the
+    account.
+    """
 
     password: Optional[str] = None
 
 
 class BatchModel(BaseModel):
-    """Pydantic model for batch user creation data."""
+    """
+    The body of ``POST /api/v1/accounts/batch-create-users/``: the users to create, and the account that they join.
+
+    The whole body is validated before any user is created, so one invalid email address refuses the entire request
+    with ``400``.
+
+    **Fields**
+
+    - ``account_number``: the number of an existing account, such as ``1234-5678-9012``. Every user of the batch joins
+      it.
+    - ``users``: the users, in the order in which they are created, and in which the response reports them.
+    """
 
     account_number: str
     users: List[UserModel]
@@ -50,9 +109,18 @@ class BatchModel(BaseModel):
 
 class CreatedUserModel(UserFieldsModel):
     """
-    Pydantic model for created user data in batch user creation.
+    The outcome of creating one user of a batch: the user's own fields, and whether it succeeded.
 
-    It has no password: a response never sends one back.
+    The response, a ``BatchCreateUsersResponseModel``, has one for each user in the request, in the same order. It has
+    no password, because a response never returns one.
+
+    **Fields**
+
+    - ``account_number``: the number of the account in the request.
+    - ``status``: ``success``, for a user who was created or updated, or ``failure``. The failure of one user doesn't
+      affect the others.
+    - ``error``: the reason for a failure, and null for a ``success``. Details of an unexpected error are only in
+      Smarter's log.
     """
 
     account_number: str
@@ -61,7 +129,13 @@ class CreatedUserModel(UserFieldsModel):
 
 
 class BatchCreateUsersResponseModel(BaseModel):
-    """Pydantic model for the response of batch user creation."""
+    """
+    The response of ``POST /api/v1/accounts/batch-create-users/``: the outcome for each user of the batch.
+
+    ``created_users`` has one ``CreatedUserModel`` for every user in the request, in the same order. Despite its name,
+    it includes the users who could not be created. The response's HTTP status is ``200`` even if some or all of them
+    failed, so check the ``status`` of each.
+    """
 
     created_users: List[CreatedUserModel]
 
@@ -69,17 +143,22 @@ class BatchCreateUsersResponseModel(BaseModel):
 # pylint: disable=W0613
 class BatchCreateUsersView(AccountViewBase):
     """
-    Batch user creation view for smarter api.
+    Create several users of an account with one request.
 
-    path: /api/v1/accounts/batch-create-users/
+    Route: ``POST /api/v1/accounts/batch-create-users/``, for superusers only. :meth:`post` validates the body, a
+    :class:`BatchModel`, and calls :meth:`create_user` for each user. The response is a
+    :class:`BatchCreateUsersResponseModel`. ``GET``, ``PATCH`` and ``DELETE`` answer ``400`` with a message that says
+    to use ``POST``.
     """
 
     def get(self, request: Request, *args, **kwargs) -> HttpResponseBadRequest:
         """
-        Refuse GET: users are batch created with POST.
+        Refuse ``GET``, because users are created with ``POST``.
 
         :param request: The request.
-        :returns: A 400 response.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A ``400`` response.
         """
         return HttpResponseBadRequest(
             "GET method is not allowed for this endpoint. Please use POST to batch create users."
@@ -87,10 +166,12 @@ class BatchCreateUsersView(AccountViewBase):
 
     def patch(self, request: Request, *args, **kwargs) -> HttpResponseBadRequest:
         """
-        Refuse PATCH: users are batch created with POST.
+        Refuse ``PATCH``, because users are created with ``POST``.
 
         :param request: The request.
-        :returns: A 400 response.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A ``400`` response.
         """
         return HttpResponseBadRequest(
             "PATCH method is not allowed for this endpoint. Please use POST to batch create users."
@@ -98,10 +179,12 @@ class BatchCreateUsersView(AccountViewBase):
 
     def delete(self, request: Request, *args, **kwargs) -> HttpResponseBadRequest:
         """
-        Refuse DELETE: users are batch created with POST.
+        Refuse ``DELETE``, because users are created with ``POST``.
 
         :param request: The request.
-        :returns: A 400 response.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A ``400`` response.
         """
         return HttpResponseBadRequest(
             "DELETE method is not allowed for this endpoint. Please use POST to batch create users."
@@ -109,75 +192,49 @@ class BatchCreateUsersView(AccountViewBase):
 
     def post(self, request: Request, *args, **kwargs) -> JsonResponse | HttpResponseBadRequest:
         """
-        Handle batch user creation.
+        Create the users in the request's body, one after the other, and report the outcome of each.
 
-        Receives a list of user data in the
-        request body and creates users for the specified account. The process
-        is as follows:
+        For example, this body adds one user to an account:
 
-        1. Use Pydantic to validate the request body to ensure it contains the required fields.
-        2. Iterate over the list of users and attempt to create each user using the Django management command `create_user`.
-        3. Collect the results in a Pydantic model for each user creation attempt, including any errors that occur.
-        4. Return a JSON model_dump() response summarizing the results of the batch user creation.
+        .. code-block:: json
 
-        Expected request body format:
-            {
-                "account_number": "1234-56789-0123",
-                "users": [
-                    {
-                        "username": "user1",
-                        "email": "user1@example.com",
-                        "first_name": "User",
-                        "last_name": "One",
-                        "password": "optional_password",
-                        "is_admin": false
-                    },
-                    ...
-                ]
-            }
+           {
+             "account_number": "1234-5678-9012",
+             "users": [
+               {
+                 "username": "ada",
+                 "email": "ada@example.com",
+                 "first_name": "Ada",
+                 "last_name": "Lovelace",
+                 "is_admin": false
+               }
+             ]
+           }
 
-        Returns a JSON response with the results of the batch user creation.
+        If the user is created, the response is:
 
-        Response format:
-            {
-                "created_users": [
-                    {
-                        "username": "user1",
-                        "email": "user1@example.com",
-                        "first_name": "User",
-                        "last_name": "One",
-                        "is_staff": false,
-                        "status": "success",
-                    },
-                    {
-                        "username": "user2",
-                        "email": "user2@example.com",
-                        "first_name": "User",
-                        "last_name": "Two",
-                        "is_staff": false,
-                        "status": "failure",
-                        "error": "Error message describing the failure",
-                    }
-                ]
-            }
+        .. code-block:: json
 
-        :param request: Django REST Framework request object containing batch user data.
-        :type request: rest_framework.request.Request
+           {
+             "created_users": [
+               {
+                 "username": "ada",
+                 "email": "ada@example.com",
+                 "first_name": "Ada",
+                 "last_name": "Lovelace",
+                 "is_admin": false,
+                 "account_number": "1234-5678-9012",
+                 "status": "success",
+                 "error": null
+               }
+             ]
+           }
 
-        :returns: JsonResponse with the result of each attempted user creation.
-        :rtype: django.http.JsonResponse | django.http.HttpResponseBadRequest
-
-        :raises django.http.HttpResponseBadRequest: If the request body is missing or invalid.
-        :raises Exception: If user creation fails for any user, the error is included in the response for that user.
-
-        .. seealso::
-
-            - :class:`smarter.apps.core.account.api.v1.views.base.AccountViewBase`
-            - :class:`pydantic.BaseModel`
-            - :func:`smarter.apps.core.account.membership.new_users.run_create_user`
-            - :class:`django.http.JsonResponse`
-            - :class:`django.http.HttpResponseBadRequest`
-            - :class:`rest_framework.request.Request`
+        :param request: The request, whose body is a :class:`BatchModel`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`BatchCreateUsersResponseModel`, with status ``200`` even if a user could not be created;
+            or ``400`` if the body is missing or invalid, in which case no user is created.
         """
         # the users in the request may have passwords, so the request data isn't logged.
         logger.debug(
@@ -221,15 +278,15 @@ class BatchCreateUsersView(AccountViewBase):
 
     def create_user(self, user: UserModel, account_number: str) -> CreatedUserModel:
         """
-        Create one user of the batch with the ``create_user`` management command, and report the result.
+        Create one user of the batch with the ``create_user`` management command, and return the outcome.
 
-        A failure is reported in the result, not raised, so that the rest of the batch is still
-        created. Neither the result nor the log has the user's password.
+        A failure is reported in the outcome instead of raised, so that the rest of the batch is still created.
+        Neither the outcome nor the log contains the user's password.
 
         :param user: The user to create.
         :param account_number: The number of the account that the user joins.
-        :returns: The user's fields, without the password, with a ``status`` of ``success`` or
-            ``failure``, and the ``error`` of a failure.
+        :returns: The user's fields, without the password, with a ``status`` of ``success`` or ``failure``, and the
+            ``error`` of a failure.
         """
         user_fields = user.model_dump(exclude={"password"})
 

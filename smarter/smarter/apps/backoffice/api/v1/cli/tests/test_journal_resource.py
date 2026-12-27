@@ -63,7 +63,10 @@ class TestCliJournalResource(ApiV1CliTestBase):
     def apply(self) -> SAMJournalEntryRecord:
         """Apply the Secret's manifest."""
         manifest_data = read_manifest_file(os.path.join(HERE, "data", "good-secret.yaml"))
-        manifest_json = json.loads(SAMSecret(**manifest_data).model_dump_json())
+        manifest = SAMSecret(**manifest_data)
+        manifest_json = json.loads(manifest.model_dump_json())
+        # model_dump_json() masks the value, and a new Secret needs the real one.
+        manifest_json["spec"]["config"]["value"] = manifest.spec.config.value
         retval = self.command(ApiV1CliReverseViews.apply, kind=False, data=manifest_json)
         return retval
 

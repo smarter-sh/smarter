@@ -1,8 +1,9 @@
 """
-Django admin configuration of the App Builder app.
+Project administration: what the Django admin shows about App Builder's projects.
 
-The admin shows that a project exists, who owns it, and when it was last changed. A project's name, design and decisions
-are private to its owner, so they are not displayed.
+An administrator sometimes needs to know that a project exists, who owns it, and when it last changed, for example to
+answer a support request. A project's name, description, design and decisions describe what the user is building, and
+are private to the user. The Django admin therefore displays only a project's id, its owner and its two timestamps.
 """
 
 from smarter.apps.core.account.admin.site import (
@@ -15,7 +16,13 @@ from .models import AppProject
 
 
 class AppProjectAdmin(SmarterCustomerModelAdmin):
-    """Admin for :class:`~smarter.apps.frontoffice.appbuilder.models.AppProject`, showing only owners and timestamps."""
+    """
+    The Django admin page of :class:`~smarter.apps.frontoffice.appbuilder.models.AppProject`.
+
+    Only a superuser sees any projects, and every field is read-only. An administrator finds a project by its owner's
+    username or account number. The search excludes the project's name, because a search by name would reveal the names
+    that the page omits.
+    """
 
     model = AppProject
     fields = ("user_profile", "created_at", "updated_at")

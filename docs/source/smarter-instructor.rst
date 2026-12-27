@@ -11,7 +11,7 @@ with complete, ready-to-teach course plans, are in the
 .. image:: /_static/landing/student-path.svg
    :alt: A rising line with the five stages of a student's work: a sandbox on a laptop, a shared class instance,
          developer, live production, and contributor to an open source project. The manifests that students write in
-         class run unchanged in production. For the instructor: 23 course designs ready to teach, a budget per student,
+         class run unchanged in production. For the instructor: 24 course designs ready to teach, a budget per student,
          an account per class, and free, open source software.
    :width: 100%
    :class: img-bottom-margin
@@ -118,7 +118,7 @@ or a startup actually uses.
 Free Course Designs
 --------------------
 
-The :doc:`Free Course Designs <smarter-instructors/example-courses/index>` has 23 complete,
+The :doc:`Free Course Designs <smarter-instructors/example-courses/index>` has 24 complete,
 ready-to-teach course designs, from prompt engineering for non-programmers to
 Kubernetes for platform engineers. Each course design comes with turnkey course plans,
 with schedules, graded assignments and rubrics, capstone projects and reading lists, so

@@ -1,5 +1,18 @@
 # pylint: disable=missing-class-docstring
-"""CustomDomain serializers."""
+"""
+Serializers: a custom domain as JSON, for the people and programs that ask which domains Smarter may use.
+
+The web console's list, ``smarter get`` and the web console's data about an LLMClient all return custom domains, but
+for different readers. A person who manages domains wants to see the owner of a domain, its DNS records and the
+application on it. A program that reads an LLMClient needs only the domain's own data. There is a serializer for each:
+
+- :class:`CustomDomainListSerializer` is the row of the web console's Custom Domain list, and an item of the CLI's
+  ``get`` command.
+- :class:`CustomDomainSerializer` is the plain model, which the LLMClient app embeds in its own responses.
+
+Both are read-only. A custom domain is changed with a manifest
+(:mod:`smarter.apps.core.customdomain.manifest.brokers.custom_domain`), or with the actions of the console's list.
+"""
 
 from rest_framework import serializers
 
@@ -16,7 +29,13 @@ from .models import CustomDomain, CustomDomainDNS
 
 
 class CustomDomainSerializer(SmarterCamelCaseSerializer):
-    """A custom domain: every model field, plus its annotations, all read-only."""
+    """
+    A custom domain, as the LLMClient app includes it in an LLMClient's data.
+
+    It contains every field of the model, together with its annotations, which are a property of ``MetaDataModel``
+    rather than a column, and which ``"__all__"`` would omit. Every field is read-only (:meth:`get_fields`), so the
+    serializer cannot create or change a custom domain.
+    """
 
     # annotations is a property of MetaDataModel, not a column, so "__all__" leaves it out.
     annotations = serializers.JSONField(required=False)
@@ -39,9 +58,21 @@ class CustomDomainSerializer(SmarterCamelCaseSerializer):
 
 class CustomDomainListSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    A custom domain: the resource's metadata and owner, the domain, the llmclient that it serves, and its DNS records.
+    A custom domain as one row of a list: the domain, and what a person needs to know to manage it.
 
-    Used by the Custom Domain list in the web console, and by the CustomDomain broker's ``get``.
+    Somebody who looks at the web console's Custom Domain list wants to see whether a domain is ready, which
+    application answers on it, and which DNS records it has. The row therefore combines the model's fields, such as
+    ``domain_name`` and ``verification_status``, with data from related resources.
+
+    The list api of :mod:`smarter.apps.core.customdomain.views.listview.api` serializes each row with it, and the
+    broker's ``get`` command each item. In addition to the model's fields, it has:
+
+    - ``manifest_url``: the page of the web console that shows the domain's manifest.
+    - ``llmclient``: a summary of the LLMClient that uses the domain, or None. A domain has at most one, because
+      ``LLMClient.custom_domain`` is one-to-one. The Proxies that use the domain are not included.
+    - ``dns_records``: the domain's DNS records, each with its ``name``, ``type``, ``value`` and ``ttl``.
+
+    ``MetaDataWithOwnershipModelSerializer`` adds ``can_delete`` and ``detail_url``. Every field is read-only.
     """
 
     user_profile = UserProfileSerializer(read_only=True)
@@ -76,7 +107,12 @@ class CustomDomainListSerializer(MetaDataWithOwnershipModelSerializer):
         read_only_fields = fields
 
     def get_manifest_url(self, obj: CustomDomain) -> str:
-        """The URL of the custom domain's detail view, which renders its manifest."""
+        """
+        Return the URL of the page that shows the custom domain's manifest in the web console.
+
+        :param obj: The custom domain.
+        :returns: The path of the page, e.g. ``/customdomain/custom-domains/<hashed_id>/``.
+        """
         # pylint: disable=C0415
         from django.urls import reverse
 
@@ -88,7 +124,13 @@ class CustomDomainListSerializer(MetaDataWithOwnershipModelSerializer):
         )
 
     def get_llmclient(self, obj: CustomDomain):
-        """The llmclient that the domain serves, or None if no llmclient uses it."""
+        """
+        Return a summary of the LLMClient that uses the custom domain.
+
+        :param obj: The custom domain.
+        :returns: The LLMClient's ``id``, ``name``, ``deployed``, ``url`` (on the custom domain), ``sandbox_url``,
+            ``manifest_url`` and ``owner`` (a username), or None if no LLMClient uses the domain.
+        """
         llmclient = getattr(obj, "llmclient", None)
         if llmclient is None:
             return None

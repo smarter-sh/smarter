@@ -1,14 +1,23 @@
 """
-The user menu's **Change Profile** item, in the ``@smarter/dashboard-user-menu`` React app, under the console's.
+Change Profile, in the web console's user menu: ``/api/web/account/user-profiles/``, which lists and selects profiles.
 
-account api, ``/api/web/account/``.
+A user can have more than one :class:`~smarter.apps.core.account.models.UserProfile`, one for each account to which
+they belong. An account is a group of people, such as a company, a functional area or a class section, so a student
+who is enrolled in two courses has two profiles, and the resources that they create in one course stay separate from
+those of the other. The console acts as one of them at a time, and these endpoints let the user switch.
 
-A user can have more than one UserProfile, one per account, e.g. a student who is enrolled in two
-courses at once. The web console acts as one of them at a time: the one that the user chose, for this
-session, else their newest. See :mod:`smarter.apps.core.account.session.profile_selection`.
+- ``GET user-profiles/`` returns the user's profiles, and which one the console acts as: :class:`UserProfilesView`.
+- ``POST user-profiles/select/`` selects the profile to act as for the rest of the session:
+  :class:`UserProfileSelectView`.
 
-- ``GET user-profiles/`` lists the user's profiles, and which one the console acts as.
-- ``POST user-profiles/select/`` chooses the one that it acts as, for the rest of the session.
+**How it works**
+
+The student's console acts as their newest profile until they choose another. When they choose the other course, the
+console posts its ``userProfileId``. The view stores the id in the Django session, and every later request of the
+session reads it from there: see :mod:`smarter.apps.core.account.session.profile_selection`. The console then reloads
+the page, so that everything on it belongs to the chosen account.
+
+A user can select only a profile of their own.
 """
 
 from datetime import datetime
@@ -30,7 +39,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class UserProfilesModel(BaseModel):
-    """The base class of these views' models: camelCase JSON, and no fields that a model doesn't define."""
+    """
+    The base class of the request and responses of the console's Change Profile dialog.
+
+    It sets the rules that they share: the JSON is camelCase, such as ``userProfileId``, and a field that a model
+    doesn't define is refused, so a misspelled name in a request is an error instead of being ignored.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -43,13 +57,22 @@ class UserProfilesModel(BaseModel):
 
 class UserProfileChoice(UserProfilesModel):
     """
-    One of the user's profiles, as the Change Profile dialog lists it.
+    One of the profiles that a user can choose in the console's Change Profile dialog.
 
-    :param id: The UserProfile's primary key, which the select view takes.
-    :param account_number: The account's number, e.g. ``1234-5678-9012``.
-    :param account_name: The account's name, its company name.
-    :param created_at: When the UserProfile was created: when the user joined the account.
-    :param is_current: Whether the web console acts as this profile.
+    A profile is the user's membership of one account, which can be a company, a functional area, a class section or
+    any other group. An instructor who teaches two sections has two, and works in one of them at a time: the
+    LLMClients and Secrets that they create for one section aren't mixed with those of the other. A
+    ``UserProfilesApiResponse`` contains one ``UserProfileChoice`` for each of them. The dialog lists them by
+    ``accountName``, and marks the one that ``isCurrent``.
+
+    **Fields**
+
+    - ``id``: the profile's id. To select the profile, send it as the ``userProfileId`` of a
+      ``UserProfileSelectRequest``.
+    - ``accountNumber`` and ``accountName``: the account's number, such as ``1234-5678-9012``, and the name of the
+      group that it stands for, e.g. ``Biology 101, Section 2``.
+    - ``createdAt``: when the user joined the account.
+    - ``isCurrent``: whether the console acts as this profile. It is true for one profile at most.
     """
 
     id: int
@@ -61,9 +84,13 @@ class UserProfileChoice(UserProfilesModel):
 
 class UserProfilesApiResponse(UserProfilesModel):
     """
-    The response of both views: the user's profiles, newest first.
+    A user's profiles, and which one the web console acts as.
 
-    :param user_profiles: The user's profiles.
+    It is the response of both endpoints of the Change Profile dialog: ``GET /api/web/account/user-profiles/``, and
+    ``POST /api/web/account/user-profiles/select/``, after which the selected profile is the current one.
+
+    ``userProfiles`` has one ``UserProfileChoice`` for each account to which the user belongs, the newest first. The
+    console acts as the first of them until the user selects another.
     """
 
     user_profiles: list[UserProfileChoice]
@@ -71,14 +98,11 @@ class UserProfilesApiResponse(UserProfilesModel):
     @classmethod
     def for_user(cls, user: User, current_id: int | None) -> "UserProfilesApiResponse":
         """
-        The user's profiles, newest first.
+        Return the profiles of a user, newest first.
 
-        :param user: The Django user.
-        :type user: django.contrib.auth.models.User
-        :param current_id: The id of the profile that the web console acts as.
-        :type current_id: int | None
+        :param user: The user.
+        :param current_id: The id of the profile that the web console acts as, or None if it isn't known.
         :returns: The response.
-        :rtype: UserProfilesApiResponse
         """
         user_profiles = UserProfile.objects.filter(user=user).select_related("account").order_by("-pk")
         return cls(
@@ -97,9 +121,11 @@ class UserProfilesApiResponse(UserProfilesModel):
 
 class UserProfileSelectRequest(UserProfilesModel):
     """
-    The body of a request to the select view.
+    The body of ``POST /api/web/account/user-profiles/select/``: the profile that the web console is to act as.
 
-    :param user_profile_id: The id of the profile that the web console is to act as.
+    ``userProfileId`` is the ``id`` of one of the user's own profiles, from a ``UserProfilesApiResponse``. The
+    response to any other id is ``404``. The selection lasts until the session ends or the user selects another
+    profile.
     """
 
     user_profile_id: int
@@ -107,22 +133,23 @@ class UserProfileSelectRequest(UserProfilesModel):
 
 def not_signed_in() -> http.JsonResponse:
     """
-    The response to a request without a signed-in user.
+    Return the response to a request without a signed-in user.
 
-    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedNeverCachedWebView` redirects anonymous
-    requests to the login page, so this is only for a user that :func:`get_resolved_user` can't resolve.
+    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedNeverCachedWebView` already redirects an
+    anonymous request to the login page, so this response is only for a user whom
+    :func:`~smarter.apps.core.account.models.get_resolved_user` can't resolve.
 
-    :returns: A 401 response.
-    :rtype: django.http.JsonResponse
+    :returns: A ``401`` response.
     """
     return http.JsonResponse({"error": "Not signed in."}, status=HTTPStatus.UNAUTHORIZED)
 
 
 class UserProfilesView(SmarterAuthenticatedNeverCachedWebView):
     """
-    Lists the user's profiles, newest first, and which one the web console acts as.
+    Return the signed-in user's profiles, and which one the web console acts as.
 
-    Response shape:
+    Route: ``GET /api/web/account/user-profiles/``. The Change Profile dialog calls it when it opens. The response is
+    a :class:`UserProfilesApiResponse`:
 
     .. code-block:: json
 
@@ -143,10 +170,12 @@ class UserProfilesView(SmarterAuthenticatedNeverCachedWebView):
 
     def get(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Return the user's UserProfiles, and which one is current.
+        Return the user's profiles, and which one is current.
 
         :param request: The request.
-        :returns: A json response, or a 401 one when no user is signed in.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`UserProfilesApiResponse`, as JSON; or ``401`` if the user can't be resolved.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User):
@@ -161,26 +190,26 @@ class UserProfilesView(SmarterAuthenticatedNeverCachedWebView):
 
 class UserProfileSelectView(SmarterAuthenticatedNeverCachedWebView):
     """
-    Chooses the profile that the web console acts as, for the rest of the session.
+    Select the profile that the web console acts as, for the rest of the session.
 
-    The body is a :class:`UserProfileSelectRequest`, as JSON. The profile must be one of the user's.
-    Its id is stored in the session, under
+    Route: ``POST /api/web/account/user-profiles/select/``. The body is a :class:`UserProfileSelectRequest`, whose
+    profile must be one of the user's own. Its id is stored in the session, under
     :data:`~smarter.apps.core.account.session.profile_selection.SELECTED_USER_PROFILE_SESSION_KEY`. The response is
-    that of :class:`UserProfilesView`, with the chosen profile current. The React app reloads the page,
-    so that everything on it belongs to the chosen profile's account.
+    the same as that of :class:`UserProfilesView`, with the selected profile as the current one. The console then
+    reloads the page, so that everything on it belongs to that profile's account.
     """
 
     http_method_names = ["post"]
 
     def post(self, request, *args, **kwargs) -> http.JsonResponse:
         """
-        Choose one of the user's UserProfiles for this session.
+        Select one of the user's profiles, and store the selection in the session.
 
-        The choice is stored in the session.
-
-        :param request: The request, whose json body has the ``user_profile_id``.
-        :returns: A json response with the user's UserProfiles: 200, or 400 for an invalid body, or 404
-            for a UserProfile that isn't the user's.
+        :param request: The request, whose body is a :class:`UserProfileSelectRequest`.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A :class:`UserProfilesApiResponse`, as JSON; ``400`` for an invalid body; ``404`` for a profile that
+            isn't the user's; or ``401`` if the user can't be resolved.
         """
         user = get_resolved_user(request.user)
         if not isinstance(user, User):

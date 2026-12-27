@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Secret Manager."""
+"""Test SecretTransformer, which converts between a Secret's manifest and its database row, with manifest files."""
 
 import os
 
@@ -23,23 +23,29 @@ DATA = os.path.join(HERE, "..", "..", "models", "tests", "data")
 
 
 class TestSmarterSecretTransformer(TestAccountMixin):
-    """Test Secret Manager."""
+    """
+    Test the life cycle of a Secret through SecretTransformer: load, create, update, look up and delete.
+
+    A transformer can be initialized from a manifest, a name, an id, a Secret or a manifest dict, and finds only the
+    Secrets of its own user profile. The manifests are files of the test data folder, and the Secrets are real rows. The
+    numbers in the test names reflect the order in which the operations build on each other.
+    """
 
     def get_data_full_filepath(self, filename: str) -> str:
         return os.path.join(DATA, filename)
 
     def test_manager_01_empty(self):
-        """Test that the SecretTransformer cannot be initialized without any secret data."""
+        """A transformer needs a manifest, a name, an id, a Secret or a manifest dict."""
         with self.assertRaises(SmarterSecretTransformerError):
             SecretTransformer(user_profile=self.user_profile)
 
     def test_manager_02_example_manifest(self):
-        """Test that the example manifest method returns a dictionary from a call to the SecretTransformer class method."""
+        """``example_manifest()`` returns a dict, without an instance."""
         example_manifest = SecretTransformer.example_manifest()
         self.assertIsInstance(example_manifest, dict)
 
     def test_manager_03_manifest_load(self):
-        """Test initialization of the SecretTransformer with a good manifest file."""
+        """A transformer loaded from a manifest has its values, an encrypted copy of the value, and no Secret yet."""
         filespec = self.get_data_full_filepath("secret-good.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -86,7 +92,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         self.assertIsInstance(secret_transformer.to_json(), dict, "to_json should return a dictionary")
 
     def test_manager_04_create_instance(self):
-        """Test creating a Django model instance from the SecretTransformer."""
+        """``create()`` saves a Secret with the manifest's name, description, value and expiration date."""
         filespec = self.get_data_full_filepath("secret-good.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -139,7 +145,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         )
 
     def test_manager_05_initialize(self):
-        """Test initializing from manifest for an existing secret."""
+        """A manifest whose Secret already exists loads that Secret."""
         filespec = self.get_data_full_filepath("secret-good.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -150,7 +156,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         self.assertIsInstance(secret_transformer.secret, Secret)
 
     def test_manager_06_update(self):
-        """Test updating the secret value."""
+        """``update()`` saves the new values of the manifest on the Secret."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -207,7 +213,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         )
 
     def test_manager_07_update_last_accessed(self):
-        """Test updating the last accessed time."""
+        """Reading the value records when it was read, unless ``update_last_accessed`` is False."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -234,7 +240,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         self.assertEqual(last_updated_before, last_updated_after, "Last accessed time should not be updated")
 
     def test_manager_08_initialize_by_name(self):
-        """Test initializing the SecretTransformer with a name."""
+        """A transformer initialized with a name finds the user's Secret of that name."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -250,7 +256,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         secret_transformer.delete()
 
     def test_manager_09_initialize_by_id(self):
-        """Test initializing the SecretTransformer with an ID."""
+        """A transformer initialized with an id finds the Secret."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -272,7 +278,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         secret_transformer.delete()
 
     def test_manager_10_initialize_by_secret_instance(self):
-        """Test initializing the SecretTransformer with a Secret instance."""
+        """A transformer is initialized with a Secret instance."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -293,7 +299,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         secret_transformer.delete()
 
     def test_manager_11_initialize_by_secret_serializer(self):
-        """Test initializing the SecretTransformer with the json of a Secret that exists, which updates it."""
+        """A transformer initialized with the JSON of an existing Secret updates that Secret."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -315,7 +321,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         secret_transformer.delete()
 
     def test_manager_12_initialize_by_different_user_profile(self):
-        """Test initializing the SecretTransformer with a different user profile."""
+        """A transformer doesn't find another user's Secret, not even one of the same account."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")
@@ -332,7 +338,7 @@ class TestSmarterSecretTransformer(TestAccountMixin):
         secret_transformer.delete()
 
     def test_manager_13_delete(self):
-        """Test deleting the secret."""
+        """``delete()`` deletes the Secret, after which the transformer is not ready."""
         filespec = self.get_data_full_filepath("secret-good-update.yaml")
         manifest_data = read_manifest_file(filespec)
         self.assertTrue(manifest_data, msg="the manifest is empty")

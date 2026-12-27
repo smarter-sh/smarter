@@ -1,5 +1,35 @@
 # pylint: disable=W0613
-"""A helper class that provides setters/getters for account and user."""
+"""
+AccountMixin: the user, the account and the user profile that an object acts for.
+
+Most of the platform's permissions, budgets and lookups depend on a
+:class:`~smarter.apps.core.account.models.UserProfile`, which joins one user to one account. A caller often has only
+part of it, for example a user, or an API key. This module provides :class:`AccountMixin`, which completes the rest.
+
+**How it works**
+
+The constructor takes whatever the caller has, and each property resolves the missing parts when it is first read:
+
+.. code-block:: python
+
+    class Report(AccountMixin):
+        pass
+
+    report = Report(user=user)
+    report.user_profile  # the profile that the user chose in the web console, or else their newest
+    report.account       # that profile's account
+    report.am_ready      # True
+
+**Rules**
+
+- An identity can be set once. Assigning a second user, account or profile raises ``SmarterBusinessRuleViolationError``,
+  so that an object can't begin to act for someone else.
+- The properties don't raise. If the identity can't be resolved, they log an error and return None. Check
+  :attr:`AccountMixin.am_ready` before relying on them.
+- :meth:`AccountMixin.authenticate` replaces the identity with an API key's user.
+
+The module's log entries are controlled by the ``ACCOUNT_MIXIN_LOGGING`` waffle switch.
+"""
 
 from functools import cached_property
 from typing import Optional, Union
@@ -36,7 +66,12 @@ ApiTokenType = Optional[bytes]
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs, which the ``ACCOUNT_MIXIN_LOGGING`` waffle switch decides.
+
+    :param level: The log level of the message. It is ignored: the switch turns every level on or off.
+    :returns: True if the switch is active.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_MIXIN_LOGGING)
 
 
@@ -117,34 +152,37 @@ def _api_token_and_user_from_request(request, api_token: ApiTokenType, user: Use
 
 class AccountMixin(SmarterHelperMixin):
     """
-    Provides consistent initialization and short-lived caching of the.
+    Give a class the ``user``, ``account`` and ``user_profile`` that it acts for, resolved from whatever its caller has.
 
-    ``account``, ``user``, and ``user_profile`` properties using various sources,
-    such as direct arguments, request objects, or API tokens. Also handles
-    API token authentication when a request object with an Authorization
-    header is provided.
+    Plugins, toolkits, controllers and, through :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`,
+    views and brokers inherit from it. Each instance has one identity, for as long as it exists.
 
-    Initialization priority:
+    **How the identity is chosen**
 
-    1. API token authentication if provided.
-    2. Explicit ``account_number``, ``account``, or ``user`` arguments.
-    3. Request object (from ``kwargs`` or positional args), extracting user and account info.
-    4. Lazy loading from existing ``user`` or ``user_profile``.
-    5. User and Account parameters passed directly to the constructor.
+    The constructor uses the first of these that it has:
 
-    :param args: Positional arguments, may include a request object.
-    :param account_number: Unique account identifier (optional).
-    :type account_number: str or None
-    :param account: Account instance (optional).
-    :type account: Account or None
-    :param user: Django user instance (optional).
-    :type user: AnonymousUser, User, or None
-    :param api_token: API token for authentication (optional).
-    :type api_token: bytes or None
-    :param kwargs: Additional keyword arguments, may include ``request``.
+    1. An API token: the one in the request's ``Authorization: Token <key>`` header, or else ``api_token``. See
+       :meth:`authenticate`. The other arguments are then ignored.
+    2. ``user_profile``.
+    3. ``user`` and ``account`` together: the user's profile in that account. If the user has none,
+       ``UserProfile.DoesNotExist`` is raised.
+    4. ``user`` alone. The request's authenticated user replaces it.
+    5. ``account`` alone. No user is resolved from it, so the instance isn't ready.
 
-    The constructor attempts to resolve and cache the account and user information,
-    logging relevant events and warnings if data cannot be resolved.
+    **Where to start**
+
+    - :attr:`user`, :attr:`account` and :attr:`user_profile` resolve the missing parts when they are read.
+    - :attr:`am_ready` tells whether all three are known.
+    - :attr:`administers_account` tells whether the user may manage every resource of the account.
+
+    :param args: Positional arguments. A request, User, Account or UserProfile among them is used if the corresponding
+        keyword argument is missing.
+    :param user: The user, or None.
+    :param account: The account, or None.
+    :param user_profile: The user profile, or None.
+    :param account_number: The number of an account, which replaces ``account``, or None.
+    :param api_token: The API token to authenticate with, or None.
+    :param kwargs: Additional keyword arguments, of which ``request`` is read.
     """
 
     __slots__ = ("_account", "_user", "_user_profile", "_am_ready")
@@ -218,10 +256,9 @@ class AccountMixin(SmarterHelperMixin):
 
     def __bool__(self) -> bool:
         """
-        Returns True if the AccountMixin is am_ready to be used.
+        Return True if the user, the account and the user profile are known.
 
-        :return: True if the AccountMixin is am_ready to be used.
-        :rtype: bool
+        :returns: The value of :attr:`am_ready`.
         """
         return self.am_ready
 
@@ -250,13 +287,13 @@ class AccountMixin(SmarterHelperMixin):
 
     def init(self, *args, **kwargs) -> None:
         """
-        An optional method that can be called after initialization to perform any additional setup.
+        Set the identity after construction, if the constructor couldn't.
 
-        This is separate from __init__ to allow for more flexible initialization patterns.
+        A Django view is constructed before its request exists, so it calls this method, through :meth:`setup`, once it
+        has the user. It does nothing if the instance is ready already.
 
-        :param args: Positional arguments passed to the init method.
-        :param kwargs: Keyword arguments passed to the init method.
-        :return: None
+        :param args: Positional arguments, which are ignored.
+        :param kwargs: Keyword arguments, of which ``user``, ``account`` and ``user_profile`` are read.
         """
         if not self.am_ready:
             user = kwargs.get("user", None)
@@ -277,6 +314,8 @@ class AccountMixin(SmarterHelperMixin):
         :param user_profile: The user profile, which takes priority, or None.
         :param user: The user, or None. With an account, it selects the user's profile in that account.
         :param account: The account, or None.
+        :raises UserProfile.DoesNotExist: If a user and an account are given, and the user has no profile in the
+            account.
         """
         if user_profile:
             self.user_profile = user_profile
@@ -289,21 +328,21 @@ class AccountMixin(SmarterHelperMixin):
 
     def setup(self, *args, **kwargs) -> None:
         """
-        This method is called by Django views during initialization.
+        Complete the identity of a view, once Django has given it a request.
 
-        It attempts to resolve the account and user information from the request object if it hasn't already been set.
+        It has the name of Django's ``View.setup()``, but it doesn't read the request. It passes its arguments to
+        :meth:`init`.
 
-        :param args: Positional arguments passed to the view.
-        :param kwargs: Keyword arguments passed to the view, may include 'request'.
-        :return: The result of the superclass setup method.
-        :rtype: None
+        :param args: Positional arguments passed to :meth:`init`.
+        :param kwargs: Keyword arguments passed to :meth:`init`, e.g. ``user``.
         """
         if not self.am_ready:
             self.init(*args, **kwargs)
 
     @cached_property
     def _am_formatted_class_name(self) -> str:
-        """Returns the logger prefix for the class.
+        """
+        Return the name of this mixin and the instance's id, formatted for logs.
 
         It never changes, so it is built once.
         """
@@ -313,13 +352,13 @@ class AccountMixin(SmarterHelperMixin):
     @property
     def account(self) -> Optional[Account]:
         """
-        Returns the account for the current user.
+        Return the account that the instance acts in.
 
-        Handle
-        lazy instantiation from user or user_profile.
+        If it isn't set, it is the user profile's account, or else the account that the user acts in
+        (:func:`~smarter.apps.core.account.caching.get_cached_account_for_user`), which also sets the user profile.
 
-        :return: The account for the current user.
-        :rtype: Account or None
+        :returns: The account, or None if there is no user or profile, or the account can't be resolved, which is logged
+            as an error.
         """
         try:
             if self._account:
@@ -383,10 +422,10 @@ class AccountMixin(SmarterHelperMixin):
     @account.setter
     def account(self, account: Optional[Account]):
         """
-        Set the account for the current user.
+        Set the account, and find the user's profile in it if there is a user.
 
-        Handle
-        management of user_profile.
+        :param account: The account, or None to clear the account and the user profile.
+        :raises SmarterBusinessRuleViolationError: If an account is already set, or the user has no profile in this one.
         """
         if isinstance(self._account, Account) and account is not None:
             raise SmarterBusinessRuleViolationError(f"Account is already set to {self._account}. It is now immutable.")
@@ -415,22 +454,24 @@ class AccountMixin(SmarterHelperMixin):
     @property
     def account_number(self) -> AccountNumberType:
         """
-        A helper function to get the account number from the account.
+        Return the number of the account, if the account is already set.
 
-        :return: The account number for the current account.
-        :rtype: str or None
+        Reading it doesn't resolve the account from the user. Read :attr:`account` first for that.
+
+        :returns: The account number, or None if no account is set.
         """
         return self._account.account_number if self._account else None
 
     @account_number.setter
     def account_number(self, account_number: AccountNumberType):
         """
-        A helper function to set the account from the account_number.
+        Set the account by its number.
 
-        :param account_number: The account number to set the account from.
-        :type account_number: str or None
-        :return: None
-        :rtype: None
+        Unlike the :attr:`account` setter, it doesn't check that the user belongs to the account.
+
+        :param account_number: The number of an account, or None to clear the account and the user profile.
+        :raises SmarterBusinessRuleViolationError: If an account is already set.
+        :raises Account.DoesNotExist: If there is no account with this number.
         """
         if isinstance(self._account, Account):
             raise SmarterBusinessRuleViolationError(f"Account is already set to {self._account}. It is now immutable.")
@@ -445,12 +486,11 @@ class AccountMixin(SmarterHelperMixin):
     @property
     def user(self) -> UserType:
         """
-        Returns the user.
+        Return the user that the instance acts for.
 
-        Handle lazy instantiation from user_profile or account.
+        If it isn't set, it is the user profile's user.
 
-        :return: The user.
-        :rtype: User or None
+        :returns: The user, an anonymous user after a failed authentication, or None.
         """
         try:
             if self._user:
@@ -478,12 +518,14 @@ class AccountMixin(SmarterHelperMixin):
     @user.setter
     def user(self, user: UserType):
         """
-        Set the user.
+        Set the user, and their user profile.
 
-        :param user: The user to set.
-        :type user: User or None
-        :return: None
-        :rtype: None
+        The profile is the one that the user chose in the web console's user menu, for this request, or else their
+        newest.
+
+        :param user: The user, or None to clear the user, the account and the user profile.
+        :raises SmarterBusinessRuleViolationError: If a user is already set, or this one has no profile, e.g. an
+            AnonymousUser.
         """
         if isinstance(self._user, User):
             raise SmarterBusinessRuleViolationError(f"User is already set to {self._user}. It is now immutable.")
@@ -510,13 +552,13 @@ class AccountMixin(SmarterHelperMixin):
     @property
     def user_profile(self) -> Optional[UserProfile]:
         """
-        Returns the user_profile for the current user.
+        Return the user profile that the instance acts for.
 
-        Handle
-        lazy instantiation from user or account.
+        If it isn't set, it is the user's profile in the account, or, without an account, the one that the user chose in
+        the web console, or else their newest.
 
-        :return: The user_profile for the current user.
-        :rtype: UserProfile or None
+        :returns: The user profile, or None if there is no user, or the profile can't be resolved, which is logged as an
+            error.
         """
         try:
             if self._user_profile:
@@ -561,16 +603,10 @@ class AccountMixin(SmarterHelperMixin):
     @user_profile.setter
     def user_profile(self, user_profile: Optional[UserProfile]):
         """
-        Set the user_profile for the current user.
+        Set the user profile, and with it the user and the account.
 
-        If we're unsetting the user_profile,
-        then leave the user and account as they are. But if we're setting the user_profile,
-        then set the user and account as well.
-
-        :param user_profile: The user_profile to set.
-        :type user_profile: UserProfile or None
-        :return: None
-        :rtype: None
+        :param user_profile: The user profile, or None to clear the user and the account as well.
+        :raises SmarterBusinessRuleViolationError: If a user profile is already set.
         """
         if isinstance(self._user_profile, UserProfile):
             raise SmarterBusinessRuleViolationError(
@@ -604,16 +640,12 @@ class AccountMixin(SmarterHelperMixin):
     @property
     def am_ready(self) -> bool:
         """
-        Returns True if the AccountMixin is am_ready to be used.
+        Return True if the identity is complete: the user, the account and the user profile are all known.
 
-        This is a convenience property that checks if the account and user
-        are initialized. AccountMixin is considered am_ready if:
-        - self.user is an instance of User
-        - self.user_profile is an instance of UserProfile
-        - self.account is an instance of Account
+        Reading it resolves the missing parts, if it can. Once True, it stays True.
 
-        :return: True if the AccountMixin is am_ready to be used.
-        :rtype: bool
+        :returns: True if the identity is complete. False if it isn't, or if resolving it fails, which is logged as an
+            error.
         """
         if getattr(self, "_am_ready", False):
             return True
@@ -648,10 +680,9 @@ class AccountMixin(SmarterHelperMixin):
     @property
     def _am_ready_state(self) -> str:
         """
-        Returns a string representation of the AccountMixin am_ready state.
+        Return the state of :attr:`am_ready` as text, for the log.
 
-        :return: String representation of the AccountMixin am_ready state.
-        :rtype: str
+        :returns: The formatted word for ready or not ready.
         """
         if self.am_ready:
             return self.formatted_state_ready
@@ -660,7 +691,11 @@ class AccountMixin(SmarterHelperMixin):
 
     @property
     def ready_state(self) -> str:
-        """Returns a string representation of the am_ready state."""
+        """
+        Return the readiness of the instance as text, for the log.
+
+        :returns: The formatted word for ready or not ready, from :attr:`am_ready`.
+        """
         if self.am_ready:
             return self.formatted_state_ready
         else:
@@ -668,7 +703,11 @@ class AccountMixin(SmarterHelperMixin):
 
     @property
     def is_authenticated(self) -> bool:
-        """Returns True if the user is authenticated and is associated with an Account."""
+        """
+        Return True if the user is authenticated, and belongs to an account.
+
+        :returns: True if there is an authenticated user, with an account and a user profile.
+        """
         # use the properties, which lazily resolve the account and user_profile from the user
         user = self.user
         if not user:
@@ -676,7 +715,12 @@ class AccountMixin(SmarterHelperMixin):
         return user.is_authenticated and bool(self.account) and bool(self.user_profile)
 
     def to_json(self):
-        """Returns a JSON representation of the account, user, and user_profile."""
+        """
+        Return the identity as a dictionary, for diagnostics.
+
+        :returns: ``am_ready``, and the short forms of ``account``, ``user`` and ``userProfile``, each None if it is not
+            known.
+        """
         return self.sorted_dict(
             {
                 "am_ready": self.am_ready,
@@ -688,19 +732,21 @@ class AccountMixin(SmarterHelperMixin):
 
     def authenticate(self, api_token: bytes, request: Optional[HttpRequest] = None) -> bool:
         """
-        Authenticate the user using the provided API token.
+        Authenticate an API key, and act for the user that it belongs to.
 
-        The api_token will have been generated by the SmarterTokenAuthentication class and passed
-        by the caller in the Authorization header of the request, e.g. ``Authorization: Token <api_token>``.
+        On success, the key's user replaces the identity, and the account and profile are resolved from that user when
+        they are next read. On failure, the user becomes a
+        :class:`~smarter.apps.core.platform.api.token_authentication.SmarterAnonymousUser`. Nothing happens if the user
+        is already authenticated.
 
         When the request is given, a token that was already authenticated for it, e.g. by
         :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware`, is not
         authenticated again. See :meth:`SmarterTokenAuthentication.authenticate_for_request()
         <smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication.authenticate_for_request>`.
 
-        :param api_token: The API token to authenticate with.
+        :param api_token: The API key, as sent in the ``Authorization: Token <api_token>`` header.
         :param request: The request that carries the token, if there is one.
-        :returns: True if authentication was successful, False otherwise.
+        :returns: True if the user is authenticated, False otherwise.
         """
         if self.is_authenticated:
             return True
@@ -724,13 +770,13 @@ class AccountMixin(SmarterHelperMixin):
         return False
 
     def log_ready_status(self):
-        """Logs the ready status of the view, building the message only when it will be logged."""
+        """Log whether the instance is ready, at INFO, building the message only when it will be logged."""
         if logger.should_log(logging.INFO):
             logger.info("is %s", self.ready_state)
 
     def _am_log_ready_status(self):
         """
-        Logs the am_ready status of the AccountMixin.
+        Log whether the identity is complete, at INFO.
 
         It runs from every setter, often several times per request, so the message, which reads
         the ready state, is only built when it will be logged.

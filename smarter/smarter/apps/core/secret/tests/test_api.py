@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Secret API end points."""
+"""Test the Secret endpoints of the REST api."""
 
 from http import HTTPStatus
 
@@ -15,12 +15,17 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSecretAPIUrls(TestAccountMixin):
-    """Test Secret API end points."""
+    """
+    Test that the Secret list and detail endpoints return a Secret's name and description.
+
+    Each test signs in as the account's admin, who owns the Secret that :meth:`setUp` creates and :meth:`tearDown`
+    deletes, and calls the endpoint by its url.
+    """
 
     namespace = "api:v1:secret:"
 
     def setUp(self):
-        """Set up test fixtures."""
+        """Sign in as the account's admin, and create a Secret."""
         super().setUp()
         self.client = Client()
         self.client.force_login(self.admin_user)
@@ -32,7 +37,7 @@ class TestSecretAPIUrls(TestAccountMixin):
         )
 
     def tearDown(self):
-        """Tear down test fixtures."""
+        """Delete the Secret, and sign out."""
 
         if self.secret:
             factory_secret_teardown(self.secret)
@@ -42,7 +47,7 @@ class TestSecretAPIUrls(TestAccountMixin):
         super().tearDown()
 
     def test_secret_view(self):
-        """Test that we can see the secret view and that it matches the secret data."""
+        """The list endpoint returns the Secret's name and description."""
         response = self.client.get(reverse(self.namespace + "secret_list_view"))
 
         redirect_url = response.get("Location")
@@ -57,7 +62,7 @@ class TestSecretAPIUrls(TestAccountMixin):
         self.assertEqual(json_data.get("name"), self.secret.name)
 
     def test_secrets_index_view(self):
-        """Test that we can see a secret from inside the list view and that it matches the secret data."""
+        """The detail endpoint returns the Secret's name and description."""
         response = self.client.post(reverse(self.namespace + "secret_view", args=[str(self.secret.id)]))
 
         redirect_url = response.get("Location")

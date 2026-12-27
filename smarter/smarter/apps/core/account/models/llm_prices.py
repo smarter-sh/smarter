@@ -1,32 +1,29 @@
 """
-Account LLMPrices Model
-=======================
+The prices with which Smarter turns the tokens of an LLM call into a cost in USD.
 
-This module defines the :class:`LLMPrices` model for managing provider/model-specific markup factors
-used in account billing. It enables proportional billing across all accounts based on their usage
-of different LLM providers and models.
+Every charge records its cost when it is created, and budgets, usage reports and dashboards add up those costs. An
+operator enters each model's price in the Django admin. A model without a price costs nothing, so a budget in USD never
+stops its use.
 
-Classes
--------
+**What it provides**
 
-- :class:`LLMPrices`: Stores markup prices for each (charge_type, provider, model) combination.
+- :class:`LLMPrices`: the price of a charge type, a provider and a model, in USD per million tokens.
+  :meth:`LLMPrices.cost_of` returns the cost of a call, and :meth:`LLMPrices.is_priced` tells whether a price exists.
+- :func:`get_cached_price` and :func:`get_cached_split_price`: the cached lookups that ``cost_of()`` uses.
+- :func:`priced_model`: the name of the model whose price applies to a dated release.
+- :class:`LLMPriceSource`: who set a price.
 
-Key Features
-------------
+**How it works**
 
-- Tracks markup factors for each provider/model/charge type.
-- Enforces uniqueness for (charge_type, provider, model) combinations.
-- Supports flexible billing and cost allocation for LLM usage.
+Suppose that ``gpt-4o-mini`` costs $0.15 per million input tokens and $0.60 per million output tokens. A Proxy call uses
+1,000 prompt tokens and 500 completion tokens, and the provider answers with the name ``gpt-4o-mini-2024-07-18``::
 
-Example
--------
+    LLMPrices.cost_of("completion", "OpenAI", "gpt-4o-mini-2024-07-18", 1500, 1000, 500)  # Decimal("0.00045000")
 
-.. code-block:: python
+The dated release has no price of its own, so :func:`priced_model` returns ``gpt-4o-mini``. That price has both an input
+and an output price, so each kind of token is charged at its own rate.
 
-    from smarter.apps.core.account.models import LLMPrices
-
-    markup = LLMPrices.objects.get(provider="openai", model="gpt-4").price
-    account_charge = provider_cost * markup * account_usage_ratio
+A new price affects only later charges. Charges that already exist keep the cost that they were created with.
 """
 
 import re
@@ -49,19 +46,14 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @cache_results()
 def get_cached_price(charge_type: str, provider: str, model: str) -> Optional[Decimal]:
     """
-    Return the price, in USD per million tokens, of a charge type, provider and model, or None.
+    Return the blended price, in USD per million tokens, of a charge type, provider and model.
 
-    Every charge is priced, so the price is cached. :class:`LLMPrices` invalidates it when
-    a price is saved or deleted.
+    Every charge needs a price, so the lookup is cached. Saving or deleting an :class:`LLMPrices` row invalidates it.
 
-    :param charge_type: The charge type.
-    :type charge_type: str
-    :param provider: The provider's name, lowercased, since providers match case-insensitively.
-    :type provider: str
-    :param model: The model's name.
-    :type model: str
+    :param charge_type: The charge type, e.g. ``completion``.
+    :param provider: The provider's name in lower case, which is matched ignoring case.
+    :param model: The model's name, which must match exactly.
     :returns: The price, or None if there is none.
-    :rtype: Optional[Decimal]
     """
     return (
         LLMPrices.objects.filter(charge_type=charge_type, provider__iexact=provider, model=model)
@@ -73,20 +65,15 @@ def get_cached_price(charge_type: str, provider: str, model: str) -> Optional[De
 @cache_results()
 def get_cached_split_price(charge_type: str, provider: str, model: str) -> Optional[tuple[Decimal, Decimal]]:
     """
-    Return the provider's own prices, in USD per million input and output tokens, or None.
+    Return the separate input and output prices, in USD per million tokens, of a charge type, provider and model.
 
-    A price that an operator sets may have both, or neither, and is then priced as one blended price by
-    :func:`get_cached_price`. Cached, and
-    invalidated, as :func:`get_cached_price` is.
+    An operator may enter a price without them. Its tokens are then all priced at the blended price of
+    :func:`get_cached_price`. This lookup is cached and invalidated in the same way as that one.
 
-    :param charge_type: The charge type.
-    :type charge_type: str
-    :param provider: The provider's name, lowercased.
-    :type provider: str
-    :param model: The model's name.
-    :type model: str
-    :returns: The input and output prices, or None if there is no price or it lacks either one.
-    :rtype: Optional[tuple[Decimal, Decimal]]
+    :param charge_type: The charge type, e.g. ``completion``.
+    :param provider: The provider's name in lower case, which is matched ignoring case.
+    :param model: The model's name, which must match exactly.
+    :returns: The input and output prices, or None if there is no price, or it lacks either one.
     """
     row = (
         LLMPrices.objects.filter(charge_type=charge_type, provider__iexact=provider, model=model)
@@ -103,22 +90,23 @@ def get_cached_split_price(charge_type: str, provider: str, model: str) -> Optio
 
 
 DATED_MODEL = re.compile(r"^(?P<base>.+)[-@](?:\d{4}-\d{2}-\d{2}|\d{8})$")
-"""A model's dated release, e.g. ``gpt-4o-mini-2024-07-18`` or ``claude-sonnet-4-6-20260217``, and its base name.
+"""
+Matches the name of a model's dated release, and captures the model's base name.
 
-A provider answers a request for ``gpt-4o-mini`` with the name of the release that served it, and a Proxy's calls are
-charged with the name that the provider answered.
+Examples are ``gpt-4o-mini-2024-07-18`` and ``claude-sonnet-4-6-20260217``. A provider that is asked for ``gpt-4o-mini``
+answers with the name of the release that it used, and a Proxy's calls are charged under the name in the answer.
 """
 
 
 def priced_model(charge_type: str, provider: str, model: str) -> str:
     """
-    The name of the model whose price prices a model's calls.
+    Return the name of the model whose price applies to a call.
 
-    :param charge_type: The charge type.
-    :param provider: The provider's name, lowercased.
-    :param model: The model's name, as it was charged.
-    :returns: The model itself if it has a price of its own, or if it isn't a dated release (:data:`DATED_MODEL`),
-        else its base name, whether or not that has a price.
+    :param charge_type: The charge type, e.g. ``completion``.
+    :param provider: The provider's name in lower case.
+    :param model: The model's name, as the call is charged.
+    :returns: The same model if it has its own price, or isn't a dated release (:data:`DATED_MODEL`). Otherwise its base
+        name, whether or not that has a price.
     """
     if get_cached_price(charge_type, provider, model) is not None:
         return model
@@ -131,65 +119,72 @@ def priced_model(charge_type: str, provider: str, model: str) -> str:
 
 class LLMPriceSource(models.TextChoices):
     """
-    Who set an :class:`LLMPrices` row's price.
+    Who set a price, stored in ``LLMPrices.source``.
 
-    Only an operator sets prices, e.g. in the Django admin: a model without a price costs nothing until one does.
-    ``CATALOG`` and ``LLM`` name the price catalog and the Smarter LLM Price Checker, which set prices until they were
-    removed. Migration ``0026_delete_catalog_and_checker_prices`` deleted every row that they had set.
+    Every price in use has the source ``HUMAN``, because only an operator sets prices. The other two sources are
+    retired: ``CATALOG`` is the price catalog and ``LLM`` the Smarter LLM Price Checker, which set prices automatically
+    until they were removed. Migration ``0026_delete_catalog_and_checker_prices`` deleted the rows that they had set.
     """
 
     CATALOG = "catalog", "Price catalog"
-    """The retired price catalog set it.
-
-    No row has this source.
-    """
+    """The retired price catalog set the price. No row has this source."""
 
     LLM = "llm", "Smarter LLM Price Checker"
-    """The retired Smarter LLM Price Checker set it.
-
-    No row has this source.
-    """
+    """The retired Smarter LLM Price Checker set the price. No row has this source."""
 
     HUMAN = "human", "A person"
-    """A person set it, e.g. in the Django admin.
+    """A person set the price, e.g. in the Django admin.
 
-    It is never changed automatically.
+    Smarter never changes it automatically.
     """
 
 
 class LLMPrices(TimestampedModel):
     """
-    LLMPrices model for managing markup factors in account billing.
+    One entry of the platform's price list: what a provider's model costs, in US dollars per million tokens.
 
-    Stores provider/model-specific price markups, enabling proportional billing across all accounts based on their usage.
+    LLM providers publish their prices on a web page, e.g. $0.15 per million input tokens and $0.60 per million output
+    tokens for ``gpt-4o-mini``, and don't include the cost in the answer to a prompt. Smarter therefore keeps a price
+    list of its own, and uses it to convert the tokens of every call into money. Budgets, usage reports and charts are
+    only as accurate as this list.
 
-    :param charge_type: String. The type of charge (e.g., completion, plugin, tool).
-    :param provider: String. The LLM provider (e.g., OpenAI, Meta AI).
-    :param model: String. The model name.
-    :param price: Decimal. The price in USD per million tokens, markup included. :meth:`cost_of` uses it to price charges, which budgets that measure cost compare to their limits.
-    :param source: String. Who set the price, an :class:`LLMPriceSource`: a person.
-    :param source_url: String. The provider's page that publishes the model's price, for the person who checks it.
-    :param input_price: Decimal, optional. The provider's price per million input tokens.
-    :param output_price: Decimal, optional. The provider's price per million output tokens.
-    :param checked_at: Datetime, optional. When the price was last checked against its source.
+    A person maintains the list, because providers change their prices without notice. An operator adds an entry in
+    the Django admin for each model that the platform offers, and compares it with the provider's page from time to
+    time. The price may include a markup, for an organization that bills its departments or clients for more than the
+    provider's price. **A model without an entry is free as far as Smarter knows:** its charges have a cost of 0, and
+    never use up a budget that is measured in dollars.
 
-    .. note::
+    :meth:`cost_of` reads the price when a charge is created, and the result becomes the charge's ``total_cost``. A
+    new price therefore applies to later charges only. The combination of charge type, provider and model is unique.
 
-        Markup factors are used to calculate each account's share of provider costs.
+    **Fields**
 
-    **Example usage**::
+    - ``charge_type``: a value of :class:`~smarter.apps.core.account.models.ChargeTypes`, e.g. ``completion``.
+    - ``provider`` and ``model``: the names under which calls are charged. The provider's name is matched ignoring case,
+      and the model's exactly.
+    - ``price``: one blended price for every token, in USD per million, including any markup.
+    - ``input_price`` and ``output_price``: the provider's own prices for input and output tokens. When both are set,
+      and a call's prompt and completion tokens are known, they are used instead of ``price``.
+    - ``source``: an :class:`LLMPriceSource`, which is always a person.
+    - ``source_url`` and ``checked_at``: the provider's page that publishes the price, and when a person last compared
+      them.
 
-        # Calculate account charge for provider/model usage
-        markup = LLMPrices.objects.get(provider="openai", model="gpt-4").price
-        account_charge = provider_cost * markup * account_usage_ratio
+    **Example**::
+
+        LLMPrices.objects.create(
+            charge_type="completion",
+            provider="openai",
+            model="gpt-4o-mini",
+            price=Decimal("0.30"),
+            input_price=Decimal("0.15"),
+            output_price=Decimal("0.60"),
+        )
+
+    Save and delete rows one at a time, because a queryset's ``update()`` doesn't invalidate the cached prices.
 
     :TODO: create a Choice or FK to charge_type field.
     :TODO: create some form of referential integrity for model and provider fields.
     :TODO: establish reasonable boundaries on price field.
-
-    .. seealso::
-
-        :class:`Account`, :class:`Charge`
     """
 
     charge_type = models.CharField(max_length=20)
@@ -238,12 +233,23 @@ class LLMPrices(TimestampedModel):
         return f"{self.charge_type} - {self.provider} - {self.model} - {self.price}"
 
     def save(self, *args, **kwargs):
-        """Save the price, and invalidate its cached value."""
+        """
+        Save the price, and invalidate its cached values.
+
+        :param args: Passed to Django's ``save()``.
+        :param kwargs: Passed to Django's ``save()``.
+        """
         super().save(*args, **kwargs)
         self.invalidate_cached_prices()
 
     def delete(self, *args, **kwargs):
-        """Delete the price, and invalidate its cached value."""
+        """
+        Delete the price, and invalidate its cached values.
+
+        :param args: Passed to Django's ``delete()``.
+        :param kwargs: Passed to Django's ``delete()``.
+        :returns: Django's ``(count, counts by model)``.
+        """
         retval = super().delete(*args, **kwargs)
         self.invalidate_cached_prices()
         return retval
@@ -265,18 +271,21 @@ class LLMPrices(TimestampedModel):
         completion_tokens: Optional[int] = None,
     ) -> Decimal:
         """
-        The cost in USD of a call's tokens, from the prices in USD per million tokens.
+        Return the cost in USD of a call's tokens.
 
-        When the call's prompt and completion tokens are known, and the price has the provider's own
-        input and output prices, each kind of token is priced at its own price, as the provider bills
-        them. Otherwise every token is priced at the blended ``price``. Budgets that measure cost use
-        it. A dated release without a price of its own, e.g. ``gpt-4o-mini-2024-07-18``, has its base model's
-        (:func:`priced_model`). Without a price for the charge type, provider and model, the cost is 0.
+        The first of these prices that exists is used:
+
+        1. The separate input and output prices, if the price has both, and the prompt and completion tokens are both
+           given.
+        2. The blended ``price``, for every token.
+
+        A dated release without its own price, e.g. ``gpt-4o-mini-2024-07-18``, is priced as its base model
+        (:func:`priced_model`). A call that has no price costs 0.
 
         :param charge_type: The charge type, e.g. ``completion``.
         :param provider: The provider's name, matched ignoring case.
         :param model: The model's name.
-        :param total_tokens: All of the call's tokens.
+        :param total_tokens: All of the call's tokens. When it is 0, the cost is 0.
         :param prompt_tokens: The call's prompt (input) tokens, if known.
         :param completion_tokens: The call's completion (output) tokens, if known.
         :returns: The cost, to eight decimal places.
@@ -304,7 +313,9 @@ class LLMPrices(TimestampedModel):
     @classmethod
     def is_priced(cls, charge_type: Optional[str], provider: Optional[str], model: Optional[str]) -> bool:
         """
-        Whether a charge type, provider and model have a price, so that :meth:`cost_of` can price their tokens.
+        Return whether a charge type, provider and model have a price.
+
+        It distinguishes a call that has no price from one that is free, since :meth:`cost_of` returns 0 for both.
 
         :param charge_type: The charge type.
         :param provider: The provider's name, matched ignoring case.

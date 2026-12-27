@@ -5,4 +5,5 @@ SqlConnection Model
     :members:
     :undoc-members:
     :inherited-members:
+    :exclude-members: SharingChoices
     :show-inheritance:

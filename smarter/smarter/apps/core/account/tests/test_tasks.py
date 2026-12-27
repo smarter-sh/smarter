@@ -1,8 +1,7 @@
 """
 Test the account app's Celery tasks.
 
-The tasks are called directly, which runs
-them synchronously, in this process.
+The tests call each task as a function, so it runs in this process and not in a worker.
 """
 
 from decimal import Decimal
@@ -23,7 +22,13 @@ CONTACTS = "smarter.apps.core.account.tasks.contacts"
 
 
 class TestAccountTasks(SmarterTestBase):
-    """Test create_charge, aggregate_records and evaluate_budget_constraints."""
+    """
+    Test the billing tasks: create_charge, aggregate_records and evaluate_budget_constraints.
+
+    A charge without a cost is priced from its tokens. It stores the LLM and the journal key by which the usage reports
+    join a request's charges. A failure to create one is logged and not raised. The price, the aggregation and the
+    evaluation of budgets are patched, and each test charges a made-up record locator of its own.
+    """
 
     def setUp(self):
         super().setUp()
@@ -80,7 +85,7 @@ class TestAccountTasks(SmarterTestBase):
         self.assertEqual(cost_of.call_args.kwargs["provider"], "anthropic")
 
     def test_create_charge_stores_the_model_and_journal_key(self):
-        """The charge keeps the LLM it called and its request's journal key, which the usage reports join by."""
+        """The charge has the called LLM and the request's journal key, by which the usage reports join charges."""
         journal_key = new_journal_key()
         create_charge(
             resource_locator=self.resource_locator,
@@ -129,7 +134,12 @@ class TestAccountTasks(SmarterTestBase):
 
 
 class TestSendSlackInvitationEmailsTask(SmarterTestBase):
-    """Test that send_slack_invitation_emails sends only with its switch on and email configured."""
+    """
+    Test that the task sends the due Slack invitations only if its switch is on and email is configured.
+
+    :meth:`setUp` patches the switch, the infrastructure email service and AccountContact, so that by default the task
+    would send; a test then turns one of them off. No email is sent.
+    """
 
     waffle: MagicMock
     infrastructure: MagicMock

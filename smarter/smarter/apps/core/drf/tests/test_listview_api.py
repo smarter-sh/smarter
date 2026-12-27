@@ -1,4 +1,4 @@
-"""Test the auth token list view's web console api, :mod:`smarter.apps.core.drf.views.listview.api`."""
+"""Test the API of the web console's API key list, :mod:`smarter.apps.core.drf.views.listview.api`."""
 
 import uuid
 from datetime import timedelta
@@ -20,12 +20,24 @@ from smarter.apps.core.drf.views.listview.api import (
     AuthTokenListApiDeleteView,
     AuthTokenListApiRenameView,
 )
+from smarter.apps.core.platform.api.token_authentication import (
+    SmarterTokenAuthentication,
+)
 from smarter.lib import json
 from smarter.lib.unittest.error_responses import assert_reports_errors, raising
 
 
 class TestAuthTokenListApi(TestAccountMixin):
-    """Test listing, cloning, renaming and deleting auth tokens with the web console api."""
+    """
+    Test the API with which the web console lists, clones, renames and deletes API keys.
+
+    The API identifies a key by its ``key_id``, because the primary key is the digest of its token, which is never sent.
+    The list can be searched, sorted by every column, filtered by tag, and read a page at a time. A client's error is a
+    400 with a message, an unknown key a 404, and any other failure a 500 without the exception's text.
+
+    :meth:`setUp` creates a key of the account's admin and signs them in. The tests send requests to the urls, or call a
+    view with :meth:`call` for cases that no url can produce, such as a missing id.
+    """
 
     def setUp(self):
         super().setUp()
@@ -42,7 +54,13 @@ class TestAuthTokenListApi(TestAccountMixin):
         self.token_id = self.token.key_id
 
     def call(self, view_class, **kwargs):
-        """Call a view directly, as the admin user, with the kwargs that the view reads."""
+        """
+        Call a view directly, as the admin user.
+
+        :param view_class: The view.
+        :param kwargs: The url parameters that the view reads. Any may be left out.
+        :returns: The response, and its body as JSON.
+        """
         request = self.factory.post("/", HTTP_HOST="localhost:9357")
         SessionMiddleware(lambda r: None).process_request(request)  # type: ignore[arg-type]
         request.user = self.admin_user
@@ -50,7 +68,7 @@ class TestAuthTokenListApi(TestAccountMixin):
         return response, json.loads(response.content)
 
     def test_web_api_paths(self):
-        """Test that the list page's endpoints are in the web console's api."""
+        """Test that the list page's endpoints are under ``/api/web/authtoken/``."""
         key_id = uuid.UUID(int=1)
 
         def web_url(name: str, **kwargs) -> str:
@@ -67,7 +85,7 @@ class TestAuthTokenListApi(TestAccountMixin):
         self.assertEqual(web_url(WebNames.delete, authtoken_id=key_id), f"/api/web/authtoken/delete/{key_id}/")
 
     def test_list(self):
-        """Test that the list includes the user's token, for each ownership filter."""
+        """Test that the list has the user's key without a filter, and with the ``owned`` and ``all`` filters."""
         for name, kwargs in (
             (WebNames.listview_all, {}),
             (WebNames.listview, {"ownership_filter": "owned"}),
@@ -84,7 +102,7 @@ class TestAuthTokenListApi(TestAccountMixin):
                     self.assertIn(self.token.name, [obj["name"] for obj in data["objects"]])
 
     def test_list_search_and_pages(self):
-        """Test that the list searches all of the user's tokens, a page at a time, and describes the page."""
+        """Test that a search covers all of the user's keys, and that the response describes the page."""
         for index in range(3):
             SmarterAuthToken.objects.create(  # type: ignore[misc]
                 user_profile=self.user_profile,
@@ -125,7 +143,7 @@ class TestAuthTokenListApi(TestAccountMixin):
         self.assertEqual([obj["name"] for obj in data["objects"]], ["test_listview_api_page_0"])
 
     def test_sort_by_every_column(self):
-        """Test that the list sorts by each of its columns, both ways, and returns each key's expiry and scope."""
+        """Test that the list sorts by its columns in both directions, and that a change of tags updates the list."""
         self.assertEqual(
             set(SORT_FIELDS),
             {
@@ -197,6 +215,21 @@ class TestAuthTokenListApi(TestAccountMixin):
             SmarterAuthToken.objects.filter(user_profile=self.user_profile, name="test_listview_api_clone").exists()
         )
 
+    def test_clone_returns_a_token_that_works(self):
+        """The response has the clone's token, with which its owner can sign in, and which no list contains."""
+        response, data = self.call(
+            AuthTokenListApiCloneView, authtoken_id=self.token_id, new_name="test_listview_api_cloned"
+        )
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        user, api_key = SmarterTokenAuthentication().authenticate_credentials(data["token"].encode())
+        self.assertEqual(user, self.user_profile.user)
+        self.assertEqual(str(api_key.key_id), data["id"])
+
+        url = reverse(f"{WebNames.namespace}:{WebNames.listview_all}")
+        listed = self.client.post(f"{url}?invalidate_cache=true&search=test_listview_api_cloned")
+        self.assertEqual(len(listed.json()["objects"]), 1)
+        self.assertNotIn(data["token"], listed.content.decode())
+
     def test_rename(self):
         response, data = self.call(
             AuthTokenListApiRenameView, authtoken_id=self.token_id, new_name="test_listview_api_renamed"
@@ -211,7 +244,7 @@ class TestAuthTokenListApi(TestAccountMixin):
         self.assertFalse(SmarterAuthToken.objects.filter(key_id=self.token_id).exists())
 
     def test_missing_arguments(self):
-        """Test that a missing id or name is a 400."""
+        """Test that a missing id or a missing name is a 400."""
         for view_class, kwargs, status in (
             (AuthTokenListApiCloneView, {}, HTTPStatus.BAD_REQUEST),
             (AuthTokenListApiRenameView, {"authtoken_id": self.token_id}, HTTPStatus.BAD_REQUEST),
@@ -222,7 +255,7 @@ class TestAuthTokenListApi(TestAccountMixin):
                 self.assertEqual(response.status_code, status)
 
     def test_urls(self):
-        """Test cloning and renaming a token by its urls, which identify it by its key_id."""
+        """Test that a key can be cloned and renamed by the urls that have its ``key_id``."""
         url = reverse(
             f"{WebNames.namespace}:{WebNames.clone}",
             args=[self.token_id, "test_listview_api_url_clone"],
@@ -250,14 +283,14 @@ class TestAuthTokenListApi(TestAccountMixin):
 
     def test_apis_report_errors(self):
         """
-        Test how the clone, delete and rename apis report an error.
+        Test how the clone, delete and rename APIs report an error.
 
-        A validation error, or a name that the user already has, is a bad request. Any other error
-        is the server's fault: the catch-all answers 500, without the error's text.
+        A validation error, or a name that the user already has, is a 400. Any other error is a failure of the platform,
+        so it is a 500 without the error's text.
         """
         duplicate = IntegrityError(1062, "Duplicate entry 'x' for key 'unique_name'")
         for name, method, args in (
-            (WebNames.clone, "clone", [self.token_id, "test_listview_api_errors_clone"]),
+            (WebNames.clone, "clone_with_token", [self.token_id, "test_listview_api_errors_clone"]),
             (WebNames.delete, "delete", [self.token_id]),
             (WebNames.rename, "rename", [self.token_id, "test_listview_api_errors_rename"]),
         ):
@@ -269,7 +302,7 @@ class TestAuthTokenListApi(TestAccountMixin):
         self.assertTrue(SmarterAuthToken.objects.filter(key_id=self.token_id, name=self.token.name).exists())
 
     def test_delete_url(self):
-        """Test deleting a token by its url."""
+        """Test that a key can be deleted by the url that has its ``key_id``."""
         url = reverse(f"{WebNames.namespace}:{WebNames.delete}", args=[self.token_id])
         response = self.client.post(url)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content)

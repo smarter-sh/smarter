@@ -1,175 +1,147 @@
-"""Signals for account app."""
+"""
+The signals of the Account app: the events that other modules can react to.
+
+A signal separates the code that detects an event from the code that responds to it. For example, saving a new
+:class:`~smarter.apps.core.account.models.Charge` sends ``new_charge_created``, and the model has no knowledge of
+budgets: :func:`~smarter.apps.core.account.receivers.new_charge_created_receiver` receives the signal, and evaluates the
+budgets of the charged resource.
+
+**What it provides**
+
+- **Users and accounts**: ``new_user_created``, ``account_left`` and ``account_admin_granted``.
+- **Charges**: ``new_charge_created``, and ``charge_authorized`` and ``charge_declined``, which
+  :func:`~smarter.apps.core.account.models.budget.charge_authorization` sends before the platform spends on a resource.
+- **Budgets**: ``budget_warning``, ``budget_exceeded`` and ``budget_released``, which
+  :class:`~smarter.apps.core.account.models.budget.ResourceConstraint` sends when it is evaluated.
+- **Data exports**: ``data_export_started``, ``data_export_succeeded`` and ``data_export_failed``.
+- **Caching**: ``cache_invalidate``, sent when a user's cached data is out of date.
+
+The string below each signal documents the arguments that its receivers get.
+:mod:`~smarter.apps.core.account.receivers` has a receiver for every one of them.
+"""
 
 from django.dispatch import Signal
 
 new_user_created = Signal()
 """
-Signal sent when a new user is created.
+Sent when a user's profile in an account is first saved.
 
-Arguments:
+:class:`~smarter.apps.core.account.models.UserProfile` sends it for every new profile, so an existing user who joins
+another account sends it again.
 
-    user_profile (UserProfile): The profile of the newly created user.
-
-Example::
-
-    new_user_created.send(sender=self.__class__, user_profile=self)
+- ``user_profile`` (``UserProfile``): the new profile.
 """
 
 new_charge_created = Signal()
 """
-Signal sent when a new charge is created.
+Sent when a new charge is saved, after the row is written.
 
-Arguments:
-    charge (Charge): The newly created charge instance.
+Its receiver evaluates the budgets of the charged resource. A change to an existing charge doesn't send it.
 
-Example::
-
-    new_charge_created.send(sender=self.__class__, charge=self)
+- ``charge`` (``Charge``): the new charge.
 """
 
 cache_invalidate = Signal()
 """
-Signal sent to trigger cache invalidation.
+Sent when a user's cached data is out of date, so that each app can clear what it cached for them.
 
-Arguments:
-    None
+The SAM brokers send it after they change a resource, and this app sends it when a User is saved.
 
-Example::
-
-    cache_invalidate.send(sender=self.__class__)
+- ``user_profile`` (``UserProfile``): the profile whose cached data is out of date.
 """
 
 charge_authorized = Signal()
 """
-Signal sent when a charge is authorized.
+Sent when no budget forbids charges to a resource, before the platform spends on it.
 
-Arguments:
-    record_locator (str): The record locator associated with the charge.
-    charge (Charge): The charge instance that has been authorized.
+:func:`~smarter.apps.core.account.models.budget.charge_authorization` sends it once for each resource that it checks.
+No charge exists at this point.
 
-Example::
-    charge_authorized.send(sender=self.__class__, record_locator=self.record_locator, charge=self)
+- ``record_locator`` (``str``): the record locator of the resource.
+- ``charge`` (``Optional[str]``): the ``on_behalf_of`` value that the caller gave. Despite its name, it isn't a
+  ``Charge``.
 """
 
 charge_declined = Signal()
 """
-Signal sent when a charge is declined.
+Sent when a budget's lock refuses charges to a resource.
 
-Arguments:
-    record_locator (str): The record locator associated with the charge.
-    charge (Charge): The charge instance that has been declined.
+:func:`~smarter.apps.core.account.models.budget.charge_authorization` sends it just before it raises
+``SmarterBudgetExceededError``.
 
-Example::
-
-    charge_declined.send(sender=self.__class__, record_locator=self.record_locator, charge=self)
+- ``record_locator`` (``str``): the record locator of the locked resource.
+- ``charge`` (``Optional[str]``): the ``on_behalf_of`` value that the caller gave. Despite its name, it isn't a
+  ``Charge``.
 """
 
 budget_warning = Signal()
 """
-Signal sent when a resource's spending reaches its budget's warning threshold.
+Sent when a resource's spending reaches its budget's warning threshold, at most once per billing period.
 
-Sent once per billing period.
-
-Arguments:
-    resource_constraint (ResourceConstraint): The budget attached to the resource.
-    actual (Decimal): The resource's spending, in the budget's unit.
-    limit (Decimal): The limit whose threshold was reached.
-
-Example::
-
-    budget_warning.send(sender=self.__class__, resource_constraint=self, actual=actual, limit=limit)
+- ``resource_constraint`` (``ResourceConstraint``): the budget, as it is attached to the resource.
+- ``actual`` (``Decimal``): the resource's spending, in the budget's unit: USD or tokens.
+- ``limit`` (``Decimal``): the limit whose threshold was reached.
 """
 
 budget_exceeded = Signal()
 """
-Signal sent when a resource's spending reaches a limit of its budget, or the budget's duration ends.
+Sent when a resource's spending reaches a limit of its budget.
 
-Sent once per billing period.
+A budget that blocks sends it when the resource is locked. A budget that only warns sends it once per billing period.
 
-Arguments:
-    resource_constraint (ResourceConstraint): The budget attached to the resource.
-    lock (Optional[ResourceLock]): The lock that now refuses charges, or None if the budget only warns.
-    reason (str): Which limit was reached.
-    actual (Decimal): The resource's spending, in the budget's unit.
-    limit (Decimal): The limit that was reached.
-
-Example::
-
-    budget_exceeded.send(sender=self.__class__, resource_constraint=self, lock=lock, reason=reason, actual=actual, limit=limit)
+- ``resource_constraint`` (``ResourceConstraint``): the budget, as it is attached to the resource.
+- ``lock`` (``Optional[ResourceLock]``): the lock that now refuses charges, or None if the budget only warns.
+- ``reason`` (``str``): a sentence that names the limit that was reached.
+- ``actual`` (``Decimal``): the resource's spending, in the budget's unit: USD or tokens.
+- ``limit`` (``Decimal``): the limit that was reached.
 """
 
 budget_released = Signal()
 """
-Signal sent when a resource's lock is removed, e.g. at the end of its billing period.
+Sent when a budget's evaluation removes a resource's lock, e.g. at the end of the billing period.
 
-Arguments:
-    resource_constraint (ResourceConstraint): The budget attached to the resource.
-
-Example::
-
-    budget_released.send(sender=self.__class__, resource_constraint=self)
+- ``resource_constraint`` (``ResourceConstraint``): the budget, as it is attached to the resource.
 """
 
 data_export_started = Signal()
 """
-Signal sent when a user starts a data export (Download My Data).
+Sent when a user starts a data export, with Download My Data in the web console's user menu.
 
-Arguments:
-    export (DataExport): The export, which a Celery task now runs.
+The Celery task that builds the export is queued once the transaction commits.
 
-Example::
-
-    data_export_started.send(sender=DataExport, export=export)
+- ``export`` (``DataExport``): the new export.
 """
 
 data_export_succeeded = Signal()
 """
-Signal sent when a data export has been stored, and its download link emailed to its user.
+Sent when a data export is in private storage, and its download link was emailed to the user.
 
-Arguments:
-    export (DataExport): The export.
-
-Example::
-
-    data_export_succeeded.send(sender=DataExport, export=export)
+- ``export`` (``DataExport``): the export.
 """
 
 data_export_failed = Signal()
 """
-Signal sent when a data export fails.
+Sent when a data export fails at any step.
 
-The export records what went wrong, and its user may start another.
+The export's row records the error, and the user may start another export.
 
-Arguments:
-    export (DataExport): The export.
-    error (str): What went wrong.
-
-Example::
-
-    data_export_failed.send(sender=DataExport, export=export, error=str(e))
+- ``export`` (``DataExport``): the export.
+- ``error`` (``str``): the message of the exception.
 """
 
 account_left = Signal()
 """
-Signal sent when a user has left an account, and everything that they owned there was deleted.
+Sent when a user has left an account, after everything that they owned there was deleted.
 
-Arguments:
-    user_id (int): The user's id.
-    account_id (int): The account's id.
+It has ids rather than objects, because the user's profile in the account no longer exists.
 
-Example::
-
-    account_left.send(sender=UserProfile, user_id=user_id, account_id=account_id)
+- ``user_id`` (``int``): the user's id.
+- ``account_id`` (``int``): the account's id.
 """
 
 account_admin_granted = Signal()
 """
-Signal sent when a user is made the administrator of an account.
+Sent when a user is made an administrator of an account.
 
-Arguments:
-    user_profile (UserProfile): The user's profile in the account.
-
-Example::
-
-    account_admin_granted.send(sender=UserProfile, user_profile=user_profile)
+- ``user_profile`` (``UserProfile``): the user's profile in the account.
 """

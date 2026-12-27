@@ -13,6 +13,7 @@ import datetime
 from typing import List, Optional, Type
 
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpRequest
 from rest_framework.serializers import ModelSerializer
 
@@ -52,6 +53,7 @@ from smarter.apps.core.manifest.broker import (
     SAMDependency,
     SAMDependents,
     memoized_dependencies,
+    rows_that_find,
 )
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.utils import resolve_secret
@@ -564,15 +566,18 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @classmethod
     def dependents(cls, instance: MCPClient) -> SAMDependents:
-        """Return the LLMClients that use an MCPClient.
+        """Return the LLMClients that use an MCPClient, and the Catalogs that are loaded from it.
 
         :param instance: The MCPClient.
         :type instance: MCPClient
-        :return: The LLMClients that list the MCPClient in their ``spec.mcpClients``.
+        :return: The LLMClients that list the MCPClient in their ``spec.mcpClients``, and the Catalogs whose
+            ``spec.source.mcpClient`` finds it.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
+        from smarter.apps.frontoffice.catalog.models import Catalog
+        from smarter.apps.frontoffice.catalog.sources import source_mcpclient
         from smarter.apps.frontoffice.llmclient.models import (
             LLMClient,
             LLMClientMCPClients,
@@ -581,24 +586,36 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         llmclients = LLMClient.objects.filter(
             id__in=LLMClientMCPClients.objects.filter(mcpclient=instance).values("llmclient_id")
         )
-        return [(SAMKinds.LLM_CLIENT.value, llmclients)]
+        named = Catalog.objects.filter(source__mcpClient__iexact=instance.name)
+        catalogs = rows_that_find(named, instance, source_mcpclient)
+        return [(SAMKinds.LLM_CLIENT.value, llmclients), (SAMKinds.CATALOG.value, catalogs)]
 
     @classmethod
     def references(cls, instance: MCPClient) -> SAMDependents:
-        """Return the resources that an MCPClient uses: the Secret of its credentials.
+        """Return the resources that an MCPClient uses: the Secrets of its credentials and of its OAuth client.
+
+        The OAuth client's Secret is the one that the manifest's ``spec.config.oauth.clientSecret`` names, and the one
+        that Smarter signs in with once the MCPClient is authorized, which are usually the same.
 
         :param instance: The MCPClient.
         :type instance: MCPClient
-        :return: Its Secret.
+        :return: Its Secrets.
         :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
         from smarter.apps.core.secret.models import Secret
 
-        if instance.credentials_id is None:
-            return [(SAMKinds.SECRET.value, Secret.objects.none())]
-        return [(SAMKinds.SECRET.value, Secret.objects.filter(pk=instance.credentials_id))]
+        oauth = instance.oauth or {}
+        names = []
+        for part in ("config", "server"):
+            settings = oauth.get(part) or {}
+            name = settings.get("clientSecret")
+            if name:
+                names.append(name)
+        is_credentials = Q(pk=instance.credentials_id)
+        is_client_secret = Q(user_profile_id=instance.user_profile_id, name__in=names)
+        return [(SAMKinds.SECRET.value, Secret.objects.filter(is_credentials | is_client_secret))]
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:

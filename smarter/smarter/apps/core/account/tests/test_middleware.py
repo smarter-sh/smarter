@@ -1,4 +1,8 @@
-"""Test :mod:`smarter.apps.core.account.middleware.console`, which applies the profile that a user chose to each request."""
+"""
+Test the middleware that applies the profile a user chose to each request.
+
+It is in :mod:`smarter.apps.core.account.middleware.console`.
+"""
 
 import asyncio
 
@@ -18,7 +22,14 @@ from smarter.lib.unittest.narrowing import http_response
 
 
 class TestSmarterUserProfileSelectionMiddleware(SmarterTestBase):
-    """The session's choice is in selected_user_profile_id during the request, and only then."""
+    """
+    Test that the session's chosen profile is in ``selected_user_profile_id`` during a request, and only then.
+
+    A missing or malformed choice, a request with an API key, and a path that needs no session leave the variable empty.
+    The middleware works for synchronous and asynchronous requests. :meth:`get_response` and :meth:`aget_response` stand
+    in for the view, and record the variable's value in :attr:`seen`; :meth:`call` sends a request and returns that
+    value.
+    """
 
     def setUp(self):
         super().setUp()

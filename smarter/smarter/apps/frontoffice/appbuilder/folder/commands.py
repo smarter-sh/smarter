@@ -1,18 +1,42 @@
 """
-Evaluate a shell command against a project's permission rules.
+Command permissions: how Smarter determines whether App Builder may run a command in the user's folder.
 
-The CLI makes the authoritative decision, using the file on the user's computer. The platform applies the same algorithm
-to its copy of the rules, only to determine whether to request the user's approval in the chat before it sends a
-command. To keep the two implementations consistent, the tests of both use ``data/command-permissions.json``, which
-lists commands with their expected decisions. The CLI's repository contains a copy of that file.
+App Builder can run commands in a connected folder. Some commands, such as ``git status``, are harmless, and others
+could destroy the user's work. The folder's permission rules say which commands App Builder may run without approval,
+and which commands App Builder may never run.
 
-A rule is a pattern in parentheses, e.g. ``Bash(git status*)``, in which ``*`` matches any text. The command line is
-first split at shell operators, so that ``git status; sudo ls`` is evaluated as two commands:
+A rule is a pattern in parentheses, such as ``Bash(git status*)``, in which ``*`` matches any text. Each rule belongs to
+one of three lists: ``allow``, ``ask`` or ``deny``.
 
-- It is denied if any of its commands matches a ``deny`` rule.
-- It is allowed without approval only if it is a single command that matches an ``allow`` rule and no ``ask`` rule, and
-  contains neither shell operators nor git options that could write a file or run another program.
-- Otherwise, the user's approval is required.
+**How it works**
+
+:func:`decide_command` compares a command line with the rules. A harmful command can hide behind a harmless one, as in
+``git status; sudo ls``. :func:`single_commands` therefore splits the command line at shell operators first. The
+decision is:
+
+- ``deny``, if any of the commands matches a ``deny`` rule.
+- ``allow``, if the command line is a single command that matches an ``allow`` rule and no ``ask`` rule.
+  :func:`is_plain` ensures that the command contains neither shell operators nor git options that could write a file or
+  run another program.
+- ``ask`` in every other case, so that the user decides.
+
+For example:
+
+.. code-block:: python
+
+   rules = PermissionRules(allow=["Bash(git status*)"], deny=["Bash(sudo *)"])
+
+   decide_command(rules, "git status --short")  # "allow"
+   decide_command(rules, "git status; sudo ls")  # "deny", because of the second command
+   decide_command(rules, "git status > status.txt")  # "ask", because the command writes a file
+   decide_command(rules, "npm install")  # "ask", because no rule matches
+
+**The final decision**
+
+The CLI makes the final decision, with the rules on the user's computer. The platform applies the same algorithm to its
+own copy of the rules, to determine whether to request the user's approval in the chat before it sends the command. The
+tests of both implementations use ``data/command-permissions.json``, a list of commands with their expected decisions,
+so that the two remain consistent. The CLI's repository contains a copy of the file.
 """
 
 import fnmatch

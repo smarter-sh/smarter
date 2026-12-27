@@ -1,4 +1,8 @@
-"""Test smarter.apps.core.account.membership.members: an account's users and profiles, account numbers in urls, and platform staff."""
+"""
+Test the functions that find an account's members and administrators, and the account of a url.
+
+They are in :mod:`smarter.apps.core.account.membership.members`.
+"""
 
 from unittest.mock import patch
 
@@ -20,7 +24,11 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestAccountNumberFromUrl(SmarterTestBase):
-    """Test that account_number_from_url correctly extracts account numbers from URLs and handles edge cases."""
+    """
+    Test that account_number_from_url() finds the account number in an LLMClient's host name.
+
+    A url without an account number, or no url, returns None.
+    """
 
     def test_valid_url(self):
         url = "https://hr.3141-5926-5359.alpha.api.example.com/"
@@ -35,14 +43,18 @@ class TestAccountNumberFromUrl(SmarterTestBase):
         self.assertIsNone(accounts.account_number_from_url(url=None))
 
     def test_the_url_is_the_first_positional_argument(self):
-        """Callers pass the url positionally; it used to land in ``invalidate``, so they always got None."""
+        """Callers pass the url by position, which once set ``invalidate`` instead and always returned None."""
         self.assertEqual(
             accounts.account_number_from_url("https://hr.3141-5926-5359.alpha.api.example.com/"), "3141-5926-5359"
         )
 
 
 class TestGetUsersForAccount(TestAccountMixin):
-    """Test that get_users_for_account returns the expected list of users for a given account and handles edge cases."""
+    """
+    Test that get_users_for_account() returns the users who have a profile in an account.
+
+    The test account has two. A missing account is a SmarterValueError.
+    """
 
     def test_get_users(self):
         users = accounts.get_users_for_account(self.account)
@@ -57,7 +69,11 @@ class TestGetUsersForAccount(TestAccountMixin):
 
 
 class TestGetUserProfilesForAccount(TestAccountMixin):
-    """Test that get_user_profiles_for_account returns the expected list of user profiles for a given account and handles edge cases."""
+    """
+    Test that get_user_profiles_for_account() returns every profile of an account.
+
+    The test account has two. A missing account is a SmarterValueError.
+    """
 
     def test_get_profiles(self):
         profiles = accounts.get_user_profiles_for_account(self.account)
@@ -71,7 +87,11 @@ class TestGetUserProfilesForAccount(TestAccountMixin):
 
 
 class TestValidResourceOwnersForUser(TestAccountMixin):
-    """Test that valid_resource_owners_for_user includes the user and the smarter admin."""
+    """
+    Test that valid_resource_owners_for_user() returns the user's profile and the Smarter admin's.
+
+    Without a user, the Smarter admin's is the only one.
+    """
 
     def test_no_user_profile(self):
         owners = accounts.valid_resource_owners_for_user(None)
@@ -84,7 +104,12 @@ class TestValidResourceOwnersForUser(TestAccountMixin):
 
 
 class TestAccountUtilsBranches(TestAccountMixin):
-    """Test the fallback and error branches of the account utilities."""
+    """
+    Test two less common cases of the membership functions.
+
+    A url that isn't a string has no account number. If the lookup of the account's admin returns a user profile instead
+    of a user, which the test patches it to do, the profile is one of the valid owners.
+    """
 
     def test_account_number_from_url(self):
         self.assertIsNone(accounts.account_number_from_url(url=12345))  # type: ignore[arg-type]
@@ -99,13 +124,18 @@ class TestAccountUtilsBranches(TestAccountMixin):
 
 
 class TestIsPlatformStaff(TestAccountMixin):
-    """Test is_platform_staff(): the active staff users of the Smarter account, and nobody else."""
+    """
+    Test is_platform_staff(), which is true for the active staff users of the Smarter account only.
+
+    Staff and superusers of another account aren't platform staff. A user who signs up joins the Smarter account, but
+    isn't staff. The tests give users a profile in the Smarter account and delete it afterwards.
+    """
 
     def test_smarter_admin(self):
         self.assertTrue(accounts.is_platform_staff(smarter_cached_objects.smarter_admin))
 
     def test_admin_of_another_account(self):
-        """Staff, and a superuser, of their own account only."""
+        """A staff user and superuser of another account isn't platform staff."""
         self.assertTrue(self.admin_user.is_staff)
         self.assertFalse(accounts.is_platform_staff(self.admin_user))
 
@@ -136,7 +166,12 @@ class TestIsPlatformStaff(TestAccountMixin):
 
 
 class TestSetAccountAdmin(TestAccountMixin):
-    """Test set_account_admin(), which grants the account admin role and sends account_admin_granted."""
+    """
+    Test set_account_admin(), which gives a user the account admin role and sends ``account_admin_granted``.
+
+    The signal is sent only when the role changes, and is patched. :meth:`setUp` creates a user with a profile in the
+    test account.
+    """
 
     def setUp(self):
         super().setUp()

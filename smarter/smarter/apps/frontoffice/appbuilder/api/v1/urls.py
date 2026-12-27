@@ -1,7 +1,5 @@
 """
-URL configuration of App Builder's public API.
-
-These routes are mounted at ``/api/v1/app-builder/`` when ``smarter_settings.app_appbuilder_enable`` is true:
+The URLs of App Builder's public API.
 
 - ``""``: list the projects of the API key's user, or create one.
 - ``<hashed_id>/``: one project, with the state of its conversation, files, Secrets, folder and team.
@@ -11,6 +9,8 @@ These routes are mounted at ``/api/v1/app-builder/`` when ``smarter_settings.app
 - ``<hashed_id>/apply/``: apply its manifests to the platform.
 - ``<hashed_id>/team/cancel/``: cancel the run of App Builder's team.
 - ``<hashed_id>/events/``: the stream of its events.
+
+Smarter mounts the URLs at ``/api/v1/app-builder/`` when ``smarter_settings.app_appbuilder_enable`` is true.
 """
 
 from django.urls import path
@@ -33,7 +33,12 @@ app_name = namespace
 
 
 class AppBuilderApiV1ReverseNames:
-    """Reverse view names of App Builder's public API."""
+    """
+    The names of the URL patterns of App Builder's public API.
+
+    To get the URL of an endpoint, pass ``namespace`` and one of the names to
+    :func:`~smarter.lib.django.shortcuts.reverse`.
+    """
 
     namespace = f"api:v1:{namespace}"
 

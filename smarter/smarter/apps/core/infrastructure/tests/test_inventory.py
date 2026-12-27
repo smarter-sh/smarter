@@ -1,10 +1,9 @@
 """
 Test :mod:`smarter.apps.core.infrastructure.services.inventory`, its Celery task and its management command.
 
-The cloud is the in-memory provider, and the cluster is
-:class:`~smarter.apps.core.infrastructure.services.InMemoryKubernetesService`, which answers
-:meth:`~smarter.apps.core.infrastructure.services.kubernetes.KubernetesService.find_resources` from a
-dict, so nothing reaches real infrastructure.
+The cloud is the in-memory provider, and the cluster is an
+:class:`~smarter.apps.core.infrastructure.services.InMemoryKubernetesService`, which lists its resources from a dict, so
+nothing reaches real infrastructure.
 """
 
 from io import StringIO
@@ -48,15 +47,45 @@ OTHER = "smarter-platform-other"
 def item(
     name: str, namespace: str = "", spec: Optional[SmarterDictType] = None, status: Optional[SmarterDictType] = None
 ) -> SmarterDictType:
+    """
+    Return a Kubernetes resource, in the format of ``kubectl get -o json``.
+
+    :param name: The resource's name.
+    :param namespace: Its namespace, or an empty string for a cluster-wide resource.
+    :param spec: Its ``spec``.
+    :param status: Its ``status``.
+    :returns: The resource.
+    """
     return {"metadata": {"name": name, "namespace": namespace}, "spec": spec or {}, "status": status or {}}
 
 
 def load_balanced(hostname: str = "", ip: str = "") -> SmarterDictType:
+    """
+    Return the ``status`` of a Service or an Ingress that has a load balancer.
+
+    :param hostname: The load balancer's host name, which AWS provides.
+    :param ip: The load balancer's IP address, which other clouds provide.
+    :returns: The status.
+    """
     return {"loadBalancer": {"ingress": [{"hostname": hostname, "ip": ip}]}}
 
 
 class InventoryTestBase(InfrastructureTestBase):
-    """An in-memory provider with an EKS-like cluster, and a fake cluster with a resource of each kind."""
+    """
+    The base class of the inventory's tests: a cluster in memory that contains a resource of each kind.
+
+    The inventory compares the ledger with what really exists. Here, what exists is defined by ``setUp()``, so a test
+    can add or remove a resource and then synchronize the ledger.
+
+    **What setUp() sets**
+
+    - ``provider.cluster_resources``: the cluster, an add-on and a node group, as the cloud provider reports them.
+    - ``kubernetes``: the in-memory Kubernetes service, installed as the platform's. Its ``items`` contain nodes,
+      volumes, services, ingresses and certificates, by kind.
+
+    Some resources belong to the environment's namespace, :data:`ENV`, and others to the namespace :data:`OTHER` of a
+    different environment in the same cluster, which the inventory must ignore.
+    """
 
     def setUp(self):
         super().setUp()
@@ -97,6 +126,12 @@ class InventoryTestBase(InfrastructureTestBase):
         }
 
     def active(self, resource_type: KubernetesResourceTypes) -> dict[str, InfrastructureResource]:
+        """
+        Return the active rows of the ledger for one type of resource.
+
+        :param resource_type: The type.
+        :returns: The rows, by the name of the resource.
+        """
         return {
             row.resource_name: row
             for row in InfrastructureResource.objects.filter(
@@ -108,7 +143,13 @@ class InventoryTestBase(InfrastructureTestBase):
 
 
 class TestDiscover(InventoryTestBase):
-    """Test what the inventory discovers."""
+    """
+    Test which existing resources the inventory finds in the cloud and in the cluster.
+
+    It finds the cluster, its add-ons, nodes, volumes, load balancers, ingresses and certificates, but omits those of
+    other environments. A kind that cannot be listed is absent from the result, which distinguishes it from a kind that
+    has no resources. The resources come from :class:`InventoryTestBase`.
+    """
 
     def test_discover(self):
         resources = discover()
@@ -135,7 +176,7 @@ class TestDiscover(InventoryTestBase):
         self.assertEqual(len(self.kubernetes.calls), len(KUBERNETES_SOURCES))
 
     def test_unlisted_kinds_are_left_out(self):
-        """A kind that cannot be listed, e.g. without the cert-manager CRD, is left out, not empty."""
+        """A kind that cannot be listed, e.g. without the cert-manager CRD, is absent, instead of empty."""
         del self.kubernetes.items["certificate"]
         self.kubernetes.items["ingress"] = []
         resources = discover()
@@ -158,12 +199,18 @@ class TestDiscover(InventoryTestBase):
         self.assertEqual(logger.warning.call_count, 1 + len(KUBERNETES_SOURCES))
 
     def test_base_service_cannot_list(self):
-        """The base class's find_resources() tells the inventory that nothing could be listed."""
+        """The base class's ``find_resources()`` returns None, which means that nothing could be listed."""
         self.assertIsNone(KubernetesService.find_resources(self.kubernetes, "node"))
 
 
 class TestSyncInventory(InventoryTestBase):
-    """Test that the ledger is reconciled with what exists."""
+    """
+    Test that the ledger is corrected to match the resources that really exist.
+
+    A resource that the ledger lacks is recorded, and a row whose resource no longer exists becomes destroyed. The
+    signals have ``reconciled=True``, because the platform only discovered these changes and did not make them. If the
+    cluster cannot be read, the ledger does not change. The resources come from :class:`InventoryTestBase`.
+    """
 
     def test_sync_records_what_exists(self):
         events = self.capture(billable_resource_created, resource_created)
@@ -185,7 +232,7 @@ class TestSyncInventory(InventoryTestBase):
         )
 
     def test_sync_signals_are_reconciled(self):
-        """The ledger catching up with the cluster is not a service creating or destroying something."""
+        """The signals are marked as reconciled, because no service created or destroyed anything."""
         events = self.capture(billable_resource_created, resource_created)
         sync_inventory()
         self.assertTrue(events)
@@ -220,7 +267,7 @@ class TestSyncInventory(InventoryTestBase):
         self.assertEqual(self.sent(events, resource_destroyed)[0]["resource_name"], "app.example.com")
 
     def test_unlisted_kinds_are_not_destroyed(self):
-        """An unavailable cluster is not mistaken for an empty one."""
+        """If the cluster is unavailable, its resources remain active in the ledger."""
         sync_inventory()
         self.kubernetes.items = {}
         self.provider.ready = False
@@ -229,7 +276,7 @@ class TestSyncInventory(InventoryTestBase):
         self.assertIn("cluster", self.active(KubernetesResourceTypes.CLUSTER))
 
     def test_resource_id_is_updated(self):
-        """A resource that the services recorded by name gets its cloud id, e.g. an Ingress's load balancer."""
+        """A resource that was recorded by name gets its cloud id, e.g. the address of an Ingress's load balancer."""
         InfrastructureResource.record_created(
             provider=self.provider.provider_name,
             service="kubernetes",
@@ -243,7 +290,12 @@ class TestSyncInventory(InventoryTestBase):
 
 
 class TestSyncInventoryTask(InventoryTestBase):
-    """Test the Celery task, called directly, so that it never reaches a worker."""
+    """
+    Test the Celery task that synchronizes the ledger periodically.
+
+    The task is called directly, as a function, so no worker is involved. The resources come from
+    :class:`InventoryTestBase`.
+    """
 
     def test_task(self):
         results = sync_infrastructure_inventory()
@@ -252,7 +304,13 @@ class TestSyncInventoryTask(InventoryTestBase):
 
 
 class TestSyncInventoryCommand(InventoryTestBase):
-    """Test manage.py sync_infrastructure_inventory."""
+    """
+    Test the command ``manage.py sync_infrastructure_inventory``, with which an operator corrects the ledger.
+
+    It prints, for each type, how many resources were found, newly recorded and no longer found. It reports that nothing
+    could be listed, and exits with an error if the synchronization fails. The resources come from
+    :class:`InventoryTestBase`.
+    """
 
     def test_command(self):
         stdout = StringIO()
@@ -261,7 +319,7 @@ class TestSyncInventoryCommand(InventoryTestBase):
         self.assertIn("node-1", self.active(KubernetesResourceTypes.NODE))
 
     def test_command_names_the_namespace(self):
-        """Namespaced resource types say whose namespace was counted, cluster-wide types don't."""
+        """The output names the namespace for namespaced resource types, but not for cluster-wide types."""
         stdout = StringIO()
         call_command("sync_infrastructure_inventory", stdout=stdout)
         lines = {line.split(":")[0]: line for line in stdout.getvalue().splitlines() if ":" in line}

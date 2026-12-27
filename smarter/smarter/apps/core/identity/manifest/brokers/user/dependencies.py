@@ -1,4 +1,15 @@
-"""The resources that a User owns, which the User broker reports, and those that it uses."""
+"""
+The dependencies of a user: everything on the platform that belongs to the person.
+
+Someone who leaves an organization usually leaves resources behind: an LLMClient that customers use, or a Secret that
+other resources need. Deleting the user would delete them too, without a warning. The User broker therefore reports
+everything that the user owns as a dependency. ``smarter describe`` lists the resources, and ``smarter delete`` refuses
+to delete the user while any of them still belongs to that user.
+
+The search covers every kind of resource, in all of the user's accounts.
+:func:`~smarter.apps.core.identity.manifest.brokers.owned.owned_models` supplies the models to search, so the resources
+of a new kind are included automatically.
+"""
 
 from typing import List
 
@@ -18,19 +29,22 @@ from .authority import (
 
 
 class UserBrokerDependencies(UserBrokerAuthority):
-    """The resources that a User owns, and those that it uses."""
+    """
+    The part of the User broker that reports which resources the user owns.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.user.authority.UserBrokerAuthority`.
+    :meth:`dependents` queries the database for the resources of every kind, in all of the user's accounts, and
+    :meth:`dependencies` creates a broker for each one. ``delete()`` checks them before it deletes the user.
+    """
 
     @classmethod
     def dependents(cls, instance: User) -> SAMDependents:
-        """Return the resources that a User owns.
+        """
+        Return the resources that a user owns, in all of the user's accounts.
 
-        Deleting a User also deletes every resource that it owns, so they must be deleted, or
-        moved to another owner, first.
-
-        :param instance: The User.
-        :type instance: User
-        :return: The resources of each kind that the User owns. Its plugins have their own kinds.
-        :rtype: SAMDependents
+        :param instance: The user.
+        :returns: A pair for each model, of its kind and the rows that the user owns. The kind is None for plugins, each
+            of which has a kind of its own.
         """
         retval: SAMDependents = []
         for kind, model in owned_models():
@@ -40,23 +54,19 @@ class UserBrokerDependencies(UserBrokerAuthority):
 
     @classmethod
     def references(cls, instance: User) -> SAMDependents:
-        """Return the resources that a User uses: none.
+        """
+        Return the resources that a user uses, of which there are none.
 
-        :param instance: The User.
-        :type instance: User
-        :return: An empty list.
-        :rtype: SAMDependents
+        :param instance: The user.
+        :returns: An empty list.
         """
         return []
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that this User owns.
+        """
+        Return a broker for each resource that this user owns.
 
-        Deleting a User also deletes every resource that it owns, so they must be deleted, or
-        moved to another owner, first.
-
-        :return: A broker for each resource that the User owns.
-        :rtype: List[SAMDependency]
+        :returns: The brokers, or an empty list if the user does not exist.
         """
         return self.dependency_brokers_for(self.brokered_user)

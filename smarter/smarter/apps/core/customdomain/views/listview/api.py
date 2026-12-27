@@ -1,23 +1,29 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The API of the web console's Custom Domain list: it returns the rows, and performs the actions on each row.
 
-Custom Domain list view in the Smarter Dashboard.
+A custom domain is owned and shared like every other Smarter resource. The list's "owned" tab shows the user's own
+custom domains, and its "shared" tab the ones that others share with the user.
 
-A custom domain is owned, and shared, like every other Smarter resource: the
-"owned" tab lists the user's own custom domains, and the "shared" tab those
-that are shared with the user.
+**What it provides**
 
-An llmclient that uses a custom domain depends on it (and LLMClient.custom_domain
-cascades deletes), so a custom domain that an llmclient uses cannot be deleted.
-Deleting a custom domain deletes the Smarter resource, not its AWS Route53 hosted zone.
+- :class:`CustomDomainListApiView` returns a page of the list.
+- :class:`CustomDomainListApiCloneView`, :class:`CustomDomainListApiRenameView` and
+  :class:`CustomDomainListApiDeleteView` perform the actions of a row's menu.
+
+The base classes in :mod:`smarter.apps.core.account.api.web.listview` implement the search, the pagination, the cache
+and the permissions.
+
+**Rules**
+
+- A custom domain that an LLMClient or a Proxy uses cannot be deleted, here or with ``smarter delete``.
+- Deleting a custom domain deletes the Smarter resource and its ClusterIssuer, but not its DNS zone, e.g. an AWS
+  Route53 hosted zone.
+- Renaming a custom domain changes the name of the Smarter resource, not the domain name.
 """
-
-from django.db import models
 
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
 from smarter.apps.core.account.api.web.listview.actions import (
-    SmarterListActionRefusedError,
     SmarterListApiActionView,
     SmarterListApiCloneView,
     SmarterListApiDeleteView,
@@ -39,24 +45,29 @@ SORT_FIELDS = {
     "awsHostedZoneId": "aws_hosted_zone_id",
     "verificationStatus": "verification_status",
 }
-"""The columns of the Custom Domain list that it may be sorted by, and the fields that sort them."""
+"""
+The columns by which the Custom Domain list can be sorted, and the model field that each one sorts by.
+
+The keys are the values that the ``ordering`` query parameter accepts, e.g. ``domainName``. They extend the columns
+that every resource list has, :data:`~smarter.apps.core.platform.pagination.DEFAULT_SORT_FIELDS`.
+"""
 
 
 class CustomDomainListApiView(SmarterListApiView):
     """
-    Return the custom domains available to the authenticated user, for the.
+    Returns a page of the custom domains that the signed-in user may read, to the console's Custom Domain list.
 
-    @smarter/custom-domain-list React app.
+    The endpoint is ``/api/web/customdomain/listview/``, optionally followed by ``owned/``, ``shared/`` or ``all/``,
+    which selects the tab. The response is JSON, with the ``user``, the Smarter ``admin``, the custom domains in
+    ``objects``, each serialized by :class:`~smarter.apps.core.customdomain.serializers.CustomDomainListSerializer`,
+    and the ``pagination``.
 
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments, including ``ownership_filter``: owned, shared or all.
-    :type kwargs: dict
+    The pages are cached per user. :mod:`smarter.apps.core.customdomain.receivers` invalidates them when a custom
+    domain, one of its DNS records or an LLMClient changes.
 
-    :returns: The user, the Smarter admin, and a page of custom domains, as JSON.
-    :rtype: JsonResponse
+    :class:`~smarter.apps.core.account.api.web.listview.SmarterListApiView` implements the query parameters, such as
+    ``page``, ``search`` and ``ordering``. Besides the default columns, the list can be sorted by the columns in
+    :data:`SORT_FIELDS`.
     """
 
     model = CustomDomain
@@ -67,7 +78,13 @@ class CustomDomainListApiView(SmarterListApiView):
 
 
 class CustomDomainListApiActionMixin(SmarterListApiActionView):
-    """The custom domain list's resource, for its clone, rename and delete apis."""
+    """
+    What the clone, rename and delete endpoints of the Custom Domain list have in common.
+
+    It names the model, the serializer of the response, the URL parameter that contains the custom domain's id, and
+    the label that error messages use. Each of the three views combines it with the base class of its action, from
+    :mod:`smarter.apps.core.account.api.web.listview.actions`.
+    """
 
     model = CustomDomain
     serializer_class = CustomDomainListSerializer
@@ -76,31 +93,34 @@ class CustomDomainListApiActionMixin(SmarterListApiActionView):
 
 
 class CustomDomainListApiCloneView(CustomDomainListApiActionMixin, SmarterListApiCloneView):
-    """Clone a custom domain that the user may read."""
+    """
+    Copies a custom domain that the user may read to a new one that the user owns.
+
+    The endpoint is ``/api/web/customdomain/clone/<custom_domain_id>/<new_name>/``. The response is the clone, as a
+    row of the list, or ``404`` if the user may not read the custom domain. A clone in another account isn't verified
+    (:meth:`CustomDomain.clone() <smarter.apps.core.customdomain.models.CustomDomain.clone>`).
+
+    The base class is :class:`~smarter.apps.core.account.api.web.listview.actions.SmarterListApiCloneView`.
+    """
 
 
 class CustomDomainListApiDeleteView(CustomDomainListApiActionMixin, SmarterListApiDeleteView):
-    """Delete a custom domain that the user owns, and that no LLMClient uses."""
+    """
+    Deletes a custom domain that the user has ownership permission for, unless an LLMClient or a Proxy uses it.
 
-    def delete_row(self, row: models.Model) -> str:
-        """
-        Delete a custom domain, unless an LLMClient uses it: deleting it would delete the LLMClient too.
-
-        :param row: The custom domain.
-        :returns: The message that confirms it.
-        :raises SmarterListActionRefusedError: If an LLMClient uses it.
-        """
-        llmclient = getattr(row, "llmclient", None)
-        if llmclient is not None:
-            name = getattr(row, "name")
-            raise SmarterListActionRefusedError(
-                f"Custom domain {name} cannot be deleted, because LLMClient {llmclient.name} uses it."
-            )
-        return super().delete_row(row)
+    The endpoint is ``/api/web/customdomain/delete/<custom_domain_id>/``. The response is a confirmation, ``404`` if
+    the user may not delete the custom domain, or ``400`` if an LLMClient or a Proxy uses it. Deleting the domain would
+    delete the LLMClient too, because ``LLMClient.custom_domain`` cascades, and a Proxy would lose its custom host.
+    """
 
 
 class CustomDomainListApiRenameView(CustomDomainListApiActionMixin, SmarterListApiRenameView):
-    """Rename a custom domain that the user owns.
+    """
+    Renames a custom domain that the user has ownership permission for.
 
-    This renames the Smarter resource, not its domain name.
+    The endpoint is ``/api/web/customdomain/rename/<custom_domain_id>/<new_name>/``. The response is the renamed
+    custom domain, as a row of the list.
+
+    Only the name of the Smarter resource changes, which is what manifests refer to. The domain name, and everything
+    in DNS, stays the same.
     """

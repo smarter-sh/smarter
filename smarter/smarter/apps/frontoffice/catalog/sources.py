@@ -167,6 +167,62 @@ def fetch_url(url: str) -> JsonValue:
     return value
 
 
+def find_plugin(catalog: Catalog, name: str) -> Optional[PluginMeta]:
+    """
+    Return the Plugin that a Catalog's owner means by a name.
+
+    :param catalog: The Catalog, whose owner's scopes the Plugin is found in.
+    :param name: The Plugin's name.
+    :returns: The Plugin, or None if the owner may use none of that name.
+    """
+    plugin_meta: Optional[PluginMeta] = resolve_by_name_or_none(
+        PluginMeta.objects, name, catalog.user_profile  # type: ignore[arg-type]
+    )
+    return plugin_meta
+
+
+def find_mcpclient(catalog: Catalog, name: str) -> Optional[MCPClient]:
+    """
+    Return the MCPClient that a Catalog's owner means by a name.
+
+    :param catalog: The Catalog, whose owner's scopes the MCPClient is found in.
+    :param name: The MCPClient's name.
+    :returns: The MCPClient, or None if the owner may use none of that name.
+    """
+    mcpclient: Optional[MCPClient] = resolve_by_name_or_none(
+        MCPClient.objects, name, catalog.user_profile  # type: ignore[arg-type]
+    )
+    return mcpclient
+
+
+def source_plugin(catalog: Catalog) -> Optional[PluginMeta]:
+    """
+    Return the Plugin that a Catalog is loaded from.
+
+    :param catalog: The Catalog.
+    :returns: The Plugin that its ``spec.source.plugin`` names, or None if it names none, or it isn't found.
+    """
+    source = catalog.source or {}
+    name = source.get("plugin")
+    if not name:
+        return None
+    return find_plugin(catalog, name)
+
+
+def source_mcpclient(catalog: Catalog) -> Optional[MCPClient]:
+    """
+    Return the MCPClient that a Catalog is loaded from.
+
+    :param catalog: The Catalog.
+    :returns: The MCPClient that its ``spec.source.mcpClient`` names, or None if it names none, or it isn't found.
+    """
+    source = catalog.source or {}
+    name = source.get("mcpClient")
+    if not name:
+        return None
+    return find_mcpclient(catalog, name)
+
+
 def call_plugin(catalog: Catalog, source: SAMCatalogSpecSource) -> JsonValue:
     """
     Return the result of the Plugin that a source names.
@@ -177,9 +233,7 @@ def call_plugin(catalog: Catalog, source: SAMCatalogSpecSource) -> JsonValue:
     :raises CatalogSourceError: If the owner has no Plugin of that name, or it can't be loaded.
     """
     name = str(source.plugin)
-    plugin_meta: Optional[PluginMeta] = resolve_by_name_or_none(
-        PluginMeta.objects, name, catalog.user_profile  # type: ignore[arg-type]
-    )
+    plugin_meta = find_plugin(catalog, name)
     if plugin_meta is None:
         raise CatalogSourceError(f"There is no Plugin {name} that the Catalog's owner may use.")
     plugin = Plugins.load_plugin(plugin_meta, catalog.user_profile)
@@ -201,9 +255,7 @@ def call_mcp_tool(catalog: Catalog, source: SAMCatalogSpecSource) -> JsonValue:
     """
     name = str(source.mcpClient)
     tool_name = str(source.tool)
-    mcpclient: Optional[MCPClient] = resolve_by_name_or_none(
-        MCPClient.objects, name, catalog.user_profile  # type: ignore[arg-type]
-    )
+    mcpclient = find_mcpclient(catalog, name)
     if mcpclient is None:
         raise CatalogSourceError(f"There is no MCPClient {name} that the Catalog's owner may use.")
     connection = MCPServerConnection(mcpclient)
@@ -291,9 +343,13 @@ __all__ = [
     "call_plugin",
     "contents_of",
     "fetch_url",
+    "find_mcpclient",
+    "find_plugin",
     "load_catalog",
     "next_load",
     "parse_text",
     "read_source",
+    "source_mcpclient",
+    "source_plugin",
     "unwrap",
 ]

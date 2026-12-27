@@ -62,7 +62,14 @@ KIND = "Guardrail"
 
 
 class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
-    """Test AbstractBroker's ORM lookups, dependencies, secrets, json responses and helpers."""
+    """
+    Test the lookups, dependencies, references and JSON responses that every broker inherits from AbstractBroker.
+
+    The broker under test is SAMGuardrailBroker, whose manifest is the guardrail app's own test file, and whose
+    Guardrails are real rows, deleted after each test. A resource is found for its owner first, then as a shared
+    resource of the account's admin, then as one of the platform's. Two tests go beyond the Guardrail: every registered
+    broker must implement ``dependents()`` and ``references()``.
+    """
 
     def setUp(self):
         super().setUp()
@@ -183,7 +190,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
         self.assertEqual([(d.kind, d.name) for d in dependencies], [("LLMClient", self.name)])
 
     def test_dependency_references_build_no_brokers(self):
-        """References give the kind, name and account of each dependent, without building its broker."""
+        """References give the kind, name and account of each dependent, without creating its broker."""
         guardrail = self.create_guardrail(self.user_profile)
         llmclient = LLMClient.objects.create(name=self.name, user_profile=self.user_profile)
         self.addCleanup(llmclient.delete)
@@ -203,7 +210,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
         self.assertEqual(self.orm_broker(self.user_profile).dependency_brokers_for(None), [])
 
     def test_dependents_not_implemented(self):
-        """Test that a broker that does not implement dependents() says so, rather than having none."""
+        """A broker that doesn't implement ``dependents()`` raises, rather than report no dependents."""
         guardrail = self.create_guardrail(self.user_profile)
         with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.dependents(guardrail)
@@ -224,7 +231,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
                 )
 
     def test_dependents_exist(self):
-        """Test that dependents_exist() asks a QuerySet with EXISTS, and reads any other iterable only to its first row."""
+        """``dependents_exist()`` tests a QuerySet with EXISTS, and reads any other iterable only to its first row."""
         guardrail = self.create_guardrail(self.user_profile)
         self.assertIs(dependents_exist(Guardrail.objects.filter(pk=guardrail.pk)), True)
         self.assertIs(dependents_exist(Guardrail.objects.none()), False)
@@ -279,7 +286,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
         self.assertIsNone(broker.clean_cli_param(None))
 
     def test_references_not_implemented(self):
-        """Test that a broker that does not implement references() says so, rather than using nothing."""
+        """A broker that doesn't implement ``references()`` raises, rather than report no references."""
         guardrail = self.create_guardrail(self.user_profile)
         with self.assertRaises(SAMBrokerNotImplementedError):
             AbstractBroker.references(guardrail)

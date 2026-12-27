@@ -1,12 +1,33 @@
 """
-Message queues between App Builder and the CLI of a connected folder, using Redis.
+The channel: how App Builder and the Smarter CLI exchange operations and results.
 
-A prompt adds an operation to the connection's queue, then blocks until its result arrives. The CLI retrieves operations
-by long polling. Every key has an expiry, because the conversation keeps the permanent record of each operation and its
-output.
+App Builder sometimes needs the user's computer to do something, such as write a file or run ``git status``. The CLI on
+that computer can send requests to Smarter, but cannot receive any. ``channel.py`` connects the two with queues in
+Redis: App Builder adds an operation to a queue, and the CLI retrieves the operation with its next request.
 
-If Redis loses its data while an operation is in progress, the operation's outcome is unknown, and the result reported
-to the prompt says so.
+**How it works**
+
+For example, App Builder runs ``git status`` in the folder of the clinic's app:
+
+1. The CLI requests its next operation. :func:`next_operation` waits up to :data:`POLL_SECONDS` seconds for one, a
+   technique called long polling. If none arrives, the CLI sends the request again.
+2. App Builder's tool calls :func:`run_operation`, which adds the operation to the queue, and waits for the result.
+3. :func:`next_operation` returns the operation to the CLI, and the CLI runs ``git status``.
+4. The CLI sends the output in another request, and :func:`save_result` stores it.
+5. :func:`run_operation` returns the output to App Builder's tool.
+
+**How Smarter knows that a folder is connected**
+
+:func:`save_connection` stores a :class:`FolderConnection` in Redis, where it expires after :data:`CONNECTION_SECONDS`
+seconds. The CLI's requests extend the expiry, so the connection of a CLI that has stopped expires by itself.
+
+**When an operation has no result**
+
+If the CLI never retrieved the operation, :func:`run_operation` removes the operation from the queue, and reports that
+nothing was done. If the CLI retrieved the operation but returned no result, the outcome is unknown.
+:func:`run_operation` then tells the LLM to check the folder before it tries again.
+
+Every key in Redis expires. The conversation keeps the permanent record of each operation and its output.
 """
 
 import time
@@ -58,11 +79,22 @@ It allows for the transmission of the operation and its result.
 
 
 class FolderNotConnectedError(Exception):
-    """Raised when the project has no connected folder, e.g. because the CLI has stopped."""
+    """
+    Raised by :func:`run_operation` when the project has no connected folder.
+
+    Either the user never ran ``smarter app connect``, or the CLI has stopped and its connection has expired.
+    """
 
 
 class FolderConnection(AppBuilderModel):
-    """The state of a connected folder, as last reported by the CLI."""
+    """
+    The connection between a project and a folder on the user's computer, as last reported by the CLI.
+
+    The CLI's first request creates a :class:`FolderConnection`, with a new ``connection_id``. A later connection of the
+    same project replaces it. With each synchronization, the CLI reports the folder's permission rules and the state of
+    its git repository, and :func:`~smarter.apps.frontoffice.appbuilder.folder.sync.sync_folder` updates ``rules``,
+    ``git``, ``conflicts`` and ``is_synced``.
+    """
 
     connection_id: str
     folder_id: str

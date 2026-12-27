@@ -2,7 +2,7 @@
   "$defs": {
     "ApiKeyBudget": {
       "additionalProperties": false,
-      "description": "A budget attached to a key, with the key's spending against it now.",
+      "description": "A budget that is attached to an API key, and what the key has spent against it so far.\n\nA budget protects the owner of a key from a program that spends too much, such as a script that calls an LLM in an\nendless loop. The same budget can be attached to many keys, and each key is then measured separately. An\n``ApiKeyItem`` contains one ``ApiKeyBudget`` for each of the key's active budgets, measured when the response is\nbuilt.\n\n**Fields**\n\nThe limits and amounts are in the budget's ``unit``: USD for ``cost``, or a number of ``tokens``. A limit of 0 means\nthat there is none.\n\n- ``periodicActual`` and ``periodicPercent``: the spending in the current period, which ends at ``periodEnd``. The\n  percentage is null if there is no periodic limit.\n- ``absoluteActual``: the spending since the budget was attached to the key.\n- ``action``: ``block`` if reaching a limit stops the key's requests, or ``warn`` if it doesn't.\n- ``isLocked``: whether the budget blocks the key now. The key's ``status`` is still ``active``, and it works again\n  when the limit no longer applies, for example in the next period.",
       "properties": {
         "absoluteActual": {
           "description": "What the key has spent since the budget was attached.",
@@ -103,7 +103,7 @@
     },
     "ApiKeyBudgetOption": {
       "additionalProperties": false,
-      "description": "A budget that the user may attach to a key.",
+      "description": "A budget that the user may attach to an API key, as the web console offers it.\n\nAn ``ApiKeyList`` contains one for each budget that the user may read, by name. Only a superuser can create a\nbudget, so a user may have none to choose from.\n\nThe limits are in the budget's ``unit``: USD for ``cost``, or a number of ``tokens``. A limit of 0 means that there\nis none. ``id`` identifies the budget in the URL of the request that attaches it.",
       "properties": {
         "absoluteLimit": {
           "title": "Absolutelimit",
@@ -158,7 +158,7 @@
     },
     "ApiKeyCreateRequest": {
       "additionalProperties": false,
-      "description": "The request to issue a key.\n\nA key expires after ``expiresInDays``, or at the end of the day ``expiresOn``, or never: a request\ngives one of them at most.",
+      "description": "The request to issue an API key for a program.\n\nThe key belongs to the user who sends the request.\n\nOnly ``name`` is required. By default, the key never expires, and may call the whole Smarter API from anywhere. The\nother fields limit the harm that a leaked key can do. For example, the key of a company's website can be limited to\none Proxy, to the addresses of the company's servers, and to a year.\n\n**Fields**\n\n- ``expiresInDays`` or ``expiresOn``: when the key expires, either after a number of days, or at the end of a date,\n  UTC. A request may contain only one of them.\n- ``resourceScope``: the record locator of the one resource that the key may call. The user must be able to see the\n  resource.\n- ``allowedNetworks``: the networks from which the key may be used. A single address is accepted, and becomes a\n  network of one address.\n- ``tags`` and ``annotations``: for organizing keys, for example by team or client. Empty and repeated tags are\n  removed.",
       "properties": {
         "allowedNetworks": {
           "description": "The networks, as CIDR ranges such as 203.0.113.0/24, that the key may be used from. Empty for anywhere.",
@@ -241,7 +241,7 @@
     },
     "ApiKeyCreated": {
       "additionalProperties": false,
-      "description": "A key that was just issued, with its secret token, which is never shown again.",
+      "description": "A new API key together with its secret token, which is shown only this once.\n\nIt is the response, with the status ``201``, to the request that issued the key. ``token`` is what a program sends\nin its ``Authorization`` header. Smarter stores only a digest of it, so a user who loses the token must issue\nanother key. ``apiKey`` describes the key as every later response does.",
       "properties": {
         "apiKey": {
           "$ref": "#/$defs/ApiKeyItem"
@@ -261,7 +261,7 @@
     },
     "ApiKeyItem": {
       "additionalProperties": false,
-      "description": "A Smarter API key, without its secret token.",
+      "description": "An API key as the web console shows it: which program it is for, whether it works, and what it costs.\n\nAn API key is a password that a program uses to call Smarter as the key's owner. The user should recognize each of\ntheir keys, and find those that nobody uses any more. The API returns one ``ApiKeyItem`` for each key in a list, and\none for a key that a request issued or changed. It never contains the secret token.\n\n**Fields**\n\n- ``keyId``: identifies the key in URLs and reports. It isn't a secret.\n- ``prefix``: the first characters of the token, by which a person can recognize a key that they saved somewhere.\n- ``status``: ``active``; ``revoked``, if the key was deactivated; or ``expired``, which takes precedence over\n  ``revoked``. Only an ``active`` key authenticates.\n- ``resourceScope``: the record locator of the one resource that the key may call, such as a Proxy's. If it is\n  empty, the key may call the whole Smarter API with its owner's permissions.\n- ``allowedNetworks``: the networks from which the key may be used. If it is empty, the key may be used from\n  anywhere.\n- ``lastUsedAt``: when the key was last used, to within a minute, or null if it never was.\n- ``canManage``: whether the user may revoke, delete and budget the key. It is true\n  for every key that the API returns, because a user can't see the keys that they may not manage.",
       "properties": {
         "allowedNetworks": {
           "description": "The networks, as CIDR ranges, that the key may be used from, or empty for anywhere.",
@@ -403,7 +403,7 @@
     },
     "ApiKeyList": {
       "additionalProperties": false,
-      "description": "The manager's keys, and the budgets that the user may attach to them.",
+      "description": "The API keys that the user may see, and what the web console needs to manage them.\n\nIt is the response to ``GET /api/web/authtoken/keys/``. ``objects`` contains the keys, newest first. The request can\nlimit them to one key, or to those that may call only one resource.\n\n- ``budgets``: the budgets that the user may attach to a key.\n- ``usageDays``: the number of days that each key's ``usage`` covers, ending today.\n- ``canCreate``: whether the user may issue a key. It is false only if the request named a resource for which the\n  user may not issue keys.",
       "properties": {
         "budgets": {
           "items": {
@@ -441,7 +441,7 @@
     },
     "ApiKeyUpdateRequest": {
       "additionalProperties": false,
-      "description": "The request to revoke a key, or to activate it again, or to change the networks it may be used from.",
+      "description": "The request to revoke an API key, to activate it again, or to change the networks from which it may be used.\n\nA request must contain at least one of the two fields, and a field that it omits is left unchanged.\n\n- ``isActive``: false revokes the key, so that the platform refuses its requests, and true activates it again. In an\n  account for students, activating a key deletes the student's other keys in that account.\n- ``allowedNetworks``: replaces the entire list. An empty list allows the key to be used from anywhere.\n\nA key's name, expiry and scope cannot be changed with this request.",
       "properties": {
         "allowedNetworks": {
           "anyOf": [
@@ -479,7 +479,7 @@
     },
     "ApiKeyUsage": {
       "additionalProperties": false,
-      "description": "A key's usage over the manager's window of days, with one entry per day, oldest first.",
+      "description": "What one API key consumed over the last weeks: the totals, and each day.\n\nIt answers what a program costs, and whether anyone still uses it. Every ``ApiKeyItem`` contains one. The period\nends today, and its length is the ``usageDays`` of the list.\n\n``days`` has one entry for each day of the period, oldest first, and the other fields are the sums of those entries.\n``cost`` is in USD. ``requests`` counts the charges to the key, so a request that costs nothing, such as ``smarter\nget``, isn't in it. The ``lastUsedAt`` of the ``ApiKeyItem`` includes those requests too.",
       "properties": {
         "completionTokens": {
           "title": "Completiontokens",
@@ -523,7 +523,7 @@
     },
     "ApiKeyUsageDay": {
       "additionalProperties": false,
-      "description": "A key's usage on one day.",
+      "description": "What one API key consumed on one day: its requests, its tokens and their cost.\n\nAn ``ApiKeyUsage`` contains one for each day that it covers, from which the web console can draw a chart that shows,\nfor example, that a program used far more tokens on Tuesday than on any other day. A day on which the key wasn't\nused is included, with zeros. ``cost`` is in USD.",
       "properties": {
         "cost": {
           "description": "The cost of the tokens, in USD.",

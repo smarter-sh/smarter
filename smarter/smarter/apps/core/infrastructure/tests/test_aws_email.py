@@ -1,5 +1,5 @@
 """
-Test :mod:`smarter.apps.core.infrastructure.providers.aws.email`.
+Test :mod:`smarter.apps.core.infrastructure.providers.aws.email`, which sends email with AWS SES.
 
 No email is sent: SES is a fake boto3 client, and the AWS provider's session is a patched boto3 session.
 """
@@ -25,7 +25,12 @@ MODULE = "smarter.apps.core.infrastructure.providers.aws.email"
 
 
 def ses_settings(**overrides) -> MagicMock:
-    """The settings of the ses backend: no SMTP server, a From address and a region."""
+    """
+    Return fake settings for the ``ses`` backend: a From address and a region, but no SMTP server.
+
+    :param overrides: The settings to change, by name.
+    :returns: The settings.
+    """
     settings = smtp_settings(
         subsystem_email_backend="ses",
         subsystem_smtp_host=None,
@@ -39,7 +44,14 @@ def ses_settings(**overrides) -> MagicMock:
 
 
 class TestSESEmailService(AWSTestBase):
-    """Test SESEmailService, with a fake SES client."""
+    """
+    Test that email is delivered with the API of AWS Simple Email Service (SES), and how failures are reported.
+
+    The admin's blind copy is a destination of the message, but does not appear in it, where the recipients would see
+    it. A refused or undeliverable email returns False instead of raising an exception, and the reported error contains
+    no address. ``setUp()`` creates the service with a mock SES client, and patches the settings in both the SES module
+    and the email service's module.
+    """
 
     def setUp(self):
         super().setUp()
@@ -71,15 +83,15 @@ class TestSESEmailService(AWSTestBase):
         self.assertIn(b'Content-Disposition: attachment; filename="job.txt"', raw)
 
     def test_without_admin_bcc(self):
-        """An email with a secret, e.g. a password reset link, has no blind copy."""
+        """An email that contains a secret, e.g. a password reset link, has no blind copy."""
         self.assertTrue(self.email.send_email("Reset", "secret link", "a@example.com", bcc_admin=False))
         self.assertEqual(self.client.send_raw_email.call_args.kwargs["Destinations"], ["a@example.com"])
 
     def test_refused(self):
         """
-        SES's refusal fails the email, and only its error code is reported: its message can quote addresses.
+        If SES refuses an email, only the error code is reported, because the message can contain addresses.
 
-        The email_failed signal's error is what the receiver logs.
+        The receiver of the ``email_failed`` signal logs the reported error.
         """
         error = ClientError(
             {"Error": {"Code": "MessageRejected", "Message": "Email address is not verified: a@example.com"}},
@@ -115,7 +127,7 @@ class TestSESEmailService(AWSTestBase):
         self.assertIn("ses:SendRawEmail", banner)
 
     def test_nothing_is_sent_from_unit_tests(self):
-        """By default, SES is not ready in the unit tests, so that tests never email real people."""
+        """By default, SES is not ready in the unit tests, so that no test sends email to a real person."""
         email = SESEmailService(client_factory=lambda: self.client)
         self.assertFalse(email.ready)
         with patch(f"{MODULE}.logger") as logger, patch(f"{SERVICES_MODULE}.logger"):
@@ -132,7 +144,13 @@ class TestSESEmailService(AWSTestBase):
 
 
 class TestDefaultSESClient(AWSTestBase):
-    """Test the SES client that SESEmailService uses by default, from the AWS provider's session."""
+    """
+    Test the SES client that the email service creates if it is not given one.
+
+    The client comes from the session of the platform's AWS provider, in the region of the settings, so email uses the
+    same credentials as the rest of the platform. An error explains the cause if the platform's provider is not AWS, or
+    if AWS is not configured. The session is a mock.
+    """
 
     def test_from_the_aws_provider(self):
         provider = self.aws_provider()

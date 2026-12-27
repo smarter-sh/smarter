@@ -1,14 +1,14 @@
 Django Settings
 ===============
 
-The Smarter platform should run out of the box on AWS infrastructure, using the
-default settings provided in `smarter.settings.prod`, assuming that you
-created your cloud infrastructure using Smarter's Terraform scripts. However,
-you may want to customize certain settings for your deployment, without
-changing Smarter's code: see :doc:`/smarter-platform/overrides`.
-See the complete set of Django settings available to the Smarter
-platform at `docs.djangoproject.com <https://docs.djangoproject.com/en/6.0/ref/settings/>`_.
+Smarter's Django settings are Python modules in ``smarter.settings``: a base that every environment shares, and one module
+per environment, such as ``smarter.settings.prod``. The defaults run on AWS without changes when Smarter's Terraform
+scripts created the infrastructure.
 
+To change a setting for your own installation, override it instead of editing Smarter's code: see
+:doc:`/smarter-platform/overrides`. Values that Smarter itself defines, rather than Django, are attributes of
+:doc:`smarter_settings </smarter-framework/developer-reference/smarter-settings>`. Django documents its own settings at
+`docs.djangoproject.com <https://docs.djangoproject.com/en/6.0/ref/settings/>`_.
 
 .. toctree::
     :maxdepth: 1

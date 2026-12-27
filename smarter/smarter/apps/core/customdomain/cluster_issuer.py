@@ -1,21 +1,41 @@
 """
-The cert-manager ClusterIssuer of a custom domain, which issues the TLS certificates of the hosts on it.
+TLS certificates for custom domains: the cert-manager ClusterIssuer that each custom domain has.
 
-Each resource that serves on a custom domain, e.g. an LLMClient on ``support.example.com``, has its own
-Kubernetes ingress for its host, and cert-manager issues that host's own certificate: one certificate per
-host, never a wildcard. cert-manager proves to Let's Encrypt that it controls the host with a DNS-01
-challenge, a TXT record in the host's DNS zone. The platform's ClusterIssuer can only write to the platform's
-own zone, so each custom domain has a ClusterIssuer of its own, which writes to the custom domain's zone.
+Each resource that serves on a custom domain, such as an LLMClient on ``support.example.com``, has its own Kubernetes
+ingress, and cert-manager issues a certificate for that ingress's host. Before Let's Encrypt signs a certificate,
+cert-manager must prove that it controls the host, with a DNS-01 challenge: a TXT record in the host's DNS zone. The
+platform's own ClusterIssuer can write only to the platform's zone. Each custom domain therefore has a ClusterIssuer
+of its own, which writes to the custom domain's zone.
 
-The custom domain's verification creates it, once the domain is delegated to Smarter
-(:func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain`), and the domain is
-verified once the issuer is Ready. Deleting the custom domain deletes it
-(:func:`~smarter.apps.core.customdomain.tasks.delete_cluster_issuer.delete_cluster_issuer`). A resource's ingress
-names it with :func:`cluster_issuer_name`.
+**What it provides**
 
-It is a ClusterIssuer, not a namespaced Issuer, because cert-manager lets only a ClusterIssuer use its own
-cloud credentials (``--issuer-ambient-credentials`` is off). Its name starts with the environment's
-namespace, so that two environments in one cluster never share, or delete, each other's issuers.
+- **Names**: :func:`cluster_issuer_name` returns the name that an ingress refers to, and
+  :func:`account_key_secret_name` the name of the Kubernetes secret that holds the ACME account key.
+- **Creation**: :func:`cluster_issuer_manifest` renders ``k8s/cluster-issuer.yaml.tpl``, and
+  :func:`apply_cluster_issuer` applies the result to the cluster.
+- **Status**: :func:`cluster_issuer_ready` returns whether the issuer can issue certificates.
+- **Deletion**: :func:`delete_cluster_issuer_of` deletes the issuer.
+
+**How it works**
+
+For example, a customer registers ``example.com``:
+
+1. The customer delegates the domain to Smarter's name servers.
+   :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain` detects the delegation, and
+   calls :func:`apply_cluster_issuer`.
+2. The task marks the domain Verified once :func:`cluster_issuer_ready` returns True.
+3. An LLMClient is deployed on ``support.example.com``. Its ingress names the issuer that :func:`cluster_issuer_name`
+   returns, and cert-manager issues the certificate of that host.
+4. The customer deletes the custom domain, and
+   :func:`~smarter.apps.core.customdomain.tasks.delete_cluster_issuer.delete_cluster_issuer` deletes the issuer.
+
+**Rules**
+
+- Each host has a certificate of its own. Smarter never requests a wildcard certificate.
+- The issuer is a ClusterIssuer rather than a namespaced Issuer, because cert-manager lets only a ClusterIssuer use
+  its own cloud credentials (``--issuer-ambient-credentials`` is off).
+- The issuer's name begins with the environment's namespace, so two environments in one cluster never share, or
+  delete, each other's issuers.
 """
 
 import os
@@ -31,22 +51,27 @@ from smarter.lib.typing import SmarterDictType
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.CUSTOM_DOMAIN_LOGGING])
 
 CLUSTER_ISSUER_KIND = "clusterissuer"
-"""The kind of the issuer, as kubectl names it."""
+"""The Kubernetes resource type of the issuer, as it is passed to ``kubectl``, e.g. ``kubectl get clusterissuer``."""
 
 CLUSTER_ISSUER_TEMPLATE_PATH = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "k8s", "cluster-issuer.yaml.tpl"
 )
 
 DEFAULT_AWS_REGION = "us-east-1"
-"""The region of the issuer's Route53 client, when the platform has none: Route53 itself is global."""
+"""
+The AWS region of the issuer's Route53 client, if ``smarter_settings.aws_region`` is not set.
+
+The client requires a region, but Route53 is a global service, so the choice does not affect where the DNS records are
+stored.
+"""
 
 
 def cluster_issuer_name(domain_name: str) -> str:
     """
-    The name of a custom domain's ClusterIssuer, e.g. ``smarter-platform-prod-example.com``.
+    Return the name of a custom domain's ClusterIssuer, e.g. ``smarter-platform-prod-example.com``.
 
     :param domain_name: The custom domain, e.g. ``example.com``.
-    :returns: The name: the environment's namespace, then the domain.
+    :returns: The environment's namespace, a hyphen, and the domain.
     """
     name = f"{smarter_settings.environment_namespace}-{domain_name}"
     return name
@@ -54,10 +79,10 @@ def cluster_issuer_name(domain_name: str) -> str:
 
 def account_key_secret_name() -> str:
     """
-    The name of the secret that holds the ACME account key of the environment's custom domains.
+    Return the name of the Kubernetes secret that holds the ACME account key of the environment's custom domains.
 
-    All of the environment's custom-domain issuers share one ACME account, so that deleting an issuer leaves no
-    key behind. cert-manager keeps the secret in its own namespace.
+    All of the environment's custom domain issuers share one ACME account, so deleting an issuer leaves no unused key
+    behind. cert-manager stores the secret in its own namespace.
 
     :returns: The name, e.g. ``smarter-platform-prod-custom-domains-acme-account``.
     """
@@ -67,7 +92,7 @@ def account_key_secret_name() -> str:
 
 def cluster_issuer_manifest(domain_name: str, hosted_zone_id: str) -> str:
     """
-    The manifest of a custom domain's ClusterIssuer.
+    Render the Kubernetes manifest of a custom domain's ClusterIssuer from ``k8s/cluster-issuer.yaml.tpl``.
 
     :param domain_name: The custom domain, e.g. ``example.com``.
     :param hosted_zone_id: The id of the custom domain's DNS zone, e.g. an AWS Route53 hosted zone.
@@ -92,7 +117,10 @@ def cluster_issuer_manifest(domain_name: str, hosted_zone_id: str) -> str:
 
 def apply_cluster_issuer(domain_name: str, hosted_zone_id: str) -> None:
     """
-    Create, or update, a custom domain's ClusterIssuer.
+    Create or update a custom domain's ClusterIssuer in the Kubernetes cluster.
+
+    The operation is idempotent. If the cluster is unavailable, nothing is applied and no exception is raised, so the
+    caller must check :func:`cluster_issuer_ready`.
 
     :param domain_name: The custom domain, e.g. ``example.com``.
     :param hosted_zone_id: The id of the custom domain's DNS zone.
@@ -105,10 +133,13 @@ def apply_cluster_issuer(domain_name: str, hosted_zone_id: str) -> None:
 
 def cluster_issuer_ready(domain_name: str) -> bool:
     """
-    Whether a custom domain's ClusterIssuer exists, and is Ready, i.e. its ACME account is registered.
+    Return whether a custom domain's ClusterIssuer can issue certificates.
+
+    An issuer is ready when cert-manager has registered its ACME account, and set its ``Ready`` condition to ``True``.
 
     :param domain_name: The custom domain, e.g. ``example.com``.
-    :returns: True if its Ready condition is True.
+    :returns: True if the issuer is ready. False if it does not exist, has no ``Ready`` condition yet, or the cluster
+        is unavailable.
     """
     name = cluster_issuer_name(domain_name)
     issuer: Optional[SmarterDictType] = infrastructure.kubernetes.get_resource(CLUSTER_ISSUER_KIND, name, None)
@@ -129,12 +160,11 @@ def cluster_issuer_ready(domain_name: str) -> bool:
 
 def delete_cluster_issuer_of(domain_name: str) -> bool:
     """
-    Delete a custom domain's ClusterIssuer.
-
-    One that does not exist counts as deleted.
+    Delete a custom domain's ClusterIssuer from the Kubernetes cluster.
 
     :param domain_name: The custom domain, e.g. ``example.com``.
-    :returns: True if it was deleted, False if the cluster is unavailable, or refused.
+    :returns: True if the issuer was deleted or did not exist, or False if the cluster is unavailable or refused the
+        request.
     """
     name = cluster_issuer_name(domain_name)
     deleted = infrastructure.kubernetes.delete_resource(CLUSTER_ISSUER_KIND, name, None)

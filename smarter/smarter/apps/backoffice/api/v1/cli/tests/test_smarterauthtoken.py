@@ -2,7 +2,10 @@
 
 from http import HTTPStatus
 from typing import Tuple
+from unittest.mock import patch
 from urllib.parse import urlencode
+
+from knox import crypto
 
 from smarter.apps.backoffice.api.v1.cli.urls import ApiV1CliReverseViews
 from smarter.apps.core.drf.manifest.brokers.auth_token import SAMSmarterAuthToken
@@ -11,8 +14,8 @@ from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.api import SmarterApiVersions
 from smarter.lib import json, logging
+from smarter.lib.django import waffle
 from smarter.lib.django.shortcuts import reverse
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.enum import SAMKeys, SAMMetadataKeys
 from smarter.lib.manifest.parsing import read_manifest_file
 from smarter.lib.typing import SmarterDictType
@@ -23,7 +26,7 @@ KIND = SAMKinds.AUTH_TOKEN.value
 
 
 logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.API_LOGGING, SmarterWaffleSwitches.PLUGIN_LOGGING]
+    __name__, any_switches=[waffle.SmarterWaffleSwitches.API_LOGGING, waffle.SmarterWaffleSwitches.PLUGIN_LOGGING]
 )
 
 
@@ -152,6 +155,60 @@ class TestApiCliV1SmarterAuthToken(ApiV1CliTestBase):
             test_auth_token.delete()
         except SmarterAuthToken.DoesNotExist:
             self.fail("Test auth test_token was not created")
+
+    def apply_new_key(self, name: str, username: str) -> tuple[str, SmarterAuthToken, str]:
+        """
+        Apply the manifest of a new API key, and delete the key after the test.
+
+        :param name: The name of the key.
+        :param username: The owner of the key.
+        :returns: The response's message, the new key, and what was journaled.
+        """
+        manifest = read_manifest_file("smarter/apps/core/drf/tests/data/auth-token.yaml")
+        manifest["metadata"]["name"] = name
+        manifest["spec"]["config"]["username"] = username
+        self.addCleanup(SmarterAuthToken.objects.filter(name=name).delete)
+        path = reverse(self.namespace + ApiV1CliReverseViews.apply)
+        switch_is_active = waffle.switch_is_active
+
+        def journal_is_on(switch_name: str) -> bool:
+            """Turn the journal on, and leave every other switch as it is."""
+            if switch_name == waffle.SmarterWaffleSwitches.ENABLE_JOURNAL:
+                return True
+            return switch_is_active(switch_name)
+
+        with patch("smarter.apps.core.journal.http.queue_journal_entry") as queue_journal_entry:
+            with patch("smarter.lib.django.waffle.switch_is_active", side_effect=journal_is_on):
+                response, status = self.get_response(path=path, data=manifest)
+        self.assertEqual(status, HTTPStatus.OK, response)
+        queue_journal_entry.assert_called()
+        journaled = str(queue_journal_entry.call_args_list)
+        message = response[SmarterJournalApiResponseKeys.MESSAGE]
+        return message, SmarterAuthToken.objects.get(name=name), journaled
+
+    def test_apply_shows_the_token_of_a_new_key_once(self) -> None:
+        """The owner who creates a key by manifest gets its token, which the journal doesn't contain."""
+        name = f"test_new_key_{self.hash_suffix}".lower()
+        message, auth_token, journaled = self.apply_new_key(name, self.admin_user.username)
+        token = message.split()[-1]
+        self.assertEqual(crypto.hash_token(token), auth_token.digest)
+        self.assertNotIn(token, journaled)
+
+        # the key exists now, so its token is gone.
+        message, _, _ = self.apply_new_key(name, self.admin_user.username)
+        self.assertNotIn("token", message)
+
+    def test_apply_does_not_show_the_token_of_another_user(self) -> None:
+        """An administrator who creates a key for another user doesn't get a token with which to act as that user."""
+        name = f"test_other_key_{self.hash_suffix}".lower()
+        message, auth_token, _ = self.apply_new_key(name, self.non_admin_user.username)
+        self.assertEqual(auth_token.user, self.non_admin_user)
+        self.assertEqual(auth_token.user_profile, self.non_admin_user_profile)
+        self.assertNotIn("token", message)
+
+        # the administrator changes the key, which still belongs to its owner.
+        _, auth_token, _ = self.apply_new_key(name, self.non_admin_user.username)
+        self.assertEqual(auth_token.user_profile, self.non_admin_user_profile)
 
     @staticmethod
     def _validate_titles(data: dict) -> bool:

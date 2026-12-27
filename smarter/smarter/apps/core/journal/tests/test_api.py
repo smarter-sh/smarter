@@ -19,7 +19,13 @@ DETAIL_URL = f"{SAMJournalApiV1ReverseViews.namespace}:{SAMJournalApiV1ReverseVi
 
 
 class TestSAMJournalApi(TestAccountMixin):
-    """Test the journal's list and detail views, which only superusers may call."""
+    """
+    Test the REST api's list and detail views of journal entries, which only superusers may call.
+
+    An entry holds the request and response of any user, so other signed-in users are forbidden, and anonymous requests
+    are refused. The class creates one entry; the tests that read it also check that the views send the signal of each
+    access.
+    """
 
     journal: SAMJournal
 

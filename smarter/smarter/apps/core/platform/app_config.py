@@ -1,7 +1,14 @@
 """
-The base class of every Smarter Django app's ``AppConfig``.
+The base class of every Smarter app's Django configuration: what happens to an app when the platform starts.
 
-Each app's ``apps.py`` declares what is particular to it, and :class:`SmarterAppConfig` does the rest:
+An organization that runs its own Smarter platform may not want all of it. A school that only uses hosted LLMs has no
+use for LLM hosts, for example. An operator turns such an app off with one environment variable, and that has to work in
+the same way for every app. Each app also has to tell the others what it contributes, such as the broker of its kind of
+manifest. :class:`SmarterAppConfig` does both, so an app's ``apps.py`` only declares what is particular to the app.
+
+**How it works**
+
+For example, this is the configuration of the Guardrail app:
 
 .. code-block:: python
 
@@ -9,14 +16,29 @@ Each app's ``apps.py`` declares what is particular to it, and :class:`SmarterApp
         name = "smarter.apps.backoffice.guardrail"
         verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _("Guardrail"))
         enabled_setting = "app_guardrail_enable"
+        sam_brokers = {
+            SAMKinds.GUARDRAIL.value: "smarter.apps.backoffice.guardrail.manifest.brokers.guardrail.SAMGuardrailBroker",
+        }
 
-Its :meth:`~SmarterAppConfig.ready` registers the brokers of the app's SAM kinds, its
-:attr:`~SmarterAppConfig.sam_brokers` (see :mod:`smarter.apps.core.platform.sam.registry`), and the functions that it
-provides to the core apps, its :attr:`~SmarterAppConfig.services` (see :mod:`smarter.apps.core.platform.services`),
-imports the app's
-:attr:`~SmarterAppConfig.ready_modules`, which connects their signal receivers, and logs that the app is ready. A SAM resource app whose feature flag is false, e.g.
-``SMARTER_APP_GUARDRAIL_ENABLE=false``, imports nothing and logs how to enable it. See
-:mod:`smarter.apps.core.platform.sam.apps`.
+When a process starts, Django loads the models of every app, and then calls each configuration's
+:meth:`~SmarterAppConfig.ready`:
+
+1. It registers the app's brokers and services, by their dotted paths.
+2. If the app is enabled, it imports the app's signal receivers, which connects them, and logs that the app is ready.
+3. If an operator has set ``SMARTER_APP_GUARDRAIL_ENABLE=false``, it imports nothing more, and logs which variable
+   enables the app.
+
+**Rules**
+
+- Brokers and services are registered even for a disabled app, so that the API can answer that the kind is disabled,
+  rather than that it is unknown.
+- An ``apps.py`` contains exactly one app configuration. With two, Django would silently use a plain ``AppConfig``, and
+  :meth:`~SmarterAppConfig.ready` would never run.
+
+**Where the rest is**
+
+- The registries are :mod:`smarter.apps.core.platform.sam.registry` and :mod:`smarter.apps.core.platform.services`.
+- The flags, and what else a disabled app loses, are in :mod:`smarter.apps.core.platform.sam.apps`.
 """
 
 import importlib
@@ -43,18 +65,33 @@ logger = logging.getSmarterLogger(__name__)
 
 class SmarterAppConfig(AppConfig):
     """
-    A Smarter app's configuration: the modules that its :meth:`ready` imports, and its feature flag.
+    Tells Django how to load a Smarter app, and connects the app to the rest of the platform.
 
-    It doesn't mix in :class:`~smarter.common.mixins.SmarterHelperMixin`, whose ``ready`` property would conflict
-    with :meth:`ready`.
+    Every Smarter app has a subclass in its ``apps.py``. Django creates one instance in each process, and calls its
+    :meth:`ready` once, after the models of every app are loaded. A subclass declares the attributes below, and inherits
+    the rest. Most subclasses contain no code.
+
+    **Fields**
+
+    - ``name`` and ``verbose_name``: Django's own, which are the app's module, and its name in the Django admin.
+    - :attr:`enabled_setting`: the setting that turns the app off. A core app has none.
+    - :attr:`sam_brokers`: the broker of each kind of manifest that the app defines.
+    - :attr:`services`: the functions that the app provides to the core apps.
+    - :attr:`ready_modules`: the modules to import at startup, normally the app's signal receivers and signals.
+
+    An app that has more to do at startup overrides :meth:`on_ready`, not :meth:`ready`.
+
+    The class doesn't extend :class:`~smarter.common.mixins.SmarterHelperMixin`, because that mixin has a property named
+    ``ready``, which would replace the method that Django calls.
     """
 
     default = False
     """
-    Django uses an ``apps.py``'s AppConfig only if it holds exactly one, not counting those whose ``default`` is.
+    Whether Django may choose this class as an app's configuration: False here, and True for each subclass.
 
-    False. An app's ``apps.py`` imports this class too, so it isn't a default, and each subclass is
-    (:meth:`__init_subclass__`).
+    Django looks for exactly one configuration in an ``apps.py``, and ignores a class whose ``default`` is False. An
+    ``apps.py`` that imports this class contains it as well. :meth:`__init_subclass__` sets the attribute of each
+    subclass.
     """
 
     def __init_subclass__(cls, **kwargs) -> None:
@@ -64,9 +101,9 @@ class SmarterAppConfig(AppConfig):
 
     enabled_setting: Optional[str] = None
     """
-    The ``smarter_settings`` flag that enables a SAM resource app, e.g. ``app_guardrail_enable``, or None for a core app,.
+    The ``smarter_settings`` flag that enables the app, e.g. ``app_guardrail_enable``.
 
-    which is always enabled.
+    It is None for a core app, which is always enabled.
     """
 
     sam_brokers: Mapping[str, str] = {}
@@ -87,13 +124,13 @@ class SmarterAppConfig(AppConfig):
     """
     The modules that :meth:`ready` imports, which connects their signal receivers.
 
-    A name is relative to the app's
-    package, e.g. ``receivers``, unless it is a dotted path from ``smarter.``, e.g. ``smarter.lib.django.checks``.
+    A name is relative to the app's package, e.g. ``receivers``, unless it is a dotted path from ``smarter.``, e.g.
+    ``smarter.lib.django.checks``.
     """
 
     def is_enabled(self) -> bool:
         """
-        Whether the app is enabled.
+        Return whether the app is enabled.
 
         :returns: The value of the app's feature flag, or True for a core app, which has none.
         """
@@ -114,17 +151,21 @@ class SmarterAppConfig(AppConfig):
         return f"{self.name}.{module}"
 
     def on_ready(self) -> None:
-        """Do what is particular to the app, after its modules are imported.
+        """
+        Do what is particular to the app, after its modules are imported.
 
-        Does nothing, unless overridden.
+        The base class does nothing. It is called only if the app is enabled.
         """
 
     def ready(self) -> None:
         """
         Register the app's brokers and services, then import its modules, which connects their signal receivers.
 
-        The brokers and services are registered even when the app's feature flag is false, so that the cli api can
-        name a disabled kind, and refuse it. The modules are imported only when the flag is true.
+        The brokers and services are registered even if the app's feature flag is false, so that the CLI's API can name
+        a disabled kind, and refuse it. The modules are imported only if the flag is true.
+
+        :raises SmarterConfigurationError: If a broker's kind or a service's name is unknown, or already belongs to
+            another app.
         """
         register_brokers(self.sam_brokers)
         provide(self.services)

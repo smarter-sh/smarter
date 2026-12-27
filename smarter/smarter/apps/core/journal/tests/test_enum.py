@@ -7,7 +7,12 @@ from .choices import field_choices
 
 
 class TestSmarterJournalCliCommandsValidate(SmarterTestBase):
-    """Test that 'validate' is a journaled cli command."""
+    """
+    Test that ``validate`` is a command that the journal can record.
+
+    The command must have a past tense, for the messages of its responses, be recognized in the cli api's url, and be a
+    choice of ``SAMJournal.command``, which needs a migration. The enumeration comes from smarter-types.
+    """
 
     def test_value(self):
         self.assertEqual(SmarterJournalCliCommands.VALIDATE.value, "validate")

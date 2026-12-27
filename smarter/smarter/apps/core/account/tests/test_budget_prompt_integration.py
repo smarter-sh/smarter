@@ -1,8 +1,8 @@
 """
-Test that budgets are enforced on prompts: an exceeded budget is answered in the chat window, without calling the LLM.
+Test that an exceeded budget stops a prompt, and that its message is the reply, without a call to the LLM.
 
-This tests :meth:`SmarterHarness.authorize_budgets` and :meth:`SmarterHarness.tool_budget_refusal`,
-with a mocked LLM.
+The module tests :meth:`SmarterHarness.authorize_budgets` and :meth:`SmarterHarness.tool_budget_refusal`. The LLM is a
+mock.
 """
 
 import secrets
@@ -38,7 +38,7 @@ CREATE_PATCH = "smarter.apps.backoffice.provider.services.text_completion.apis.o
 
 
 def completion(content: str) -> ChatCompletion:
-    """Return an LLM's chat completion with a reply."""
+    """Return a chat completion of an LLM, with the reply."""
     return ChatCompletion(
         id="test",
         model="gpt-6-luna",
@@ -52,7 +52,15 @@ def completion(content: str) -> ChatCompletion:
 
 
 class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin, TestPromptQueuedTasksMixin):
-    """Test the enforcement of budgets on prompts."""
+    """
+    Test whose budgets stop a prompt, and who pays for it.
+
+    The budgets of the LLMClient and of the person who prompts apply; in the workbench, the budget of the LLMClient's
+    owner doesn't. An exceeded budget of a plugin stops only the plugin's call, and the LLM receives the reason. The
+    class creates an LLMClient and a prompt session, :meth:`exceed` attaches a budget and spends more than its limit,
+    and :meth:`provider` returns the chat provider under test. The call to the LLM is patched, and the mixins keep the
+    charge and prompt tasks from reaching a worker.
+    """
 
     llmclient: LLMClient
     prompt: Prompt
@@ -95,7 +103,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         super().tearDown()
 
     def exceed(self, resource):
-        """Attach the budget to a resource, and spend more than it."""
+        """Attach the budget to a resource, and charge the resource more than the budget's limit."""
         self.budget.attach(resource)
         Charge.objects.create(
             resource_locator=resource.record_locator,
@@ -126,7 +134,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         }
 
     def test_exceeded_llmclient_budget_is_answered_in_the_chat(self):
-        """Test that the handler answers with the budget's message, without calling the LLM."""
+        """The reply is the budget's message, and the LLM isn't called."""
         self.exceed(self.llmclient)
         provider = self.provider()
         with mock.patch(CREATE_PATCH) as create:
@@ -136,7 +144,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.assertIn("budget_exceeded", str(response))
 
     def test_exceeded_user_budget_is_answered_in_the_chat(self):
-        """Test that a budget attached to the person who is chatting also stops the prompt."""
+        """A budget of the person who is chatting also stops the prompt."""
         self.exceed(self.user_profile)
         provider = self.provider()
         with mock.patch(CREATE_PATCH) as create:
@@ -156,7 +164,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.assertIn("This assistant has used its budget for the month.", str(response))
 
     def test_the_prompting_user_is_charged_not_the_owner(self):
-        """Test that in the workbench, the owner's budget doesn't stop the prompt, and the person prompting pays."""
+        """In the workbench, the owner's budget doesn't stop the prompt, and the person who prompts is charged."""
         self.exceed(self.user_profile)
         provider = self.provider()
         with mock.patch(CREATE_PATCH, return_value=completion("Hi there.")) as create:
@@ -180,7 +188,7 @@ class TestBudgetPromptIntegration(TestAccountMixin, TestAccountQueuedTasksMixin,
         self.assertIn("Hi there.", str(response))
 
     def test_tool_budget_refusal(self):
-        """Test that a plugin whose budget is exceeded is not called, and the LLM is told why."""
+        """A plugin whose budget is exceeded isn't called, and the LLM is given the reason."""
         plugin_meta = PluginMeta.objects.filter(user_profile=self.user_profile).first() or PluginMeta.objects.first()
         if plugin_meta is None:
             self.skipTest("no plugin exists.")

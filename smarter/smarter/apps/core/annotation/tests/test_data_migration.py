@@ -1,4 +1,4 @@
-"""Test the one-time data migration of annotations from JSON columns to rows."""
+"""Test the data migration that copies annotations from JSON columns to rows, and its reverse."""
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -13,10 +13,16 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 class FakeApps:
     """
-    The ``apps`` of a migration, with a legacy model whose ``annotations`` column holds ``rows``.
+    Stand in for the ``apps`` that Django passes to a migration, with a legacy model whose column holds given values.
 
-    The rows are stored under the content type of the Annotation model itself, which no resource
-    uses, so that the test can't touch any real resource's annotations.
+    The ``annotations`` columns that the migration reads no longer exist, so :attr:`legacy`, a mock, supplies them. A
+    test creates one, passes it to the migration's functions, and reads from the mock what the reverse migration wrote.
+
+    The Annotation model is the real one. Its rows are stored under the content type of Annotation itself, which no
+    resource uses, so the test can't change the annotations of a real resource.
+
+    :param rows: The primary key and the ``annotations`` value of each legacy row. They can be read once, so a test that
+        runs the migration again must supply them again.
     """
 
     def __init__(self, rows: list[tuple[int, object]]):
@@ -26,7 +32,7 @@ class FakeApps:
         self.content_types = SimpleNamespace(objects=SimpleNamespace(get_for_model=lambda model: self.content_type))
 
     def get_model(self, app_label: str, model_name: str):
-        """Return the real Annotation model, the fake content types, or the legacy model."""
+        """Return the real Annotation model, the fake content types, or the legacy model for any other app."""
         if app_label == "annotation":
             return Annotation
         if app_label == "contenttypes":
@@ -35,14 +41,20 @@ class FakeApps:
 
 
 class TestDataMigration(SmarterTestBase):
-    """Test that legacy JSON annotations become rows, and back."""
+    """
+    Test the migration that copies annotations from each model's JSON column to rows, and its reverse.
+
+    The JSON columns no longer exist, so :class:`FakeApps` stands in for the migration's app registry: it supplies
+    legacy rows in each shape that the column could hold. The Annotation rows that the migration writes are real, and
+    :meth:`tearDown` deletes them.
+    """
 
     def tearDown(self):
         Annotation.objects.filter(content_type=ContentType.objects.get_for_model(Annotation)).delete()
         super().tearDown()
 
     def test_forward_and_reverse(self):
-        """Test the copy of legacy shapes, its idempotence, and the reverse to the legacy list."""
+        """Test that legacy values are copied, a second run duplicates no rows, and the reverse restores a list."""
         rows: list[tuple[int, object]] = [
             (1, [{"smarter.sh/tests/purpose": "x"}, {"smarter.sh/tests/active": True}]),
             (2, {"acme.com/id": "A-1"}),

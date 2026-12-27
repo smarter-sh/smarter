@@ -36,3 +36,4 @@ System checks
 
 .. automodule:: smarter.apps.core.platform.sam.checks
    :members:
+   :no-index:

@@ -1,7 +1,27 @@
 # pylint: disable=unused-argument
-"""Django signal receivers of API keys (SmarterAuthToken).
+"""
+Signal receivers of the API Keys app: what else must happen when an API key changes.
 
-Token authentication's signals are logged by :mod:`smarter.apps.core.platform.receivers`, with the signals' other receivers.
+An API key can be changed in many ways: in the web console, with a manifest, by ``manage.py``, or in the Django admin.
+Whichever it is, a revoked key must not be listed as active, and a deleted key must not leave its budgets behind. The
+receivers are connected to Django's own signals for saving and deleting, so that no code that changes a key has to
+remember this.
+
+**What it provides**
+
+- :func:`handle_auth_token_save` discards the owner's cached keys after a key is saved.
+- :func:`handle_smarter_auth_token_delete` does the same after a key is deleted, and detaches the key's budgets.
+- :func:`log_broker_ready` logs that a manifest broker is ready.
+- The call of ``connect_listview_cache()`` makes the cached pages of the console's API key list stale when a key, one of
+  its tags, or its attachment to an LLMClient changes.
+
+**Rules**
+
+- The log identifies a key by its public ``key_id``, and its owner by id, because the string form of a key contains the
+  username. The module logs only while the ``RECEIVER_LOGGING`` waffle switch is active.
+- A queryset's ``update()`` sends no signals, so it doesn't run the receivers. Token authentication relies on this when
+  it updates ``last_used_at``.
+- The signals of token authentication itself are logged by :mod:`smarter.apps.core.platform.receivers`.
 """
 
 from django.db.models.signals import post_delete, post_save
@@ -31,14 +51,15 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 @receiver(post_save, sender=SmarterAuthToken)
 def handle_auth_token_save(sender, instance, created, **kwargs):
     """
-    Invalidate the user's cached API keys, and log the saved SmarterAuthToken: a new key at INFO, an edit at DEBUG.
+    Discard the owner's cached API keys, and log that a key was saved: a new key at INFO, a change at DEBUG.
 
-    A key is named by its public ``key_id`` and its user by id: the token's string form holds the username.
+    The log identifies the key by its public ``key_id``, and the owner by id, because the string form of a key contains
+    the username.
 
     :param sender: The SmarterAuthToken model.
-    :param instance: The saved token.
-    :param created: True if the token was created.
-    :param kwargs: The rest of the signal's arguments.
+    :param instance: The key.
+    :param created: True if the key is new.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     # the user's cached API keys, by the key's name, and by its old name after a rename.
     old_name = getattr(instance, "_loaded_name", None)
@@ -52,11 +73,11 @@ def handle_auth_token_save(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=SmarterAuthToken)
 def handle_smarter_auth_token_delete(sender, instance, **kwargs):
     """
-    Invalidate the user's cached API keys, detach the key's budgets, and log the deleted SmarterAuthToken at INFO.
+    Discard the owner's cached API keys, detach the key's budgets, and log at INFO that the key was deleted.
 
     :param sender: The SmarterAuthToken model.
-    :param instance: The deleted token.
-    :param kwargs: The rest of the signal's arguments.
+    :param instance: The deleted key.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     invalidate_cached_auth_tokens(instance.user_id, names=(instance.name,))
     # pylint: disable=C0415
@@ -69,10 +90,13 @@ def handle_smarter_auth_token_delete(sender, instance, **kwargs):
 @receiver(broker_ready, dispatch_uid=f"{__name__}.broker_ready")
 def log_broker_ready(sender, broker, **kwargs):
     """
-    Log that a SmarterAuthToken broker is ready, at DEBUG: it is sent for every manifest applied.
+    Log, at DEBUG, that a SmarterAuthToken broker is ready.
+
+    The level is DEBUG because every manifest that is applied sends the signal.
 
     :param sender: The broker's class.
     :param broker: The broker.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.debug("%s is ready", sender.__name__)
 

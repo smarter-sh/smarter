@@ -13,7 +13,7 @@ repository installs a pinned release of its build.
 The project has two goals of equal weight: letting non-programmers build
 governed production AI applications without code, and being a complete
 platform for **teaching AI** (corporate training, universities such as UBC,
-bootcamps, 23 ready-to-teach courses). Whenever you describe Smarter, lead with
+bootcamps, 24 ready-to-teach courses). Whenever you describe Smarter, lead with
 both goals, never the stack alone, and never leave out education. See "What the
 project is for" in `smarter-development`.
 

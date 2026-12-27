@@ -1,9 +1,7 @@
 """
-Test what turning an account's ``use_shared_resources`` off would unshare.
+Test the list of shared resources that an account would lose by turning ``use_shared_resources`` off.
 
-It covers :mod:`smarter.apps.core.account.hierarchy.shared_in_use`, and the Account page's api for it.
-
-The company's IT department shares with the whole company. HR, and the team under it, use what IT shares.
+It covers :mod:`smarter.apps.core.account.hierarchy.shared_in_use`, and the Account page's API for it.
 """
 
 from http import HTTPStatus
@@ -35,7 +33,14 @@ from .mixins import TestAccountMixin
 
 
 class TestSharedInUse(TestAccountMixin):
-    """Test the list, and who may see which names in it."""
+    """
+    Test which shared resources in use the list names, and who may see their names.
+
+    The list covers the account and those under it, with the uses that would stop working first. A user who may not see
+    a resource gets only its count. In the class's company, the IT department shares with the whole company, and HR, and
+    the team under HR, use what IT shares: a Guardrail and an LLMClient. A shared Secret that nobody uses must not be
+    listed. Each account has a staff user, and :meth:`get` requests the list as one of them.
+    """
 
     company: Account
     it: Account
@@ -95,17 +100,14 @@ class TestSharedInUse(TestAccountMixin):
         self.url = reverse(f"{AccountApiWebReverseNames.namespace}:{AccountApiWebReverseNames.shared_in_use}")
 
     def get(self, user: User, account: Account, status: int = HTTPStatus.OK) -> SmarterDictType:
-        """The response's JSON for an account, as a user."""
+        """Return the response's JSON for an account, as a user."""
         self.client.force_login(user)
         response = self.client.get(self.url, {"account": str(account.account_number)})
         self.assertEqual(response.status_code, status, response.content[:300])
         return json.loads(response.content)
 
     def test_what_an_account_and_those_under_it_use(self):
-        """What stops comes first.
-
-        What nobody uses isn't listed.
-        """
+        """Uses that would stop are first, and a resource that no one uses isn't listed."""
         orchestrated, guarded = shared_in_use(self.hr)
         self.assertEqual((orchestrated.kind, orchestrated.resource), ("LLMClient", self.shared_llmclient))
         self.assertTrue(orchestrated.stops)
@@ -117,7 +119,7 @@ class TestSharedInUse(TestAccountMixin):
         self.assertEqual({user.name for _, user in guarded.users}, {f"{self.prefix}_hr", f"{self.prefix}_team"})
 
     def test_nothing_is_lost(self):
-        """The company has nobody outside it that shares with it, nor has an account that refuses already."""
+        """The company loses nothing, as no account outside it shares with it; nor does one that already refuses."""
         self.assertEqual(shared_in_use(self.company), [])
         self.hr.use_shared_resources = False
         self.hr.save()
@@ -126,17 +128,18 @@ class TestSharedInUse(TestAccountMixin):
         self.assertEqual(shared_in_use(self.hr), [])
 
     def test_what_stops(self):
-        """A Provider that is named is looked up for each prompt.
-
-        One that is linked isn't.
-        """
+        """A Provider that is used by name stops, because it is looked up for each prompt; a linked resource doesn't."""
         provider = SAMKinds.PROVIDER.value
         self.assertTrue(stops_when_not_shared(provider, SAMKinds.LLM_CLIENT.value))
         self.assertFalse(stops_when_not_shared(provider, SAMKinds.PROXY.value))
         self.assertFalse(stops_when_not_shared(SAMKinds.SECRET.value, SAMKinds.MCP_CLIENT.value))
+        # a Catalog looks its source up by name for each load.
+        for source in (SAMKinds.SQL_PLUGIN, SAMKinds.MCP_CLIENT):
+            self.assertTrue(stops_when_not_shared(source.value, SAMKinds.CATALOG.value))
+            self.assertFalse(stops_when_not_shared(source.value, SAMKinds.LLM_CLIENT.value))
 
     def create_provider(self, user_profile: UserProfile) -> Provider:
-        """Create an active Provider, always of the same name."""
+        """Create an active Provider, which always has the same name."""
         provider = Provider.objects.create(
             user_profile=user_profile, name=f"{self.prefix}_provider", base_url="https://api.example.com/v1/"
         )
@@ -145,7 +148,7 @@ class TestSharedInUse(TestAccountMixin):
         return provider
 
     def test_a_shared_provider(self):
-        """What names it stops, unless the Smarter account has one of that name, which they find instead."""
+        """Its users stop, unless the Smarter account has a Provider of the same name, which they would find instead."""
         shared = self.create_provider(self.profiles["it"])
         assistant = LLMClient.objects.get(user_profile=self.profiles["hr"])
         LLMClient.objects.filter(pk=assistant.pk).update(provider=shared.name)
@@ -187,7 +190,7 @@ class TestSharedInUse(TestAccountMixin):
         self.assertEqual(names, ["", ""])
 
     def test_only_those_who_may_change_the_setting(self):
-        """HR's own staff can't, nor can other users."""
+        """HR's own staff and other users can't request the list."""
         self.get(self.profiles["hr"].user, self.hr, status=HTTPStatus.NOT_FOUND)
         self.get(self.profiles["hr"].user, self.it, status=HTTPStatus.NOT_FOUND)
         self.get(self.non_admin_user, self.hr, status=HTTPStatus.FORBIDDEN)

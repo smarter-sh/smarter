@@ -25,16 +25,21 @@ budgets, guardrails and audit trail that you set up on the first day.
 What you get
 ------------
 
-- **Control of cost.** Give each team a budget. When it is spent, the spending stops.
-- **Control of vendors.** You decide which AI vendors your organization uses, and which teams may use each one. The
-  vendor accounts and their keys belong to the organization.
-- **Control of data.** The same guardrails screen every prompt on its way out, and every answer on its way back,
-  for personal data, confidential information and abuse, whichever vendor it goes to.
-- **A permanent record.** Every prompt and every answer is kept word for word, with who sent it, when, and what it
-  cost, ready for an audit today or for legal discovery years from now.
+- **Security.** The same guardrails protect your company's data, whichever AI vendor it goes to. The vendors' keys stay
+  inside Smarter.
+- **Scalability.** Start with one team, and add the rest as you go.
+- **Governance.** You decide which vendors each team may use and how much it may spend. Every prompt and every answer is
+  kept for your auditors.
+- **Features.** When you are ready to build AI applications of your own, everything that you need is already installed.
 
-**Your applications keep working as they are.** Nothing is rebuilt. Each application gets a new address and a new
-key, which typically takes minutes, so you can start with one team and add the rest as you go.
+Two products, one platform
+--------------------------
+
+**Smarter Proxy Service** manages the AI that you use today. Each of your applications gets a new address and a new key,
+which typically takes minutes.
+
+**Smarter App Builder** creates the AI that you need next. Your analysts and product managers describe the problem, and
+App Builder designs the application with them.
 
 Read `Getting Started With Smarter Proxy Service
 <https://blog.smarter.sh/2026/12/09/getting-started-smarter-proxy/>`__, which lays out the first month, or see how
@@ -51,7 +56,7 @@ Teach your people AI
 --------------------
 
 Smarter is also a complete platform for teaching AI, for companies, universities and bootcamps. It comes with
-:doc:`23 free, ready-to-teach courses <smarter-instructors/example-courses/index>`, from prompt engineering for
+:doc:`24 free, ready-to-teach courses <smarter-instructors/example-courses/index>`, from prompt engineering for
 non-programmers to Kubernetes for platform engineers. See the :doc:`Instructor Guide <smarter-instructor>`.
 
 .. _build-without-code:

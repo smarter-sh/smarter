@@ -1,4 +1,4 @@
-"""Test :mod:`smarter.apps.core.drf.receivers`, which log API keys by their public id and keep their caches current."""
+"""Test what is logged about a change of an API key, :mod:`smarter.apps.core.drf.receivers`."""
 
 from unittest.mock import MagicMock, patch
 
@@ -24,7 +24,14 @@ def logged_text(logger: MagicMock) -> str:
 
 
 class TestAuthTokenReceivers(TestAccountMixin):
-    """A new or deleted API key is logged at INFO, by its key_id and its user's id, never the username."""
+    """
+    Test that creating, changing or deleting an API key is logged with ids and without the username.
+
+    The log must show which key changed and whose it is, but not personal data, and a username is often a person's name.
+    A new or a deleted key is logged as INFO, and a changed one, or a broker that is ready, as DEBUG.
+
+    The tests change a real key, with the receivers' logger patched, and read what it received with :func:`logged_text`.
+    """
 
     def test_create_edit_and_delete(self):
         with patch(RECEIVERS_LOGGER) as logger:

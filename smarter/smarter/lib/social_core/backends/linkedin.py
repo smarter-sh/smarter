@@ -14,6 +14,7 @@ from social_core.backends.oauth import BaseOAuth2
 from social_core.backends.open_id_connect import OpenIdConnectAuth
 from social_core.exceptions import AuthCanceled, AuthTokenError
 
+from smarter.common.utils import mask_email
 from smarter.lib import logging
 
 logger = logging.getSmarterLogger(__name__)
@@ -208,7 +209,7 @@ class LinkedinOAuth2(BaseOAuth2):
             "email": email,
         }
         # The details are personal data (name, email), so only the username is logged.
-        logger.debug("username=%s", retval["username"])
+        logger.debug("username=%s", mask_email(retval["username"]))
         return retval
 
     def user_data_headers(self, access_token: str) -> dict:

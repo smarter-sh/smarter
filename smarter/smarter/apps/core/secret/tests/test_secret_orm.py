@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test Secret."""
+"""Test the Secret model: its encryption, expiration and access time, and who may read a Secret."""
 
 from datetime import datetime, timedelta
 
@@ -15,10 +15,15 @@ from smarter.common.exceptions import SmarterValueError
 
 
 class TestSmarterSecretDjangoModel(TestAccountMixin):
-    """Test Secret."""
+    """
+    Test a Secret's encryption, expiration, validation and record of when it was last read.
+
+    The tests create real Secrets of the account's admin, encrypted with the platform's own key, and patch nothing.
+    :class:`TestSecretQuerySetPermissions` covers who may read them.
+    """
 
     def test_create_secret(self):
-        """Test create secret and that encryption and decryption work."""
+        """A Secret's value decrypts to the original, and a future expiration date leaves it valid."""
 
         description = "testSecret" + self.hash_suffix
         secret_value = "testSecretValue" + self.hash_suffix
@@ -38,7 +43,7 @@ class TestSmarterSecretDjangoModel(TestAccountMixin):
         secret.delete()
 
     def test_secret_expiration(self):
-        """Test that the is_expired method correctly identifies expired and non-expired secrets."""
+        """``is_expired()`` is True once the expiration date has passed."""
         description = "testExpiredSecret" + self.hash_suffix
         secret_value = "testExpiredSecretValue" + self.hash_suffix
         encrypted_value = Secret.encrypt(secret_value)
@@ -67,7 +72,7 @@ class TestSmarterSecretDjangoModel(TestAccountMixin):
         non_expired_secret.delete()
 
     def test_secret_last_accessed_update(self):
-        """Test that the last_accessed timestamp is updated when a secret is accessed."""
+        """Reading the value sets ``last_accessed``."""
         name = "testLastAccessedSecret" + self.hash_suffix
         secret_value = "testLastAccessedValue" + self.hash_suffix
         encrypted_value = Secret.encrypt(secret_value)
@@ -112,7 +117,7 @@ class TestSmarterSecretDjangoModel(TestAccountMixin):
         self.assertLess(abs(stored - last_accessed), timedelta(seconds=1))
 
     def test_secret_encryption_and_decryption(self):
-        """Test that encryption and decryption work as expected."""
+        """The encrypted value differs from the original, and decrypts to it."""
         secret_value = "testEncryptionValue" + self.hash_suffix
         encrypted_value = Secret.encrypt(secret_value)
 
@@ -125,7 +130,7 @@ class TestSmarterSecretDjangoModel(TestAccountMixin):
         self.assertEqual(secret_value, decrypted_value)
 
     def test_empty_secret_name_or_value(self):
-        """Test that creating a secret with an empty name or value raises an error."""
+        """A Secret without a name or a value is not saved."""
         with self.assertRaises(SmarterValueError):
             Secret.objects.create(
                 user_profile=self.user_profile,
@@ -143,10 +148,14 @@ class TestSmarterSecretDjangoModel(TestAccountMixin):
 
 class TestSecretQuerySetPermissions(TestAccountMixin):
     """
-    Test the Secret queryset's permission filters.
+    Test which users may read which Secrets, with the queryset and with the manager.
 
-    A Secret holds a credential, so, unlike the platform's other shared resources, a platform
-    Secret is not readable by every account. See :class:`smarter.apps.core.secret.models.SecretQuerySet`.
+    Other resources of the platform's account are readable by every account. A Secret isn't, because it is a
+    credential: see :class:`smarter.apps.core.secret.models.SecretQuerySet`.
+
+    ``setUpClass`` creates three Secrets: one of the platform's administrator, a shared one of the test account's
+    administrator, and a shared one of a regular user. The tests then ask for them as a regular user, a staff user of
+    the same account, a superuser, and the platform's own administrator.
     """
 
     ids: list[int]
@@ -224,7 +233,7 @@ class TestSecretQuerySetPermissions(TestAccountMixin):
         )
 
     def test_use_permission_includes_the_platform_secrets(self):
-        """With_use_permission_for() keeps the platform's Secrets for the plugins whose endpoint Smarter fixes."""
+        """``with_use_permission_for()`` includes the platform's Secrets, for plugins with a fixed endpoint."""
         # the manager's filter() is typed as the generic queryset, though it returns a SecretQuerySet.
         queryset = Secret.objects.filter(pk__in=self.ids)
         assert isinstance(queryset, SecretQuerySet)

@@ -88,8 +88,10 @@ are listed in full under `The Modules in the Source Code`_.
      - **Conversations and multi-step prompts.** The API is stateless, so the conversation is
        the message list. Storing history; counting tokens with ``tiktoken`` and trimming to a
        budget; summarizing old turns; a prompt that takes two or more LLM requests; and
-       orchestrating several LLM calls: sequential hand-offs, routing by intent, and a
-       supervisor with workers.
+       orchestrating several LLM calls: sequential hand-offs, routing by intent, and a supervisor
+       with workers. The opposite design, for a quiz or an order: a state machine in code that
+       chooses each step, as Smarter's :doc:`Interview </smarter-resources/smarter-interview>` does,
+       and calls the LLM only to grade or to fill in a step.
      - Store the course app's conversations in a Django model, send the history with each
        prompt, and trim it to a token budget. Add a two-step prompt that drafts a reply and then
        checks it.
@@ -97,9 +99,13 @@ are listed in full under `The Modules in the Source Code`_.
      - **Tool calls.** Tool definitions in JSON Schema; ``tool_choice``; the tool call loop:
        the LLM asks, the application runs the function, appends a ``tool`` message for each
        call, and asks again; parallel tool calls; pairing each ``tool`` message with its call;
-       and treating tool arguments as untrusted input. :doc:`ADR 008 </adr/008-function-calling>`.
+       and treating tool arguments as untrusted input. Tools that change state: an order's cart, in
+       which the LLM asks for a line, and code checks it, prices it and answers with every problem
+       at once. :doc:`ADR 008 </adr/008-function-calling>`, :doc:`ADR 039
+       </adr/039-catalogs-and-orders>`.
      - Turn the Module 2 function into a tool, run the loop in the course app's handler, and log
-       each call and its result.
+       each call and its result. Then add a tool that puts an item from a short price list in a
+       cart, and prove with a test that no argument the LLM sends can change a price.
    * - 11
      - **Mutating the system prompt.** The system prompt as configuration; adding instructions,
        context and rules for one request; changing the copy that is sent rather than the history

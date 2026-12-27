@@ -1,9 +1,31 @@
 """
-Render an app's architecture as ``docs/ARCHITECTURE.svg``, a tree of cards with one card for each resource.
+The architecture diagram: how Smarter draws an app as an image in the app's repository.
 
-The image is derived entirely from the app's manifests. It therefore changes only when they do, and can be published
-wherever they can: it omits resource owners, the addresses that the platform assigns, and deployment status. It draws
-its own background, because GitHub displays it in both light and dark themes.
+A README is easier to understand with a picture of the app. Smarter draws ``docs/ARCHITECTURE.svg``, an image that shows
+one card for each resource, with a line from each resource to the resources that it uses. A user, a colleague, or a
+visitor on GitHub sees at a glance what the app is built from.
+
+**How it works**
+
+When a manifest or the app's name changes, Smarter sends the ``app_manifests_changed`` signal, and the signal's receiver
+calls :func:`save_architecture`:
+
+1. :func:`plan_of_project` loads the app's manifests from the database, as an
+   :class:`~smarter.apps.frontoffice.appbuilder.architecture.plan.AppPlan`, which builds the tree of resources.
+2. :func:`draw` converts the tree to SVG. :func:`rows_of` arranges the resources from top to bottom, and :func:`card`
+   draws each one.
+3. :func:`save_architecture` saves the image as a file of the project, if the image has changed.
+
+The receiver runs in the same database transaction as the change, so the image always matches the manifests.
+
+**What the image omits**
+
+The image can be published wherever the manifests can. It contains only what the manifests say, and omits the owners of
+the resources, the addresses that the platform assigns, and whether the app is deployed. The same manifests always
+produce the same image, so git reports a change to the image only when the app has changed.
+
+An image has at most :data:`MAXIMUM_ROWS` cards. A note below the cards gives the number of resources that were left
+out. The image has a background of its own, so that it is legible in GitHub's light and dark themes.
 """
 
 from dataclasses import dataclass
@@ -91,7 +113,12 @@ The class names are short to minimize the size of the file.
 
 @dataclass(frozen=True)
 class Row:
-    """A card in the image."""
+    """
+    One card of the image, and its position in the tree.
+
+    :func:`rows_of` creates a :class:`Row` for each node of the tree. ``depth`` determines how far the card is indented,
+    and ``parent`` identifies the card to which :func:`card` draws the connecting line.
+    """
 
     node: PlanNode
     depth: int

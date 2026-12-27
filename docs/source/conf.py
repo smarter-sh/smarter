@@ -67,6 +67,7 @@ import sphinx_sitemap
 # and return "Unknown" instead of raising an exception when it encounters
 # an issue.
 ###############################################################################
+from django.db.models import Model
 from pygments.lexer import inherit
 
 # typeshed's Pygments stubs declare only JsxLexer in pygments.lexers.jsx; TsxLexer is there at runtime.
@@ -74,7 +75,9 @@ from pygments.lexers.jsx import TsxLexer  # pyright: ignore[reportAttributeAcces
 from pygments.token import Keyword, Operator, Punctuation, Text, Whitespace
 from sphinx.addnodes import pending_xref
 from sphinx.domains.python import PythonDomain
+from sphinx.errors import SphinxParallelError
 from sphinx.util import logging as sphinx_logging
+from sphinx.util.parallel import ParallelTasks
 from sphinxcontrib_django import docstrings as django_docstrings
 from sphinxcontrib_django.docstrings import classes, field_utils
 
@@ -105,24 +108,51 @@ field_utils.get_field_type = safe_get_field_type
 classes.get_field_type = safe_get_field_type
 
 # Sphinx 9.2 documents a module-level TypeVar or NewType that has a docstring (e.g. ModelT in
-# smarter.apps.core.manifest.broker.abstract_broker_class) as a class, and sphinxcontrib_django then
+# smarter.apps.core.manifest.broker.abstract_broker_class.types) as a class, and sphinxcontrib_django then
 # calls issubclass() on it, which raises TypeError and stops the build. Let it improve only the
 # docstrings of real classes. Its handler looks the function up in its own package's namespace.
 _original_improve_class_docstring = classes.improve_class_docstring
 
 
 def safe_improve_class_docstring(app, cls, lines):
-    """Improve a class's docstring as sphinxcontrib_django does, skipping objects that aren't classes.
+    """
+    Improve a class's docstring as sphinxcontrib_django does, skipping what it can't handle.
+
+    It can't handle an object that isn't a class, or Django's own ``Model``, which has no ``_meta``.
 
     :param app: The Sphinx application.
     :param cls: The object that autodoc documents as a class, perhaps a TypeVar or NewType.
     :param lines: The docstring's lines, which sphinxcontrib_django changes in place.
     """
-    if isinstance(cls, type):
-        _original_improve_class_docstring(app, cls, lines)
+    if not isinstance(cls, type) or cls is Model:
+        return
+    _original_improve_class_docstring(app, cls, lines)
 
 
 django_docstrings.improve_class_docstring = safe_improve_class_docstring
+
+# Sphinx reads and writes pages in parallel worker processes. While it is still starting them,
+# ParallelTasks.add_task() swallows the error of a worker that fails, and terminates the others. The
+# build continues without their pages, warns thousands of times that these don't exist, and never shows
+# the error. Stop the build with the error instead.
+_original_join_one = ParallelTasks._join_one
+
+
+def join_one_or_stop(self):
+    """
+    Collect one worker's result as Sphinx does, and stop the build if the worker failed.
+
+    :returns: True if a worker had finished.
+    :raises SystemExit: If a worker failed. ``add_task()`` catches only ``Exception``, so it can't swallow this.
+    """
+    try:
+        return _original_join_one(self)
+    except SphinxParallelError as e:
+        self.terminate()
+        raise SystemExit(f"A Sphinx worker failed: {e}\n{e.traceback}") from e
+
+
+ParallelTasks._join_one = join_one_or_stop
 
 project = "Smarter Documentation"
 

@@ -1,41 +1,28 @@
 """
-Account Models and Utilities
-=============================
+The Account model, and helpers that check and unwrap a request's user.
 
-This module defines the core organization unit for the Smarter platform.
-This module provides the model and utility functions for managing accounts in the Smarter platform.
-It provides the :class:`Account` model. An account can generically represent any organizational
-unit: a company, a course, a team, a department, etc. In the Smarter platform, accounts are used
-to group users and resources for RBAC, billing and reporting purposes. This module
-also includes helper functions for user resolution and authentication checks.
+Everything in Smarter belongs to an account. An account is a generic container for a set of users: a company, a
+functional area within a company, a class section, or any other organizational unit. Users are associated with it
+through their :class:`~smarter.apps.core.account.models.UserProfile`, and permissions, billing and reports are
+organized by account.
 
-Classes & Functions
--------------------
+**What it provides**
 
-- :class:`Account`: Represents a Smarter account, storing company and billing information.
-- :func:`is_authenticated_user`: Checks if an object is an authenticated Django user.
-- :func:`get_resolved_user`: Resolves a user-like object to a concrete Django user instance.
-- :data:`ResolvedUserType`: Type alias for resolved user objects.
+- :class:`Account`, with its account number, its details, and its place in the account tree (ADR-036).
+- :func:`get_resolved_user`, which returns the real user behind a request's lazy ``request.user``, and
+  :func:`is_authenticated_user`, which tells whether a user has signed in.
+- :data:`ResolvedUserType`, the type annotation of the user that ``get_resolved_user()`` returns.
+- :func:`welcome_email_context`, the values that the templates of the platform's emails to users share.
 
-Key Features
-------------
+**How it works**
 
-- Enforces unique, validated account numbers.
-- Supports caching for efficient account retrieval.
-- Provides utilities for working with Django user objects, including lazy and mock users.
-- Integrates with Smarter's logging, configuration, and validation systems.
+Creating an account needs only a name and a company name::
 
-Example
--------
+    account = Account.objects.create(name="acme_corp", company_name="Acme Corp")
+    account.account_number  # e.g. "1234-5678-9012"
 
-.. code-block:: python
-
-    from smarter.apps.core.account.models import Account, get_resolved_user
-
-    account = Account.objects.create(company_name="Acme Corp")
-    resolved_user = get_resolved_user(request.user)
-    if resolved_user and resolved_user.is_authenticated:
-        print(account.account_number)
+:meth:`Account.save` replaces the placeholder account number with a random one, and checks the account's place in the
+tree. :meth:`Account.get_cached_object` then finds the account by its number without a query.
 """
 
 import os
@@ -68,9 +55,9 @@ ResolvedUserType = Optional[Union[User, AbstractUser, AnonymousUser]]
 # pylint: disable=W0613
 def should_log_verbose(level) -> bool:
     """
-    Whether to log verbosely, per ``smarter_settings.verbose_logging``.
+    Return whether the verbose logger logs, which ``smarter_settings.verbose_logging`` decides.
 
-    :param level: The log level. Unused.
+    :param level: The level of the log message. It is ignored.
     :returns: True if verbose logging is on.
     """
     return smarter_settings.verbose_logging
@@ -88,16 +75,18 @@ def welcome_email_context(
     first_name: str, password_emailed: Optional[bool] = None, api_key_emailed: bool = False
 ) -> SmarterDictType:
     """
-    Return the context for the welcome email template.
+    Return the values that the welcome email's template reads.
 
-    templates/account/email/welcome.html
+    They are the platform's branding, the recipient's first name, the platform's address, and which other emails the
+    recipient should expect. The Slack invitation, data export and API key emails use them too. The welcome email's
+    template is ``account/email/welcome.html``.
 
-    :param first_name: The recipient's first name, or an empty string.
+    :param first_name: The recipient's first name, or an empty string. It is capitalized.
     :param password_emailed: Whether the recipient is emailed their password separately, which the email then says.
         Defaults to the ``enable_new_user_password_email`` switch.
     :param api_key_emailed: Whether the recipient is a student who is emailed an API key separately, which the email
         then says.
-    :returns: The context.
+    :returns: The template's context.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.platform.context_processors import branding
@@ -116,14 +105,13 @@ def welcome_email_context(
 
 def is_authenticated_user(user: object) -> bool:
     """
-    Check if the given user-like object is an authenticated Django user.
+    Return whether a user has signed in.
 
-    This function attempts to determine if the provided object represents an authenticated user by checking for
-    the `is_authenticated` attribute, which is standard for Django's User and AnonymousUser models. It also
-    handles edge cases such as lazy objects and test mocks.
+    It reads the object's ``is_authenticated`` attribute, so it accepts a User, an AnonymousUser and the lazy
+    ``request.user``. An object without the attribute, such as None, has not signed in.
 
-    :param user: The user-like object to check.
-    :returns: True if the object is an authenticated user, False otherwise.
+    :param user: The user to check.
+    :returns: True if the user has signed in.
     """
     verbose_logger.debug(
         "called for user type: %s",
@@ -138,35 +126,21 @@ def get_resolved_user(
     user: Union[User, AbstractUser, AnonymousUser, SimpleLazyObject, "_AnyUser"],
 ) -> ResolvedUserType:
     """
-    Resolve and return a Django user object from a user-like instance.
+    Return the user object behind a request's user.
 
-    This function maps various Django user subclasses and proxy types (such as `SimpleLazyObject`)
-    to a concrete `User`, `AbstractUser`, or `AnonymousUser` instance. It is useful for ensuring
-    type safety and correct type annotations when working with user objects in Django.
+    ``request.user`` is a ``SimpleLazyObject``, which loads the user when it is first read. Code that needs a real User,
+    for a type annotation or a query, calls this function to unwrap it. Any other user is returned unchanged.
 
-    :param user: Union[User, AbstractUser, AnonymousUser, SimpleLazyObject, _AnyUser]
-        The user-like object to resolve.
+    **Example**::
 
-    :returns: Optional[Union[User, AbstractUser, AnonymousUser]]
-        The resolved user object, or None if input is None.
-
-    :raises SmarterConfigurationError: If the input user type is unexpected.
-
-    .. note::
-
-            Handles edge cases such as lazy objects and test mocks.
-
-    **Example usage**::
-
-        from smarter.apps.core.account.models import get_resolved_user
         resolved_user = get_resolved_user(request.user)
         if resolved_user and resolved_user.is_authenticated:
-            # Safe to access user fields
+            print(resolved_user.pk)
 
-    .. seealso::
-
-            :class:`django.contrib.auth.models.User`
-            :class:`django.utils.functional.SimpleLazyObject`
+    :param user: The user: a User, an AnonymousUser, a ``SimpleLazyObject``, a test's ``Mock`` or ``MagicMock``, or
+        None.
+    :returns: The user, or None if there is none.
+    :raises SmarterConfigurationError: If ``user`` is an object of any other type.
     """
     verbose_logger.debug("called for user type: %s", type(user))
     if user is None:
@@ -210,44 +184,63 @@ def get_resolved_user(
 
 class Account(MetaDataModel):
     """
-    Model representing a Smarter account.
+    A generic container for a set of users who belong together, whatever that group is in the real world.
 
-    The `Account` model stores company and billing information, and is the central entity for resource ownership,
-    billing, and user management in the Smarter platform.
+    Smarter attaches no meaning of its own to an account. Whoever sets up the platform decides what each account
+    stands for. In practice, an account might be:
 
-    :param account_number: String. Unique account identifier in the format '9999-9999-9999'.
-    :param is_default_account: Boolean. Indicates if this is the default account.
-    :param company_name: String. Name of the company.
-    :param phone_number: String. Company phone number.
-    :param address1: String. Primary address line.
-    :param address2: String. Secondary address line.
-    :param city: String. City.
-    :param state: String. State or region.
-    :param postal_code: String. Postal code.
-    :param country: String. Country (default: 'USA').
-    :param language: String. Language code (default: 'EN').
-    :param timezone: String. Timezone.
-    :param currency: String. Currency code (default: 'USD').
-    :param is_active: Boolean. If False, account is disabled for billing and resource management.
-    :param parent: Account. The account above this one in its organization. Null means directly under the
-        Smarter account, the root of the tree. See :mod:`smarter.apps.core.account.hierarchy.sharing`.
-    :param share_scope: Account. This account or one of its ancestors, whose whole subtree may read this
-        account's resources. Null means that the account shares nothing. The Smarter account always shares
-        with itself, the root, so every account may read its resources.
-    :param use_shared_resources: bool. Whether this account, and every account under it, may use what accounts
-        outside its own subtree share. The Smarter account's resources are always shared.
-    :param has_students: bool. Whether the account is a course's, whose users are students. ``manage.py create_user``
-        emails each of them an API key, and none of them has more than one active key.
+    - a company, or any other organization, with all of its employees;
+    - a functional area within a company, such as Human Resources, Finance or IT;
+    - a class section, e.g. the students and the instructor of Biology 101, Section 2;
+    - any other organizational unit: a project team, a research lab, a branch office or a client of a consultancy.
 
-    **Example usage**::
+    The fields that are named for a company, such as ``company_name``, hold the name of whatever the account stands
+    for: "Acme Corp", "Acme Human Resources" or "Biology 101, Section 2".
 
-        from smarter.apps.core.account.models import Account
-        account = Account.objects.create(company_name="Acme Corp")
-        print(account.account_number)
+    **Users belong to an account through a UserProfile**
 
-    .. seealso::
+    An account does not hold its users directly. Each :class:`~smarter.apps.core.account.models.UserProfile`
+    associates one Django ``User`` with one account, so a user who belongs to several groups has a UserProfile in
+    each. For example, an instructor who teaches two class sections is one User, with one UserProfile in each
+    section's account.
 
-            Related models: :class:`UserProfile`, :class:`AccountContact`, :class:`Charge`
+    The resources that users create, such as LLMClients, Plugins and Secrets, belong to a UserProfile, and not to the
+    User or to the account. An account's resources are therefore those of its UserProfiles, and what the instructor
+    creates for one section stays separate from the other. Permissions, budgets and usage reports are organized by
+    account for the same reason.
+
+    An operator creates accounts with ``manage.py create_account`` or the Django admin, and an administrator creates
+    them on the web console's Add New Account page.
+
+    **Identity**
+
+    - ``account_number``: twelve digits, e.g. ``1234-5678-9012``. :meth:`save` generates it, and it never changes.
+    - ``company_name``, ``phone_number`` and the address fields: contact details. Logs leave them out or mask them.
+    - ``country``, ``language``, ``timezone`` and ``currency``: ISO 3166, BCP 47, IANA and ISO 4217 codes.
+    - ``is_default_account``: marks the account that a new user joins when nothing else chooses one. Only one account
+      may have it.
+    - ``is_active``: when it is False, the account's Providers refuse prompts.
+    - ``has_students``: marks a course, whose users are students. ``manage.py create_user`` emails each student an API
+      key, and a student never has more than one active key.
+
+    **The account tree** (ADR-036)
+
+    - ``parent``: the account above this one, e.g. a university above its departments. Null means directly under the
+      Smarter account, which is the root of the tree. An account that has children can't be deleted.
+    - ``share_scope``: this account, or one of its ancestors. Every account under it may read this account's shared
+      resources. Null means that the account shares nothing. The Smarter account always shares with every account.
+    - ``use_shared_resources``: when it is False, this account and every account under it can't use what accounts
+      outside this part of the tree share. The Smarter account's resources stay available.
+
+    See :mod:`smarter.apps.core.account.hierarchy.sharing` for how the tree decides what an account may read.
+
+    **Example**::
+
+        university = Account.objects.create(name="example_university", company_name="Example University")
+        course = Account.objects.create(name="biology_101", company_name="Biology 101", parent=university)
+
+    Save accounts with :meth:`save`, not with a queryset's ``update()``, which skips the checks and leaves old copies in
+    the cache. Read one with :meth:`get_cached_object`.
     """
 
     account_number_format = RegexValidator(
@@ -311,22 +304,11 @@ class Account(MetaDataModel):
     @classmethod
     def randomized_account_number(cls):
         """
-        Generate a random account number in the format ####-####-####.
+        Return a random account number that no account has, e.g. ``1234-5678-9012``.
 
-        This method ensures uniqueness by checking for collisions with existing account numbers.
+        It is three groups of four digits. The method draws again as long as the number is taken.
 
-        :returns: str
-            A unique account number string.
-
-        .. note::
-
-            The generated account number is zero-padded and segmented for readability.
-
-        **Example usage**::
-
-            from smarter.apps.core.account.models import Account
-            account_number = Account.randomized_account_number()
-            print(account_number)  # e.g., '1234-5678-9012'
+        :returns: The account number.
         """
         ACCOUNT_NUMBER_SEGMENTS = 3
         ACCOUNT_NUMBER_SEGMENT_LENGTH = 4
@@ -347,20 +329,22 @@ class Account(MetaDataModel):
 
     def save(self, *args, **kwargs):
         """
-        Save the Account instance, ensuring a valid and unique account number.
+        Save the account, after checking its account number and its place in the account tree.
 
-        If the account number is set to the default value, this method generates a new unique account number.
-        It also validates the account number format before saving.
+        A new account's placeholder number, ``9999-9999-9999``, is replaced with a random one.
 
-        :param args: Positional arguments passed to the parent save method.
-        :param kwargs: Keyword arguments passed to the parent save method.
+        **Side effects**
 
-        :raises SmarterValueError: If the account number is invalid.
+        - The cached copies of the account are replaced.
+        - The root of the tree is made to share with every account, if it shares with none.
+        - Every account's cached list of readable accounts is cleared, if the tree or its sharing changed.
+        - A warning is logged when no account is the default one.
 
-        **Example usage**::
-
-            account = Account(company_name="Acme Corp")
-            account.save()  # Ensures account_number is unique and valid
+        :param args: Passed to Django's ``save()``.
+        :param kwargs: Passed to Django's ``save()``.
+        :raises SmarterValueError: If the account number is invalid, or was changed; or if ``parent``, ``share_scope``
+            or ``use_shared_resources`` is invalid (see :meth:`validate_hierarchy`).
+        :raises SmarterConfigurationError: If more than one account is already marked as the default one.
         """
         orig = None
         if self.pk is not None:
@@ -412,11 +396,14 @@ class Account(MetaDataModel):
 
     def delete(self, *args, **kwargs):
         """
-        Delete the account, and forget every account's readable accounts if it shared its resources.
+        Delete the account, and everything that belongs to it.
 
-        An account that has children can't be deleted (``on_delete=PROTECT``): move or delete them first.
+        If the account shared its resources, every account's cached list of readable accounts is cleared.
 
-        :returns: Django's ``(count, per-model counts)``.
+        :param args: Passed to Django's ``delete()``.
+        :param kwargs: Passed to Django's ``delete()``.
+        :returns: Django's ``(count, counts by model)``.
+        :raises ~django.db.models.ProtectedError: If the account has children. Move or delete them first.
         """
         shared = self.share_scope_id is not None  # type: ignore[attr-defined]
         retval = super().delete(*args, **kwargs)
@@ -427,7 +414,7 @@ class Account(MetaDataModel):
     @property
     def is_root(self) -> bool:
         """
-        Whether this is the Smarter account, the root of the account tree.
+        Return whether this is the Smarter account, which is the root of the account tree.
 
         :returns: True for the Smarter account.
         """
@@ -435,11 +422,13 @@ class Account(MetaDataModel):
 
     def hierarchy_changed(self, orig: Optional["Account"]) -> bool:
         """
-        Whether a save changes the account tree, or who may read this account's resources.
+        Return whether a save changes the account tree, or who may read this account's resources.
+
+        A new account changes them only if it has a ``parent`` or a ``share_scope``. Its ``use_shared_resources``
+        changes nothing, because no list of readable accounts exists for it yet.
 
         :param orig: The account as it was in the database before the save, or None for a new account.
-        :returns: True if ``parent``, ``share_scope`` or ``use_shared_resources`` changed, or a new account has either
-            of the first two. Nobody has read anything through a new account yet, so its own setting changes nothing.
+        :returns: True if ``parent``, ``share_scope`` or ``use_shared_resources`` changed.
         """
         if orig is None:
             has_parent = self.parent_id is not None  # type: ignore[attr-defined]
@@ -451,7 +440,7 @@ class Account(MetaDataModel):
         return parent_changed or share_scope_changed or use_changed
 
     def invalidate_hierarchy(self) -> None:
-        """Forget every account's readable accounts, after a change to the tree or to sharing."""
+        """Clear every account's cached list of readable accounts, after a change to the tree or to sharing."""
         # pylint: disable=C0415
         from smarter.apps.core.account.hierarchy.sharing import (
             invalidate_readable_account_ids,
@@ -462,9 +451,12 @@ class Account(MetaDataModel):
 
     def validate_root(self) -> None:
         """
-        Check that the root, the Smarter account, has no parent, and uses shared resources: every account is under it.
+        Check that the Smarter account has no parent, and uses shared resources.
 
-        :raises SmarterValueError: if it doesn't.
+        Every account is under the Smarter account, so neither setting would mean anything for it. The method does
+        nothing for any other account.
+
+        :raises SmarterValueError: If the Smarter account has a parent, or refuses shared resources.
         """
         if not self.is_root:
             return
@@ -477,11 +469,11 @@ class Account(MetaDataModel):
         """
         Check ``parent``, ``share_scope`` and ``use_shared_resources`` before a save.
 
-        - The root has no parent, and uses shared resources (:meth:`validate_root`).
-        - An account can't be its own ancestor.
+        - The Smarter account passes :meth:`validate_root`.
+        - An account isn't its own ancestor.
         - ``share_scope`` is this account or one of its ancestors.
 
-        :raises SmarterValueError: if one is invalid.
+        :raises SmarterValueError: If one of them is invalid.
         """
         # pylint: disable=C0415
         from smarter.apps.core.account.hierarchy.sharing import ancestor_ids
@@ -519,11 +511,12 @@ class Account(MetaDataModel):
     @classmethod
     def get_by_account_number(cls, account_number):
         """
-        Retrieve an Account instance by its account number.
+        Return the account that has an account number, or None.
 
-        :param account_number: String. The account number to search for.
-        :returns: Optional[Account]
-            The Account instance if found, otherwise None.
+        It always queries the database.
+
+        :param account_number: The account number, e.g. ``1234-5678-9012``.
+        :returns: The account, or None if there is none.
         """
         try:
             return cls.objects.get(account_number=account_number)
@@ -542,34 +535,25 @@ class Account(MetaDataModel):
         **kwargs,
     ) -> "Account":
         """
-        Retrieve an Account instance by account number with caching.
+        Return an account from the cache, or from the database if it isn't cached.
 
-        This method uses caching to optimize retrieval of Account instances by their account number.
-        It checks the cache first and falls back to a database query if the cache is missed.
+        Give one argument to look it up by. If there are several, the first of ``account_number``, ``company_name``,
+        ``name`` and ``pk`` is used.
 
-        :param invalidate: If True, invalidate the cache for this query.
-        :type invalidate: bool, optional
-        :param pk: Optional primary key to search for (ignored if account_number is provided).
-        :type pk: int, optional
-        :param name: Optional name to search for (ignored if account_number is provided).
-        :type name: str, optional
-        :param account_number: String. The account number to search for.
-        :type account_number: str, optional
-        :param company_name: String. The company name to search for (used if account_number is not provided).
-        :type company_name: str, optional
-
-        :returns: Optional[Account]
-            The Account instance if found, otherwise None.
-
-        .. note::
-
-            Caching can significantly improve performance for frequently accessed accounts.
-
-        **Example usage**::
+        **Example**::
 
             account = Account.get_cached_object(account_number="1234-5678-9012")
-            if account:
-                print(account.company_name)
+
+        :param args: Passed to the base class's method.
+        :param invalidate: Whether to clear the cached copy first, so that the account is read from the database.
+        :param pk: The account's primary key.
+        :param name: The account's name, e.g. ``acme_corp``.
+        :param account_number: The account number.
+        :param company_name: The company name, which must match exactly.
+        :param kwargs: Passed to the base class's method.
+        :returns: The account. It is never None.
+        :raises Account.DoesNotExist: If no account matches.
+        :raises Account.MultipleObjectsReturned: If several accounts have the name or the company name.
         """
         logger.debug(
             "called with pk=%s, name=%s, account_number=%s, company_name=%s, invalidate=%s",
@@ -624,13 +608,12 @@ class Account(MetaDataModel):
 
     def masked_company_name(self) -> str:
         """
-        The company name, masked for logs, e.g. ``****Corp``: all but its last four characters.
+        Return the company name with all but its last four characters masked, for logs, e.g. ``****Corp``.
 
-        A company name is often a person's name, so it is masked with
-        :meth:`~smarter.common.mixins.helper_mixin.SmarterHelperMixin.mask_string`, as
-        :meth:`UserProfile.__str__ <smarter.apps.core.account.models.UserProfile.__str__>` masks it.
+        A company name is often a person's name, so it isn't logged as it is.
+        :meth:`UserProfile.__str__ <smarter.apps.core.account.models.UserProfile.__str__>` masks it in the same way.
 
-        :returns: The masked company name, or an empty string when there is none.
+        :returns: The masked company name, or an empty string if there is none.
         """
         company_name = self.company_name or ""
         return self.mask_string(company_name)

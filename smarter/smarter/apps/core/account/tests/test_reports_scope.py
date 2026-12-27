@@ -7,14 +7,19 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 
 def profile(is_superuser: bool) -> MagicMock:
-    """A user profile whose user is, or isn't, a superuser."""
+    """Return a mock of a user profile whose user is, or isn't, a superuser."""
     retval = MagicMock()
     retval.user.is_superuser = is_superuser
     return retval
 
 
 class TestUsageScope(SmarterTestBase):
-    """A superuser sees everyone's, an account administrator their account's, and anyone else their own."""
+    """
+    Test whose usage a report shows: everyone's, an account's, or the user's own.
+
+    A superuser sees everyone's, an account administrator that of their account, and any other user their own. The
+    profiles are mocks, and ``user_administers_account()`` is patched, so nothing is read from the database.
+    """
 
     def test_superuser(self):
         with patch("smarter.apps.core.account.reports.scope.user_administers_account", return_value=False):

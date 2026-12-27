@@ -1,4 +1,4 @@
-"""Test the dev preview views of the welcome and Slack invitation emails, in each language."""
+"""Test the previews of the welcome and Slack invitation emails, in each language."""
 
 from django.test import RequestFactory
 from django.utils import translation
@@ -14,7 +14,12 @@ from .mixins import TestAccountMixin
 
 
 class TestEmailWelcomeView(TestAccountMixin):
-    """Test that the preview renders in the request's language, or in its language parameter."""
+    """
+    Test the language of the welcome email's preview.
+
+    It is that of the request, or of the ``language`` parameter if there is one. The preview is a development aid and
+    sends no email. :meth:`get` calls the view as the admin user.
+    """
 
     def get(self, query: str = "", language: str = "en"):
         request = RequestFactory().get(f"/dashboard/account/email/welcome/jane/{query}")
@@ -41,7 +46,12 @@ class TestEmailWelcomeView(TestAccountMixin):
 
 
 class TestEmailSlackInvitationView(TestAccountMixin):
-    """Test the Slack invitation email's preview."""
+    """
+    Test the language of the Slack invitation email's preview.
+
+    The ``language`` parameter chooses it, and an unknown language is a 400. The preview is a development aid and sends
+    no email. :meth:`get` calls the view as the admin user.
+    """
 
     def get(self, query: str = "", language: str = "en"):
         request = RequestFactory().get(f"/account/email/slack-invitation/jane/{query}")

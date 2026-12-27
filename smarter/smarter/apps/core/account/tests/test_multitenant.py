@@ -1,7 +1,7 @@
 """
-Test :mod:`smarter.apps.core.account.auth.multitenant`.
+Test the check of a user's subscription at sign-in, :mod:`smarter.apps.core.account.auth.multitenant`.
 
-The subscription status api is never called: requests.get is mocked.
+The subscription status API is never called, because ``requests.get`` is patched.
 """
 
 from http import HTTPStatus
@@ -35,7 +35,7 @@ MODULE = "smarter.apps.core.account.auth.multitenant"
 
 
 def verify(username: str, email=None) -> bool:
-    """Call verify_payment_status() with the subscription status api's answer for the user uncached."""
+    """Clear the cached answer for the user, and return verify_payment_status()."""
     subscription_status_code.invalidate(username, email)  # type: ignore[attr-defined]
     return verify_payment_status(username, email)
 
@@ -55,7 +55,14 @@ def logged_text(logger: MagicMock) -> str:
 
 
 class TestVerifyPaymentStatus(TestAccountMixin):
-    """Test verify_payment_status(): superusers pass, and errors of the status api fail open."""
+    """
+    Test verify_payment_status(), which decides whether a user's subscription is active.
+
+    A superuser passes without a request, and so does everyone while multitenant authentication is off. If the status
+    API fails, the user is allowed to sign in, and the failure isn't cached. An answer is cached by username and email
+    address, and the log never names the user. :meth:`setUp` turns the switch on, and :func:`verify` calls the function
+    without the cached answer.
+    """
 
     def setUp(self):
         super().setUp()
@@ -64,7 +71,7 @@ class TestVerifyPaymentStatus(TestAccountMixin):
         self.addCleanup(patcher.stop)
 
     def test_superuser(self):
-        """A superuser passes without a call, and the log doesn't name them."""
+        """A superuser passes without a request, and isn't named in the log."""
         with patch(f"{MODULE}.requests.get") as get, patch(f"{MODULE}.logger") as logger:
             self.assertTrue(verify(self.admin_user.username))
         get.assert_not_called()
@@ -72,7 +79,7 @@ class TestVerifyPaymentStatus(TestAccountMixin):
         self.assertNotIn(self.admin_user.username, logged_text(logger))
 
     def test_switch_off(self):
-        """With multitenant authentication off, everyone passes without a call, and the log doesn't name them."""
+        """While multitenant authentication is off, everyone passes without a request, and isn't named in the log."""
         with (
             patch(f"{MODULE}.switch_is_active", return_value=False),
             patch(f"{MODULE}.requests.get") as get,
@@ -93,7 +100,7 @@ class TestVerifyPaymentStatus(TestAccountMixin):
             self.assertEqual(get.call_args.kwargs["headers"]["X-Client-Username"], self.non_admin_user.username)
 
     def test_the_email_is_sent_and_is_part_of_the_cache_key(self):
-        """The same username with another email address is asked about separately."""
+        """The same username with another email address is a separate request."""
         username = self.non_admin_user.username
         email = "someone@example.com"
         subscription_status_code.invalidate(username, email)  # type: ignore[attr-defined]
@@ -113,7 +120,7 @@ class TestVerifyPaymentStatus(TestAccountMixin):
             self.assertTrue(verify(self.non_admin_user.username))
 
     def test_a_failure_is_not_cached(self):
-        """After a failure, the next sign-in asks the status api again."""
+        """After a failure, the next sign-in requests the status again."""
         username = self.non_admin_user.username
         subscription_status_code.invalidate(username)  # type: ignore[attr-defined]
         with patch(f"{MODULE}.requests.get", side_effect=Timeout()):
@@ -125,7 +132,7 @@ class TestVerifyPaymentStatus(TestAccountMixin):
         subscription_status_code.invalidate(username)  # type: ignore[attr-defined]
 
     def test_the_switch_is_never_cached(self):
-        """Turning multitenant authentication off applies at once, whatever the status api answered before."""
+        """Turning multitenant authentication off applies to the next sign-in, whatever the status API returned."""
         username = self.non_admin_user.username
         subscription_status_code.invalidate(username)  # type: ignore[attr-defined]
         with patch(f"{MODULE}.requests.get", return_value=MagicMock(status_code=HTTPStatus.PAYMENT_REQUIRED)):
@@ -141,7 +148,12 @@ class TestVerifyPaymentStatus(TestAccountMixin):
 
 
 class TestSubscriptionStatusHeaders(TestAccountMixin):
-    """Test the headers of the subscription status request: the platform key, and who the user is."""
+    """
+    Test the headers of the request to the subscription status API.
+
+    They hold the platform's key and the user's identity. A header without a value is left out. The settings are patched
+    to have a key or none.
+    """
 
     def test_with_a_platform_key(self):
         """The key goes in the Authorization header, with the Platform scheme."""
@@ -171,7 +183,13 @@ class TestSubscriptionStatusHeaders(TestAccountMixin):
 
 
 class TestMultitenantBackends(TestAccountMixin):
-    """Test that the backends return a user's details only while their subscription is active."""
+    """
+    Test that the sign-in backends refuse a user whose subscription isn't active.
+
+    The Google and GitHub backends return no user details, and the password backend redirects to the inactive account
+    page. GitHub sign-ins are allowed in a local environment. ``verify_payment_status()`` and each backend's parent
+    method are patched, and :meth:`backend` creates a backend with a request and an empty session.
+    """
 
     def backend(self, backend_class):
         strategy = MagicMock()
@@ -218,7 +236,7 @@ class TestMultitenantBackends(TestAccountMixin):
             self.assertEqual(backend.get_user_details({}), details)
 
     def test_model_backend(self):
-        """Test that a user whose subscription isn't active is redirected to the inactive account page."""
+        """The password backend returns an active user, and redirects an inactive one with an error message."""
         backend = DjangoModelBackendMultitenant()
         request = RequestFactory().post("/")
         with patch("django.contrib.auth.backends.ModelBackend.authenticate", return_value=self.non_admin_user):
@@ -238,7 +256,7 @@ class TestMultitenantBackends(TestAccountMixin):
             self.assertIsNone(backend.authenticate(request, username="u", password="p"))
 
     def test_model_backend_inactive_redirect(self):
-        """Test that a user whose subscription isn't active is redirected to the inactive account page."""
+        """The redirect's address is ``/account/inactive/``."""
         request = RequestFactory().post("/")
         with (
             patch("django.contrib.auth.backends.ModelBackend.authenticate", return_value=self.non_admin_user),

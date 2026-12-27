@@ -87,12 +87,49 @@ def deploy_custom_api(llmclient_id: int) -> Optional[str]:
   package: the user rejected one-liners as "too brief". Write several
   paragraphs: what the module does and why it exists, the rules it enforces,
   how its functions work together and with the package's other modules (with
-  cross-references), and a worked example where one helps. The submodules of
-  `smarter/smarter/apps/frontoffice/catalog/cart/` are the model.
-- **Class docstrings** say what the class represents, and its role. Larger
+  cross-references), and a worked example where one helps. The model is
+  `smarter/smarter/apps/frontoffice/appbuilder/assistant/references.py`, whose
+  docstring the user worked through line by line and approved. Its order:
+
+  1. **The summary names the module's role**, then what it does for the feature:
+     "Discovery and Technical Reference: how App Builder learns what it can
+     build an app with."
+  2. **The purpose, before any mechanics**: what the feature is trying to do, and
+     what it could not do without this module.
+  3. **What it provides**, as a list whose items start with a bold label. Each
+     item names the function or file that does it, so no reader has to ask "how
+     does it get this list?"
+  4. **How it works**: the steps in order, each tied to its function, then one
+     concrete scenario ("My clinic misses calls at night...") followed through
+     as real Python calls with their real results, or as the actual data.
+  5. **Limits, trust and formats** last.
+
+  Put each fact under the heading that it belongs to. Refer to things by name,
+  never by position ("the last three"). State the general rule, not the case at
+  hand: "read() returns long files in parts", not "this page is longer, so it
+  comes in parts", which makes the reader work out what "this" and "it" are.
+  Open every paragraph and list item with what is true, as `smarter-writing`
+  says: "App Builder's LLM chooses these steps", not "These steps are not
+  programmed anywhere". Use the active voice, and name who acts: "The system
+  prompt instructs App Builder to trust these files", not "App Builder is told
+  to trust these files". Assume that the LLM knows nothing about Smarter, and
+  explain why each step of an example works, so that no result looks like magic.
+  Repeat a noun rather than write "it", "this", "the files" or "the other two
+  tools" when more than one thing could be meant. Cut a sentence that only
+  restates another. Show a real example instead of
+  describing one, and run it. Put the explanation in the docstring, not in a
+  comment. Match the length to the module: a small one needs steps 1, 2 and 4.
+
+- **Class docstrings** say what the class represents, its role in the module's
+  work, when it is created, and which methods to start with. A data class says
+  what one instance stands for. Don't repeat the module's docstring. Larger
   classes use bold pseudo-headings such as `**Features:**`, `**Parameters:**`,
   and `**Methods:**` (see `SmarterCommand` in
   `smarter/smarter/lib/django/management/base.py`).
+- **The docstring of a Pydantic model that describes a tool's arguments is part of
+  the LLM's prompt.** Pydantic puts it in the JSON Schema that the LLM receives,
+  as in `appbuilder/assistant/tools.py`. Write it for the LLM, keep it short, and
+  don't change it as part of a documentation pass.
 - **Functions and methods** cover purpose, parameters, return value, exceptions,
   and side effects: database writes, Celery tasks queued, signals sent, cache
   invalidated, and AWS or Kubernetes calls.

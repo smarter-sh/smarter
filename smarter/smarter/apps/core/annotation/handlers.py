@@ -1,13 +1,22 @@
 """
-Annotation handlers: code that reacts when annotations with a given prefix change.
+Annotation handlers: the functions with which an integration reacts when its annotations change.
 
-A handler is the Smarter counterpart of a Kubernetes controller that watches an annotation. An
-integration owns a key prefix, e.g. ``acme.com``, and registers a handler for it. Whenever a
-manifest is applied, or a resource deleted, in a way that adds, changes or removes an annotation
-whose prefix is ``acme.com`` or one of its subdomains, the handler is called once per changed
-annotation, after the database transaction commits.
+An annotation connects a Smarter resource to a record in another system, such as a customer in a CRM system. When a user
+changes that connection, the other system usually has something to do. An integration registers a handler for the domain
+name with which its keys begin, e.g. ``acme.com``, and Smarter calls it for each change to an annotation of that domain
+or one of its subdomains. A handler is the counterpart of a Kubernetes controller that watches an annotation.
 
-**Example:**
+**What it provides**
+
+- :func:`annotation_handler`, the decorator that registers a function, and :class:`AnnotationEvent`, which the function
+  receives. An integration needs only these two.
+- :func:`register_annotation_handler` and :func:`unregister_annotation_handler`, for registering without a decorator.
+- :func:`dispatch_annotation_changes`, which :class:`~smarter.apps.core.annotation.models.AnnotationQuerySet` calls with
+  the changes to a resource.
+
+**How it works**
+
+For example, Acme writes a Django app that links LLMClients to the customers in its CRM system:
 
 .. code-block:: python
 
@@ -29,9 +38,18 @@ annotation, after the database transaction commits.
         if event.change.key == "acme.com/crm-account-id" and event.change.action != "removed":
             link_crm_account.delay(event.model_label, event.object_id, event.change.new_value)
 
-Handlers run in the request that applied the manifest. Hand slow work, such as calls to a legacy
-system, to a Celery task. An exception in a handler is logged, and doesn't affect the resource or
-the other handlers.
+A user then adds ``acme.com/crm-account-id: A-10042`` to an LLMClient's manifest, and applies it. Smarter saves the
+annotation, and once the transaction commits, calls ``crm_account()`` with the resource and the change. A change that is
+rolled back is never reported.
+
+**Rules**
+
+- A handler is called once for each changed annotation, after the ``annotations_changed`` signal is sent.
+- Handlers run in the request that changed the resource, so slow work, such as a call to another system, belongs in a
+  Celery task.
+- An exception in a handler is logged. It affects neither the resource nor the other handlers.
+- Only Smarter's own code can handle ``smarter.sh`` and its subdomains.
+- Changes that are made to the rows directly, for example in the Django admin, are not reported.
 """
 
 from collections.abc import Callable
@@ -58,7 +76,20 @@ logger = logging.getSmarterLogger(__name__)
 
 @dataclass(frozen=True)
 class AnnotationEvent:
-    """What an annotation handler is called with: one changed annotation of one resource."""
+    """
+    The news that one annotation of one resource changed, as an annotation handler receives it.
+
+    For example, a user applies a manifest that adds ``acme.com/crm-account-id: A-10042`` to an LLMClient. The handler
+    that is registered for ``acme.com`` receives an event that identifies the LLMClient, and says that the annotation
+    was added and what its value is. Applying a manifest that changes three annotations produces three events.
+
+    Smarter creates the events after the transaction commits, so the handler can rely on the change. ``change`` says
+    what happened to the annotation, and the other attributes identify the resource.
+
+    A resource's annotations are also removed when the resource is deleted. ``resource_deleted`` distinguishes that case
+    from a user who removed the annotation from a resource that still exists. The deleted resource can no longer be read
+    from the database, so pass ``model_label`` and ``object_id`` to a Celery task, not ``instance``.
+    """
 
     instance: models.Model
     """
@@ -85,7 +116,10 @@ class AnnotationEvent:
 
 
 AnnotationHandler = Callable[[AnnotationEvent], None]
-"""A function that is called with an :class:`AnnotationEvent`."""
+"""A function that receives an :class:`AnnotationEvent` for each changed annotation.
+
+Its return value is ignored.
+"""
 
 _handlers: dict[str, list[AnnotationHandler]] = {}
 """The registered handlers, by the prefix they were registered for."""
@@ -93,15 +127,15 @@ _handlers: dict[str, list[AnnotationHandler]] = {}
 
 def register_annotation_handler(prefix: str, handler: AnnotationHandler) -> AnnotationHandler:
     """
-    Call ``handler`` whenever an annotation whose key's prefix is ``prefix``, or a subdomain of it, changes.
+    Register a function to be called whenever an annotation of a domain, or one of its subdomains, changes.
 
-    The prefixes that belong to the Smarter Project, ``smarter.sh`` and its subdomains, may only
-    be handled by Smarter's own code.
+    ``smarter.sh`` and its subdomains belong to the Smarter Project, so only Smarter's own code can handle them.
+    Registering the same function for the same prefix again has no effect.
 
     :param prefix: A DNS domain that the integration owns, e.g. ``acme.com``.
-    :param handler: The function to call.
+    :param handler: The function to call, with an :class:`AnnotationEvent`.
+    :returns: The handler, so that the function can be used as a decorator.
     :raises SmarterAnnotationError: If the prefix isn't a DNS subdomain, or is reserved.
-    :returns: The handler, so that this can be used as a decorator.
     """
     if not DNS_SUBDOMAIN_PATTERN.match(prefix):
         raise SmarterAnnotationError(f"Annotation handler prefix {prefix!r} must be a lowercase DNS subdomain.")
@@ -166,14 +200,14 @@ def _send(
     instance: models.Model, object_id: Union[int, str], changes: list[AnnotationChange], resource_deleted: bool
 ) -> None:
     """
-    Send the signal, then call each handler with each of its changes.
+    Send the ``annotations_changed`` signal, and then call the matching handlers for each change.
 
-    A failing receiver or handler is logged, and doesn't stop the others.
+    An exception in a receiver or a handler is logged, and doesn't stop the others.
 
     :param instance: The resource.
     :param object_id: The resource's primary key.
-    :param changes: What changed.
-    :param resource_deleted: True when the resource was deleted.
+    :param changes: The changes to the resource's annotations.
+    :param resource_deleted: True if the resource was deleted.
     """
     # pylint: disable=W0212
     model_label = instance._meta.label  # pylint: disable=W0212
@@ -219,11 +253,15 @@ def dispatch_annotation_changes(
     instance: models.Model, changes: list[AnnotationChange], resource_deleted: bool = False
 ) -> None:
     """
-    Send ``changes`` to the ``annotations_changed`` signal and the matching handlers, once the transaction commits.
+    Report the changes to a resource's annotations, once the transaction commits.
+
+    They go to the receivers of the ``annotations_changed`` signal, and then to the matching handlers. Outside a
+    transaction, they are reported immediately. If there are no changes, or the resource has no primary key,
+    the function does nothing.
 
     :param instance: The resource.
-    :param changes: What changed.
-    :param resource_deleted: True when the resource was deleted.
+    :param changes: The changes to the resource's annotations.
+    :param resource_deleted: True if the resource was deleted.
     """
     if not changes:
         return

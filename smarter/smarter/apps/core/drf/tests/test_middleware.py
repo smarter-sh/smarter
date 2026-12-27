@@ -1,4 +1,4 @@
-"""Test SmarterTokenAuthenticationMiddleware."""
+"""Test which requests the API key middleware authenticates, :mod:`smarter.apps.core.drf.middleware`."""
 
 from datetime import timedelta
 from http import HTTPStatus
@@ -18,7 +18,16 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestSmarterTokenAuthenticationMiddleware(ApiV1TestBase):
-    """Test SmarterTokenAuthenticationMiddleware."""
+    """
+    Test which requests the middleware authenticates, ignores or refuses.
+
+    The middleware finds the user of an API key before a request reaches its view. It leaves other requests alone: a url
+    outside the API, and one without a token. A key that is limited to one resource is left to the view, which knows the
+    resource. A key that is expired or unknown is a 401, and one that is used outside its allowed networks a 403.
+
+    Some tests call the middleware with a request of their own. The others send a request with a real API key to a test
+    route of the API. ``test_middleware_enabled`` tests the middleware with its waffle switch on.
+    """
 
     def setUp(self):
         super().setUp()
@@ -65,7 +74,7 @@ class TestSmarterTokenAuthenticationMiddleware(ApiV1TestBase):
         self.assertEqual(status, HTTPStatus.UNAUTHORIZED)
 
     def test_scoped_key_passes_through_unauthenticated(self):
-        """A key scoped to one resource doesn't become the request's user: the view's own authentication refuses it."""
+        """A key that is limited to one resource doesn't sign its user in, so another view refuses the request."""
         self.token_record.resource_scope = "proxy-abcd"
         self.token_record.save()
         try:
@@ -77,7 +86,7 @@ class TestSmarterTokenAuthenticationMiddleware(ApiV1TestBase):
             self.token_record.save()
 
     def test_key_outside_its_networks_is_forbidden(self):
-        """A valid key used from outside its allowed networks is refused with a journaled 403; from inside, it works."""
+        """A key is a 403 outside its allowed networks, and works inside them."""
         self.token_record.allowed_networks = ["8.8.4.0/24"]
         self.token_record.save()
         try:

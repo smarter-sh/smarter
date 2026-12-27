@@ -1,10 +1,9 @@
 """
-Test :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin` with a table of url shapes.
+Test SmarterRequestMixin with a table of urls.
 
-SmarterRequestMixin classifies a request by its url: the dashboard, the api,
-the workbench, and the LLMClient's named, sandbox, cli and config urls. Every
-property is read for every url, so that each classification's early returns are
-exercised, and the classifications that matter are asserted.
+:class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin` classifies a request by its url: the dashboard,
+the API, the workbench, and the LLMClient's named, sandbox, cli and config urls. Every property is read for every url,
+so that each classification's early returns are run, and the classifications that matter are asserted.
 """
 
 from functools import cached_property
@@ -72,7 +71,13 @@ def property_names() -> list[str]:
 
 
 class TestSmarterRequestUrlProbes(TestAccountMixin):
-    """Read every property of SmarterRequestMixin for every url in URLS."""
+    """
+    Test that no property of SmarterRequestMixin raises for any url in ``URLS``, and what a few of them return.
+
+    The class also covers the ids and session keys that a url can carry, posted data, and creating a mixin with a user,
+    a profile and an account. :meth:`srm` builds a mixin for a url, as a GET or a POST, by the admin user unless the
+    test names another.
+    """
 
     def setUp(self):
         super().setUp()
@@ -90,7 +95,7 @@ class TestSmarterRequestUrlProbes(TestAccountMixin):
         return SmarterRequestMixin(request)
 
     def test_every_property_for_every_url(self):
-        """Test that no property raises, for any url, and that the instance serializes."""
+        """No property raises, for any url, and each instance can be serialized."""
         names = property_names()
         self.assertGreater(len(names), 40)
         for url in URLS:
@@ -148,10 +153,10 @@ class TestSmarterRequestUrlProbes(TestAccountMixin):
 
     def test_llmclient_host_name_is_not_a_hashed_id(self):
         """
-        A named url whose host contains r...x, e.g. repo-explorer, has no hashed id and logs nothing.
+        A host name that contains r...x, e.g. ``repo-explorer``, has no hashed id and logs nothing.
 
-        Regression test for https://github.com/smarter-sh/smarter/issues/924, where ``repo-ex`` was
-        taken for a hashed id and every request to the llmclient logged a decode ERROR.
+        Regression test for https://github.com/smarter-sh/smarter/issues/924, in which ``repo-ex`` was read as a hashed
+        id, and every request to the LLMClient logged an ERROR.
         """
         url = "http://repo-explorer.3141-5926-5359.api.localhost:9357/"
         with patch("smarter.lib.django.models.timestamped_model.logger") as mock_logger:

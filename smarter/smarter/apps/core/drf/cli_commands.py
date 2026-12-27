@@ -1,15 +1,36 @@
 """
-Generate the ``smarter`` command lines that emails and web pages display for users to copy.
+The ``smarter`` commands that people copy from an email or a web page to set up the CLI on their computer.
 
-Each command is a single line, because line continuation is not portable: the shells of macOS and Linux use a backslash,
-and those of Windows do not.
+Before someone can use the ``smarter`` command line, they must save their API key in it. The command to do so depends on
+the platform, on the account and on the key, and a beginner who has to assemble it from documentation makes mistakes.
+Smarter therefore displays the complete command, ready to be copied. The email that brings a student their API key has
+it, and so does the App Builder in the web console.
+
+**What it provides**
+
+- :func:`cli_configure_command` returns the command that saves an API key.
+- :func:`cli_check_command` returns the command that verifies it, by displaying the user and account of the key.
+- :func:`cli_environment_flag` returns the option that both need for a platform on a developer's own computer.
+
+**How it works**
+
+For example, on the platform ``platform.example.com``, :func:`cli_configure_command` returns the following command for
+the account ``1234-5678-9012``. The placeholder stands for a key that doesn't exist yet::
+
+    smarter configure --root_domain platform.example.com --account_number 1234-5678-9012 --api_key YOUR_API_KEY
+
+**Rules**
+
+- Each command is a single line, because line continuation isn't portable: the shells of macOS and Linux use a
+  backslash, and those of Windows don't.
+- A command that contains a real key must never be logged.
 """
 
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterEnvironments
 
 API_KEY_PLACEHOLDER = "YOUR_API_KEY"
-"""The placeholder displayed in place of an API key that has not been created yet."""
+"""The text that a command displays in place of an API key that hasn't been created yet."""
 
 
 def cli_environment_flag() -> str:

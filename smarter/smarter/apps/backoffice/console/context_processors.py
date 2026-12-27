@@ -329,11 +329,8 @@ def base(request: "HttpRequest") -> SmarterDictType:
                 "product_name": smarter_settings.platform_branding_product_name,
             }
         }
-        logger.debug(
-            "cached dashboard context for user %s: %s",
-            username,
-            logging.SmarterFormattedText.json(cached_context),
-        )
+        # the context has the user's name and email address, so its contents are not logged.
+        logger.debug("cached dashboard context for %s", resolved_user)
         return cached_context
 
     context = get_cached_context(username=resolved_user.username if resolved_user else "missing")  # type: ignore[assignment]

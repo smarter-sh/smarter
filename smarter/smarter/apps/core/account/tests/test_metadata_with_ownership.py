@@ -1,7 +1,8 @@
 """
-Test :mod:`smarter.apps.core.account.models.metadata_with_ownership`, with Secret, a direct subclass.
+Test the model of every resource that a user owns, MetaDataWithOwnershipModel, with Secret, a direct subclass.
 
-Each test gives its secrets new names: get_cached_object() caches a resource by its name and owner.
+The model is in :mod:`smarter.apps.core.account.models.metadata_with_ownership`. Each test gives its secrets new names,
+because ``get_cached_object()`` caches a resource by its name and owner.
 """
 
 from unittest.mock import PropertyMock, patch
@@ -21,7 +22,14 @@ from .mixins import TestAccountMixin
 
 
 class TestMetaDataWithOwnership(TestAccountMixin):
-    """Test the permission queryset, the manager's pass-throughs, the cached lookups and clone()."""
+    """
+    Test who may read and manage a resource, its cached lookups, and cloning it.
+
+    An account admin manages the resources of that account only. Names are unique per user profile, so two users of an
+    account may each have a resource of the same name. A clone gets a new name and may get a new owner. :meth:`setUp`
+    creates one Secret of the non-admin user and one of the account's admin, and :meth:`secret` creates others, shared
+    with the account and deleted after the test.
+    """
 
     def setUp(self):
         super().setUp()
@@ -37,7 +45,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         return secret
 
     def test_ownership(self):
-        """Test that a customer owns their secrets, and that the generic queryset shares their account admin's."""
+        """An ordinary user owns their own secrets, and the generic queryset adds those of their account's admin."""
         user = self.non_admin_user
         self.assertIn(self.mine, Secret.objects.owned_by(user))
         self.assertNotIn(self.shared, Secret.objects.owned_by(user))
@@ -54,7 +62,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         self.assertNotIn(self.shared, Secret.objects.with_ownership_permission_for(user))
 
     def test_account_admin_manages_their_account_only(self):
-        """A profile's is_account_admin gives management of that account's resources, and of no other account's."""
+        """The account admin role applies to that account's resources, and to no other account's."""
         # pylint: disable=import-outside-toplevel
         from .factories import mortal_user_factory
 
@@ -119,7 +127,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
 
     def test_fetch_logs_the_model_class_name(self):
         """The uncached lookups log the model's class name, not its metaclass's."""
-        with patch("smarter.apps.core.account.models.metadata_with_ownership.logger") as logger:
+        with patch("smarter.apps.core.account.models.metadata_with_ownership.lookups.logger") as logger:
             Secret._fetch_by_name_and_user_profile(
                 name=self.name, user_profile_id=self.non_admin_user_profile.pk, taggit=False, class_name="Secret"
             )
@@ -156,10 +164,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         self.assertEqual(Secret.get_cached_object(pk=self.mine.pk).description, "changed")
 
     def test_has_concrete_parent(self):
-        """A model that combines abstract ones has no concrete parent.
-
-        A model that extends another's table has.
-        """
+        """A model that extends another's table has a concrete parent; one that combines abstract models has none."""
         self.assertFalse(Secret.has_concrete_parent())
         self.assertFalse(LLMClient.has_concrete_parent())
         self.assertTrue(SqlConnection.has_concrete_parent())
@@ -189,7 +194,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
     def test_authorize_a_resource_that_is_not_billable(self):
         with (
             patch.object(Secret, "is_billable_resource", new_callable=PropertyMock, return_value=False),
-            patch("smarter.apps.core.account.models.metadata_with_ownership.charge_authorization") as charge,
+            patch("smarter.apps.core.account.models.metadata_with_ownership.model.charge_authorization") as charge,
         ):
             self.mine.authorize()
         charge.assert_not_called()

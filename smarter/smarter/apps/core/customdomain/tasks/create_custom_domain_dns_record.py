@@ -1,44 +1,27 @@
 """
-Celery tasks for custom domain DNS record management.
+DNS records: the Celery task that creates a record in a custom domain's DNS zone, and stores a copy of it.
 
-This module defines Celery tasks for creating and managing DNS records for custom domains in the cloud provider's DNS.
+Once an organization has delegated its domain to Smarter, Smarter answers for the domain in DNS, and a host on the
+domain exists only if the domain's zone has a record for it. :func:`create_custom_domain_dns_record` writes one record
+to the zone, such as a CNAME, and saves it as a :class:`~smarter.apps.core.customdomain.models.CustomDomainDNS` row.
+The Custom Domain list and the domain's manifest show the rows, without a request to the cloud provider.
 
-Main Tasks
-----------
+**How it works**
 
-- create_custom_domain_dns_record(custom_domain_id, record_name, record_type, record_value, record_ttl=600):
-    Gets or creates a DNS record in the DNS zone of a custom domain. Handles pre- and post-create signals, logging, and error retries.
+1. The task sends ``pre_create_custom_domain_dns_record``, and loads the CustomDomain.
+2. It creates the record in the zone, or finds the existing one.
+3. A new record can take a moment to appear in the zone. If it has not appeared, the task queues itself again, with
+   :func:`~smarter.apps.core.customdomain.tasks.queue.queue_create_custom_domain_dns_record`, instead of sleeping
+   (ADR-030, rule 2). It gives up after the DNS service's ``record_wait_attempts`` attempts.
+4. It creates or updates the CustomDomainDNS row, and sends ``post_create_custom_domain_dns_record``.
 
-Signals
--------
+**Rules**
 
-- pre_create_custom_domain_dns_record: Sent before a DNS record is created in the database.
-- post_create_custom_domain_dns_record: Sent after a DNS record is created in the database.
-
-Configuration
--------------
-
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`.
-
-Logging
--------
-
-Task execution and DNS record creation are logged using the smarter logging library, with waffle switches for task and custom domain logging.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.core.customdomain.tasks.queue.queue_create_custom_domain_dns_record`, never with ``.delay()`` (issue #1098):
-
-    queue_create_custom_domain_dns_record(custom_domain_id, record_name, record_type, record_value, record_ttl, attempt, countdown)
-
-Raises
-------
-
-CustomDomainNotFoundError
-    If the CustomDomain with the given ID does not exist.
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+- Registering or verifying a domain doesn't queue the task, and neither does deploying an LLMClient or a Proxy on it.
+  Those apps create the records of their hosts themselves. Queue the task for any other record that a domain needs.
+- Always queue the task with ``queue_create_custom_domain_dns_record()``, never with ``delay()`` (issue #1098).
+- Celery retries the task after any exception. ``smarter_settings`` determines the queue, the number of retries and
+  the backoff.
 """
 
 from smarter.apps.core.customdomain.const import TASK_NAME_PREFIX
@@ -76,51 +59,20 @@ def create_custom_domain_dns_record(
     attempt: int = 1,
 ) -> None:
     """
-    Get or create a DNS record in the DNS zone of a custom domain.
+    Create a DNS record in a custom domain's zone, and save it as a CustomDomainDNS row.
 
-    This Celery task performs the following steps:
+    The task is idempotent: it finds an existing record, and corrects its value if it differs. It does nothing if the
+    infrastructure services are unavailable. Each attempt sends ``pre_create_custom_domain_dns_record``, and the
+    attempt that succeeds sends ``post_create_custom_domain_dns_record``.
 
-    1. Sends a pre-create signal for the DNS record.
-    2. Logs the DNS record creation request.
-    3. Retrieves the CustomDomain instance by ID.
-    4. Gets or creates the DNS record in the custom domain's DNS zone.
-    5. Updates or creates the CustomDomainDNS record in the database.
-    6. Sends a post-create signal for the DNS record.
-
-    Parameters
-    ----------
-    custom_domain_id : int
-        The primary key of the CustomDomain instance.
-    record_name : str
-        The DNS record name (e.g., 'example.com.').
-    record_type : str
-        The DNS record type (e.g., 'A', 'CNAME').
-    record_value : str
-        The value for the DNS record (e.g., IP address or CNAME target).
-    record_ttl : int, optional
-        The TTL (time to live) for the DNS record, in seconds. Default is 600.
-    attempt : int, optional
-        The number of this run. A new record can take a moment to appear in its zone: rather than sleep
-        (ADR-030, rule 2), the task looks once, and queues itself again, up to the DNS service's
-        ``record_wait_attempts`` runs.
-
-    Returns
-    -------
-    None
-
-    Signals
-    -------
-    pre_create_custom_domain_dns_record : django.dispatch.Signal
-        Sent before the DNS record is created in the database.
-    post_create_custom_domain_dns_record : django.dispatch.Signal
-        Sent after the DNS record is created in the database.
-
-    Raises
-    ------
-    CustomDomainNotFoundError
-        If the CustomDomain with the given ID does not exist.
-    Exception
-        Any exception raised during the creation process will trigger a retry according to Celery settings.
+    :param custom_domain_id: The id of the CustomDomain.
+    :param record_name: The record's name, e.g. ``example.com.``.
+    :param record_type: The record's type, e.g. ``A`` or ``CNAME``.
+    :param record_value: The record's value, e.g. an IP address or the target of a CNAME.
+    :param record_ttl: The record's TTL, in seconds.
+    :param attempt: The number of this attempt, counting from 1. The task increments it when it queues itself again.
+    :raises CustomDomainNotFoundError: If the CustomDomain does not exist.
+    :raises DNSRecordTimeoutError: If the record has not appeared in the zone by the last attempt.
     """
     from . import queue  # pylint: disable=import-outside-toplevel
 

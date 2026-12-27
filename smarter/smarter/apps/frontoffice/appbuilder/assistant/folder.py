@@ -1,9 +1,38 @@
 """
-Operations on the folder that the user has connected to a project, for the duration of a prompt.
+The connected folder: how App Builder works with files on the user's own computer.
 
-While a folder is connected, it is the source of truth for the project's files. A file is therefore written there first,
-and only if it is unchanged since App Builder last read it. The CLI on the user's computer makes the final decision on
-whether to carry out each operation.
+Smarter saves an app's files in its database, and the user can design and apply the entire app in the web console. A user who wants the
+app's files on their own computer, for example in a git repository, connects a folder to the project: the user installs the Smarter
+CLI, and runs ``smarter app connect`` in the folder. While ``smarter app connect`` runs, Smarter keeps the folder and the database
+synchronized, and App Builder writes each file to the folder first.
+
+**How it works**
+
+The Smarter CLI does the work on the user's computer, on App Builder's behalf. App Builder asks the CLI for one of four operations:
+
+- :meth:`ConnectedFolder.read` reads a file.
+- :meth:`ConnectedFolder.write` writes a file.
+- :meth:`ConnectedFolder.delete` deletes a file.
+- :meth:`ConnectedFolder.command` runs a command, such as ``git status``.
+
+Each method sends an :class:`~smarter.apps.frontoffice.appbuilder.folder.contract.Operation` to the CLI, with
+:func:`~smarter.apps.frontoffice.appbuilder.folder.channel.run_operation`, and waits for the CLI to return the result. The CLI checks
+each operation against the permission rules in the folder, and makes the final decision on whether to carry out the operation.
+
+**How Smarter protects the user's edits**
+
+The user and App Builder can edit the same file at the same time. When App Builder writes a file, App Builder also sends the CLI a
+digest of the text that App Builder last read. The CLI writes the file only if the file in the folder still matches the digest. For
+example:
+
+1. App Builder reads the manifest of the clinic's LLMClient.
+2. The user changes the LLMClient's greeting in a text editor, and saves the manifest.
+3. App Builder tries to write its own change to the manifest.
+4. The CLI detects the user's change, and returns the user's version of the manifest to App Builder.
+5. App Builder makes its change to the user's version, and writes the manifest again.
+
+A file can also change in both the folder and the database while the folder is disconnected. Smarter then keeps both versions, and
+:meth:`ConnectedFolder.instructions` tells the LLM to ask the user which version to keep.
 """
 
 from typing import Optional
@@ -42,7 +71,11 @@ NOT_CONNECTED = "The person's folder is no longer connected. Ask them whether sm
 
 class ConnectedFolder:
     """
-    A folder on the user's computer that is connected to a project.
+    The folder on the user's computer that the user connected to a project.
+
+    :meth:`of_project` returns the project's :class:`ConnectedFolder`, or None if the user has no folder connected. If the CLI
+    disconnects during an operation, the operation returns the status ``failed``, with a message that tells the LLM to ask the user
+    whether ``smarter app connect`` is still running.
 
     :param project_id: The project's id.
     :param connection: The folder's state, as most recently reported by the CLI.

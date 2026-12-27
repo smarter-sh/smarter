@@ -1,12 +1,49 @@
 """
-Build the tree of an app's resources from its manifests.
+The plan: how Smarter determines, from the manifests alone, which resources an app has and how they are connected.
 
-A manifest refers to the resources that it uses by name, as an LLMClient refers to its plugins. :data:`REFERENCES`
-defines which fields of each kind hold such references. The root of the tree is the app, and its children are the
-resources that no other resource of the app refers to.
+A manifest names the resources that it uses. For example, the manifest of an LLMClient lists the names of its Guardrails
+in ``spec.guardrails``. ``plan.py`` follows these references from manifest to manifest, and builds a tree: the app is
+the root, and beneath each resource are the resources that it uses. The diagram in the app's repository and the
+interactive tree in the web console both start from this tree.
 
-The tree is derived from the manifests alone, without consulting the platform, so the same manifests always produce the
-same tree.
+**What it provides**
+
+- :data:`REFERENCES` lists the fields in which each kind names other resources. :func:`architecture_references` derives
+  the list from ``SAMKinds``, in the ``smarter_types`` package, so a new kind is included as soon as ``SAMKinds``
+  defines it.
+- :func:`planned_manifest` reads one manifest, and returns the references in it as a :class:`PlannedManifest`.
+- :class:`AppPlan` combines the manifests of an app, and builds the tree of :class:`PlanNode` objects.
+
+**How it works**
+
+For example, a clinic's app has the manifests of an LLMClient, of the Guardrail that the LLMClient uses, and of a
+Database. The LLMClient is to be deployed. :meth:`AppPlan.tree` returns this tree:
+
+.. code-block:: text
+
+   App Clinic Front Desk
+     Database clinic
+       MariaDB database
+     LLMClient clinic_front_desk
+       Guardrail no_medical_advice
+       DNS record
+       TLS certificate
+       Kubernetes ingress
+
+1. The Database and the LLMClient are directly beneath the app, because no other manifest refers to them.
+   :meth:`AppPlan.top_manifests` finds them.
+2. The Guardrail is beneath the LLMClient, because the LLMClient's manifest names the Guardrail.
+3. The remaining nodes are infrastructure that Smarter creates by itself: :data:`DEPLOYMENT_KINDS` for an LLMClient that
+   is to be deployed, and :data:`STORAGE_KINDS` for a Database or a FileStore.
+
+**Limits**
+
+- A resource that several others use appears beneath each of them. After :data:`MAXIMUM_NODES` declared resources,
+  :class:`AppPlan` stops expanding the tree.
+- Two LLMClients can call each other. A resource that is already among its own ancestors becomes a leaf, so that the
+  tree is finite.
+- ``plan.py`` never consults the platform. The same manifests therefore always produce the same tree, whether or not
+  they were applied.
 """
 
 from collections.abc import Iterable, Iterator
@@ -55,97 +92,56 @@ A resource appears once beneath each resource that uses it, so a small number of
 tree. Beyond this limit, resources are added as leaves.
 """
 
-SECRET = (SAMKinds.SECRET.value,)
-PROVIDER = (SAMKinds.PROVIDER.value,)
-LLM_CLIENT = (SAMKinds.LLM_CLIENT.value,)
-GUARDRAIL = (SAMKinds.GUARDRAIL.value,)
 CUSTOM_DOMAIN = (SAMKinds.CUSTOM_DOMAIN.value,)
-API_CONNECTION = (SAMKinds.API_CONNECTION.value,)
-PLUGINS = (
-    SAMKinds.STATIC_PLUGIN.value,
-    SAMKinds.API_PLUGIN.value,
-    SAMKinds.SKILL_PLUGIN.value,
-    SAMKinds.SQL_PLUGIN.value,
-    SAMKinds.WEBSEARCH_PLUGIN.value,
-    SAMKinds.IMAGE_SEARCH_PLUGIN.value,
-    SAMKinds.FILE_LIBRARY_PLUGIN.value,
-)
-PLUGIN_REFERENCES: dict[str, tuple[str, ...]] = {"prompt.provider": PROVIDER}
+PLUGINS = tuple(kind.value for kind in SAMKinds.all_plugins())
 
-REFERENCES: dict[str, dict[str, tuple[str, ...]]] = {
-    SAMKinds.LLM_CLIENT.value: {
-        "config.prompt.provider": PROVIDER,
-        "config.experiment.variants.prompt.provider": PROVIDER,
-        "config.media.images.provider": PROVIDER,
-        "config.media.speech.provider": PROVIDER,
-        "config.media.transcription.provider": PROVIDER,
-        "config.prompt.customDomain.domain_name": CUSTOM_DOMAIN,
-        "config.interview": (SAMKinds.INTERVIEW.value,),
-        "config.agents.llmClients.name": LLM_CLIENT,
-        "plugins": PLUGINS,
-        "extensions": (EXTENSION_KIND,),
-        "mcpClients": (SAMKinds.MCP_CLIENT.value,),
-        "vectorsearches": (SAMKinds.VECTORSEARCH.value,),
-        "guardrails": GUARDRAIL,
-        "apiKey": SECRET,
-        "config.authentication.secret": SECRET,
-    },
-    SAMKinds.ORCHESTRATOR.value: {"config.harnesses.llmClientName": LLM_CLIENT},
-    SAMKinds.INTERVIEW.value: {"order.catalog": (SAMKinds.CATALOG.value,)},
-    SAMKinds.STATIC_PLUGIN.value: PLUGIN_REFERENCES,
-    SAMKinds.SKILL_PLUGIN.value: PLUGIN_REFERENCES,
-    SAMKinds.API_PLUGIN.value: {**PLUGIN_REFERENCES, "connection": API_CONNECTION},
-    # Smarter creates an SqlConnection of the same name for each Database, so a plugin's connection may be either.
-    SAMKinds.SQL_PLUGIN.value: {
-        **PLUGIN_REFERENCES,
-        "connection": (SAMKinds.SQL_CONNECTION.value, SAMKinds.DATABASE.value),
-    },
-    SAMKinds.WEBSEARCH_PLUGIN.value: {**PLUGIN_REFERENCES, "websearchData.search.apiKey": SECRET},
-    SAMKinds.IMAGE_SEARCH_PLUGIN.value: {**PLUGIN_REFERENCES, "imageSearchData.apiKey": SECRET},
-    SAMKinds.FILE_LIBRARY_PLUGIN.value: {
-        **PLUGIN_REFERENCES,
-        "fileLibraryData.source.fileStore.name": (SAMKinds.FILE_STORE.value,),
-        "fileLibraryData.source.dropbox.clientSecret": SECRET,
-        "fileLibraryData.source.oneDrive.clientSecret": SECRET,
-        "fileLibraryData.source.googleDrive.serviceAccountKey": SECRET,
-        "fileLibraryData.source.s3.cloudfront.privateKey": SECRET,
-    },
-    SAMKinds.API_CONNECTION.value: {"connection.apiKey": SECRET, "connection.proxyPassword": SECRET},
-    SAMKinds.SQL_CONNECTION.value: {
-        "connection.password": SECRET,
-        "connection.proxyPassword": SECRET,
-        "connection.sslKey": SECRET,
-    },
-    SAMKinds.MCP_CLIENT.value: {"config.credentials": SECRET, "config.oauth.clientSecret": SECRET},
-    SAMKinds.GUARDRAIL.value: {"config.provider": PROVIDER},
-    SAMKinds.VECTORSEARCH.value: {
-        "config.vectorstore_name": (SAMKinds.VECTORSTORE.value,),
-        "config.auth_secret_name": SECRET,
-    },
-    SAMKinds.VECTORSTORE.value: {"connection": API_CONNECTION, "embeddings.provider": PROVIDER},
-    SAMKinds.PROVIDER.value: {"provider.api_key": SECRET},
-    SAMKinds.PROXY.value: {
-        "provider": PROVIDER,
-        "apiKey": SECRET,
-        "customDomain": CUSTOM_DOMAIN,
-        "guardrails": GUARDRAIL,
-    },
-    SAMKinds.LLM_HOST.value: {
-        "compute": (SAMKinds.LLM_HOST_COMPUTE.value,),
-        "model.tokenSecret": SECRET,
-        "network.apiKeySecret": SECRET,
-    },
-}
+PEOPLE = (SAMKinds.ACCOUNT, SAMKinds.USER)
+"""The kinds that say whose a resource is, or who may use it, and so are not part of what an app is built from."""
+
+
+def architecture_references() -> dict[str, dict[str, tuple[str, ...]]]:
+    """
+    Return the references that make up an app's tree, out of those that smarter-types defines for every kind.
+
+    ``SAMKinds.references`` is the definition of which fields of a kind name other resources. The tree leaves out:
+
+    - a Budget's, because a budget limits the resources that it names, and does not use them,
+    - the references to an Account or a User (:data:`PEOPLE`).
+
+    It adds an LLMClient's ``extensions``, which name Smarter Extensions. Those are not SAM resources.
+
+    :returns: Each kind's fields, by path, and the kinds that each field may refer to.
+    """
+    references: dict[str, dict[str, tuple[str, ...]]] = {}
+    for kind in SAMKinds:
+        if kind == SAMKinds.BUDGET:
+            continue
+        fields: dict[str, tuple[str, ...]] = {}
+        for path, named_kinds in kind.references.items():
+            if named_kinds[0] not in PEOPLE:
+                fields[path] = tuple(named_kind.value for named_kind in named_kinds)
+        references[kind.value] = fields
+    references[SAMKinds.LLM_CLIENT.value]["extensions"] = (EXTENSION_KIND,)
+    return references
+
+
+REFERENCES = architecture_references()
 """The fields of each kind's ``spec`` that refer to other resources, and the kinds that each field may refer to.
 
 A path traverses lists implicitly: ``config.harnesses.llmClientName`` is that field of every item in
-``config.harnesses``. Kinds that are not listed here refer to no other resources.
+``config.harnesses``.
 """
 
 
 @dataclass(frozen=True)
 class Reference:
-    """A reference from a manifest to another resource: its name, and the kinds that the field may refer to."""
+    """
+    A reference from a manifest to another resource.
+
+    ``name`` is the resource's name. ``kinds`` lists every kind that the resource may be. A field such as an LLMClient's
+    ``spec.plugins`` accepts any kind of plugin, so the manifest alone does not always determine the exact kind.
+    :meth:`AppPlan.declared` finds the manifest that a reference refers to.
+    """
 
     kinds: tuple[str, ...]
     name: str
@@ -153,7 +149,12 @@ class Reference:
 
 @dataclass(frozen=True)
 class PlannedManifest:
-    """The properties of a manifest that are needed to build the tree."""
+    """
+    One manifest of the app, reduced to the properties that determine its place in the tree.
+
+    :func:`planned_manifest` creates a :class:`PlannedManifest` from a manifest's YAML. A manifest that is not valid
+    YAML has no references, and still appears in the tree.
+    """
 
     path: str
     identity: ManifestIdentity
@@ -170,7 +171,12 @@ class PlannedManifest:
 
 @dataclass
 class PlanNode:
-    """A node of the resource tree."""
+    """
+    A node of the tree: a resource of the app, a resource that the app uses, or infrastructure that Smarter creates.
+
+    ``path`` distinguishes the three. Only a resource that the app declares has a ``path``, that of its manifest.
+    ``children`` contains the resources that the resource uses, and its infrastructure.
+    """
 
     kinds: tuple[str, ...]
     """The resource's kind or, if the app does not declare the resource, every kind that it may be."""
@@ -272,7 +278,16 @@ def planned_manifest(path: str, identity: ManifestIdentity, content: str) -> Pla
 
 
 class AppPlan:
-    """Builds an app's resource tree from its manifests."""
+    """
+    The manifests of one app, from which :meth:`tree` builds the tree of the app's resources.
+
+    - :meth:`declared` finds the manifest that a reference refers to.
+    - :meth:`top_manifests` returns the resources directly beneath the app.
+    - :meth:`node` builds the part of the tree beneath one resource.
+    - :meth:`tree` returns the entire tree.
+
+    Create a new :class:`AppPlan` for each tree, because an instance counts the nodes that it has built.
+    """
 
     def __init__(self, name: str, manifests: Iterable[PlannedManifest]):
         """
@@ -380,6 +395,7 @@ __all__ = [
     "INGRESS_KIND",
     "MARIADB_KIND",
     "MAXIMUM_NODES",
+    "PEOPLE",
     "PLUGINS",
     "REFERENCES",
     "S3_KIND",
@@ -389,6 +405,7 @@ __all__ = [
     "PlanNode",
     "PlannedManifest",
     "Reference",
+    "architecture_references",
     "planned_manifest",
     "references_of",
     "says_deployed",

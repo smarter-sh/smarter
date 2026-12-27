@@ -1,7 +1,26 @@
 """
-The tools with which App Builder's LLM starts its team, answers the team's questions, and cancels its run.
+Delegation: how App Builder has a team build a large app while it continues to talk with the user.
 
-The team is an Orchestrator that builds the app in the background (:mod:`smarter.apps.frontoffice.appbuilder.team`).
+A large app has many manifests, and App Builder's LLM would need a long time to write every manifest itself. App Builder can delegate the
+work to its team, which builds the app in the background. The team is an Orchestrator, a kind of SAM resource that coordinates several
+LLMClients. Each LLMClient in the team has a role: planner, writer, researcher or reviewer.
+
+**How it works**
+
+1. **App Builder writes the app's design** in ``docs/Design.md``, together with the user. The team builds the app from
+   ``docs/Design.md``.
+2. **App Builder starts the team** with its ``smarter_app_start_team`` tool, which :meth:`TeamTools.start` runs. If ``docs/Design.md``
+   is empty, :meth:`TeamTools.start` tells the LLM to write the design first.
+3. **The team writes the app's manifests**, with App Builder's own tools. The Orchestrator's manifest lists the tools that each member of
+   the team may use. The web console displays the team's plan and progress beside the chat.
+4. **The team can ask a question**, for example "On which days is the clinic closed?" The team then waits. App Builder asks the user, and
+   gives the answer to the team with its ``smarter_app_answer_team`` tool, which :meth:`TeamTools.answer` runs.
+5. **The team finishes**, and Smarter sends the result to App Builder.
+
+App Builder can stop the team at any time with its ``smarter_app_cancel_team`` tool, which :meth:`TeamTools.cancel` runs. The project keeps
+the files that the team has already written.
+
+:mod:`smarter.apps.frontoffice.appbuilder.team` contains the functions that start and stop the Orchestrator.
 """
 
 from smarter.apps.backoffice.orchestrator.supervisor import (
@@ -31,7 +50,13 @@ NO_RUN = "Your team isn't at work on this app."
 
 class TeamTools:
     """
-    The team tools of a prompt.
+    The tools with which App Builder directs its team.
+
+    - ``smarter_app_start_team`` starts the team, with :meth:`start`.
+    - ``smarter_app_answer_team`` answers the team's question, with :meth:`answer`.
+    - ``smarter_app_cancel_team`` stops the team, with :meth:`cancel`.
+
+    The team works on one task at a time for each project. :meth:`answer` and :meth:`cancel` apply to the team's current task.
 
     :param context: The state of the project.
     """

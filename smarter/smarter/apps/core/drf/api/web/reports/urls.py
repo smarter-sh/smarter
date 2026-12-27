@@ -1,13 +1,14 @@
 """
-URL configuration for the usage reports of a Smarter API key in the web console's api.
+The URLs of the usage reports of API keys, mounted at ``/api/web/authtoken/reports/``.
 
-These are mounted at ``/api/web/authtoken/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
+The web console opens them when a user wants to know what a key was used for, and what it cost:
 
-- ``summary/``: the usage of every one of the Smarter API keys that the user may read.
-- ``usage/<key_id>/``: the usage report of a Smarter API key.
-- ``history/<key_id>/``: a page of its requests, newest first.
+- ``summary/``: every API key that the user may read, with its usage and when it was last used.
+- ``usage/<key_id>/``: the usage of one key by day, week, month or year, with its breakdowns.
+- ``history/<key_id>/``: a page of the requests that one key authenticated, newest first.
 
-These reports are read on demand; none is part of a scheduled distribution.
+A URL contains a key's public ``key_id``. :mod:`smarter.apps.core.account.reports.engine.views` documents the query
+parameters and the responses. The reports are built on demand, and none is part of a scheduled distribution.
 
 These endpoints are part of Smarter's Django-React integration. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
@@ -31,17 +32,18 @@ app_name = namespace
 
 class ApiKeyReportsApiWebReverseNames:
     """
-    Reverse view names for the usage reports of a Smarter API key in the web console's api.
+    The names of the URL patterns of the API keys' usage reports.
 
-    Example
-    -------
+    Code that needs the URL of a report passes one of the names to ``reverse()``, together with ``namespace``, instead
+    of writing the path itself:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
 
         url = reverse(
             f"{ApiKeyReportsApiWebReverseNames.namespace}:{ApiKeyReportsApiWebReverseNames.usage}",
-            kwargs={"key_id": resource.key_id},
+            kwargs={"key_id": api_key.key_id},
         )
     """
 

@@ -1,4 +1,29 @@
-"""The client and its prompt session: the session key, the cache key, and what identifies the client."""
+"""
+The sixth layer of the request mixin: the prompt session that a request continues, and the client that sent it.
+
+A conversation with an LLMClient takes many requests, and HTTP doesn't connect them. Each request therefore carries a
+session key, and this layer finds it. The CLI doesn't send one, so its views store the key in the cache, under a cache
+key that identifies the client.
+
+**What it provides**
+
+- **The session key**: :attr:`~SmarterRequestSessionMixin.session_key` is the key that the request carries, or a new
+  random one.
+- **The cache key**: :attr:`~SmarterRequestSessionMixin.cache_key` identifies the client, for a view that stores the
+  session key on its behalf.
+- **The client**: :attr:`~SmarterRequestSessionMixin.ip_address`, :attr:`~SmarterRequestSessionMixin.user_agent` and
+  :attr:`~SmarterRequestSessionMixin.unique_client_string`.
+
+**How it works**
+
+:meth:`~SmarterRequestSessionMixin.find_session_key` looks for the key in the URL, the body, a cookie and the GET
+parameters, in that order. For example, Smarter Chat first calls the LLMClient's ``/config/`` endpoint without a key,
+and the response contains a new one. Smarter Chat then sends that key in the body of each prompt, and
+:attr:`~SmarterRequestSessionMixin.session_key` returns it.
+
+A session key comes from the client, so it is validated. A malformed key is ignored, and the request starts a new
+session.
+"""
 
 import hashlib
 from functools import cached_property
@@ -19,14 +44,19 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     """
-    Find the request's prompt session, and identify its client.
+    The prompt session of a request, and the identification of its client.
 
-    The session key is looked for in the url, the body, a cookie and the GET parameters, in that
-    order, and generated when the request carries none.
+    It is the sixth layer of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and isn't
+    instantiated on its own. Views read :attr:`session_key`. A CLI view, whose client sends no session key, reads
+    :attr:`required_cache_key` to look up the session that the client used last.
+
+    The session key is looked for in the URL, the body, a cookie and the GET parameters, in that order, and generated
+    when the request carries none. A subclass that needs separate sessions, e.g. for each LLMClient, extends
+    :meth:`cache_key_parts`.
     """
 
     cache_key_namespace = "smarter_prompt_session"
-    """The first part of every :attr:`cache_key`, which keeps its keys apart from other uses of the cache."""
+    """The first part of every :attr:`cache_key`, which keeps these keys apart from the cache's other keys."""
 
     def cache_key_parts(self) -> list[str]:
         """
@@ -59,19 +89,13 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     @cached_property
     def cache_key(self) -> Optional[str]:
         """
-        Returns a cache key for the request's prompt session.
+        Return the cache key for the request's prompt session.
 
         The key is the sha256 hash of :meth:`cache_key_parts`, joined by ``|``. ApiV1CliPromptConfigApiView
         and ApiV1CliPromptApiView cache the session key under it, so that a client's later prompts, to
         either view, continue the same session.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            key = request_mixin.cache_key
-            print(key)  # e.g., 'a1b2c3d4e5f6...'
-
-        :returns: A unique cache key string, or None if there is no request.
+        :returns: The key, 64 hexadecimal characters, or None if there is no request.
         """
         if self._cache_key:
             return self._cache_key
@@ -93,8 +117,8 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
         """
         Return :attr:`cache_key`, for code that reads or writes the cache with it.
 
-        :attr:`cache_key` is None only without a request, which a view always has. Rather than read or write
-        the cache under the key ``None``, which every such caller would share, this raises.
+        :attr:`cache_key` is None only without a request, which a view always has. This property raises instead of
+        returning None, because all callers without a request would otherwise share the cache entry of the key ``None``.
 
         :returns: The cache key.
         :raises SmarterValueError: If there is no request, so no cache key.
@@ -107,20 +131,12 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     @property
     def session_key(self) -> str:
         """
-        Getter for the session_key property.
+        Return the key of the request's prompt session, which stays the same across the requests of a conversation.
 
-        The session_key is a unique identifier for a prompt session.
-        It is used to identify the prompt session across multiple requests.
-        If the session_key is not already set, it attempts to find it
-        in the request (see :meth:`find_session_key`). Barring that, it generates a new one.
+        It is the key that was passed to the constructor, or else the one that the request carries
+        (:meth:`find_session_key`), or else a new one.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            session_key = request_mixin.session_key
-            print(session_key)  # e.g., '38486326c21ef4bcb7e7bc305bdb062f16ee97ed8d2462dedb4565c860cd8ecc'
-
-        :returns: The session key as a string.
+        :returns: The session key, 64 characters long.
         """
         if not self._session_key:
             session_key = self.find_session_key()
@@ -133,24 +149,12 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     @property
     def unique_client_string(self) -> str:
         """
-        Generate a unique string based on several request attributes.
+        Return a string that describes the client and the URL of the request, for diagnostics.
 
-        This string is used for generating ``session_key`` and ``client_key``.
+        It joins the account number, when there is an account, with the URL, the user agent and the IP address.
+        ``to_json()`` reports it. The session key isn't derived from it: :meth:`generate_session_key` is random.
 
-        The unique string is composed of:
-
-        - Account number, when there is an account
-        - URL
-        - User agent
-        - IP address
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            unique_str = request_mixin.unique_client_string
-            print(unique_str)
-
-        :returns: A unique string representing the client and request context.
+        :returns: The string. Clients that share an IP address and a browser version can have the same one.
         """
         if not self.account:
             return f"{self.url}{self.user_agent}{self.ip_address}"
@@ -159,18 +163,11 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     @cached_property
     def ip_address(self) -> Optional[str]:
         """
-        Get the client's IP address from the request object.
+        Return the address that the request came from, ``REMOTE_ADDR``.
 
-        This property attempts to extract the IP address from the request's META dictionary,
-        using the ``REMOTE_ADDR`` key.
+        Behind a proxy, it can be the proxy's address.
 
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            ip = request_mixin.ip_address
-            print(ip)  # e.g., '192.168.1.100'
-
-        :returns: The client's IP address, the placeholder ``"ip_address"`` if ``REMOTE_ADDR`` is
+        :returns: The IP address, the placeholder ``"ip_address"`` if ``REMOTE_ADDR`` is
             missing or empty, or None if the request has no META dictionary.
         """
         if (
@@ -184,18 +181,9 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
     @property
     def user_agent(self) -> Optional[str]:
         """
-        Get the client's user agent string from the request object.
+        Return the client's user agent, from the ``User-Agent`` header.
 
-        This property attempts to extract the user agent from the request's META dictionary,
-        using the ``HTTP_USER_AGENT`` key.
-
-        Example::
-
-            request_mixin = SmarterRequestMixin(request)
-            ua = request_mixin.user_agent
-            print(ua)  # e.g., 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)...'
-
-        :returns: The client's user agent string, the placeholder ``"user_agent"`` if the header is
+        :returns: The user agent, the placeholder ``"user_agent"`` if the header is
             missing, or None if the request has no META dictionary.
         """
         if (
@@ -213,10 +201,10 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
 
     def get_cookie_value(self, cookie_name: str) -> Optional[str]:
         """
-        Retrieve the value of a cookie from the request object.
+        Return the value of one of the request's cookies.
 
-        :param cookie_name: Name of the cookie to retrieve.
-        :returns: Value of the cookie, or None if there is no request or the cookie does not exist.
+        :param cookie_name: The cookie's name.
+        :returns: The value, or None if there is no request or the cookie does not exist.
         """
         if self.smarter_request and self.smarter_request.COOKIES:
             return self.smarter_request.COOKIES.get(cookie_name)
@@ -224,9 +212,9 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
 
     def generate_session_key(self) -> str:
         """
-        Generate a new, random session_key.
+        Generate a new, random session key.
 
-        :returns: A random 64 character session key.
+        :returns: The session key, 64 characters long.
         """
         session_key = hash_factory(length=64)
         return session_key
@@ -235,7 +223,7 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
         """
         Return a session key that the request carries, if it is well formed.
 
-        The key comes from the client: the url, the request body, a cookie or a get() parameter.
+        The key comes from the client: the URL, the request body, a cookie or a GET parameter.
         A malformed key, e.g. a cookie of the same name that another application set on a parent
         domain, is ignored rather than raised, so that the request starts a new session instead
         of failing.
@@ -260,21 +248,21 @@ class SmarterRequestSessionMixin(SmarterRequestBodyMixin):
 
     def find_session_key(self) -> Optional[str]:
         """
-        Return the unique prompt session key value for this request.
+        Return the session key that the request carries.
 
-        The session_key is managed by the /config/ endpoint for the llmclient. The React app calls this endpoint at app initialization to get a JSON dict that includes, among other info, this session_key, which uniquely identifies the device and the individual llmclient session for the device.
-
-        For subsequent prompt requests, the session_key is intended to be sent in the body of the request as a key-value pair, e.g. ``{"session_key": "1234567890"}``.
+        The LLMClient's ``/config/`` endpoint issues the key. Smarter Chat calls this endpoint when it starts, and the
+        JSON response contains, among other things, the session key, which identifies the browser's session with that
+        one LLMClient. Smarter Chat then sends the key in the body of each prompt request, as ``session_key``.
 
         The session key is looked for in these places, in this order, and the first well formed
         one (see :meth:`accepted_session_key`) is returned:
 
-        - The URL, e.g. ``http://localhost:9357/workbench/example/config/?session_key=1aeee4c1f183354247f43f80261573da921b0167c7c843b28afd3cb5ebba0d9a``
-        - The request body: ``{'session_key': '1aeee4c1f183354247f43f80261573da921b0167c7c843b28afd3cb5ebba0d9a'}``
-        - A cookie
-        - The request's GET parameters
+        1. The URL, e.g. ``http://localhost:9357/workbench/llm-clients/<hashed_id>/config/?session_key=<key>``
+        2. The request body, e.g. ``{"session_key": "<key>"}``
+        3. A cookie
+        4. The request's GET parameters
 
-        :returns: The session key as a string, or None if not found.
+        :returns: The session key, or None if the request has no valid one.
         """
         if self._session_key:
             return self._session_key

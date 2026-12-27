@@ -1,9 +1,9 @@
 """
-Test :mod:`smarter.apps.core.account.reports.engine.views`, through the url of every kind's reports in the web console's api.
+Test the views of the usage reports, :mod:`smarter.apps.core.account.reports.engine.views`, at the url of every kind.
 
-Each app mounts the engine's views for its kind of resource. A user who may read the resource gets its usage report
-and its history; a summary lists every resource of the kind; an invalid query is a 400, and a resource that the user
-may not read, or that doesn't exist, is a 404.
+Each app mounts the engine's views for its own kind of resource in the web console's API. A user who may read a resource
+gets its usage report and its history, and a summary lists every resource of the kind. An invalid query is a 400, and a
+resource that the user may not read, or that doesn't exist, is a 404.
 """
 
 import uuid
@@ -48,7 +48,17 @@ from .base_classes import ResourceReportsTestBase, at
 
 @dataclass
 class Route:
-    """A kind's three urls: its reverse names, the url's path parameter, and a resource of the kind."""
+    """
+    The report urls of one kind of resource, for the tests that run once per kind.
+
+    :class:`TestResourceReportViews` creates one per kind in ``setUpClass()``.
+
+    - ``kind``: the kind's name, as in a record locator.
+    - ``namespace``: the url namespace of the kind's reports.
+    - ``summary``, ``usage`` and ``history``: the reverse names of the three views.
+    - ``url_kwarg``: the path parameter that identifies the resource.
+    - ``missing_id``: an id that no resource of the kind has, for the tests of a 404.
+    """
 
     kind: str
     namespace: str
@@ -60,7 +70,13 @@ class Route:
 
 
 class TestResourceReportViews(ResourceReportsTestBase):
-    """Every kind's reports, as the web console calls them."""
+    """
+    Test every kind's summary, usage report and history through the web console's urls.
+
+    The class records one prompt of the staff user, with an API key and a tool, and builds a :class:`Route` for each
+    kind. An account administrator gets all three reports of each kind; a user of another account and an anonymous
+    visitor get none.
+    """
 
     routes: list[Route]
 
@@ -113,7 +129,7 @@ class TestResourceReportViews(ResourceReportsTestBase):
         ]
 
     def resource_of(self, route: Route) -> tuple[Model, object]:
-        """The test's resource of a route's kind, and the id that its urls name it by."""
+        """Return the test's resource of a route's kind, and the id by which its urls identify it."""
         resources: dict[str, tuple[Model, object]] = {
             "llmclient": (self.llmclient, self.llmclient.pk),
             "apikey": (self.api_key, self.api_key.key_id),
@@ -127,13 +143,13 @@ class TestResourceReportViews(ResourceReportsTestBase):
         return resources[route.kind]
 
     def url(self, route: Route, name: str, resource_id: object = None) -> str:
-        """A route's url."""
+        """Return one of a route's urls."""
         if resource_id is None:
             return reverse(f"{route.namespace}:{name}")
         return reverse(f"{route.namespace}:{name}", kwargs={route.url_kwarg: resource_id})
 
     def client_for(self, user) -> Client:
-        """A client signed in as the user."""
+        """Return a client that is signed in as the user."""
         client = Client()
         client.force_login(user)
         self.addCleanup(client.logout)

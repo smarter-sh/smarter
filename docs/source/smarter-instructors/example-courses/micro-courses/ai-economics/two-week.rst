@@ -78,7 +78,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **Quality, latency and cost.** Model tiers, reasoning models, tools and retrieval as cost
        multipliers, and comparing models fairly. The lab "Compare the costs" in the case study
        `Guardrails: Can You Trust the Model? <https://smarter.sh/case-studies/guardrails>`__
-       shows safety checks as a cost too.
+       shows safety checks as a cost too. The cheapest model call is the one you don't make: an
+       :doc:`Interview </smarter-resources/smarter-interview>` asks its fixed questions by rule, for
+       no tokens at all.
    * - 1
      - Lecture 3 (30 min)
      - **Infrastructure.** Fixed and variable costs, the baseline cost of a cluster (about $450
@@ -230,8 +232,9 @@ Capstone A: An Investment Proposal for an AI Application
 three-year financial model, and present it to decision makers.
 
 Students choose a use case in a real or realistic company, build a prototype assistant in Smarter,
-measure its cost and quality on twenty-five realistic tasks, and use the measurements in a
-financial model.
+measure its cost and quality on twenty-five realistic tasks, and use the measurements in a financial
+model. Where the tasks include fixed questions, such as an intake form, they price an
+:doc:`Interview </smarter-resources/smarter-interview>` as the alternative to a model.
 
 **What students turn in:**
 

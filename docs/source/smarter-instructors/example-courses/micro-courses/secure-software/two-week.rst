@@ -81,7 +81,9 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 1
      - Lecture 3 (30 min)
      - **Deterministic controls.** :doc:`Guardrails </smarter-resources/smarter-guardrail>`,
-       allow lists, least privilege for tools, and measuring false positives.
+       allow lists, least privilege for tools, and measuring false positives. The strongest control
+       is a decision that the model never makes: ``coffee_bar`` takes an order, and Smarter prices
+       it from a :doc:`Catalog </smarter-resources/smarter-catalog>`.
    * - 1
      - Live session 1 (90 min)
      - Red team exercise: teams attack each other's prompt-only LLMClients, live, then try the
@@ -91,7 +93,10 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 4 (30 min)
      - **Secrets.** Encrypted :doc:`Secrets </smarter-resources/smarter-secret>`, credentials kept
-       out of prompts, and the ``detect-private-key`` and ``detect-aws-credentials`` hooks.
+       out of prompts, and the ``detect-private-key`` and ``detect-aws-credentials`` hooks. Access
+       without a stored key: a :doc:`FileLibraryPlugin
+       </smarter-resources/llmtool/plugin/file-library>`'s borrowed role, and the external id that
+       answers the confused deputy problem.
    * - 2
      - Lecture 5 (30 min)
      - **SSRF and outbound requests.** Metadata addresses, DNS rebinding, and

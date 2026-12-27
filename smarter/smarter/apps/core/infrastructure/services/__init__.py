@@ -1,41 +1,49 @@
 """
-The infrastructure service layer: the platform's only way to reach its infrastructure.
+The infrastructure services: the ``infrastructure`` object, through which the platform uses its infrastructure.
 
-:data:`infrastructure` gives the platform each service, whichever cloud provider implements it:
+The rest of the platform imports :data:`infrastructure` from this package, and calls a service through one of its
+properties. The caller does not know which cloud provider implements the service, so the same code runs on every cloud.
+
+**What it provides**
+
+- ``dns``: zones and records (:class:`~.dns.DNSService`), implemented by the cloud provider, e.g. AWS Route53.
+- ``certificates``: TLS certificates (:class:`~.certificates.CertificateService`), implemented by the cloud provider,
+  e.g. AWS Certificate Manager.
+- ``storage``: private object storage (:class:`~.storage.StorageService`), implemented by the cloud provider, e.g. AWS
+  S3.
+- ``remote_storage``: an operator's own storage (:class:`~.remote_storage.RemoteStorageService`), read through a role in
+  the operator's account, e.g. the S3 bucket of a FileLibraryPlugin.
+- ``kubernetes``: the cluster (:class:`~.kubernetes.KubernetesService`), implemented with kubectl. The cloud provider
+  supplies the credentials.
+- ``email``: outgoing email (:class:`~.email.EmailService`), sent with SMTP or, on AWS, with Simple Email Service.
+- ``slack``: messages to Slack (:class:`~.slack.SlackService`), implemented with the Slack Web API.
+- ``logs``: the pod logs (:class:`~.logs.LogService`), read from Loki.
+- ``provider``: the :class:`~smarter.apps.core.infrastructure.providers.base.CloudProvider` that
+  ``smarter_settings.platform_cloud_provider`` selects.
+
+:func:`is_taskable` returns whether a Celery task can change DNS records and ingresses on this platform.
+
+**How it works**
 
 .. code-block:: python
 
     from smarter.apps.core.infrastructure.services import infrastructure
 
     zone, created = infrastructure.dns.get_or_create_zone("example.com")
-    certificate_id, _ = infrastructure.certificates.get_or_create_certificate("example.com")
     infrastructure.kubernetes.apply_manifest(manifest)
     infrastructure.email.send_email(subject="Hello", body="...", to="user@example.com")
     url = infrastructure.storage.presigned_url("data-exports/42/export.zip", expires_in=86400)
     infrastructure.slack.post_message("smarter", "*Hello*")
 
-- ``dns``: :class:`~.dns.DNSService`, implemented by the cloud provider, e.g. AWS Route53.
-- ``certificates``: :class:`~.certificates.CertificateService`, implemented by the cloud
-  provider, e.g. AWS Certificate Manager.
-- ``storage``: :class:`~.storage.StorageService`, private object storage, implemented by the
-  cloud provider, e.g. AWS S3.
-- ``remote_storage``: :class:`~.remote_storage.RemoteStorageService`, an operator's own storage,
-  read through a role in the operator's account, e.g. a FileLibraryPlugin's S3 bucket.
-- ``kubernetes``: :class:`~.kubernetes.KubernetesService`, implemented with kubectl, and the
-  cloud provider's kubeconfig.
-- ``email``: :class:`~.email.EmailService`, implemented with SMTP.
-- ``slack``: :class:`~.slack.SlackService`, implemented with the Slack Web API.
-- ``logs``: :class:`~.logs.LogService`, the pod logs, implemented with Loki.
-- ``provider``: the :class:`~smarter.apps.core.infrastructure.providers.base.CloudProvider` of
-  ``smarter_settings.platform_cloud_provider``.
+Each property resolves its service when it is read, not when this package is imported. Importing the platform therefore
+never opens a network connection, and a test can replace a service at any time.
 
-Each service is resolved when it is used, not when this module is imported, so that tests can
-replace it, with :func:`~smarter.apps.core.infrastructure.providers.configure_provider`,
-:func:`~.kubernetes.configure_kubernetes`, :func:`~.email.configure_email`,
-:func:`~.slack.configure_slack` and :func:`~.logs.configure_logs`, and so that
-importing the platform never reaches the network.
+**Testing**
 
-Tests of code that uses :data:`infrastructure` can also patch it where it is used, e.g.
+A test replaces the services with implementations in memory, using
+:func:`~smarter.apps.core.infrastructure.providers.configure_provider` for those of the cloud provider, and
+:func:`~.kubernetes.configure_kubernetes`, :func:`~.email.configure_email`, :func:`~.slack.configure_slack` and
+:func:`~.logs.configure_logs` for the others. It can also patch :data:`infrastructure` in the module that uses it, e.g.
 ``patch("smarter.apps.core.customdomain.tasks.verify_custom_domain.infrastructure")``.
 """
 
@@ -93,14 +101,19 @@ if TYPE_CHECKING:
 
 
 class InfrastructureServices:
-    """The platform's infrastructure services.
+    """
+    The entry point to the infrastructure services, which has one property for each service.
 
-    Use the :data:`infrastructure` instance.
+    The module creates the only instance, :data:`infrastructure`, which the entire platform uses. The object has no
+    state. Each property delegates to the current cloud provider, or to a function such as
+    :func:`~.kubernetes.get_kubernetes`, both of which create their service once and then return the same one. A service
+    that a test configures is therefore returned immediately, even to code that has already imported
+    :data:`infrastructure`.
     """
 
     @property
     def provider(self) -> "CloudProvider":
-        """The cloud provider, ``smarter_settings.platform_cloud_provider``, unless one is configured."""
+        """The provider that ``smarter_settings.platform_cloud_provider`` selects, or the one that a test configured."""
         # pylint: disable=import-outside-toplevel
         from ..providers import get_provider
 
@@ -155,18 +168,18 @@ class InfrastructureServices:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
 
 infrastructure = InfrastructureServices()
-"""The platform's infrastructure services."""
+"""The only instance of :class:`InfrastructureServices`, through which the platform uses its infrastructure."""
 
 
 def is_taskable() -> bool:
     """
-    Whether the cloud provider and its DNS service are both ready, so a task may use them.
+    Return whether the cloud provider and its DNS service are both ready, so that a Celery task may use them.
 
-    The Celery tasks that change DNS records, ingresses or certificate issuers, e.g. those of LLMClients and custom
-    domains, call it first, and do nothing when it is False, e.g. in an environment without cloud credentials. Their
-    TLS certificates come from cert-manager, in the cluster, not from the cloud's certificate service.
+    The tasks that change DNS records, ingresses or certificate issuers, such as those of LLMClients and custom domains,
+    call it first, and do nothing if it returns False, e.g. in an environment without cloud credentials. The TLS
+    certificates of the hosts come from cert-manager, in the cluster, so the cloud's certificate service is not checked.
 
-    :returns: True if the provider and DNS are both ready.
+    :returns: True if the provider and its DNS service are both ready.
     """
     if not infrastructure.ready:
         logger.info("the cloud provider is not ready. Request is not taskable.")

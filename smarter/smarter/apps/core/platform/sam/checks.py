@@ -1,21 +1,32 @@
 """
-Django system checks of the SAM resource apps: their brokers, and their feature flags.
+The system checks of the kinds of manifest: each has a broker, and the feature flags make sense together.
 
-- ``smarter.E001``: a SAM kind has no broker, because no app registered one
-  (:mod:`smarter.apps.core.platform.sam.registry`). The cli api can't apply, describe or delete its manifests.
+An operator can turn off almost any part of Smarter with an environment variable. Some combinations can't work. An
+LLMClient refers to its Provider, so if Providers are off while LLMClients are on, an LLMClient can't be applied. These
+checks report such a mistake when somebody runs ``manage.py check``, before a user runs into it.
 
-A SAM app can be turned off with its ``SMARTER_APP_<APP>_ENABLE`` flag (see :mod:`smarter.apps.core.platform.sam.apps`).
-Some combinations of flags don't hold together, e.g. LLMClients enabled while Providers, which an LLMClient's
-model refers to, are disabled. Rather than keep a list of dependencies by hand, these checks read them from the
-models' relations:
+**What it provides**
 
-- ``smarter.W003``: a model of an enabled SAM app has a foreign key, one-to-one or many-to-many field to a model
-  of a disabled one. The enabled app's resources can't be applied or work as declared.
-- ``smarter.W004``: a disabled SAM app's models still have rows. They stay in the database, unused: nothing can
-  read, change or delete them through Smarter until the app is enabled again. This check reads the database, so
-  it runs only with ``manage.py check --database default``.
+- ``smarter.E001``, an error: a kind of manifest has no broker, because no app registered one. The CLI's API can't
+  apply, describe or delete such manifests.
+- ``smarter.W003``, a warning: a model of an enabled app has a relation to a model of a disabled one. The message names
+  both flags.
+- ``smarter.W004``, a warning: the tables of a disabled app still have rows. Nobody can read, change or delete them
+  through Smarter until the app is enabled again.
 
-They are registered by :class:`smarter.apps.backoffice.api.apps.ApiConfig`, which imports this module when the app is ready.
+**Rules**
+
+- The dependencies between the apps are read from the relations of their models, so nobody has to maintain a list.
+- ``smarter.W004`` reads the database, so it runs only with ``manage.py check --database default``.
+
+:class:`~smarter.apps.core.platform.apps.PlatformConfig` imports this module when Django starts, which registers the
+checks.
+
+**Where the rest is**
+
+- The flags are in :mod:`smarter.apps.core.platform.sam.apps`, and the brokers in
+  :mod:`smarter.apps.core.platform.sam.registry`.
+- The check of the platform's services, ``smarter.E002``, is in :mod:`smarter.apps.core.platform.checks`.
 """
 
 from typing import Any, Optional
@@ -150,6 +161,7 @@ def check_sam_brokers(app_configs: Any = None, **kwargs: Any) -> list[CheckMessa
     Report each SAM kind that has no registered broker.
 
     :param app_configs: The apps to check, or None for all of them. Ignored: the check is about the whole platform.
+    :param kwargs: Django's other arguments, unused.
     :returns: The errors.
     """
     return missing_broker_errors()
@@ -161,6 +173,7 @@ def check_sam_app_dependencies(app_configs: Any = None, **kwargs: Any) -> list[C
     Warn about enabled SAM apps whose models refer to a disabled SAM app's models.
 
     :param app_configs: The apps to check, or None for all of them. Ignored: the check is about the whole platform.
+    :param kwargs: Django's other arguments, unused.
     :returns: The warnings.
     """
     # pylint: disable=import-outside-toplevel

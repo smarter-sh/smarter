@@ -1,4 +1,14 @@
-"""The constants, the serializer and the error class that the Account broker's modules share."""
+"""
+What the modules of the Account broker share: the exception, the serializer, the logger and the result limit.
+
+Each of the broker's modules extends the class of another, so whatever two of them need has to be in a module that none
+of them defines.
+
+- :class:`SAMAccountBrokerError` is the error that a user sees when a command on an account fails.
+- :class:`AccountSerializer` defines the columns of ``smarter get accounts``.
+- ``MAX_RESULTS`` is the maximum number of accounts that ``smarter get accounts`` returns.
+- ``logger`` logs while the ``ACCOUNT_LOGGING`` or ``MANIFEST_LOGGING`` waffle switch is active.
+"""
 
 from rest_framework.serializers import ModelSerializer
 
@@ -18,7 +28,13 @@ MAX_RESULTS = 1000
 
 
 class AccountSerializer(ModelSerializer):
-    """Account serializer for smarter api."""
+    """
+    Serializes an account as one row of the output of ``smarter get accounts``.
+
+    The ``get`` command creates one for each account, and another without an account from which it derives the column
+    titles. Its fields are a summary of the account. The complete record is the manifest that ``describe`` returns,
+    which a client requests with the row's ``name``.
+    """
 
     # pylint: disable=missing-class-docstring
     class Meta:
@@ -29,9 +45,15 @@ class AccountSerializer(ModelSerializer):
 
 
 class SAMAccountBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Account Broker handling."""
+    """
+    Raised when a command on an account cannot be completed, for example because its number belongs to another account.
+
+    The API returns the message to the client as a journaled error response, so it must be written for the person who
+    ran the command. More specific conditions, such as an account that does not exist, raise a subclass of
+    :class:`~smarter.lib.manifest.broker.SAMBrokerError` of their own.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The label of this error, used in its string form."""
+        """The prefix that identifies the Account broker in the text of its errors."""
         return "Smarter API Account Manifest Broker Error"

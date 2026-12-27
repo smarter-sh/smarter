@@ -1,18 +1,42 @@
 """
-The SAM resource apps' feature flags.
+Feature flags: how an operator turns off the parts of Smarter that an organization doesn't want.
 
-The apps, and the kinds that each one owns, are smarter-types' :meth:`smarter_types.SAMKinds.apps`. Every
-app but the core ones has a flag, ``smarter_settings.app_<app>_enable``, set with its
-``SMARTER_APP_<APP>_ENABLE`` environment variable, and true by default. A disabled app is off everywhere:
+A company may allow its staff to build LLMClients, but not to host LLMs of their own. Its operator sets
+``SMARTER_APP_LLMHOST_ENABLE=false``, and the feature is gone, consistently: from the web console, the API and the
+command line. This module knows which app each kind of manifest belongs to, which flag controls it, and how to refuse
+what is turned off.
 
-- its web console pages, its web console api (``/api/web/``) and its REST api (``/api/v1/``)
-  are not mounted (:func:`sam_app_urlpatterns`),
-- the cli api refuses its kinds, e.g. ``smarter apply`` of a Guardrail manifest
-  (:func:`raise_if_kind_disabled`),
-- its AppConfig doesn't connect its signal receivers
-  (:class:`smarter.apps.core.platform.app_config.SmarterAppConfig`).
+**What a disabled app loses**
 
-The core apps (:data:`CORE_APPS`) have no flag: the platform doesn't work without them.
+- Its pages in the web console, its part of the web console's API (``/api/web/``) and its REST API (``/api/v1/``) are
+  not mounted. :func:`sam_app_urlpatterns` leaves them out.
+- The CLI's API refuses manifests of its kinds. ``smarter apply`` of a Guardrail, for example, fails with an error that
+  names the environment variable. See :func:`raise_if_kind_disabled`.
+- Its signal receivers are not connected. See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+
+Its database tables and its rows stay as they are, and are available again when the app is enabled.
+
+**What it provides**
+
+- :data:`SAM_APPS` and :func:`sam_app_of_kind` tell which app a kind belongs to, and :func:`app_env_name` which
+  environment variable controls the app.
+- :func:`app_is_enabled` and :func:`kind_is_enabled` answer whether it is on.
+- :func:`raise_if_kind_disabled` refuses a manifest, with :class:`SAMKindDisabledError`.
+- :func:`sam_app_urlpatterns` mounts the URLs of the enabled apps, each described by a :class:`SamAppUrls`.
+  :func:`reverse_if_enabled` returns a URL only if it is mounted.
+
+**Rules**
+
+- Every flag is true by default.
+- The apps in :data:`CORE_APPS` have no flag, because the platform doesn't work without them.
+- The apps and their kinds come from :meth:`smarter_types.SAMKinds.apps`, so a new kind needs no change here.
+- The flags are read when the server starts. The URLs are built then, so a changed flag needs a restart.
+
+**Where the rest is**
+
+- The flags are settings, in :mod:`smarter.common.conf.settings.features`.
+- Contradictory flags are reported by :mod:`smarter.apps.core.platform.sam.checks`.
+- Features that an operator can switch while the platform runs are waffle switches, in :mod:`smarter.lib.django.waffle`.
 """
 
 from types import ModuleType
@@ -45,7 +69,18 @@ CORE_KINDS: frozenset[str] = frozenset(
 
 
 class SAMKindDisabledError(SAMBadRequestError):
-    """A manifest's kind belongs to a SAM app that this platform has disabled."""
+    """
+    A user sent a manifest of a kind that the operator of this platform has turned off.
+
+    The manifest may be perfectly valid, and would work on another Smarter platform. :func:`raise_if_kind_disabled`
+    raises this error when the CLI's API receives the manifest, before it looks at the rest. The message names the
+    environment variable that enables the kind, so that the user knows what to ask the operator for::
+
+        Guardrail manifests are disabled on this platform. Set env `SMARTER_APP_GUARDRAIL_ENABLE=true` to enable them.
+
+    It is a :class:`~smarter.lib.manifest.exceptions.SAMBadRequestError`, so the API answers it like any other request
+    that it can't accept.
+    """
 
 
 def app_label(app: SAMApp) -> str:
@@ -80,7 +115,7 @@ def app_env_name(app: SAMApp) -> str:
 
 def app_is_enabled(app: SAMApp, settings: Optional[FeatureSettings] = None) -> bool:
     """
-    Whether a SAM app is enabled.
+    Return whether a SAM app is enabled.
 
     :param app: The app.
     :param settings: The settings that hold the flags. Defaults to ``smarter_settings``.
@@ -122,7 +157,7 @@ def sam_app_of_kind(kind: str) -> Optional[SAMApp]:
 
 def kind_is_enabled(kind: str, settings: Optional[FeatureSettings] = None) -> bool:
     """
-    Whether this platform accepts manifests of a kind.
+    Return whether this platform accepts manifests of a kind.
 
     :param kind: The kind, in any case.
     :param settings: The settings that hold the flags. Defaults to ``smarter_settings``.
@@ -153,12 +188,12 @@ def raise_if_kind_disabled(kind: str, settings: Optional[FeatureSettings] = None
 
 def reverse_if_enabled(setting: str, *args: str, urlconf: Optional[str] = None) -> Optional[str]:
     """
-    Reverse a url of a SAM app, or return None while the app is disabled and its urls aren't mounted.
+    Return the URL of a SAM app's view, or None if the app is disabled and its URLs aren't mounted.
 
     :param setting: The app's flag, e.g. ``app_guardrail_enable``.
     :param args: The namespaces and the view name, as for :func:`smarter.lib.django.shortcuts.reverse`.
-    :param urlconf: The urlconf to reverse against, or None for the active one.
-    :returns: The url path, or None.
+    :param urlconf: The URL configuration to reverse against, or None for the active one.
+    :returns: The path of the URL, or None.
     """
     if not app_is_enabled(get_sam_app(setting)):
         return None
@@ -168,7 +203,26 @@ def reverse_if_enabled(setting: str, *args: str, urlconf: Optional[str] = None) 
 
 
 class SamAppUrls(NamedTuple):
-    """The urls of one SAM resource app in one urlconf, and the feature flag that mounts them."""
+    """
+    One line in a list of the platform's features: an app's URLs, and the flag that turns them on.
+
+    Smarter mounts the URLs of its resource apps in three places: the pages of the web console, the web console's API
+    and the REST API. Each place has a list of these objects, one for each app, and :func:`sam_app_urlpatterns` mounts
+    those whose flag is true. A new app is added to a list as one line::
+
+        SamAppUrls("app_guardrail_enable", "Guardrail", "guardrail/", guardrail_urls, guardrail_namespace)
+
+    An app can have several lines with the same flag. The Extension pages, for example, are turned on and off with the
+    LLMTool app.
+
+    **Fields**
+
+    - :attr:`setting`: the flag in ``smarter_settings``.
+    - :attr:`label`: what the log calls the URLs.
+    - :attr:`prefix`: the first part of their path.
+    - :attr:`urls`: the module that has the URL patterns.
+    - :attr:`namespace`: the first part of the names by which code finds the URLs.
+    """
 
     setting: str
     """The name of the ``smarter_settings`` flag that mounts the urls, e.g. ``app_guardrail_enable``."""

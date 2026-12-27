@@ -11,7 +11,14 @@ from smarter.apps.core.secret.models import Secret
 
 
 class TestInitializeBootstrapSecrets(TestAccountMixin):
-    """Each file of the bootstrap folder becomes the admin's Secret of its name; only names are logged (issue #1099)."""
+    """
+    Test that each file of the bootstrap folder becomes the platform admin's Secret of the same name (issue #1099).
+
+    The command runs on every deployment, so it must be idempotent, continue after a file that it can't read, and log
+    only the names of Secrets, never their values. :meth:`setUp` creates a temporary folder for the files, and patches
+    the command's ``smarter_cached_objects`` so that the Secrets belong to the test account's admin rather than the
+    platform's.
+    """
 
     def setUp(self):
         super().setUp()
@@ -49,7 +56,7 @@ class TestInitializeBootstrapSecrets(TestAccountMixin):
         self.assertEqual(self.secret().description, initialize_bootstrap_secrets.DESCRIPTION)
 
     def test_a_changed_value_is_updated_and_an_unchanged_one_left_alone(self):
-        """Every deploy runs it: an unchanged Secret isn't saved again; a changed one is, keeping its description."""
+        """A second run doesn't save an unchanged Secret, and a changed one keeps its description."""
         self.write(self.name, "first")
         self.run_command()
         secret = self.secret()

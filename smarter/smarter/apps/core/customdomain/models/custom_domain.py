@@ -1,16 +1,31 @@
-"""CustomDomain model."""
+"""
+The CustomDomain model: an organization's own internet domain, on which Smarter serves its applications.
+
+By default, a deployed LLMClient has a host on the platform's domain. Most organizations prefer their own, such as
+``support.example.com``. The organization registers ``example.com`` as a :class:`CustomDomain`, and delegates the
+domain to Smarter, which can then create DNS records and TLS certificates for the hosts on it.
+
+**What it provides**
+
+- **The model**: :class:`CustomDomain` stores the domain, the id of its DNS zone, and the progress of its
+  verification.
+- **The verified domains**: :func:`get_cached_verified_domains` returns their names from the cache. Django's
+  ``ALLOWED_HOSTS`` and the Proxy app read the list while they handle a request.
+- **The default name**: :func:`custom_domain_name` derives a resource name from a domain name.
+"""
 
 import re
 from datetime import datetime
 from typing import Optional
 
 from cache_results import cache_results
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from smarter.apps.core.account.models import (
     MetaDataWithOwnershipModel,
     MetaDataWithOwnershipModelManager,
+    UserProfile,
 )
 from smarter.apps.core.customdomain.signals import (
     custom_domain_verification_status_changed,
@@ -25,12 +40,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @cache_results()
 def get_cached_verified_domains() -> list[str]:
     """
-    Return the domain names of all verified custom domains.
+    Return the domain names of all verified custom domains, of every account.
 
-    :meth:`CustomDomain.set_verification_status` invalidates it.
+    The result is cached. :meth:`CustomDomain.set_verification_status` invalidates the cache, and so do the receivers
+    that run when a CustomDomain is saved or deleted (:mod:`smarter.apps.core.customdomain.receivers`).
 
-    :returns: The verified domain names.
-    :rtype: list[str]
+    :returns: The domain names, e.g. ``["example.com"]``.
     """
     return list(
         CustomDomain.objects.filter(verification_status=CustomDomain.VerificationStatusChoices.VERIFIED).values_list(
@@ -41,75 +56,74 @@ def get_cached_verified_domains() -> list[str]:
 
 def custom_domain_name(domain_name: str) -> str:
     """
-    The default resource name of a custom domain: its domain name in snake_case,.
+    Return the default resource name of a custom domain: its domain name in snake_case.
 
-    e.g. 'llmclient.example.com' -> 'llmclient_example_com'.
+    :param domain_name: The domain, e.g. ``llmclient.example.com``.
+    :returns: The name, e.g. ``llmclient_example_com``.
     """
     return re.sub(r"[^a-z0-9]+", "_", domain_name.lower()).strip("_")
 
 
 class CustomDomain(MetaDataWithOwnershipModel):
     """
-    A domain that an account delegates to Smarter, so that its resources, e.g. its LLMClients, serve on it.
+    An internet domain that belongs to a user's organization, on which Smarter may serve that user's applications.
 
-    Each instance corresponds to a domain that is associated with a customer account, and is managed
-    through its DNS zone, e.g. an AWS Route 53 hosted zone. A resource that serves on the domain refers to
-    it, e.g. :attr:`smarter.apps.frontoffice.llmclient.models.LLMClient.custom_domain`, and listens for
-    :data:`~smarter.apps.core.customdomain.signals.custom_domain_verified` to deploy itself on it.
+    By default, an LLMClient that is deployed on Smarter has an address on the platform's own domain. Most
+    organizations want their customers, employees or students to see their own name instead. Each application then has
+    an address of its own under the custom domain. In practice:
 
-    The primary purpose of this model is to enable customers to use their own branded domains for
-    their endpoints, rather than relying solely on default platform-provided domains. This allows
-    for improved branding, trust, and integration with customer infrastructure.
+    - a company registers ``example.com``, and its help desk's LLMClient, ``support``, answers at
+      ``support.example.com``;
+    - a university registers ``ai.example.edu``, and its students call the Proxies ``openai`` and ``anthropic`` at
+      ``openai.ai.example.edu`` and ``anthropic.ai.example.edu``;
+    - a consultant registers ``clinic.example``, which belongs to a client, for one application.
 
-    **Key Features**
+    Any number of Proxies can share a domain, but at most one LLMClient can use it.
 
-    - Is owned by a :class:`UserProfile`, like every other Smarter resource, and so has a name,
-      description, version, tags and annotations, and may be shared with the owner's account.
-      Its default name is its domain name in snake_case.
-    - Stores the AWS Hosted Zone ID for DNS management and automation.
-    - Tracks the verification status of the domain, indicating whether DNS records have been correctly
-      configured and validated.
-    - Supports caching of verified domains for efficient lookup and validation across the platform.
+    **The organization keeps the domain**
 
-    **Usage Scenarios**
+    Registering a CustomDomain doesn't buy or transfer a domain. The organization already owns it, at a registrar of
+    its choice, and delegates it to Smarter: it copies the name servers that Smarter gives it into the domain's NS
+    records. Only somebody who controls the domain can do that, so the delegation is also the proof of ownership. From
+    then on, Smarter can create the domain's DNS records and TLS certificates without any further work by the
+    organization.
 
-    - When a customer wishes to deploy an llmclient at a custom subdomain (e.g., ``llmclient.example.com``),
-      an instance of this model is created to represent and manage that domain.
-    - The platform uses the AWS Hosted Zone ID to automate DNS record creation and validation as part
-      of the llmclient deployment workflow.
-    - ``verification_status`` tracks the domain through verification: Not Verified, Verifying,
-      Verified or Failed. A domain is Verified when its NS records are delegated to its Route53
-      hosted zone, and its cert-manager ClusterIssuer is Ready (see :mod:`smarter.apps.core.customdomain.cluster_issuer`). ``verified_at`` records when, and ``verification_message`` the step that is
-      blocking verification. Only verified domains are used for llmclient endpoints.
+    **From registration to use**
 
-    **Integration**
+    1. ``smarter apply`` creates a CustomDomain from a manifest.
+    2. ``smarter deploy`` registers the domain, which creates its DNS zone.
+    3. The organization changes the NS records at its registrar, and Smarter checks periodically whether the change
+       has taken effect.
+    4. The domain is verified, and :data:`~smarter.apps.core.customdomain.signals.custom_domain_verified` is sent.
+       Every resource that refers to the domain, as ``LLMClient.custom_domain`` does, is then deployed on it.
 
-    - This model is referenced by :class:`CustomDomainDNS`, its DNS records, and by the resources that
-      serve on it, e.g. :class:`~smarter.apps.frontoffice.llmclient.models.LLMClient`.
-    - The platform uses this model to enforce domain uniqueness and to prevent conflicts between
-      customer accounts.
+    **Ownership**
 
-    **Notes**
+    Like every Smarter resource, a CustomDomain belongs to a :class:`~smarter.apps.core.account.models.UserProfile`,
+    has a name, a description, a version, tags and annotations, and may be shared. Two owners can each have a
+    CustomDomain of the same domain, because only ``name`` is unique, per owner.
+    :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` prevents a conflict
+    between accounts: it refuses to register a domain that another account has.
 
-    - The domain name must be a valid DNS hostname and is validated upon saving.
-    - Caching is used to optimize the retrieval of verified domains, reducing database load and
-      improving performance for domain-related checks.
-    - This model is intended for internal use within the Smarter platform and is not exposed directly
-      to end users.
+    **Verification**
+
+    ``verification_status`` tracks the domain through verification: Not Verified, Verifying, Verified or Failed. A
+    domain is Verified when its NS records are delegated to its DNS zone, and its cert-manager ClusterIssuer is Ready
+    (:mod:`smarter.apps.core.customdomain.cluster_issuer`). ``verified_at`` records when, and ``verification_message``
+    the step that is incomplete. Resources are served only on verified domains.
+
+    Change the status only with :meth:`set_verification_status`, which also invalidates the caches that depend on it.
 
     **Example**
 
     .. code-block:: python
 
-        # Create a new custom domain for an llmclient
-        custom_domain = CustomDomain.objects.create(
-            user_profile=my_user_profile,
-            aws_hosted_zone_id="Z1234567890ABCDEF",
-            domain_name="llmclient.example.com",
-        )
+        custom_domain = CustomDomain.objects.create(user_profile=user_profile, domain_name="llmclient.example.com")
+        custom_domain.name  # "llmclient_example_com"
+        custom_domain.is_verified  # False
 
-        # Retrieve all verified custom domains
-        verified_domains = CustomDomain.get_verified_domains()
+        custom_domain.set_verification_status(CustomDomain.VerificationStatusChoices.VERIFIED)
+        CustomDomain.get_verified_domains()  # ["llmclient.example.com"]
     """
 
     # pylint: disable=C0115
@@ -132,9 +146,23 @@ class CustomDomain(MetaDataWithOwnershipModel):
 
     class VerificationStatusChoices(models.TextChoices):
         """
-        The verification status of a custom domain.
+        The state of a custom domain's verification: whether Smarter can serve applications on it.
 
-        Managed by the asynchronous :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain` task.
+        Anybody can type a domain name into a manifest. Verification confirms that the organization controls the
+        domain, because only its owner can delegate it to Smarter, and that Smarter can issue TLS certificates for it.
+
+        - ``NOT_VERIFIED``: the domain has not been registered yet. This is the default. The next step is ``smarter
+          deploy``.
+        - ``VERIFYING``: the domain is registered, and Smarter checks periodically whether it is delegated. The
+          organization must change the domain's NS records at its registrar, if it hasn't done so.
+        - ``VERIFIED``: the domain is delegated, and its certificate issuer is Ready. Resources are served on the
+          domain.
+        - ``FAILED``: the domain was still not verified at the last check, or cannot be verified because it is not
+          registered. ``verification_message`` contains the reason. Smarter makes no further checks until the domain
+          is deployed again, or an administrator runs ``manage.py verify_custom_domain``.
+
+        The :func:`~smarter.apps.core.customdomain.tasks.register_custom_domain.register_custom_domain` and
+        :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain.verify_custom_domain` tasks set the status.
         """
 
         NOT_VERIFIED = "Not Verified", "Not Verified"
@@ -159,20 +187,26 @@ class CustomDomain(MetaDataWithOwnershipModel):
 
     @property
     def is_verified(self) -> bool:
-        """True if the custom domain is verified."""
+        """
+        Whether the custom domain is verified, and resources can therefore be served on it.
+
+        :returns: True if ``verification_status`` is ``Verified``.
+        """
         return self.verification_status == self.VerificationStatusChoices.VERIFIED
 
     def set_verification_status(self, status: str, message: str = "") -> None:
         """
-        Save a new verification status, and when it is Verified, the time of verification.
+        Save a new verification status, and announce the change.
 
-        Invalidates the cached list of verified domains, and sends
-        :data:`~smarter.apps.core.customdomain.signals.custom_domain_verification_status_changed`, so that the
-        lists that show the verification status, e.g. the Custom Domain and LLMClient lists, invalidate
-        their cached pages.
+        The method sets ``verified_at`` to the current time if the status is Verified, and to None otherwise. It
+        invalidates the cached list of verified domains, and sends
+        :data:`~smarter.apps.core.customdomain.signals.custom_domain_verification_status_changed`, so that the lists
+        that show the status invalidate their cached pages. The row is saved with ``update()``, which sends no
+        ``post_save`` signal.
 
         :param status: One of :class:`VerificationStatusChoices`.
-        :param message: Why the domain is not verified, if it is not.
+        :param message: The reason that the domain is not verified, of which the first 1024 characters are kept. It is
+            discarded if the status is Verified.
         """
         verified_at: Optional[datetime] = None
         if status == self.VerificationStatusChoices.VERIFIED:
@@ -197,22 +231,53 @@ class CustomDomain(MetaDataWithOwnershipModel):
     @classmethod
     def get_verified_domains(cls) -> list[str]:
         """
-        Get all verified custom domains, from the cache or the database.
+        Return the domain names of all verified custom domains, from the cache if possible.
 
-        :returns: List of verified domain names.
-        :rtype: List[str]
+        :returns: The domain names. See :func:`get_cached_verified_domains`.
         """
         return get_cached_verified_domains()
 
+    def clone(
+        self,
+        new_name: Optional[str] = None,
+        new_version: Optional[str] = None,
+        user_profile: Optional[UserProfile] = None,
+    ) -> "CustomDomain":
+        """
+        Save a copy of this custom domain, with a new name, version or owner.
+
+        A copy in the same account refers to the same DNS zone, and is as verified as the original. A copy in another
+        account is neither registered nor verified, because verification is the proof that an organization controls the
+        domain, and that proof must not pass to another organization.
+
+        :param new_name: The copy's name. See
+            :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.clone`.
+        :param new_version: The copy's version. Defaults to this version.
+        :param user_profile: The copy's owner. Defaults to this owner.
+        :returns: The copy.
+        """
+        # the copy must never be visible as verified in another account, not even briefly.
+        with transaction.atomic():
+            copy: CustomDomain = super().clone(  # type: ignore[assignment]
+                new_name=new_name, new_version=new_version, user_profile=user_profile
+            )
+            if copy.user_profile.account_id != self.user_profile.account_id:  # type: ignore[attr-defined]
+                copy.aws_hosted_zone_id = ""
+                copy.verification_status = self.VerificationStatusChoices.NOT_VERIFIED
+                copy.verified_at = None
+                copy.verification_message = ""
+                copy.save()
+        return copy
+
     def save(self, *args, **kwargs):
         """
-        Save the CustomDomain instance, validating the domain name.
+        Validate the domain name, and save the custom domain.
 
-        A custom domain that has no name is named after its domain name.
+        A custom domain that has no name is named after its domain, by :func:`custom_domain_name`.
 
-        :raises ValidationError: If the domain name is not valid.
-
-        :returns: None
+        :param args: Positional arguments of Django's ``save()``.
+        :param kwargs: Keyword arguments of Django's ``save()``.
+        :raises SmarterValueError: If the domain name is not a valid host name.
         """
         if self.domain_name:
             SmarterValidator.validate_domain(self.domain_name)

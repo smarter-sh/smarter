@@ -1,7 +1,7 @@
 """
-Test the user menu's Download My Data api: :mod:`smarter.apps.core.account.api.web.data_export`.
+Test the API of the user menu's Download My Data item, :mod:`smarter.apps.core.account.api.web.data_export`.
 
-The Celery task is patched, so no export runs: the views' job is to start one, refuse one, and report progress.
+The Celery task is patched, so no export runs: the views start one, refuse one, and report its progress.
 """
 
 from http import HTTPStatus
@@ -18,7 +18,13 @@ from smarter.lib import json
 
 
 class TestDataExportViews(TestAccountMixin, TestAccountQueuedTasksMixin):
-    """Start a data export, and follow its progress, as the console's dialog does."""
+    """
+    Test that the console's dialog can start a data export and follow its progress.
+
+    A second request while an export is queued returns the same export, a user who has used the day's exports is
+    refused, and another user's export isn't found. The non-admin user is signed in, and
+    :class:`~smarter.apps.core.account.tests.base_classes.TestAccountQueuedTasksMixin` replaces the Celery task.
+    """
 
     def setUp(self):
         super().setUp()
@@ -32,12 +38,12 @@ class TestDataExportViews(TestAccountMixin, TestAccountQueuedTasksMixin):
         return reverse(name, kwargs={"export_id": export_id})
 
     def test_url(self):
-        """The api is under the console's account api."""
+        """The endpoints are under the console's account API."""
         self.assertEqual(self.url, "/api/web/account/data-export/")
         self.assertEqual(self.detail_url(3), "/api/web/account/data-export/3/")
 
     def test_overview(self):
-        """GET says where the link goes, and how many exports are left today."""
+        """The overview has the address that receives the link, and the number of exports per day."""
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, HTTPStatus.OK)
         body = json.loads(response.content)
@@ -47,7 +53,7 @@ class TestDataExportViews(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertIsNone(body["latest"])
 
     def test_start_and_poll(self):
-        """POST starts an export (202), again returns it (200), and its detail reports its progress."""
+        """POST starts an export (202), a second POST returns it (200), and its detail reports its progress."""
         task = self.account_tasks["create_data_export"]
         response = self.client.post(self.url)
         again = self.client.post(self.url)
@@ -79,6 +85,6 @@ class TestDataExportViews(TestAccountMixin, TestAccountQueuedTasksMixin):
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
     def test_anonymous(self):
-        """An anonymous user is sent to sign in."""
+        """An anonymous visitor doesn't get the overview."""
         response = Client().get(self.url)
         self.assertNotEqual(response.status_code, HTTPStatus.OK)

@@ -1,35 +1,36 @@
 """
-The UserProfile that a signed-in user has chosen for their web console session.
+The user profile that a signed-in user has chosen for their web console session.
 
-A user can have more than one :class:`~smarter.apps.core.account.models.UserProfile`, one per account, e.g.
-a student who is enrolled in two courses at once. Unless they choose otherwise, the platform acts as
-their newest one. The user menu's **Change Profile** item lists their profiles, and choosing one stores
-its id in the Django session, under :data:`SELECTED_USER_PROFILE_SESSION_KEY`.
+A user can belong to several accounts, with one :class:`~smarter.apps.core.account.models.UserProfile` in each. An
+example is a student who is enrolled in two courses at the same time. The platform must know in which account the user
+is working. By default, it is that of the newest profile. The user can choose another with **Change Profile** in the
+user menu.
 
-:class:`~smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware` copies that id into
-:data:`selected_user_profile_id` for the length of each request, and the functions that resolve a
-user's profile or account from the user alone, :meth:`UserProfile.get_cached_object(user=...)
-<smarter.apps.core.account.models.UserProfile.get_cached_object>` and
-:func:`~smarter.apps.core.account.caching.get_cached_account_for_user`, return the chosen profile, through
-:meth:`UserProfile.get_selected_object() <smarter.apps.core.account.models.UserProfile.get_selected_object>`.
+**How it works**
 
-This module imports nothing from Django's models, so that the models and the middleware can both
-import it.
+1. Choosing a profile stores its id in the Django session, under :data:`SELECTED_USER_PROFILE_SESSION_KEY`.
+2. For each request, :class:`~smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware` copies
+   the id into :data:`selected_user_profile_id`.
+3. The functions that find a user's profile or account from the user alone return the chosen profile, through
+   :meth:`UserProfile.get_selected_object() <smarter.apps.core.account.models.UserProfile.get_selected_object>`. They
+   are :meth:`UserProfile.get_cached_object(user=...) <smarter.apps.core.account.models.UserProfile.get_cached_object>`
+   and :func:`~smarter.apps.core.account.caching.get_cached_account_for_user`.
+
+This module must not import Django models, because both the models and the middleware import it.
 """
 
 from contextvars import ContextVar
 from typing import Optional
 
 SELECTED_USER_PROFILE_SESSION_KEY = "smarter_user_profile_id"
-"""The session key of the id of the UserProfile that the user chose in the user menu."""
+"""The key of the Django session under which the id of the chosen user profile is stored."""
 
 selected_user_profile_id: ContextVar[Optional[int]] = ContextVar("smarter_selected_user_profile_id", default=None)
 """
-The id of the UserProfile that the request's user chose, or ``None``.
+The id of the user profile that the user of the current request has chosen, or None.
 
-:class:`~smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware` sets it for each request.
-
-It is only a preference: :meth:`UserProfile.get_selected_object()
-<smarter.apps.core.account.models.UserProfile.get_selected_object>` ignores an id whose profile doesn't
-belong to the user that is being resolved.
+:class:`~smarter.apps.core.account.middleware.console.SmarterUserProfileSelectionMiddleware` sets it for the duration of
+each request. The id isn't proof of access: :meth:`UserProfile.get_selected_object()
+<smarter.apps.core.account.models.UserProfile.get_selected_object>` ignores it if the profile doesn't belong to the user
+in question.
 """

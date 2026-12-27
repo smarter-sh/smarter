@@ -1,60 +1,57 @@
 """
-Celery tasks for verifying custom domains.
+Verification: the Celery task that waits until a custom domain is delegated to Smarter and can issue certificates.
 
-A custom domain is verified when it is delegated to Smarter and it can issue TLS certificates,
-which takes two steps, checked in order:
+A registered domain cannot serve anything until its owner delegates it to the name servers of its DNS zone, which the
+owner does at their registrar, and which may take a day to take effect. :func:`verify_custom_domain` checks the domain
+periodically until it is ready, and records in the CustomDomain what is still missing, so that the owner knows what to
+do.
 
-1. **NS delegation**: the domain's public NS records include one of the name servers of its
-   DNS zone, e.g. an AWS Route53 hosted zone, i.e. the customer has delegated the domain to Smarter.
-2. **Certificate issuer**: the domain's cert-manager ClusterIssuer exists and is Ready (see
-   :mod:`smarter.apps.core.customdomain.cluster_issuer`). The task creates it, or updates it, on each check
-   after step 1. Its DNS-01 challenges are answered in the domain's own zone, so it can only issue
-   certificates once the domain is delegated. This step is skipped when
-   ``smarter_settings.app_customdomain_tasks_create_cluster_issuer`` is False.
+**The steps of verification**
 
-https itself is served by each resource that uses the domain, e.g. an LLMClient on its own subdomain,
-``<llmclient>.<domain>``, with its own ingress, and its own certificate from the domain's issuer: one
-certificate per host, never a wildcard. The resource's deployment handles that, not the custom domain's
-verification: once the domain is verified, the task sends
-:data:`~smarter.apps.core.customdomain.signals.custom_domain_verified`, and each resource's receiver deploys it.
+A domain is verified when both steps are complete. :func:`_verification_blocker` checks them in order:
 
-Main Tasks
-----------
+1. **NS delegation**: the domain's public NS records include one of the name servers of its DNS zone, e.g. an AWS
+   Route53 hosted zone.
+2. **Certificate issuer**: the domain's cert-manager ClusterIssuer exists and is Ready
+   (:mod:`smarter.apps.core.customdomain.cluster_issuer`). Every check creates or updates the issuer once step 1 is
+   complete. The issuer answers its DNS-01 challenges in the domain's own zone, so it can issue certificates only
+   after the delegation. The step is skipped if ``smarter_settings.app_customdomain_tasks_create_cluster_issuer`` is
+   False.
 
-- verify_custom_domain(hosted_zone_id, sleep_interval=None, max_attempts=None):
-    Checks the steps once. If a step is not complete, it records why in the custom domain's
-    ``verification_message``, and schedules itself to check again, until ``max_attempts``.
+**How it works**
 
-The custom domain's ``verification_status`` is Verifying while it is checked, Verified, with
-``verified_at``, once its issuer is Ready, and Failed if it is still not verified after the last attempt.
-A domain that is already Verified stays Verified while it is re-verified, until it fails.
+For example, a customer registers ``example.com``, and delegates it an hour later:
 
-Signals
--------
+1. The first check finds no delegation. The task sets ``verification_status`` to Verifying and
+   ``verification_message`` to the NS records that the customer must add, and queues itself to run again in 30
+   minutes, the default interval.
+2. A later check finds the delegation, and creates the ClusterIssuer. If the issuer is not Ready yet, the task checks
+   again after the same interval.
+3. The next check finds both steps complete. :func:`_verified` sets the status to Verified, sends
+   :data:`~smarter.apps.core.customdomain.signals.custom_domain_verified`, and emails the account.
+4. Each LLMClient and Proxy that uses the domain is deployed on it, by the receiver of its own app.
 
-- pre_verify_custom_domain: Sent before custom domain verification begins.
-- post_verify_custom_domain: Sent after custom domain verification is completed.
-- custom_domain_verified: Sent when the domain is verified, for the resources that serve on it.
+If a step is still incomplete after the last check, :func:`_failed` sets the status to Failed and emails the reason. A
+domain that is already Verified stays Verified while it is checked again, unless the last check fails.
 
-Configuration
--------------
+**What verification does not cover**
 
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`.
+Each resource that uses the domain has a host, an ingress and a certificate of its own, e.g. for
+``support.example.com``. The deployment of the resource creates them.
 
-Usage
------
+**Signals**
 
-Queue it with :func:`smarter.apps.core.customdomain.tasks.queue.queue_verify_custom_domain`, never with ``.delay()`` (issue #1098):
+- ``pre_verify_custom_domain``: sent before the first check.
+- ``custom_domain_verified``: sent when the domain is verified, for the resources that serve on it.
+- ``post_verify_custom_domain``: sent when verification ends, with its result.
 
-    queue_verify_custom_domain(hosted_zone_id, sleep_interval, max_attempts)
+**Rules**
 
-Raises
-------
-
-CustomDomainTaskError
-    If the DNS zone does not exist.
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+- Always queue the task with :func:`~smarter.apps.core.customdomain.tasks.queue.queue_verify_custom_domain`, never
+  with ``delay()`` (issue #1098). ``manage.py verify_custom_domain --foreground`` runs it synchronously.
+- Celery retries the task after any exception, e.g. a
+  :class:`~smarter.apps.core.customdomain.exceptions.CustomDomainTaskError` for a DNS zone that does not exist.
+  ``smarter_settings`` determines the queue, the number of retries and the backoff.
 """
 
 from typing import Optional
@@ -104,33 +101,21 @@ def verify_custom_domain(
     custom_domain_id: Optional[int] = None,
 ) -> Optional[bool]:
     """
-    Verify that the custom domain of a DNS zone is delegated to Smarter, and that its certificate issuer is Ready.
+    Check once whether a custom domain is verified, and queue another check if it is not.
 
-    Each run checks the verification steps once, in order. If a step is not complete, the task
-    records why, and schedules itself to check again in sleep_interval seconds, up to max_attempts
-    times, rather than sleeping, so that it never blocks a Celery worker while DNS changes.
+    The task never sleeps, so it does not occupy a Celery worker while DNS changes propagate. Identify the domain with
+    either ``hosted_zone_id`` or ``custom_domain_id``. A CustomDomain that has no DNS zone, because it was never
+    registered with ``smarter deploy``, is marked Failed at once.
 
-    Parameters
-    ----------
-    hosted_zone_id : str, optional
-        The id of the DNS zone of the custom domain, e.g. an AWS Route53 hosted zone.
-    custom_domain_id : int, optional
-        The id of the custom domain, in place of its DNS zone. A custom domain that has no
-        DNS zone, because it has not been registered with ``smarter deploy``, fails at once.
-    sleep_interval : int, optional
-        The interval in seconds between verification attempts. Default is 1800 (30 minutes).
-    max_attempts : int, optional
-        The maximum number of verification attempts. Default is calculated for 24 hours.
-    attempt : int, optional
-        The number of checks already made. The task passes it when it schedules itself again.
-    task_id : str, optional
-        The id of the first run, for logging and signals.
-
-    Returns
-    -------
-    bool or None
-        True if the domain is verified, False if it is not after max_attempts checks, and None
-        if it will be checked again.
+    :param hosted_zone_id: The id of the domain's DNS zone, e.g. an AWS Route53 hosted zone.
+    :param sleep_interval: The interval between two checks, in seconds. The default is 1800, i.e. 30 minutes.
+    :param max_attempts: The maximum number of checks. By default, as many as fit in 24 hours.
+    :param attempt: The number of checks that were already made. The task increments it when it queues itself.
+    :param task_id: The id of the first check's Celery task, for the log and the signals.
+    :param custom_domain_id: The id of the CustomDomain, which is used only if ``hosted_zone_id`` is empty.
+    :returns: True if the domain is verified. None if it will be checked again. False if it is not verified after the
+        last check, cannot be verified, or the infrastructure services are unavailable.
+    :raises CustomDomainTaskError: If the DNS zone does not exist.
     """
     from . import queue  # pylint: disable=import-outside-toplevel
 
@@ -199,14 +184,13 @@ def verify_custom_domain(
 
 def _hosted_zone_id_of(custom_domain_id: Optional[int], task_id: Optional[str]) -> Optional[str]:
     """
-    Return the id of a custom domain's DNS zone, for a run that names the domain rather than its zone.
+    Return the id of a custom domain's DNS zone, for a caller that identifies the domain by its own id.
 
-    A domain that isn't found, or that has no DNS zone because it is not registered, can't be verified: the latter
-    is marked Failed, with why.
+    A CustomDomain that has no DNS zone, because it is not registered, is marked Failed, with the reason.
 
-    :param custom_domain_id: The id of the custom domain, or None.
-    :param task_id: The id of the first run, for the log.
-    :returns: The DNS zone's id, or None if the domain can't be verified.
+    :param custom_domain_id: The id of the CustomDomain, or None.
+    :param task_id: The id of the first check's task, for the log.
+    :returns: The DNS zone's id, or None if the CustomDomain does not exist or has no zone.
     """
     custom_domain = None
     if custom_domain_id is not None:
@@ -231,12 +215,14 @@ def _verified(
     custom_domain: Optional[CustomDomain], hosted_zone_id: str, domain_name: str, task_id: Optional[str]
 ) -> None:
     """
-    Record that a domain is verified, tell the resources that serve on it, and notify its owner.
+    Mark a domain as verified, announce it with the app's signals, and email the account that owns it.
 
-    :param custom_domain: The custom domain of the DNS zone, or None if the zone is not a custom domain's.
+    A DNS zone that belongs to no CustomDomain is only logged, and announced with ``post_verify_custom_domain``.
+
+    :param custom_domain: The CustomDomain of the DNS zone, or None if there is none.
     :param hosted_zone_id: The id of the DNS zone.
     :param domain_name: The domain.
-    :param task_id: The id of the first run, for the log and the signal.
+    :param task_id: The id of the first check's task, for the signal.
     """
     if custom_domain:
         custom_domain.set_verification_status(Status.VERIFIED)
@@ -272,15 +258,15 @@ def _failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     task_id: Optional[str],
 ) -> None:
     """
-    Record that a domain failed verification after its last check, and notify its owner why.
+    Mark a domain as failed after its last check, and email the reason to the account that owns it.
 
-    :param custom_domain: The custom domain of the DNS zone, or None if the zone is not a custom domain's.
+    :param custom_domain: The CustomDomain of the DNS zone, or None if there is none.
     :param hosted_zone_id: The id of the DNS zone.
     :param domain_name: The domain.
-    :param blocker: Why the domain is not verified.
-    :param attempts: How many checks were made, and over how long, for the owner, e.g. ``48 attempts over a period
-        of 24 hours``.
-    :param task_id: The id of the first run, for the signal.
+    :param blocker: The reason that the domain is not verified, which becomes its ``verification_message``.
+    :param attempts: A description of the checks that were made, for the email, e.g. ``48 attempts over a period of 24
+        hours``.
+    :param task_id: The id of the first check's task, for the signal.
     """
     if custom_domain:
         custom_domain.set_verification_status(Status.FAILED, blocker)
@@ -305,9 +291,14 @@ def _failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
 
 def _verification_blocker(hosted_zone_id: str, domain_name: str, task_id: Optional[str]) -> Optional[str]:
     """
-    Check the verification steps in order.
+    Check the steps of verification in order, and return the reason that the first incomplete one is incomplete.
 
-    :returns: Why the first incomplete step is not complete, or None if the domain is verified.
+    Once the domain is delegated, this also creates or updates its ClusterIssuer in the Kubernetes cluster.
+
+    :param hosted_zone_id: The id of the domain's DNS zone.
+    :param domain_name: The domain.
+    :param task_id: The id of the first check's task, for the log.
+    :returns: The reason, written for the domain's owner, or None if the domain is verified.
     """
     if not _ns_records_verified(hosted_zone_id, domain_name, task_id):
         ns_records = infrastructure.dns.get_name_servers(hosted_zone_id)
@@ -325,7 +316,16 @@ def _verification_blocker(hosted_zone_id: str, domain_name: str, task_id: Option
 
 
 def _ns_records_verified(hosted_zone_id: str, domain_name: str, task_id: Optional[str]) -> bool:
-    """Check once whether the domain's public NS records include one of its DNS zone's name servers."""
+    """
+    Return whether the domain's public NS records include one of its DNS zone's name servers.
+
+    An error of the DNS query is logged, and counts as not delegated.
+
+    :param hosted_zone_id: The id of the domain's DNS zone.
+    :param domain_name: The domain, whose NS records are queried in public DNS.
+    :param task_id: The id of the first check's task, for the log.
+    :returns: True if the domain is delegated to its zone.
+    """
     try:
         dns_ns_records = {normalize_name(rdata.to_text()) for rdata in dns.resolver.query(domain_name, "NS")}
     except dns.resolver.NXDOMAIN:
@@ -355,13 +355,24 @@ def _ns_records_verified(hosted_zone_id: str, domain_name: str, task_id: Optiona
 
 
 def _account_for(custom_domain: CustomDomain) -> Optional[Account]:
-    """Return the account that owns the custom domain."""
+    """
+    Return the account that owns a custom domain.
+
+    :param custom_domain: The CustomDomain.
+    :returns: The account of the domain's owner, or None if the domain has no owner.
+    """
     user_profile = getattr(custom_domain, "user_profile", None)
     return user_profile.account if user_profile else None
 
 
 def _notify(custom_domain: CustomDomain, subject: str, body: str) -> None:
-    """Email the result of the verification to the account that owns the custom domain."""
+    """
+    Email the result of a verification to the contacts of the account that owns the custom domain.
+
+    :param custom_domain: The CustomDomain. If it has no account, no email is sent.
+    :param subject: The subject of the email.
+    :param body: The text of the email.
+    """
     account = _account_for(custom_domain)
     if account:
         AccountContact.send_email_to_account(account=account, subject=subject, body=body)

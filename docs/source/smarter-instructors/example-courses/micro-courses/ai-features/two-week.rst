@@ -81,8 +81,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - Lecture 1 (30 min)
      - **The newsroom, and the safe answer first.** A feature as desks: the calendar, the editor,
        the platform's checks, the tone judge, the artist, the sanitizer and a superuser. Phase 1
-       (`commit 0df9280ff
-       <https://github.com/smarter-sh/smarter/commit/0df9280ff18c1155b6d1b8111a35dd42ec6d3302>`__)
+       (`commit 7999f0baf
+       <https://github.com/smarter-sh/smarter/commit/7999f0baffd39587feaf36caddbd6d2a5cbf5add>`__)
        ships the whole feature with no LLM, and ``planner.py`` is what visitors see when every AI
        part fails.
    * - 1
@@ -90,15 +90,18 @@ The files that the lectures refer to are listed in full under `Smarter in the So
      - **AI resources as configuration, prompted from code.** The editor's and artist's
        manifests: model, temperature, system prompt, ``staffOnly`` and output Guardrails.
        ``prompting.py``'s ``single_use_api_key()``, ``prompt_llmclient()`` and
-       ``assistant_text()``, extracted from ``verify_stackademy`` in phase 2 (`commit d07b91f67
-       <https://github.com/smarter-sh/smarter/commit/d07b91f677ff0b8428ac36c62be9b5670f7492b1>`__),
+       ``assistant_text()``, extracted from ``verify_stackademy`` in phase 2 (`commit a746f7a94
+       <https://github.com/smarter-sh/smarter/commit/a746f7a947cba907f46d2f3cf1847e2b3899d291>`__),
        and why the platform uses its own chat api.
    * - 1
      - Lecture 3 (30 min)
      - **A menu, not a blank page.** ``editor_request()`` and the Pydantic contract (:doc:`ADR
        031 </adr/031-pydantic-over-json>`); ``default`` always on offer; a ``reason`` for every
        choice; ``parse_answer()`` and ``check_decision()``; ``has_blocked_word()``; and the trends
-       filter, ``region_trends()``, as an allowlist on the way in.
+       filter, ``region_trends()``, as an allowlist on the way in. The same rule where money is at
+       stake: in an order, the model asks for a cart line, and ``priced_line()`` accepts and prices
+       it, or returns every problem for the model to fix (:doc:`ADR 039
+       </adr/039-catalogs-and-orders>`).
    * - 1
      - Live session 1 (90 min)
      - The editor in the workbench, live, with its example prompts and a request the class writes
@@ -107,8 +110,8 @@ The files that the lectures refer to are listed in full under `Smarter in the So
    * - 2
      - Lecture 4 (30 min)
      - **Judges and sanitizers.** The ``llm_judge`` Guardrail ``upbeat_occasion_input`` and
-       ``tone_check()``, which fails closed, from phase 3 (`commit 2e6cb0806
-       <https://github.com/smarter-sh/smarter/commit/2e6cb0806c126bcdf064f278d785f2901665aaa8>`__).
+       ``tone_check()``, which fails closed, from phase 3 (`commit 85e2e1cb2
+       <https://github.com/smarter-sh/smarter/commit/85e2e1cb2216b545fe37764ab7f49bc78ee46643>`__).
        The artist's SVG as untrusted input: ``sanitize.py``'s allowlist, ``<img>`` and the
        artwork's Content-Security-Policy.
    * - 2
@@ -257,10 +260,10 @@ and its safety in code.
 In their fork of Smarter, or in a Django project of their own that prompts a Smarter platform,
 students build a small feature in which an LLMClient makes a choice or writes something that
 users see: a tip of the day picked from the documentation, a suggested description for a new
-resource, or a summary of an account's week. It must work without the model, give the model a
-menu or a schema, check every answer in code, record what was asked and answered, and have a
-switch. A feature meant for Smarter itself must be agreed with the maintainers in a GitHub issue
-first.
+resource, a summary of an account's week, or a cart filled from a short price list. It must work
+without the model, give the model a menu or a schema, check every answer in code, record what was
+asked and answered, and have a switch. A feature meant for Smarter itself must be agreed with the
+maintainers in a GitHub issue first.
 
 **What students turn in:**
 

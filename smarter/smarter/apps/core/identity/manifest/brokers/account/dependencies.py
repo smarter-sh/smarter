@@ -1,4 +1,15 @@
-"""The resources that belong to an Account, which the Account broker reports, and those that it uses."""
+"""
+The dependencies of an account: the users who belong to it.
+
+An administrator who looks at an account wants to know who is in it. ``smarter describe`` lists the users in the
+manifest's ``status.dependencies``, where every kind reports the resources that rely on it.
+
+What the users own isn't listed here. An LLMClient belongs to a user's membership of the account, so it is a dependency
+of the user: see :mod:`smarter.apps.core.identity.manifest.brokers.user.dependencies`.
+
+For most kinds, dependencies also prevent the deletion of a resource. An account has no ``delete`` command, so here they
+are only informative.
+"""
 
 from typing import List
 
@@ -15,20 +26,26 @@ from .authority import (
 
 
 class AccountBrokerDependencies(AccountBrokerAuthority):
-    """The resources that belong to an Account, and those that it uses."""
+    """
+    The part of the Account broker that reports which users belong to the account.
+
+    It extends :class:`~smarter.apps.core.identity.manifest.brokers.account.authority.AccountBrokerAuthority`.
+    :meth:`dependents` queries the database, and :meth:`dependencies` creates a User broker from each row.
+
+    Unlike other kinds, an account cannot use the generic ``dependency_brokers()``, which reads a resource's name from
+    its ``name`` field, because a ``User`` has a ``username`` instead.
+    """
 
     @classmethod
     def dependents(cls, instance: Account) -> SAMDependents:
-        """Return the users that belong to an Account, as their UserProfiles.
+        """
+        Return the users who belong to an account, as their UserProfiles.
 
-        A User has no ``name`` field, so :meth:`dependencies` builds the User brokers itself, from
-        these UserProfiles, with each user's username. Don't pass these rows to
-        :meth:`dependency_brokers`.
+        A User has no ``name`` field, so :meth:`dependencies` creates the User brokers itself, with each user's
+        username. Do not pass these rows to ``dependency_brokers()``.
 
-        :param instance: The Account.
-        :type instance: Account
-        :return: The UserProfiles of the Account's users.
-        :rtype: SAMDependents
+        :param instance: The account.
+        :returns: One pair, of the User kind and the UserProfiles of the account's users.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -37,21 +54,20 @@ class AccountBrokerDependencies(AccountBrokerAuthority):
 
     @classmethod
     def references(cls, instance: Account) -> SAMDependents:
-        """Return the resources that an Account uses: none.
+        """
+        Return the resources that an account uses, of which there are none.
 
-        :param instance: The Account.
-        :type instance: Account
-        :return: An empty list.
-        :rtype: SAMDependents
+        :param instance: The account.
+        :returns: An empty list.
         """
         return []
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the Users that belong to this Account.
+        """
+        Return a broker for each user who belongs to this account.
 
-        :return: A User broker for each of the Account's users.
-        :rtype: List[SAMDependency]
+        :returns: The User brokers, or an empty list if the account does not exist.
         """
         account = self.brokered_account
         if not account:

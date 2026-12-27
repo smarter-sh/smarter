@@ -1,4 +1,25 @@
-"""CustomDomainDNS model."""
+"""
+The CustomDomainDNS model: Smarter's own copy of the DNS records that it creates in a custom domain's zone.
+
+DNS records decide where the visitors of a domain go, and what the domain's owner has proven about it. The real ones
+are in the domain's zone, at the DNS provider, where most users have no access. :class:`CustomDomainDNS` stores a copy
+of a record, so that the domain's owner can read it in the web console or in the manifest's ``status.dnsRecords``, and
+Smarter doesn't have to ask the provider each time.
+
+**How it works**
+
+:func:`~smarter.apps.core.customdomain.tasks.create_custom_domain_dns_record.create_custom_domain_dns_record` creates
+the record in the zone, and then saves the copy. Creating the record for ``www.example.com`` a second time updates the
+existing row, which the task finds by the custom domain, the record's name and its type.
+
+**Limits**
+
+- The table isn't a complete list of the zone. It contains only the records that this task created. The records that
+  Smarter creates by other means are not in it: the A record of an LLMClient's custom host, which the LLMClient app
+  creates when it deploys the LLMClient, and the TXT records of cert-manager's certificate challenges.
+- A copy isn't updated if somebody changes the record at the DNS provider.
+- Changing or deleting a row has no effect on DNS.
+"""
 
 from django.db import models
 
@@ -13,62 +34,40 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class CustomDomainDNS(TimestampedModel):
     """
-    Represents a DNS record associated with a custom domain for a LLMClient within the Smarter platform.
+    Smarter's own copy of one DNS record that it created for a custom domain.
 
-    This model is responsible for storing and managing individual DNS records that are linked to a
-    specific :class:`CustomDomain`. Each instance of this model corresponds to a single DNS
-    record, such as an A, CNAME, or TXT record, which is required for the proper operation and
-    verification of an llmclient's custom domain.
+    DNS records are the entries of the internet's address book: they say which server answers for a name, or prove
+    something about it. Once an organization has delegated a
+    :class:`~smarter.apps.core.customdomain.models.CustomDomain` to Smarter, Smarter can create records in the
+    domain's zone. For example, a ``CNAME`` record could send the visitors of ``docs.example.com`` to another host.
 
-    The primary use case for this model is to facilitate the automation and tracking of DNS
-    configurations necessary for deploying llmclients on customer-branded domains. By maintaining a
-    record of all DNS entries related to an llmclient's custom domain, the platform can automate DNS
-    verification, support trouble shooting, and ensure that all required DNS records are present and
-    correctly configured.
+    A domain's zone also contains records that have no row here. The records that send visitors to an LLMClient or a
+    Proxy are created when it is deployed, and cert-manager creates the ``TXT`` records for TLS certificates.
 
-    **Key Features**
+    The real record is in the domain's DNS zone, at the DNS provider. This row lets people see what Smarter created
+    there without access to the provider's console. Creating, changing or deleting a row has no effect on DNS.
 
-    - Associates each DNS record with a specific :class:`CustomDomain`.
-    - Stores the record name, type (such as A, CNAME, TXT), value, and TTL (time-to-live).
-    - Supports management of multiple DNS records per custom domain, enabling complex DNS setups.
-    - Facilitates DNS verification workflows and integration with external DNS providers (e.g., AWS Route 53).
+    :func:`~smarter.apps.core.customdomain.tasks.create_custom_domain_dns_record.create_custom_domain_dns_record`
+    creates the record in the zone, and then saves the row. A custom domain has any number of records, and deleting
+    the domain deletes its rows. An LLMClient can refer to one as its ``subdomain``.
 
-    **Usage Scenarios**
+    The rows are shown in the web console's Custom Domain list, in the ``status.dnsRecords`` of the domain's manifest,
+    and, read-only, in the Django admin.
 
-    - When deploying an llmclient to a custom domain, instances of this model are created to represent
-      the required DNS records (e.g., for domain verification, routing, or certificate issuance).
-    - The platform can query this model to retrieve all DNS records associated with a given custom domain,
-      enabling automated checks and updates.
-    - Used internally by deployment and verification processes to track the status and configuration
-      of DNS records for each llmclient custom domain.
+    **Fields**
 
-    **Integration**
-
-    - Closely linked to :class:`CustomDomain`, providing a one-to-many relationship between
-      a custom domain and its DNS records.
-    - Referenced by deployment, verification, and trouble shooting workflows within the Smarter platform.
-
-    **Notes**
-
-    - This model is intended for internal use and is not exposed directly to end users.
-    - The record fields are validated to ensure compliance with DNS standards.
-    - TTL defaults to 600 seconds but can be customized as needed for specific DNS requirements.
+    - ``custom_domain``: the domain whose zone contains the record.
+    - ``record_name`` and ``record_type``: together, they identify the record within the zone.
+    - ``record_value``: the record's value. The values of a record that has several are joined with commas.
+    - ``record_ttl``: the time, in seconds, for which resolvers may cache the record.
 
     **Example**
 
     .. code-block:: python
 
-        # Create a new DNS record for an llmclient custom domain
-        dns_record = CustomDomainDNS.objects.create(
-            custom_domain=my_custom_domain,
-            record_name="_acme-challenge.llmclient.example.com",
-            record_type="TXT",
-            record_value="abc123xyz",
-            record_ttl=600,
-        )
-
-        # Retrieve all DNS records for a custom domain
-        records = CustomDomainDNS.objects.filter(custom_domain=my_custom_domain)
+        records = CustomDomainDNS.objects.filter(custom_domain=custom_domain).order_by("record_name")
+        records[0].record_name  # "docs.example.com"
+        records[0].record_type  # "CNAME"
     """
 
     class Meta:

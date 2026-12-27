@@ -1,4 +1,4 @@
-"""Unit tests for UserView and UserListView API endpoints."""
+"""Test the REST API's views of one user and of the list of users, UserView and UserListView, and their functions."""
 
 from http import HTTPStatus
 from unittest.mock import patch
@@ -22,7 +22,13 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestUserViewBase(TestAccountMixin):
-    """Test UserView base functionality."""
+    """
+    Provide a signed-in superuser and the url of UserView to this module's test classes.
+
+    :meth:`setUp` makes the test account's admin user a superuser and signs them in as :attr:`client`. It sets
+    :attr:`url`, which is the admin user's own page of the API, and :attr:`reverse_name` and :attr:`list_reverse_name`,
+    with which a test makes the url of another user or of the list. The class has no tests.
+    """
 
     def setUp(self):
         self.admin_user.is_superuser = True
@@ -40,7 +46,12 @@ class TestUserViewBase(TestAccountMixin):
 
 
 class TestUserView(TestUserViewBase):
-    """Test UserView API endpoint."""
+    """
+    Test that a superuser reads, creates and changes any user through UserView, and that other users can't.
+
+    An unknown user id is a 404. Deletion is tested in the classes that follow, because it removes the users that the
+    tests of this class share.
+    """
 
     def test_get_superuser_success(self):
         """Superuser can GET user by id."""
@@ -110,7 +121,11 @@ class TestUserView(TestUserViewBase):
 
 
 class TestUserViewDeleteSuccess(TestUserViewBase):
-    """Test UserView DELETE functionality."""
+    """
+    Test that a superuser can delete a user.
+
+    The test deletes the class's own non-admin user, so it is the only test of its class.
+    """
 
     def test_delete_superuser_success(self):
         """Superuser can DELETE user by id."""
@@ -122,7 +137,12 @@ class TestUserViewDeleteSuccess(TestUserViewBase):
 
 
 class TestUserViewNonAdmin(TestUserViewBase):
-    """Test UserView DELETE functionality for non-admin users."""
+    """
+    Test that a user who is neither staff nor a superuser can't delete another user.
+
+    The test removes both roles from the signed-in admin user, and checks that the request is a 403 and that the user
+    still exists.
+    """
 
     def test_delete_non_superuser_forbidden(self):
         """Non-superuser cannot DELETE user by id."""
@@ -137,7 +157,12 @@ class TestUserViewNonAdmin(TestUserViewBase):
 
 
 class TestUserViewInvalidId(TestUserViewBase):
-    """Test UserView DELETE functionality with invalid IDs."""
+    """
+    Test deleting a user who doesn't exist, and one who has no user profile.
+
+    The first is a 404. The second is a 500: the test deletes the user's profile, which the view expects to find, before
+    it sends the request.
+    """
 
     def test_delete_invalid_id(self):
         """DELETE with invalid id returns 404."""
@@ -146,7 +171,7 @@ class TestUserViewInvalidId(TestUserViewBase):
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
     def test_delete_internal_error(self):
-        """DELETE handles internal error gracefully."""
+        """Deleting a user who has no user profile is a 500."""
         user = self.non_admin_user
         url = reverse(self.reverse_name, args=[user.id])  # type: ignore
         self.non_admin_user_profile.delete()  # Simulate error
@@ -155,7 +180,12 @@ class TestUserViewInvalidId(TestUserViewBase):
 
 
 class TestUserListView(TestAccountMixin):
-    """Test UserListView API endpoint."""
+    """
+    Test that only a superuser lists the users, with a GET or a POST.
+
+    A signed-in user who isn't a superuser gets a 403, an anonymous request a 401 or a 403, and a PATCH is refused.
+    :meth:`setUp` signs in the admin user as a superuser.
+    """
 
     def setUp(self):
         self.admin_user.is_superuser = True
@@ -175,7 +205,7 @@ class TestUserListView(TestAccountMixin):
         self.assertIsInstance(response.json(), list)
 
     def test_get_list_non_superuser(self):
-        """Non-superuser gets only their account users."""
+        """A user who isn't a superuser gets a 403."""
         self.admin_user.is_superuser = False
         self.admin_user.save()
         response = self.client.get(self.url)
@@ -200,7 +230,14 @@ class TestUserListView(TestAccountMixin):
 
 
 class TestUserViewFunctions(TestAccountMixin):
-    """Test the user view helper functions directly, for the branches the endpoints rarely reach."""
+    """
+    Test the functions behind the user views, which decide who may read and change whom.
+
+    The views admit only superusers, so the tests call the functions directly to reach the rules for staff and for
+    ordinary users. Staff manage the users of their own account, and an ordinary user only themselves. :meth:`request`
+    builds a request for a user, :meth:`create_user` and :meth:`other_account` create users and an account that are
+    deleted after the test, and ``User.save()`` is patched to fail.
+    """
 
     def setUp(self):
         super().setUp()
@@ -217,7 +254,7 @@ class TestUserViewFunctions(TestAccountMixin):
         return request
 
     def create_user(self, prefix: str, account=None, **kwargs) -> User:
-        """A throwaway user, with a UserProfile in ``account`` when one is given."""
+        """Create a user who is deleted after the test, with a UserProfile in ``account`` if one is given."""
         user = User.objects.create_user(username=f"{prefix}_{self.hash_suffix}", password="pw", **kwargs)
         self.addCleanup(user.delete)
         if account:
@@ -238,7 +275,7 @@ class TestUserViewFunctions(TestAccountMixin):
         self.assertIsNone(user_views.validate_request_body(self.request(self.admin_user, body)))
 
     def test_eval_permissions(self):
-        """Test who may modify whom: nobody anonymous, staff within their account, mortals only themselves."""
+        """An anonymous user modifies no one, staff the users of their account, and an ordinary user only themselves."""
         mortal = self.create_user("mortal", account=self.account)
         response = user_views.eval_permissions(self.request(AnonymousUser()), mortal)
         self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED)
@@ -273,7 +310,7 @@ class TestUserViewFunctions(TestAccountMixin):
         self.assertEqual(user_profile, self.non_admin_user_profile)
 
     def test_get_user(self):
-        """Test that staff get users within their account, and mortals only themselves."""
+        """Staff get the users of their account, and an ordinary user only themselves."""
         response = user_views.get_user(self.request(self.non_admin_user, method="get"))
         self.assertEqual(response.data["username"], self.non_admin_user.username)  # type: ignore[union-attr]
 
@@ -292,7 +329,7 @@ class TestUserViewFunctions(TestAccountMixin):
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
     def test_create_user_refusals(self):
-        """Test that create_user() refuses mortals, staff without an account, and a duplicate username."""
+        """An ordinary user, staff without an account, and a duplicate username are refused."""
         body = json.dumps({"username": f"new_{self.hash_suffix}", "password": "pw"})
         response = user_views.create_user(self.request(AnonymousUser(), body))
         self.assertEqual(response.status_code, HTTPStatus.UNAUTHORIZED)

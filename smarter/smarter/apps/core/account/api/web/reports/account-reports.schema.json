@@ -2,7 +2,7 @@
   "$defs": {
     "AccountActivity": {
       "additionalProperties": false,
-      "description": "One journaled command that one of the account's users ran, as the dashboard's Recent Activity lists it.",
+      "description": "Something that a user of an account did recently: one command, such as applying a manifest or sending a prompt.\n\nAn ``AccountDetailReport`` has the latest 10, from the Smarter Journal. They are the same entries that the Recent\nActivity list of the web console's dashboard shows.\n\n**Fields**\n\n- ``username``: who did it, or null if nobody was signed in.\n- ``command`` and ``thing``: what was done, and to which kind of resource, e.g. ``apply`` and ``Plugin``.\n- ``statusCode``: the HTTP status of the response. From 400, the command failed.\n- ``totalTokens``: the tokens that a prompt used. It is null for anything else, and for a prompt whose usage\n  wasn't reported.",
       "properties": {
         "command": {
           "description": "The command, e.g. apply or prompt.",
@@ -70,7 +70,7 @@
     },
     "AccountChoice": {
       "additionalProperties": false,
-      "description": "An account that the Account filter suggests.",
+      "description": "An account that the Account filter of a report suggests while the user types.\n\nAn ``AccountChoices`` response has them. The filter itself takes a part of the ``companyName``. ``accountId`` and\n``accountNumber`` identify the account for the reports about a single account, and tell apart two accounts with\nsimilar names.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -95,7 +95,7 @@
     },
     "AccountChoices": {
       "additionalProperties": false,
-      "description": "The accounts that the Account filter suggests for some text.",
+      "description": "The accounts that the Account filter suggests: the response of ``GET /api/web/account/reports/accounts/``.\n\n``query`` is the text that was typed. A client that sends a request for each keystroke can compare it with the\ncurrent text, and ignore a response that arrives late. ``accounts`` has at most 20 accounts whose company name\ncontains the text, by company name, of those that the signed-in user may see.",
       "properties": {
         "accounts": {
           "description": "The accounts that contain it, by company name, at most 20.",
@@ -120,7 +120,7 @@
     },
     "AccountChoicesQuery": {
       "additionalProperties": false,
-      "description": "The query string of the account choices.",
+      "description": "The query string of the account suggestions, ``GET /api/web/account/reports/accounts/``.\n\n``q`` is any part of a company name, in upper or lower case. If it is empty, the response has the first accounts\nby name.",
       "properties": {
         "q": {
           "default": "",
@@ -135,7 +135,7 @@
     },
     "AccountDetailQuery": {
       "additionalProperties": false,
-      "description": "The query string of an account's detail: its range, as a user's detail has.",
+      "description": "The query string of an account's report, ``GET /api/web/account/reports/account/<accountId>/``: the range of days.\n\nIt is the same as for a user's report. Without a ``start``, the report covers the last 12 months, and without an\n``end``, it ends today. The first month is always reported from its first day.",
       "properties": {
         "end": {
           "anyOf": [
@@ -171,7 +171,7 @@
     },
     "AccountDetailReport": {
       "additionalProperties": false,
-      "description": "One account: its attributes, its users, its resources, its recent activity and its usage by month.\n\nAn account's usage is the calls charged to it, from any of its users. ``lifetime`` is its usage since it was\ncreated, and ``totals`` the months' usage, added up. ``lastActivity`` is the later of its last LLM call and its\nusers' last sign-in. ``activity`` is empty while the journal isn't written: see ``journalEnabled``.",
+      "description": "One account: its settings, its users and resources, its recent activity, and its usage by month.\n\nAn account is a group of users who belong together: a company, a functional area such as Finance, a class section,\nor any other organizational unit. The report shows whether that group works with the platform, what it has built,\nand what it costs. ``companyName`` is the name of the group.\n\nIt is the response of ``GET /api/web/account/reports/account/<accountId>/``, which the web console requests when\nsomeone opens an account in the account summary. The usage is every LLM call that was charged to the account, from\nany of its users.\n\n**Fields**\n\n- ``isActive``: whether the account is active. ``isDefaultAccount``: whether it is the organization's default\n  account.\n- ``parent``: the company name of the account above it, or null.\n- ``users``: how many users it has. ``lastLogin``: when one of them last signed in, or null if none ever did.\n- ``lastActivity``: the account's last LLM call or its users' last sign-in, whichever is later, or null if there\n  is neither.\n- ``pendingDeployments``: how many of its LLMClients aren't deployed.\n- ``resources``: how many resources of each kind its users own.\n- ``activity``: the latest commands of its users, the newest first. ``journalEnabled`` says whether commands are\n  being recorded. While they aren't, nothing new is added.\n- ``start`` and ``end``: the range of the report. ``totals`` is the usage in the range, and ``months`` that of\n  each month, the oldest first.\n- ``lifetime``: the usage since the account was created, whatever the range.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -390,7 +390,7 @@
     },
     "AccountSummaryQuery": {
       "additionalProperties": false,
-      "description": "The query string of the account summary.",
+      "description": "The query string of the account summary, ``GET /api/web/account/reports/account-summary/``.\n\n``month`` is the month to report, as ``YYYY-MM``. The default is the current month, in UTC. ``account`` limits the\nreport to the accounts whose company name contains the text, in upper or lower case.",
       "properties": {
         "account": {
           "anyOf": [
@@ -426,7 +426,7 @@
     },
     "AccountSummaryReport": {
       "additionalProperties": false,
-      "description": "The account summary: one row per account that the signed-in user may see, with its usage in one month.",
+      "description": "Every account that the signed-in user may see, with its usage in one month.\n\nIt is the response of ``GET /api/web/account/reports/account-summary/``, and shows which accounts are in use and\nwhat each costs. A user who is neither a superuser nor an account administrator gets a report without accounts.\n\n**Fields**\n\n- ``scope``: which accounts the report has: ``all`` for a superuser, or ``account`` for the administrator of one.\n- ``month``: the month, as ``YYYY-MM``. ``start`` and ``end`` are its first and last day.\n- ``account``: the text that the company names had to contain, or null if they weren't filtered.\n- ``users`` and ``totals``: the users and the usage of all of the ``accounts``, which are sorted by company name.",
       "properties": {
         "account": {
           "anyOf": [
@@ -498,7 +498,7 @@
     },
     "AccountSummaryRow": {
       "additionalProperties": false,
-      "description": "One account of the summary, with its usage in the month: the calls charged to the account, from any of its users.\n\n``lastActivity`` is the later of the account's last LLM call, at any time, and its users' last sign-in.",
+      "description": "One account of the account summary, with its users and its usage in the month.\n\nAn account can stand for a company, a functional area such as Finance, a class section, or any other group of\nusers. Each row therefore says how much one such group uses the platform. ``companyName`` is the name of the\ngroup.\n\nAn ``AccountSummaryReport`` has one for each account that the signed-in user may see. The usage is every LLM call\nthat was charged to the account, from any of its users.\n\n**Fields**\n\n- ``isActive``: whether the account is active.\n- ``lastActivity``: the account's last LLM call or its users' last sign-in, whichever is later. It can be in any\n  month, not only the one that the report is about, and is null if there is neither.\n- ``users``: how many users the account has now.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -588,7 +588,7 @@
     },
     "AccountUser": {
       "additionalProperties": false,
-      "description": "One user of an account, with their lifetime usage in it.",
+      "description": "One user of an account in the user list, with their usage in that account since they joined it.\n\nIt stands for the user's membership of the account, such as an employee of a company or a student of a class\nsection.\n\nAn ``AccountUsersBand`` has one for each user of the account. Someone who belongs to several accounts is in the\nband of each, with the usage of that account only.\n\n**Fields**\n\n- ``userProfileId``: identifies the user in this account. The user's own report is at\n  ``/api/web/account/reports/user/<userProfileId>/``.\n- ``fullName``: the first and last name. It is empty if the user hasn't given one.\n- ``isActive``: whether the user can sign in.\n- ``isAccountAdmin``: whether the user administers this account.\n- ``dateJoined``: when the user joined this account.\n- ``lastLogin``: when the user last signed in to the platform, or null if they never did.",
       "properties": {
         "completionTokens": {
           "default": 0,
@@ -685,7 +685,7 @@
     },
     "AccountUsersBand": {
       "additionalProperties": false,
-      "description": "One account's band of the user list: its users, and their subtotals (``totals``), their lifetime usage added up.",
+      "description": "One account of the user list, with its users and the sum of their usage.\n\nAn account is a group of users who belong together, such as a company, a functional area or a class section, and\n``companyName`` is the name of that group.\n\nAn ``AccountUsersReport`` groups the users by account, and this is one of the groups. An account that has no users\nis left out.\n\n``isActive`` is about the account: the Providers of an inactive one answer no prompts. ``totals`` is the lifetime\nusage of all of its ``users``, who are sorted by username.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -729,7 +729,7 @@
     },
     "AccountUsersQuery": {
       "additionalProperties": false,
-      "description": "The query string of the user list.",
+      "description": "The query string of the user list, ``GET /api/web/account/reports/users/``.\n\n``account`` limits the list to the accounts whose company name contains the text, in upper or lower case. Without\nit, the list has every account that the signed-in user may see.",
       "properties": {
         "account": {
           "anyOf": [
@@ -751,7 +751,7 @@
     },
     "AccountUsersReport": {
       "additionalProperties": false,
-      "description": "The user list: every user that the signed-in user may see, banded by account, and every band's ``totals``.",
+      "description": "The user list: every user that the signed-in user may see, grouped by account, with their usage.\n\nIt is the response of ``GET /api/web/account/reports/users/``, and shows who has access, who still signs in, and\nwhat each user has spent since they joined.\n\n**Fields**\n\n- ``scope``: whose users the report has: ``all`` for a superuser, ``account`` for the administrator of an account,\n  or ``own`` for any other user, who sees only themselves.\n- ``account``: the text that the company names had to contain, from the ``AccountUsersQuery``. It is null if they\n  weren't filtered.\n- ``users``: how many users the report has. Someone who is in two of the accounts counts twice.\n- ``totals``: the usage of all of them.\n- ``accounts``: the groups, by company name.",
       "properties": {
         "account": {
           "anyOf": [
@@ -803,7 +803,7 @@
     },
     "BudgetHistoryPeriod": {
       "additionalProperties": false,
-      "description": "A resource's spending in one billing period, beside the budget's periodic limit as it is now.",
+      "description": "What a resource spent in one billing period of its budget, compared with the budget's limit.\n\nThe ``periods`` of a ``BudgetHistoryRow`` are these. The limit is the current one, even for an earlier period in\nwhich it was different.\n\n**Fields**\n\n- ``start``: the beginning of the period. A week starts on Monday.\n- ``actual``: what was spent, in the budget's unit: USD or tokens. In the period in which the budget was attached,\n  it counts from that moment.\n- ``percent``: the spending as a percentage of the periodic limit, or null if the budget has no such limit.\n- ``isOver``: whether the spending reached the periodic limit.",
       "properties": {
         "actual": {
           "description": "The spending, in the budget's unit, from when the budget was attached.",
@@ -845,7 +845,7 @@
     },
     "BudgetHistoryReport": {
       "additionalProperties": false,
-      "description": "Every budget that is attached to a resource that the signed-in user may see, the most overrun first.",
+      "description": "Every budget that is attached to a resource, with its spending in the last billing periods.\n\nIt is the response of ``GET /api/web/account/reports/budget-history/``. An administrator uses it to see which\nbudgets are too small, and who is close to being blocked. It has the resources that the signed-in user may see,\naccording to its ``scope``.\n\n``budgets`` has first those whose spending has reached a limit now, and then those that reached it in the most\nperiods. ``totals`` counts them.",
       "properties": {
         "budgets": {
           "items": {
@@ -877,7 +877,7 @@
     },
     "BudgetHistoryRow": {
       "additionalProperties": false,
-      "description": "A budget that is attached to a resource, and the resource's spending against it.",
+      "description": "A budget that is attached to a resource, and what the resource has spent against it, now and in earlier periods.\n\nA budget limits what something may spend on LLMs: for example, 5 USD a month for each student of a class, or a\nmillion tokens a day for a public LLMClient.\n\nA ``BudgetHistoryReport`` has one for each attachment. A budget that is attached to three users has three rows,\nbecause each user spends separately.\n\n**Fields**\n\n- ``constraintId``: identifies the attachment of the budget to the resource.\n- ``resourceKind`` and ``resourceName``: what the budget limits, e.g. a ``UserProfile`` and its username. The name\n  is empty for a resource that was deleted.\n- ``period``, ``unit`` and ``action``: the length of a billing period; what the limits measure, ``cost`` in USD or\n  ``tokens``; and what happens at a limit, ``block`` or ``warn``.\n- ``startDate`` and ``expiresAt``: when the budget began to apply to the resource, and when it stops, or null if\n  it doesn't.\n- ``isActive``, ``isExpired`` and ``isLocked``: whether the budget is enforced, whether its time is over, and\n  whether it is blocking charges at this moment.\n- ``periodicLimit``, ``periodicActual`` and ``periodicPercent``: the limit of one billing period, the spending in\n  the current one, and the percentage. The limit and the percentage are null if there is no such limit.\n- ``absoluteLimit``, ``absoluteActual`` and ``absolutePercent``: the same for all of the spending since the budget\n  was attached. All are null without an absolute limit.\n- ``isOver``: whether the spending has reached either limit now.\n- ``warnedAt`` and ``exceededAt``: when a warning was last sent, and when a limit was last reached. Each is null\n  if it never happened.\n- ``periods`` and ``periodsOver``: the last 12 billing periods, the oldest first, and how many of them reached the\n  periodic limit. There are fewer for a budget that was attached later. An hourly budget has only those of the\n  current month, because older usage is kept by day.",
       "properties": {
         "absoluteActual": {
           "anyOf": [
@@ -1101,7 +1101,7 @@
     },
     "BudgetHistoryTotals": {
       "additionalProperties": false,
-      "description": "The rows of a budget history, counted.",
+      "description": "The rows of a budget history, counted by how their spending stands.\n\nIt is the ``totals`` of a ``BudgetHistoryReport``. A row can be in more than one count.\n\n**Fields**\n\n- ``attached``: all rows, one for each resource that has a budget.\n- ``overNow``: those whose spending has reached a limit now.\n- ``locked``: those that a budget is blocking now.\n- ``withOverruns``: those with at least one period that reached the periodic limit.",
       "properties": {
         "attached": {
           "default": 0,
@@ -1139,7 +1139,7 @@
     },
     "ClassProgressPeriod": {
       "additionalProperties": false,
-      "description": "One day's or week's requests of a class.",
+      "description": "What a class did on one day or in one week of a progress report.\n\nThe ``periods`` of a ``ClassProgressReport`` are these, one for every day or week of the range, including those\nwithout requests. ``start`` is the period's first day. A week starts on Monday. ``activeStudents`` is how many\nstudents sent at least one request in the period.",
       "properties": {
         "activeStudents": {
           "default": 0,
@@ -1197,7 +1197,7 @@
     },
     "ClassProgressQuery": {
       "additionalProperties": false,
-      "description": "The query string of a class's progress.",
+      "description": "The query string of a class's progress, ``GET /api/web/account/reports/class-progress/``.\n\nThe range and the ``granularity`` are the same as for a student's progress.\n\n**Fields**\n\n- ``account``: the id of the account that is the class. By default, it is the signed-in user's own.\n- ``includeChildren``: whether to add the students of the accounts under it. It has an effect only for a\n  superuser, because an administrator sees only their own account.\n- ``includeAdministrators``: whether to add the accounts' administrators, who aren't students.",
       "properties": {
         "account": {
           "anyOf": [
@@ -1267,7 +1267,7 @@
     },
     "ClassProgressReport": {
       "additionalProperties": false,
-      "description": "An account as a class: one row per student, those who haven't started first.\n\n``journalEnabled`` says whether requests are being recorded. While they aren't, nothing new is counted.",
+      "description": "The progress of a class: one row for each student, and the class as a whole.\n\nAn account can stand for any group of users. This report is for one that stands for a class section, such as\nBiology 101, Section 2, whose users are its students. It works for any other account too, such as a team that is\nlearning to use Smarter.\n\nIt is the response of ``GET /api/web/account/reports/class-progress/``. An instructor uses it to find the students\nwho haven't started or have stopped, who come first in the list. A user who isn't an administrator sees only\nthemselves.\n\nInactive users and test users are left out, and so are the account's administrators, unless the\n``ClassProgressQuery`` asks for them.\n\n**Fields**\n\n- ``childAccounts``: how many accounts there are under this one that the signed-in user may see.\n  ``includeChildren`` says whether their students are in the report.\n- ``earliest``: the first day that a range can include. Older requests have been deleted.\n- ``journalEnabled``: whether requests are being recorded. While they aren't, nothing new is counted, and a\n  student without any earlier activity is ``unknown``.\n- ``inactiveAfterDays``: the number of days without a request after which a student counts as inactive.\n- ``periods``: each day or week of the range, the oldest first.\n- ``students``: those who haven't started, then the unknown, the inactive and the active ones, each group by\n  username.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -1382,7 +1382,7 @@
     },
     "ClassProgressTotals": {
       "additionalProperties": false,
-      "description": "A class's students, and their requests, added up.\n\nA student who is in two of the report's accounts counts once here, though they have a row in each.",
+      "description": "A whole class in numbers: how many students there are, how far they have come, and how much they did.\n\nIt is the ``totals`` of a ``ClassProgressReport``. A student who is in two of the accounts of the report has two\nrows, but is counted once here, with the status that is the furthest along. Their LLMClients and their cost are\nthose of both rows.\n\n**Fields**\n\n- ``students``: the number of students. ``notStarted``, ``active``, ``inactive`` and ``unknown`` divide them by\n  status.\n- ``prompted``: how many have ever sent a prompt.\n- ``built`` and ``deployed``: how many own an LLMClient, and how many own one that is deployed.\n- ``llmclients`` and ``llmclientsDeployed``: the number of LLMClients that the students own, and how many of those\n  are deployed.\n- ``cost``: the cost of their LLM calls in the range of the report, in USD.",
       "properties": {
         "active": {
           "default": 0,
@@ -1495,7 +1495,7 @@
     },
     "CredentialRow": {
       "additionalProperties": false,
-      "description": "A Secret or a Smarter API key: never its value, nor any part of it.",
+      "description": "A Secret or a Smarter API key: who owns it, when it was last used, and when it expires.\n\nIts value is never included.\n\nA Secret is something confidential that Smarter keeps for its owner, such as the password of a database or the API\nkey of an LLM provider. A Smarter API key lets a program use Smarter as its owner. Either gives access to whoever\nhas it, so an old one that nobody uses is a risk.\n\nA ``CredentialsReport`` has one for each credential.\n\n**Fields**\n\n- ``kind``: ``secret`` or ``apikey``.\n- ``credentialId``: the id of the Secret, or the key id of the API key, which is public.\n- ``userProfileId`` and ``username``: the owner. ``ownerIsActive`` is whether they can still sign in. The\n  credential of someone who can't may no longer be needed.\n- ``lastUsedAt``: when a use of it was last recorded, or null if none was. Not every use is: a Proxy that reads a\n  Secret doesn't record it.\n- ``expiresAt``: when it expires, or null if it doesn't.\n- ``usedBy``: the number of resources to which a Secret is attached. It is null for an API key.\n- ``status``: the first of these that applies: ``expired``; ``expiring``, within 30 days; ``inactive``;\n  ``never_used``; ``idle``, not used for 90 days; or ``ok``. A Secret that is attached to a resource is neither\n  ``never_used`` nor ``idle``.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -1613,7 +1613,7 @@
     },
     "CredentialTotals": {
       "additionalProperties": false,
-      "description": "The rows of a credentials report, counted by kind, and by status.",
+      "description": "The rows of a credentials report, counted by kind and by status.\n\nIt is the ``totals`` of a ``CredentialsReport``. ``secrets`` and ``apiKeys`` add up to the number of rows, and so\ndo the other six, because each credential has one status. ``CredentialRow`` describes the statuses.",
       "properties": {
         "apiKeys": {
           "default": 0,
@@ -1671,7 +1671,7 @@
     },
     "CredentialsReport": {
       "additionalProperties": false,
-      "description": "The credentials of the users whom the signed-in user may see, those that need attention first.",
+      "description": "Every Secret and Smarter API key of the users whom the signed-in user may see, with those that need attention first.\n\nIt is the response of ``GET /api/web/account/reports/credentials/``. An administrator uses it to find the\ncredentials that expire soon, and those that can be deleted because nobody uses them. The value of a credential is\nnever included.\n\n``credentials`` is sorted by status, then by owner, name and kind. ``expiringWithinDays`` and ``idleAfterDays``\nare the numbers of days that decide whether a credential is ``expiring`` or ``idle``.",
       "properties": {
         "credentials": {
           "items": {
@@ -1715,7 +1715,7 @@
     },
     "ErrorAccount": {
       "additionalProperties": false,
-      "description": "The failed requests of one account's users.",
+      "description": "How many requests of the users of one account failed.\n\nThe ``accounts`` of an ``ErrorsReport`` are these, the most errors first. Only a superuser gets them, and an\naccount without errors isn't in the list. ``users`` is how many of the account's users had a request that failed.\nIn the row for the requests that nobody was signed in for, ``accountId`` is null.",
       "properties": {
         "accountId": {
           "anyOf": [
@@ -1796,7 +1796,7 @@
     },
     "ErrorCommand": {
       "additionalProperties": false,
-      "description": "The failed requests of one command of one kind of resource.",
+      "description": "How many requests of one command failed, such as applying a Guardrail.\n\nThe ``commands`` of an ``ErrorsReport`` are these, the most errors first. A command without errors isn't in the\nlist. ``command`` is e.g. ``apply``, and ``thing`` the kind of resource, e.g. ``Guardrail``. Both can be empty.\n``statuses`` divides the errors by HTTP status.",
       "properties": {
         "command": {
           "description": "The command, e.g. apply, or empty.",
@@ -1869,7 +1869,7 @@
     },
     "ErrorCounts": {
       "additionalProperties": false,
-      "description": "A set of requests, and those that failed, by reason: the four :data:`ErrorGroup` counts add up to the errors.",
+      "description": "A set of requests, and how many of them failed, by reason.\n\nThe errors report uses these fields for all of its requests, and for those of each period, command, user and\naccount. ``requests`` is all of them, failed or not. ``errors`` is those with an HTTP status of 400 or more, and\nis the sum of the other four:\n\n- ``signIn``: the caller wasn't signed in, or wasn't allowed to do it (401 and 403).\n- ``limits``: a budget was spent, or there were too many requests (402 and 429).\n- ``rejected``: any other 4xx, such as an invalid manifest or a resource that doesn't exist.\n- ``server``: 500 or more, a failure of Smarter or of an LLM provider.",
       "properties": {
         "errors": {
           "default": 0,
@@ -1921,7 +1921,7 @@
     },
     "ErrorPeriod": {
       "additionalProperties": false,
-      "description": "The failed requests of a day, week, month or year.",
+      "description": "How many requests failed on one day, or in one week, month or year.\n\nThe ``periods`` of an ``ErrorsReport`` are these, one for each period of the range, including those without\nrequests. ``start`` is the period's first day. A week starts on Monday.",
       "properties": {
         "errors": {
           "default": 0,
@@ -1980,7 +1980,7 @@
     },
     "ErrorStatusCount": {
       "additionalProperties": false,
-      "description": "How many requests failed with one HTTP status.",
+      "description": "How many requests of a command failed with one HTTP status, such as 404.\n\nAn ``ErrorCommand`` has one for each status that occurred, the most frequent first. It shows what a count like\n``rejected`` consists of.",
       "properties": {
         "errors": {
           "title": "Errors",
@@ -2000,7 +2000,7 @@
     },
     "ErrorUser": {
       "additionalProperties": false,
-      "description": "The failed requests of one user.",
+      "description": "How many requests of one user failed.\n\nThe ``users`` of an ``ErrorsReport`` are these, the most errors first. A user without errors isn't in the list. In\na superuser's report, one row can be for the requests that nobody was signed in for: its ``userProfileId`` is null\nand its ``username`` is empty.",
       "properties": {
         "errors": {
           "default": 0,
@@ -2071,7 +2071,7 @@
     },
     "ErrorsQuery": {
       "additionalProperties": false,
-      "description": "The query string of the errors report.",
+      "description": "The query string of the errors report, ``GET /api/web/account/reports/errors/``.\n\n``kind`` is ``all``, ``prompts`` or ``commands``. ``granularity`` is the length of a period: ``day``, ``week``,\n``month`` or ``year``. Without a ``start``, the report covers 30 days, 12 weeks, 12 months or 5 years, and without\nan ``end``, it ends today, in UTC.",
       "properties": {
         "end": {
           "anyOf": [
@@ -2128,7 +2128,7 @@
     },
     "ErrorsReport": {
       "additionalProperties": false,
-      "description": "The requests of a range of days that failed, of those that the signed-in user may see.\n\n``commands``, ``users`` and ``accounts`` have only the rows with an error, the most errors first, so their errors\nadd up to the totals', and their requests don't.",
+      "description": "How many requests failed in a range of days, and why: by period, by command, by user and by account.\n\nIt is the response of ``GET /api/web/account/reports/errors/``. ``FailedRequestsPage`` has the same requests one\nby one. The report has the requests that the signed-in user may see, according to its ``scope``.\n\n``commands``, ``users`` and ``accounts`` have only rows with at least one error, the most errors first. Their\n``errors`` therefore add up to those of the ``totals``, but their ``requests`` don't.\n\n**Fields**\n\n- ``kind``: which requests the report covers: ``all``, ``prompts``, which wait for an LLM, or ``commands``, which\n  are the others.\n- ``earliest``: the first day that a range can include. Older requests have been deleted.\n- ``journalEnabled``: whether requests are being recorded. While they aren't, nothing new is counted.\n- ``periods``: each day, week, month or year of the range, as ``granularity`` says, the oldest first.\n- ``users``: for a superuser, with a row for the requests that nobody was signed in for.\n- ``accounts``: always empty for anyone but a superuser.",
       "properties": {
         "accounts": {
           "description": "For a superuser only: empty for anyone else.",
@@ -2233,7 +2233,7 @@
     },
     "FailedRequest": {
       "additionalProperties": false,
-      "description": "A request that failed, and why: never its stack trace.",
+      "description": "A request that failed: what was requested, by whom, and what the caller was told.\n\nThe ``requests`` of a ``FailedRequestsPage`` are these. It never contains a stack trace.\n\n**Fields**\n\n- ``key``: identifies the request's entry in the Smarter Journal.\n- ``createdAt``: when the request was answered.\n- ``userProfileId`` and ``username``: who sent it. The id is null and the name is empty if nobody was signed in.\n- ``command`` and ``thing``: what was done, and to which kind of resource, e.g. ``apply`` and ``Guardrail``.\n- ``resourceKind`` and ``resourceName``: the resource, or empty if it isn't known.\n- ``statusCode``: the HTTP status of the response, 400 or more.\n- ``errorClass``: the type of error, e.g. ``SAMBrokerErrorNotFound`` or a type that an LLM provider has defined.\n  It can be empty.\n- ``message``: what the caller was told, shortened, or empty. It can quote what the caller sent, so treat it as\n  private.",
       "properties": {
         "command": {
           "title": "Command",
@@ -2314,7 +2314,7 @@
     },
     "FailedRequestsPage": {
       "additionalProperties": false,
-      "description": "A page of the requests that failed, the newest first.",
+      "description": "One page of the requests that failed, the newest first.\n\nIt is the response of ``GET /api/web/account/reports/failed-requests/``. The errors report counts the failures,\nand this one lists them. It has the requests that the signed-in user may see, according to its ``scope``.\n\nTo get the next page, send the same query again with ``nextCursor`` as its ``before``. ``nextCursor`` is null on\nthe last page.",
       "properties": {
         "nextCursor": {
           "anyOf": [
@@ -2355,7 +2355,7 @@
     },
     "FailedRequestsQuery": {
       "additionalProperties": false,
-      "description": "The query string of a page of the requests that failed.",
+      "description": "The query string of the list of failed requests, ``GET /api/web/account/reports/failed-requests/``.\n\n**Fields**\n\n- ``kind``: ``all``, ``prompts``, which wait for an LLM, or ``commands``, which are the others.\n- ``group``: only the requests that failed for one reason: ``sign_in`` (401 and 403), ``limits`` (402 and 429),\n  ``rejected`` (any other 4xx) or ``server`` (500 or more).\n- ``start`` and ``end``: the range of days. The default is the last 30 days, up to today, in UTC.\n- ``before``: the ``nextCursor`` of the previous page. Without it, the page has the newest requests.\n- ``limit``: the number of requests on the page: 50 by default, and at most 200.",
       "properties": {
         "before": {
           "anyOf": [
@@ -2440,7 +2440,7 @@
     },
     "LatencyCommand": {
       "additionalProperties": false,
-      "description": "How long one command of one kind of resource took.",
+      "description": "How long one command took for one kind of resource, such as applying a Guardrail.\n\nThe ``commands`` of a ``LatencyReport`` are these, the slowest first. ``command`` is e.g. ``apply``, and ``thing``\nthe kind of resource, e.g. ``Guardrail``. A report of prompts has none.",
       "properties": {
         "command": {
           "description": "The command, e.g. apply.",
@@ -2525,7 +2525,7 @@
     },
     "LatencyModel": {
       "additionalProperties": false,
-      "description": "How long the prompts that one LLM answered took.\n\nOne that called several LLMs counts as the first one's.",
+      "description": "How long the prompts took that one LLM answered, including the time that Smarter itself needed.\n\nThe ``models`` of a ``LatencyReport`` are these, the slowest first. A report of commands has none. A prompt can\ncall several LLMs, in which case it counts only for the first.\n\n**Fields**\n\n- ``model``: the name of the LLM. It is empty in the row for the prompts that weren't charged to any, such as\n  those that were refused.\n- ``provider``: the name of the Provider that answered, or empty if it isn't known.",
       "properties": {
         "errors": {
           "default": 0,
@@ -2610,7 +2610,7 @@
     },
     "LatencyPeriod": {
       "additionalProperties": false,
-      "description": "How long the requests of a day, week, month or year took.",
+      "description": "How long the requests of one day, week, month or year took.\n\nThe ``periods`` of a ``LatencyReport`` are these, one for each period of the range, including those without\nrequests. ``start`` is the period's first day. A week starts on Monday.",
       "properties": {
         "errors": {
           "default": 0,
@@ -2690,7 +2690,7 @@
     },
     "LatencyQuery": {
       "additionalProperties": false,
-      "description": "The query string of the latency report.",
+      "description": "The query string of the latency report, ``GET /api/web/account/reports/latency/``.\n\n``kind`` is ``prompts`` or ``commands``. ``granularity`` is the length of a period: ``day``, ``week``, ``month``\nor ``year``. Without a ``start``, the report covers 30 days, 12 weeks, 12 months or 5 years, and without an\n``end``, it ends today, in UTC.",
       "properties": {
         "end": {
           "anyOf": [
@@ -2746,7 +2746,7 @@
     },
     "LatencyReport": {
       "additionalProperties": false,
-      "description": "How long the requests of a range of days took, of those that the signed-in user may see.",
+      "description": "How long requests took in a range of days: by period, by resource, by command and by LLM, with the slowest ones.\n\nIt is the response of ``GET /api/web/account/reports/latency/``. It covers either the prompts, which wait for an\nLLM, or the other commands, as ``kind`` says. A prompt takes seconds and a command milliseconds, so the two are\nnever combined. The report has the requests that the signed-in user may see, according to its ``scope``.\n\n**Fields**\n\n- ``earliest``: the first day that a range can include. Older requests have been deleted.\n- ``journalEnabled``: whether requests are being recorded. While they aren't, nothing new is counted.\n- ``totals``: the times of all requests of the range.\n- ``periods``: the times by day, week, month or year, as ``granularity`` says, the oldest first.\n- ``resources``, ``commands`` and ``models``: the times by resource, by command and by LLM. Each list is sorted by\n  the 95th percentile, the slowest first. ``commands`` is empty for prompts, and ``models`` for commands.\n- ``slowest``: the slowest single requests.",
       "properties": {
         "commands": {
           "description": "The slowest first. Empty for a report of prompts.",
@@ -2860,7 +2860,7 @@
     },
     "LatencyResource": {
       "additionalProperties": false,
-      "description": "How long the requests to one resource took.",
+      "description": "How long the requests to one resource took, such as an LLMClient or a Proxy.\n\nThe ``resources`` of a ``LatencyReport`` are these, the slowest first.\n\n**Fields**\n\n- ``kind``: the kind of resource, in lower case, e.g. ``llmclient``. It is empty in the row for the requests that\n  name no resource.\n- ``resourceId`` and ``name``: the resource. The id is null and the name is empty if it was deleted.",
       "properties": {
         "errors": {
           "default": 0,
@@ -2958,7 +2958,7 @@
     },
     "LatencyTimes": {
       "additionalProperties": false,
-      "description": "How long a set of requests took.\n\nThe times are of the requests that succeeded and have one: ``requests`` less ``errors`` less ``untimed``. A refused\nrequest is answered at once, so counting it would make a failing service look fast. Each time is a request's own,\nby the nearest-rank method, never an average of two, and null if there is none.",
+      "description": "How long a set of requests took: the median, and the times within which 95% and 99% of them were answered.\n\nThe latency report uses these fields for all of its requests, and for those of each period, resource, command and\nLLM. Only the requests that succeeded and have a known time count, which are ``requests`` minus ``errors`` minus\n``untimed``. A refused request is answered at once, so including it would make a failing service look fast.\n\n**Fields**\n\n- ``requests``: every request, including those that failed.\n- ``errors``: the requests with an HTTP status of 400 or more.\n- ``untimed``: the requests that succeeded but whose time isn't known, such as those from before times were\n  recorded.\n- ``medianMs``, ``p95Ms`` and ``p99Ms``: in milliseconds, or null if there is no time to report. Each is the time\n  of an actual request (the nearest-rank method), and not an average of two.",
       "properties": {
         "errors": {
           "default": 0,
@@ -3031,7 +3031,7 @@
     },
     "OwnedResource": {
       "additionalProperties": false,
-      "description": "A resource that the user owns, with its own lifetime usage.\n\nA resource's usage is every call that used it, whoever made it, so the resources don't add up to the user's.",
+      "description": "A resource that a user owns, such as an LLMClient or a Secret, with the usage of that resource since it was created.\n\nThe user's and the student's detail reports list them. The usage counts every call that used the resource, whoever\nmade it. A shared LLMClient can therefore have a higher usage than its owner, and the resources' usage doesn't add\nup to the user's.\n\n**Fields**\n\n- ``kind``: the kind of resource, e.g. ``LLMClient``, ``Secret`` or ``SmarterAuthToken``, which is a Smarter API\n  key.\n- ``resourceId``: the resource's id. It is null for a kind whose ids aren't numbers, such as an API key.",
       "properties": {
         "completionTokens": {
           "default": 0,
@@ -3109,7 +3109,7 @@
     },
     "ResourceCount": {
       "additionalProperties": false,
-      "description": "How many resources of one kind an account's users own.",
+      "description": "How many resources of one kind the users of an account own.\n\nAn ``AccountDetailReport`` has one for every kind of resource, including the kinds with a ``count`` of 0. ``kind``\nis e.g. ``LLMClient``, ``Secret`` or ``SmarterAuthToken``, which is a Smarter API key.",
       "properties": {
         "count": {
           "title": "Count",
@@ -3130,7 +3130,7 @@
     },
     "SlowRequest": {
       "additionalProperties": false,
-      "description": "One of the slowest requests: never what its user, or an LLM, wrote.",
+      "description": "One of the slowest requests of a latency report: what was requested, by whom, and how long it took.\n\nThe ``slowest`` list of a ``LatencyReport`` has at most 20, including requests that failed. It never contains what\nthe user or an LLM wrote.\n\n**Fields**\n\n- ``key``: identifies the request's entry in the Smarter Journal.\n- ``createdAt``: when the request was answered. ``durationMs``: how long that took, in milliseconds.\n- ``command`` and ``thing``: what was done, and to which kind of resource, e.g. ``prompt`` and ``LLMClient``.\n- ``resourceKind`` and ``resourceName``: the resource, or empty if it isn't known.\n- ``model``: the LLM that answered, or empty if none did.\n- ``username``: who sent it, or empty if nobody was signed in.",
       "properties": {
         "command": {
           "title": "Command",
@@ -3197,7 +3197,7 @@
     },
     "StudentFailure": {
       "additionalProperties": false,
-      "description": "A student's failed requests of one kind of resource, command and HTTP status.",
+      "description": "A kind of request that failed for a student, and how often, which shows an instructor where the student is stuck.\n\nThe ``failures`` of a ``StudentProgressReport`` are these, the most frequent first. For example, 12 ``requests``\nwith the ``command`` ``apply``, the ``thing`` ``Plugin`` and the ``statusCode`` 400 mean that 12 attempts to apply\na Plugin manifest were refused. The text of the requests isn't included.",
       "properties": {
         "command": {
           "description": "The command, e.g. apply or prompt.",
@@ -3229,7 +3229,7 @@
     },
     "StudentMilestone": {
       "additionalProperties": false,
-      "description": "One of a student's milestones.\n\nIt may be reached without a known time, e.g. a deployment from the web console, which isn't journaled.",
+      "description": "One of the six steps of a course, such as sending a first prompt, and whether a student has reached it.\n\nA ``StudentProgressReport`` always has all six, in the order in which students usually reach them.\n\n**Fields**\n\n- ``milestone``: ``joined`` the account, sent the ``first_request``, applied the ``first_manifest``, sent the\n  ``first_prompt``, created the ``first_llmclient``, or made the ``first_deployment``.\n- ``reached``: whether the student has reached it, at any time.\n- ``reachedAt``: when they did. It can be null for a milestone that was reached, because the time isn't always\n  recorded. An LLMClient that was deployed from the web console, for example, has none.",
       "properties": {
         "milestone": {
           "enum": [
@@ -3270,7 +3270,7 @@
     },
     "StudentProgress": {
       "additionalProperties": false,
-      "description": "One student of a class.\n\nThe counts, ``daysActive`` and ``cost`` are the range's; the rest is of any day.",
+      "description": "One student of a class: whether they have started, when they were last active, and how much they did.\n\nA ``ClassProgressReport`` has one row for each student, and a ``StudentProgressReport`` has that of its student.\nThe numbers of requests, ``daysActive`` and ``cost`` are for the range of the report. Everything else is as it is\nnow.\n\n**Fields**\n\n- ``userProfileId``: identifies the student in the account. Their own report is at\n  ``/api/web/account/reports/student-progress/<userProfileId>/``.\n- ``inOtherAccounts``: whether the user also belongs to other accounts. The journal records who sent a request but\n  not for which account, so their requests in all of their accounts are counted here.\n- ``status``: ``active`` if they sent a request in the last 7 days, ``inactive`` if they did something but not in\n  those days, ``not_started`` if they have done nothing, or ``unknown`` if nothing is recorded because the journal\n  isn't being written.\n- ``lastLogin``, ``firstPrompt`` and ``lastActive``: their last sign-in, and their first prompt and last request\n  in the journal. Each is null if there is none.\n- ``daysActive``: the number of days, in UTC, on which they sent a request.\n- ``llmclients`` and ``llmclientsDeployed``: the LLMClients that they own, and how many of those are deployed.\n- ``cost``: the cost of their LLM calls in this account, in USD.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -3443,7 +3443,7 @@
     },
     "StudentProgressPeriod": {
       "additionalProperties": false,
-      "description": "One day's or week's requests of a student.",
+      "description": "What one student did on one day or in one week of a progress report.\n\nThe ``periods`` of a ``StudentProgressReport`` are these, one for every day or week of the range, including those\nwithout requests. ``start`` is the period's first day. A week starts on Monday.",
       "properties": {
         "manifestsApplied": {
           "default": 0,
@@ -3494,7 +3494,7 @@
     },
     "StudentProgressQuery": {
       "additionalProperties": false,
-      "description": "The query string of a student's progress.",
+      "description": "The query string of a student's progress, ``GET /api/web/account/reports/student-progress/<userProfileId>/``.\n\n``granularity`` is the length of a period, ``day`` or ``week``. Without a ``start``, the report covers 30 days or\n12 weeks, and without an ``end``, it ends today, in UTC.",
       "properties": {
         "end": {
           "anyOf": [
@@ -3539,7 +3539,7 @@
     },
     "StudentProgressReport": {
       "additionalProperties": false,
-      "description": "One student's progress: never what they, or an LLM, wrote.",
+      "description": "The progress of one student: what they did by day or week, the milestones that they reached, and what failed.\n\nIt is the response of ``GET /api/web/account/reports/student-progress/<userProfileId>/``. An instructor opens it\nfrom the class's report. A student may see their own. It never contains what the student or an LLM wrote.\n\n**Fields**\n\n- ``student``: the student's row of the class's report, for the range of this one.\n- ``earliest``: the first day that a range can include. Older requests have been deleted.\n- ``journalEnabled``: whether requests are being recorded. While they aren't, nothing new is counted.\n- ``inactiveAfterDays``: the number of days without a request after which a student counts as inactive.\n- ``milestones``: the six steps of a course, reached or not.\n- ``periods``: each day or week of the range, the oldest first.\n- ``failures``: the requests of the range that failed, by kind of resource, command and HTTP status, the most\n  frequent first.\n- ``resources``: what the student owns now, by kind and name.",
       "properties": {
         "earliest": {
           "description": "The first day that a range may have: older requests are deleted.",
@@ -3638,7 +3638,7 @@
     },
     "UserDetailQuery": {
       "additionalProperties": false,
-      "description": "The query string of a user's detail.",
+      "description": "The query string of a user's report, ``GET /api/web/account/reports/user/<userProfileId>/``: the range of days.\n\nWithout a ``start``, the report covers the last 12 months, and without an ``end``, it ends today. Usage is\nreported by month, so the report starts on the first day of the month in which ``start`` is.",
       "properties": {
         "end": {
           "anyOf": [
@@ -3674,7 +3674,7 @@
     },
     "UserDetailReport": {
       "additionalProperties": false,
-      "description": "One user: who they are, their usage by month, and the resources that they own.\n\n``lifetime`` is their usage since they joined the account, and ``totals`` the months' usage, added up.",
+      "description": "One user of an account: who they are, their usage by month, and the resources that they own.\n\nIt is the response of ``GET /api/web/account/reports/user/<userProfileId>/``, which the web console requests when\nan administrator opens a user in the user list. A user may open their own.\n\n**Fields**\n\n- ``scope``: whose users the signed-in user may see: ``all``, ``account`` or ``own``.\n- ``isActive``: whether the user can sign in.\n- ``dateJoined``: when the user joined the account.\n- ``lastLogin``: when the user last signed in, or null if they never did.\n- ``start`` and ``end``: the range of the report. Its first month is always reported from its first day.\n- ``lifetime``: the user's usage since they joined the account, whatever the range.\n- ``totals``: the usage in the range, which is the sum of the ``months``.\n- ``months``: the usage of each month of the range, the oldest first.\n- ``resources``: what the user owns, by kind and name.",
       "properties": {
         "accountId": {
           "title": "Accountid",
@@ -3803,7 +3803,7 @@
     },
     "UserUsageMonth": {
       "additionalProperties": false,
-      "description": "A user's usage in one month.",
+      "description": "The usage of a user, or of an account, in one calendar month.\n\nIt is one of the ``months`` of a ``UserDetailReport`` or an ``AccountDetailReport``. A month without usage is\nincluded with zeros. ``start`` and ``end`` are its first and last day. In the current month, the ``end`` is the\nlast day of the report, so the month isn't complete.",
       "properties": {
         "completionTokens": {
           "default": 0,
@@ -3859,7 +3859,7 @@
     },
     "UserUsageTotals": {
       "additionalProperties": false,
-      "description": "What a set of LLM calls adds up to.",
+      "description": "The usage of LLMs, added up: how many calls there were, how many tokens they used, and what they cost.\n\nThe account reports use it for a user, an account, a month or a whole report, and several of their rows have these\nfields themselves. The sums include every call that was charged, whether it came from an LLMClient, a Proxy or a\nGuardrail.\n\n**Fields**\n\n- ``requests``: the number of LLM calls. One prompt can cause several.\n- ``promptTokens``, ``completionTokens`` and ``totalTokens``: the tokens that were sent to the LLMs, those that\n  they generated, and both.\n- ``cost``: the cost of the tokens in USD, at the prices that the platform has for the LLMs.",
       "properties": {
         "completionTokens": {
           "default": 0,

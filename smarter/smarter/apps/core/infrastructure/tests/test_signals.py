@@ -1,4 +1,4 @@
-"""Test the service base class, the signals' receivers, and the ledger they keep, InfrastructureResource."""
+"""Test the base class of the services, the receivers of its signals, and the ledger that they maintain."""
 
 from unittest.mock import patch
 
@@ -38,6 +38,14 @@ RECEIVERS = "smarter.apps.core.infrastructure.receivers"
 
 
 class FakeService(InfrastructureService):
+    """
+    A minimal infrastructure service, without operations, for testing its base class.
+
+    Its name is ``fake`` and its provider is ``test``. The tests also use this class as the sender of signals.
+
+    :param ready: Whether the service is ready.
+    """
+
     service_name = "fake"
 
     def __init__(self, ready: bool = True):
@@ -50,7 +58,14 @@ class FakeService(InfrastructureService):
 
 
 class TestInfrastructureService(InfrastructureTestBase):
-    """Test the service base class: the unit test guard, readiness, signals and error translation."""
+    """
+    Test the behavior that every infrastructure service inherits.
+
+    A service refuses to run in unit tests, so that no test changes real infrastructure. It raises an exception if it is
+    not ready, reports its connection only when that changes, and converts the errors of a cloud's SDK to the platform's
+    own. It sends signals when it creates or destroys a resource. The tests use :class:`FakeService`, and record its
+    signals.
+    """
 
     def test_refuse_in_unit_tests(self):
         self.assertTrue(running_unit_tests())
@@ -77,7 +92,7 @@ class TestInfrastructureService(InfrastructureTestBase):
         self.assertEqual(self.sent(events, infrastructure_connection_failed)[0]["error"], "down")
 
     def test_resource_lifecycle_signals(self):
-        """Billable resources have a signal before and after; others only after."""
+        """A billable resource sends a signal before and after each change, and any other resource only after."""
         events = self.capture(
             billable_resource_creating, billable_resource_created, resource_created,
             billable_resource_destroying, billable_resource_destroyed, resource_destroyed,
@@ -120,9 +135,22 @@ class TestInfrastructureService(InfrastructureTestBase):
 
 
 class TestReceivers(InfrastructureTestBase):
-    """Test that the receivers log every signal, and record resources in the ledger."""
+    """
+    Test what happens when a service sends a signal: it is logged, and the ledger is updated.
+
+    The ledger, :class:`~smarter.apps.core.infrastructure.models.InfrastructureResource`, has one active row for each
+    resource that exists, and keeps the rows of those that were destroyed. An error in the ledger is logged, and never
+    fails the operation that sent the signal. Email addresses, account ids and cloud ids are masked in the log. The
+    tests send the signals themselves, with :meth:`send`, and patch the receivers' logger.
+    """
 
     def send(self, signal, **kwargs):
+        """
+        Send a signal as the DNS service of the provider ``test`` would.
+
+        :param signal: The signal.
+        :param kwargs: The signal's own arguments, e.g. ``resource_type``.
+        """
         signal.send(sender=FakeService, service="dns", provider="test", **kwargs)
 
     def test_ledger(self):
@@ -155,10 +183,7 @@ class TestReceivers(InfrastructureTestBase):
         self.assertEqual(InfrastructureResource.objects.get(provider="test", **resource).status, "destroyed")
 
     def test_destroyed_resource_that_the_ledger_does_not_know(self):
-        """E.g.
-
-        a resource created before the ledger existed.
-        """
+        """A destroyed resource without a row, e.g. one older than the ledger, is recorded as destroyed."""
         resource = {"resource_type": "dns.record", "resource_name": "old.ledger.example.com A"}
         self.send(resource_destroyed, resource_id=None, **resource)
         row = InfrastructureResource.objects.get(provider="test", **resource)
@@ -171,7 +196,7 @@ class TestReceivers(InfrastructureTestBase):
         logger.error.assert_called_once()
 
     def test_logged(self):
-        """Every signal is logged: billable resources as warnings, and failures as errors."""
+        """Every signal is logged: a billable resource as a warning, a failure as an error, and the others as info."""
         with patch(f"{RECEIVERS}.logger") as logger:
             self.send(infrastructure_authenticated, identity={"Account": "1"})
             self.send(infrastructure_connected)
@@ -187,7 +212,7 @@ class TestReceivers(InfrastructureTestBase):
             self.assertEqual(logger.error.call_count, 4)
 
     def test_email_recipients_are_logged_masked(self):
-        """The email receivers never log a recipient's full address."""
+        """The email receivers log only masked recipients."""
         with patch(f"{RECEIVERS}.logger") as logger:
             self.send(email_sent, subject="s", recipients=["jane@example.com"])
             self.send(email_failed, subject="s", recipients=["jane@example.com"], error="e")
@@ -207,9 +232,9 @@ class TestReceivers(InfrastructureTestBase):
 
     def test_resource_id_is_logged_masked(self):
         """
-        Every ledger receiver logs a resource's cloud id masked, and records it whole in the ledger (#1168).
+        Every receiver masks a resource's cloud id in the log, and records it completely in the ledger (#1168).
 
-        The inventory gives an Ingress its load balancer's hostname as its id.
+        The id can reveal infrastructure. That of an Ingress, for example, is its load balancer's host name.
         """
         hostname = "a1b2c3d4e5f6-1234567890.us-east-2.elb.example.com"
         resource = {"resource_type": "kubernetes.ingress", "resource_name": "masked.ledger.example.com"}
@@ -234,7 +259,7 @@ class TestReceivers(InfrastructureTestBase):
             self.assertEqual(row.resource_id, hostname)
 
     def test_reconciled_is_logged_as_found(self):
-        """A resource that the inventory found, or found gone, is logged as info, and still recorded."""
+        """A change that the inventory discovered is logged as info, and is recorded in the ledger."""
         with patch(f"{RECEIVERS}.logger") as logger:
             for signal, name in ((billable_resource_created, "node-billable"), (resource_created, "node-free")):
                 self.send(signal, reconciled=True, resource_type="kubernetes.node", resource_name=name, resource_id="i")
@@ -250,7 +275,11 @@ class TestReceivers(InfrastructureTestBase):
 
 
 class TestAdmin(InfrastructureTestBase):
-    """Test that the ledger is in the admin, read-only."""
+    """
+    Test that the Django admin shows the ledger, and lets nobody change it.
+
+    The ledger must match what the services report, so nobody may add or edit a row by hand.
+    """
 
     def test_admin(self):
         self.assertIn(

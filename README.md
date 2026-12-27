@@ -37,7 +37,7 @@ Then, on the same platform and under the same controls, your team can:
   server is described in one short YAML file, and deployed with one command:
   `smarter apply -f my-ai-application.yaml`
 - **Teach AI.** Smarter comes with
-  [23 free, ready-to-teach courses](https://docs.smarter.sh/smarter-instructors/example-courses/index.html)
+  [24 free, ready-to-teach courses](https://docs.smarter.sh/smarter-instructors/example-courses/index.html)
   for corporate training, universities and bootcamps. It is used to teach AI at
   the [University of British Columbia](https://www.ubc.ca/).
 

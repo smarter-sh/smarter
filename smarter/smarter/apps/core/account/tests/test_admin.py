@@ -1,8 +1,8 @@
 """
 Test the account app's model admins, :mod:`smarter.apps.core.account.admin`.
 
-Each admin that the restricted admin site registers for the account app is asked for
-its queryset and permissions, as a superuser, a staff user and a customer.
+Each admin that the restricted admin site registers for the account app returns its queryset and permissions to a
+superuser, a staff user and an ordinary user.
 """
 
 from decimal import Decimal
@@ -27,7 +27,14 @@ from .mixins import TestAccountMixin
 
 
 class TestAccountAdmin(TestAccountMixin):
-    """Test the account app's model admins and smarter_filter_queryset_for_user_profile()."""
+    """
+    Test which rows each role sees and changes in the account app's admins.
+
+    A superuser sees and changes every account. Staff can't change an account or a user profile in the admin, and change
+    only the users of their own account. ``smarter_filter_queryset_for_user_profile()`` gives an ordinary user their own
+    Secrets and those of the account's admin. The class makes a second user of the test account a staff user, and the
+    tests call the admins' methods with a request for each user.
+    """
 
     staff_user: User
     staff_user_profile: UserProfile
@@ -62,7 +69,7 @@ class TestAccountAdmin(TestAccountMixin):
         self.assertGreaterEqual(len(self.admins), 9)
 
     def test_querysets_and_permissions(self):
-        """Test that every admin answers each role without an error."""
+        """Every admin returns its queryset and permissions for each role without an error."""
         for user in (self.admin_user, self.staff_user, self.non_admin_user):
             request = self.request(user)
             for model_admin in self.admins:
@@ -76,7 +83,7 @@ class TestAccountAdmin(TestAccountMixin):
                     model_admin.get_readonly_fields(request)
 
     def test_only_a_superuser_changes_accounts(self):
-        """Staff can't change their own account here, which is read-only to them in the web console too."""
+        """Staff can't change their own account in the admin, nor on the web console's Account page."""
         records = {Account: self.account, UserProfile: self.staff_user_profile}
         registry = account_admin.smarter_restricted_admin_site._registry  # pylint: disable=protected-access
         for model, record in records.items():
@@ -86,7 +93,7 @@ class TestAccountAdmin(TestAccountMixin):
                 self.assertFalse(model_admin.has_change_permission(self.request(self.staff_user), record))
 
     def test_an_account_number_never_changes(self):
-        """It is read-only, for a superuser too, once the account exists."""
+        """The number is read-only once the account exists, for a superuser too."""
         model_admin = account_admin.smarter_restricted_admin_site._registry[Account]  # pylint: disable=W0212
         request = self.request(self.admin_user)
         self.assertIn("account_number", model_admin.get_readonly_fields(request, self.account))
@@ -100,7 +107,7 @@ class TestAccountAdmin(TestAccountMixin):
         self.assertEqual(qs.count(), Account.objects.count())
 
     def test_filter_for_roles(self):
-        """Test the filter for a superuser, a staff user and a customer."""
+        """A superuser gets every row, and an ordinary user their own Secrets and the account admin's."""
         contact = AccountContact.objects.create(
             account=self.account, email="test_admin_contact@example.com", first_name="A", last_name="B", welcomed=True
         )
@@ -160,7 +167,7 @@ class TestAccountAdmin(TestAccountMixin):
         self.assertEqual(user_profile_admin.get_queryset(self.request(self.staff_user)).count(), 0)
 
     def test_llm_prices_admin(self):
-        """A price that a person changes becomes theirs, unless they also chose its source."""
+        """A price that a person changes is marked as theirs, unless they also chose its source."""
         prices_admin = account_admin.smarter_restricted_admin_site._registry[
             LLMPrices
         ]  # pylint: disable=protected-access

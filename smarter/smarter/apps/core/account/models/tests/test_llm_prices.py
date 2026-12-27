@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test LLMPrices model."""
+"""Test the LLMPrices model, and the price of a charge that it calculates."""
 
 from decimal import Decimal
 
@@ -16,7 +16,14 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class TestLLMPrices(TestAccountMixin):
-    """Test LLMPrices model."""
+    """
+    Test how LLMPrices prices a call's tokens, and that a saved price takes effect through the cache.
+
+    A price is per provider, model and charge type. It may have separate input and output prices; without them, every
+    token has the blended price. A dated release of a model has its base model's price until it has one of its own.
+    Prices are cached, and saving or deleting one invalidates it. The class creates a Provider, and each test uses model
+    names of its own.
+    """
 
     provider: Provider
 
@@ -38,7 +45,7 @@ class TestLLMPrices(TestAccountMixin):
         logger.debug("Tear down complete.")
 
     def test_crud(self):
-        """Test that we can do all crud."""
+        """A price is created, read, changed and deleted."""
         provider_name = "test-provider" + self.hash_suffix
         model_name = "test-model" + self.hash_suffix
         price = Decimal(1.25125)
@@ -98,7 +105,7 @@ class TestLLMPrices(TestAccountMixin):
         self.assertEqual(LLMPrices.cost_of(charge_type, "openai", model_name, 1000000), Decimal("0"))
 
     def test_cost_of_prices_input_and_output_tokens_apart(self):
-        """With both prices and both token counts, each kind of token has its own price; otherwise the blend."""
+        """With both prices and both token counts, each kind of token has its own price; otherwise, the blended one."""
         charge_type = ChargeTypes.PROMPT_COMPLETION.value
         model_name = "test-split-model" + self.hash_suffix
         LLMPrices.objects.create(
@@ -121,7 +128,7 @@ class TestLLMPrices(TestAccountMixin):
         self.assertEqual(only_prompt_cost, Decimal("6"))
 
     def test_cost_of_falls_back_to_the_blended_price(self):
-        """A price without input and output prices, e.g. one that a person set, prices every token at the blend."""
+        """A price without input and output prices, e.g. one that a person set, is the price of every token."""
         charge_type = ChargeTypes.PROMPT_COMPLETION.value
         model_name = "test-blended-model" + self.hash_suffix
         LLMPrices.objects.create(charge_type=charge_type, provider="OpenAI", model=model_name, price=Decimal("2"))

@@ -1,4 +1,4 @@
-"""Test Deboard: the file that takes an app out of Smarter, on the stack's own MariaDB, and the app's removal."""
+"""Test Deboard, on the MariaDB server of the Docker stack: exporting an app with its data, and removing it."""
 
 import gzip
 import io
@@ -56,7 +56,24 @@ SECRET_VALUE = "not-to-be-seen"
 
 
 class TestDeboard(TestAppProjectBase, TestStorageBase, TestLLMClientQueuedTasksMixin):
-    """A person applies an app, downloads it, and removes it."""
+    """
+    Test that a user can apply an app, download it, and remove it.
+
+    :meth:`apply_app` applies the manifests in ``data/deboard/app.yaml``: two LLMClients, one of which uses the other, a
+    Guardrail, a Database and a FileStore. The Database is real, on the MariaDB server of the Docker stack. The private
+    bucket is in memory, and the tests do the work of the Celery workers by calling the tasks' functions. The page's
+    requests go through the web console's API.
+
+    The tests prove these rules:
+
+    - The archive contains the repository, every row and every file, and no value of a Secret.
+    - An app can be removed only after the user has downloaded an archive that accounts for all of its data.
+    - A resource that something else uses is kept, with the reason, and the removal can be tried again.
+    - Only resources that the app created and the user still owns are deleted.
+    - The archive lists each way in which a manifest differs from its resource, and ignores differences without an
+      effect.
+    - One archive is built at a time, and a failed or expired one doesn't block the next.
+    """
 
     def setUp(self):
         super().setUp()

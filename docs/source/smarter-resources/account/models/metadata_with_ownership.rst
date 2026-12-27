@@ -36,3 +36,23 @@ Example Usage
    :members:
    :undoc-members:
    :show-inheritance:
+
+Ownership and Sharing
+---------------------
+
+The part of the model that records the owner, and who else may see the resource.
+
+.. automodule:: smarter.apps.core.account.models.metadata_with_ownership.sharing
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+Cached Lookups
+--------------
+
+The part of the model that finds a resource by its name and owner.
+
+.. automodule:: smarter.apps.core.account.models.metadata_with_ownership.lookups
+    :members:
+    :undoc-members:
+    :show-inheritance:

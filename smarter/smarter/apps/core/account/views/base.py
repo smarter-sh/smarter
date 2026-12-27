@@ -1,11 +1,22 @@
 """
-The base classes of the views that know who is asking: the web console's signed-in pages, and the apis that a.
+Base classes of the views that need to know which user and account a request belongs to.
 
-deployed LLMClient serves.
+They mix in :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which determines the request's user,
+user profile and account, so a subclass can use ``self.user_profile`` and ``self.account``. They are part of the account
+app for that reason. Views that don't need the user, such as :class:`~smarter.lib.django.views.SmarterWebHtmlView`, are
+in :mod:`smarter.lib.django.views`.
 
-They mix in :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, which resolves the request's user, user
-profile and account, so they belong to the account app. The views that don't need to know who is asking, e.g.
-:class:`~smarter.lib.django.views.SmarterWebHtmlView`, are framework code, in :mod:`smarter.lib.django.views`.
+**Which class to inherit from**
+
+- :class:`SmarterAuthenticatedNeverCachedWebView`: the usual choice for the web console's pages and apis, whose content
+  is private or changes often.
+- :class:`SmarterAuthenticatedWebView`: the same, without a statement about caching.
+- :class:`SmarterAuthenticatedCachedWebView`: a page that changes rarely and is costly to render.
+- :class:`SmarterAdminWebView`: a page for staff only.
+- :class:`SmarterOptionallyAuthenticatedApiView`: an api that a deployed LLMClient serves to the public, whose clients
+  may be anonymous.
+
+The first four redirect an anonymous visitor to the login page. The last one never redirects.
 """
 
 from http import HTTPStatus
@@ -34,10 +45,10 @@ from smarter.lib.django.views import (
 # pylint: disable=W0613
 def should_log(level: int) -> bool:
     """
-    Check if logging should be done based on the waffle switch.
+    Return whether this module's messages are logged, according to the ``VIEW_LOGGING`` waffle switch.
 
-    :param level: The log level of the message. It is ignored: the switch turns every level on or off.
-    :returns: True if the ``VIEW_LOGGING`` waffle switch is active.
+    :param level: The log level of the message. It is ignored, because the switch applies to every level.
+    :returns: True if the switch is active.
     """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.VIEW_LOGGING)
 
@@ -48,25 +59,17 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 @method_decorator(login_required, name="dispatch")
 class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
     """
-    An optimized view that requires authentication.
+    The base class of web console views that require a signed-in user.
 
-    Only authenticated users can access any HTTP method (GET, POST, etc.) on this view. Its ``dispatch``
-    method checks ``request.user.is_authenticated`` explicitly, and redirects an anonymous user to the
-    login page with a response that expires the cache, so that sensitive data is not stored or leaked.
-    The class is also decorated with ``@login_required``, but the explicit check in ``dispatch`` is what
-    redirects, rather than raising, for an unauthenticated user.
+    An anonymous visitor is redirected to the login page, whatever the HTTP method. ``@login_required`` decorates
+    :meth:`dispatch` for this purpose, and the method repeats the check as a safeguard.
 
-    By inheriting from both Django's ``View`` and the custom ``SmarterRequestMixin``, it
-    ensures consistent request handling and integration with Smarter-specific request features.
+    For a signed-in user, :meth:`setup` prepares :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`,
+    so the subclass can use the request's ``user_profile`` and ``account``. A user without a profile isn't rejected, so
+    a view that needs one must check it.
 
-    The view also includes helpers for retrieving the account and user profile associated with the request,
-    and will force a 404 response for users who do not have a valid profile, ensuring that only properly
-    provisioned users can access protected resources.
-
-    By enforcing authentication at the dispatch level, this view provides a robust foundation for building
-    secure, user-specific pages in the Smarter platform.
-
-    Successful responses vary on the ``Cookie`` header.
+    Every response varies on the ``Cookie`` header, so that a cache never returns one user's page to another. For
+    content that must not be cached at all, use :class:`SmarterAuthenticatedNeverCachedWebView`.
     """
 
     def __init__(self, **kwargs):
@@ -76,7 +79,7 @@ class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        Return the dotted name of this class and the instance id, formatted for log messages.
 
         :returns: The dotted name of this view class and its instance id, formatted for logs.
         """
@@ -85,7 +88,9 @@ class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
 
     def log_ready_status(self) -> None:
         """
-        Log the ready status of the view at DEBUG, building the message only when it will be logged.
+        Log at DEBUG whether the view is ready.
+
+        The message is created only if it will be logged.
 
         :returns: None.
         """
@@ -94,14 +99,14 @@ class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
 
     def setup(self, request: HttpRequest, *args, **kwargs) -> None:
         """
-        Set up the view with the request and any additional arguments.
+        Prepare the view for a request, and find the request's user, profile and account.
 
-        This method initializes the SmarterRequestMixin with the request, and marks the request as
-        not an internal api request.
+        The request is marked as not being an internal api request. That mark lets the platform's own calls to its api
+        views skip token authentication, so it must have a defined value before :meth:`dispatch`.
 
-        :param request: The HTTP request object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments.
         """
         user = getattr(request, "user", None)
         # This flag is used to circumvent DRF token authentication for the brokered
@@ -119,13 +124,12 @@ class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
 
     def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
         """
-        Dispatch the request, redirecting to login if the user is anonymous.
+        Handle the request, or redirect an anonymous visitor to the login page.
 
-        :param request: The HTTP request object.
-        :param args: Passed to the view.
-        :param kwargs: Passed to the view.
-        :returns: The view's response, which varies on ``Cookie``, or a redirect to ``/login/`` that
-            expires the cache.
+        :param request: The request.
+        :param args: Passed to the handler.
+        :param kwargs: Passed to the handler.
+        :returns: The view's response, which varies on ``Cookie``, or a redirect to the login page.
         """
         if hasattr(request, "user") and hasattr(request.user, "is_authenticated") and request.user.is_authenticated:
             response = super().dispatch(request, *args, **kwargs)
@@ -141,27 +145,24 @@ class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
 @method_decorator(cache_page(smarter_settings.subsystem_cache_expiration), name="dispatch")
 class SmarterAuthenticatedCachedWebView(SmarterAuthenticatedWebView):
     """
-    An optimized and cached web view that requires authentication.
+    The base class of web console pages that require a signed-in user and are cached for each user.
 
-    This class uses two important Django decorators, both applied via ``method_decorator`` to the ``dispatch`` method:
+    Use it for a page that is costly to render and changes rarely, if it doesn't matter that a user sees an older
+    version for a while. Two decorators cache the response for ``smarter_settings.subsystem_cache_expiration`` seconds:
 
-    1. **@cache_control**: Sets HTTP cache headers on responses from this view, specifying the maximum age for cached content.
-       This instructs browsers and proxies to cache the response for a defined period, improving performance for repeat visits.
+    - ``cache_page`` stores the rendered page in Django's cache, so that the server doesn't render it again.
+    - ``cache_control`` lets the browser reuse its own copy without sending a request.
 
-    2. **@cache_page**: Enables full-page caching at the Django view level, storing rendered responses in the cache backend.
-       This dramatically reduces server load and speeds up response times for authenticated users accessing the same content.
-
-    Both decorators work together to ensure that authenticated users receive cached content when appropriate, while still
-    enforcing authentication via the parent class (:class:`SmarterAuthenticatedWebView`).
-
-    This view is ideal for pages where content is user-specific but does not change frequently, allowing for efficient caching
-    without compromising security. The dispatch method also patches vary headers to ensure proper cache differentiation based
-    on cookies, further protecting user data.
+    Responses vary on the ``Cookie`` header, so each user's session has its own copy. A cached page is returned before
+    :meth:`dispatch` checks that the user is signed in, so a page can still be returned until it expires. Don't use this
+    class for sensitive data.
     """
 
     def log_ready_status(self) -> None:
         """
-        Log the ready status of the view at INFO, building the message only when it will be logged.
+        Log at INFO whether the view is ready.
+
+        The message is created only if it will be logged.
 
         :returns: None.
         """
@@ -170,11 +171,11 @@ class SmarterAuthenticatedCachedWebView(SmarterAuthenticatedWebView):
 
     def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
         """
-        Dispatch the request and patch vary headers for successful responses.
+        Handle the request, and make a successful response vary on the ``Cookie`` header.
 
-        :param request: The HTTP request object.
-        :param args: Passed to the view.
-        :param kwargs: Passed to the view.
+        :param request: The request.
+        :param args: Passed to the handler.
+        :param kwargs: Passed to the handler.
         :returns: The view's response, which varies on ``Cookie`` if its status is below 300.
         """
         response = super().dispatch(request, *args, **kwargs)
@@ -187,54 +188,39 @@ class SmarterAuthenticatedCachedWebView(SmarterAuthenticatedWebView):
 @method_decorator(never_cache, name="dispatch")
 class SmarterAuthenticatedNeverCachedWebView(SmarterAuthenticatedWebView):
     """
-    An optimized web view that requires authentication and is never cached.
+    The base class of web console views that require a signed-in user and must never be cached.
 
-    It combines two behaviors:
+    It is the usual base class of the console's pages and of the apis that they call, because most of their content is
+    private or changes often. It inherits the redirect of anonymous visitors, and the request's user and account, from
+    :class:`SmarterAuthenticatedWebView`.
 
-    1. **Authentication** (inherited from :class:`SmarterAuthenticatedWebView`): Ensures that only authenticated users can access any HTTP method (GET, POST, etc.) on this view. If an unauthenticated user attempts access, they are redirected to the login page and the cache is expired to prevent sensitive data leakage.
-
-    2. **@never_cache**, applied via ``method_decorator`` to the ``dispatch`` method: Explicitly instructs browsers, proxies, and Django itself to never cache responses from this view. This is critical for views that display user-specific or sensitive information, ensuring that no part of the response is stored or reused.
-
-    Together, they guarantee that:
-
-    - Only logged-in users can access the view.
-    - Every response is generated fresh for each request, with no caching at any layer.
-
-    This makes it ideal for pages displaying private, frequently changing, or security-sensitive data, where both authentication and cache prevention are essential.
+    ``@never_cache`` adds headers which instruct browsers and proxies not to store the response, so every request is
+    handled by the view.
     """
 
 
 class SmarterAdminWebView(SmarterAuthenticatedNeverCachedWebView):
     """
-    An admin-only optimized web view that is never cached.
+    The base class of web console pages that only staff may open.
 
-    Its ``dispatch`` method checks the user explicitly, rather than with a decorator such as
-    ``@staff_member_required``, so that a user who may not access the view is redirected rather than
-    shown an error:
+    :meth:`dispatch` checks the user before anything else, and redirects those who may not open the page instead of
+    showing an error:
 
-    - An anonymous user is redirected to ``/login/``.
-    - An authenticated user who is not marked as staff (``is_staff``) is redirected to the admin login page.
+    - An anonymous visitor is redirected to ``/login/``.
+    - A signed-in user who isn't staff is redirected to the Django admin's login page, with this page as ``next``.
 
-    Both redirects expire the cache. In addition, this view inherits from
-    :class:`SmarterAuthenticatedNeverCachedWebView`, which is never cached. This means:
-
-    - Only authenticated staff members can access the view.
-    - Every response is generated fresh for each request, with no caching at any layer.
-
-    This combination makes the view ideal for admin pages that display sensitive or frequently changing data, ensuring
-    both strict access control and cache prevention.
+    Superusers need ``is_staff`` too, because only that field is checked. Responses are never cached: see
+    :class:`SmarterAuthenticatedNeverCachedWebView`.
     """
 
     def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
         """
-        Redirect anonymous users to the login page and non-staff users to the admin login, then dispatch.
-
-        The response varies on the ``Cookie`` header.
+        Handle the request of a staff user, and redirect anyone else to a login page.
 
         :param request: The request.
-        :param args: Passed to the view.
-        :param kwargs: Passed to the view.
-        :returns: The view's response, or a redirect that expires the cache.
+        :param args: Passed to the handler.
+        :param kwargs: Passed to the handler.
+        :returns: The view's response, which varies on ``Cookie``, or a redirect that isn't cached.
         """
         # Enforce login_required
         user = getattr(request, "user", None)
@@ -254,25 +240,22 @@ class SmarterAdminWebView(SmarterAuthenticatedNeverCachedWebView):
 @method_decorator(never_cache, name="dispatch")
 class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     """
-    A JSON api view whose clients may or may not be authenticated, and which is never cached.
+    The base class of JSON apis that a deployed LLMClient serves to the public, whose clients may be anonymous.
 
-    The web console's views, e.g. :class:`SmarterAuthenticatedWebView`, serve pages to logged-in users,
-    and redirect everyone else to the login page. This view is for the apis that a deployed LLMClient
-    serves to browsers and api clients that are not web console users, e.g. the configuration and
-    prompt apis of a page that embeds Smarter Chat: it never redirects, and leaves authorization to the
-    subclass, which knows the resource. A subclass decides, in its ``dispatch()``, whether the request
-    may proceed, typically with :attr:`is_authenticated`, and answers with a JSON error if not.
+    An example is the configuration api of a web page that embeds Smarter Chat. The page's visitors aren't users of the
+    web console, so a redirect to its login page would be useless to them. This class therefore never redirects, and
+    accepts anonymous requests. The subclass knows the resource, and decides in its ``dispatch()`` whether the request
+    may proceed, usually with :attr:`is_authenticated`. If not, it returns a JSON error.
 
-    - **No login redirect.** An anonymous request reaches the subclass's ``dispatch()``.
-    - **CSRF exempt.** Its clients send api keys or no credentials, not the web console's session.
-    - **Never cached**, and responses vary by ``Cookie``, so that one client's data is never served to another.
-    - **Rate limited**, as Django REST Framework views are, by :func:`smarter.lib.django.throttling.throttle_wait`:
-      per user if authenticated, otherwise per IP address. A throttled request receives
-      :meth:`throttled_response`, before the subclass's handler runs.
+    - **CSRF exempt**: the clients send an api key or no credentials at all, and not the web console's session.
+    - **Never cached**: responses also vary on ``Cookie``, so that one client's data is never returned to another.
+    - **Rate limited**: as with Django REST Framework's views, the limit applies to the user, or to the IP address of an
+      anonymous client (:func:`smarter.lib.django.throttling.throttle_wait`). A request over the limit receives
+      :meth:`throttled_response`, and its handler doesn't run.
 
-    It initializes :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` with the request, as
-    :class:`SmarterAuthenticatedWebView` does, so the request's account, user and user profile are set
-    for an authenticated request, and empty for an anonymous one.
+    The request's user, profile and account are available from
+    :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`, and are empty for an anonymous request. A
+    subclass whose ``dispatch()`` does costly work should call :meth:`throttle` first.
     """
 
     def __init__(self, **kwargs):
@@ -286,11 +269,11 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     @classmethod
     def as_view(cls, **initkwargs):
         """
-        The view function, CSRF exempt.
+        Return the view function, which is exempt from CSRF protection.
 
-        The exemption is set here, as Django REST Framework's ``APIView`` does, rather than with
-        ``@method_decorator(csrf_exempt, name="dispatch")``, because Django copies it from the most
-        derived ``dispatch()``, so a subclass that overrides ``dispatch()`` would lose it.
+        The exemption is set here, as Django REST Framework's ``APIView`` does, and not with
+        ``@method_decorator(csrf_exempt, name="dispatch")``. Django copies that decorator's mark from the most derived
+        ``dispatch()``, so a subclass that overrides the method would lose it.
 
         :param initkwargs: The view's class attributes to override, as for ``View.as_view()``.
         :returns: The view function.
@@ -302,7 +285,7 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the class name in a formatted string along with the name of this view.
+        Return the dotted name of this class and the instance id, formatted for log messages.
 
         :returns: The dotted name of this view class and its instance id, formatted for logs.
         """
@@ -312,7 +295,7 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     @property
     def is_authenticated(self) -> bool:
         """
-        Whether the request is authenticated, by the web console's session or by an api key.
+        Return whether the request is authenticated, by the web console's session or by an api key.
 
         :returns: True for an authenticated user.
         """
@@ -321,11 +304,11 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
 
     def setup(self, request: HttpRequest, *args, **kwargs) -> None:
         """
-        Set up the view with the request, and initialize SmarterRequestMixin with it.
+        Prepare the view for a request, and find the request's user, profile and account, if it has any.
 
-        :param request: The HTTP request object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments.
         """
         user = getattr(request, "user", None)
         request = self.set_is_internal_api_request(request, False)
@@ -338,12 +321,12 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
 
     def dispatch(self, request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
         """
-        Dispatch the request, authenticated or not, and vary the response by ``Cookie``.
+        Handle the request, whether or not it is authenticated, unless it exceeds its rate limit.
 
-        :param request: The HTTP request object.
-        :param args: Passed to the view.
-        :param kwargs: Passed to the view.
-        :returns: The view's response, or :meth:`throttled_response` if the request was throttled.
+        :param request: The request.
+        :param args: Passed to the handler.
+        :param kwargs: Passed to the handler.
+        :returns: The view's response, or :meth:`throttled_response`. Either varies on ``Cookie``.
         """
         response: Optional[HttpResponseBase] = self.throttle(request)
         if response is None:
@@ -353,15 +336,14 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
 
     def throttle(self, request: HttpRequest) -> Optional[HttpResponse]:
         """
-        Check the request against its rate limits, once.
+        Return the response to a request that exceeds its rate limit, or None if the request may proceed.
 
-        :meth:`dispatch` calls it before the handler runs. A subclass whose ``dispatch()`` does costly
-        work before it calls ``super().dispatch()``, e.g. queries or creating rows, calls it first, so
-        that a throttled request does none of it. The request is counted once however often it is
-        called, since every check counts against the limits.
+        :meth:`dispatch` calls it before the handler runs. A subclass whose ``dispatch()`` does costly work before it
+        calls ``super().dispatch()``, e.g. queries or creating rows, calls it first, so that a throttled request does
+        none of that work. The request is counted only once, however often the method is called.
 
-        :param request: The HTTP request object.
-        :returns: :meth:`throttled_response` if the request exceeded its rate limit, otherwise None.
+        :param request: The request.
+        :returns: :meth:`throttled_response` if the request exceeds its rate limit, or None.
         """
         if not self._throttle_checked:
             self._throttle_wait = throttle_wait(request, self)
@@ -375,10 +357,10 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     # pylint: disable=unused-argument
     def throttled_response(self, request: HttpRequest, wait: int) -> HttpResponse:
         """
-        Return the response to a request that exceeded its rate limit.
+        Return the response to a request that exceeds its rate limit.
 
-        :param request: The HTTP request object.
-        :param wait: The number of seconds to wait before retrying.
+        :param request: The request.
+        :param wait: The number of seconds after which the client may try again.
         :returns: HTTP 429 Too Many Requests, with a ``Retry-After`` header.
         """
         response = JsonResponse(

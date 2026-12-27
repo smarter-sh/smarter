@@ -1,0 +1,150 @@
+"""
+The manager with which code asks for the rows that a user may see: the ``objects`` of UserProfile.
+
+:class:`SmarterBaseModelManager` makes the permission queries of
+:class:`~smarter.apps.core.account.models.user_profile.SmarterBaseQuerySetWithPermissions` available as
+``UserProfile.objects.with_read_permission_for(user)``. The manager of owned resources extends it, in
+:mod:`smarter.apps.core.account.models.metadata_with_ownership.managers`.
+"""
+
+from typing import Any, Sequence, overload
+
+from django.contrib.auth.models import User
+from django.db.models import Manager
+from django.db.models.expressions import Combinable
+from django.db.models.query import Prefetch
+
+from smarter.lib import logging
+from smarter.lib.django.waffle import SmarterWaffleSwitches
+
+from .querysets import SmarterBaseQuerySetWithPermissions, _GenericTypeVar
+
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
+
+
+class SmarterBaseModelManager(Manager[_GenericTypeVar]):
+    """
+    The ``objects`` of UserProfile, and the base class of the managers of owned resources.
+
+    It gives a model the permission queries of
+    :class:`~smarter.apps.core.account.models.user_profile.SmarterBaseQuerySetWithPermissions`.
+    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModelManager` extends it with the rules for resources
+    that have an owner.
+
+    Its other methods, such as :meth:`filter` and :meth:`order_by`, are Django's own. They are defined here only so that
+    type checkers know that the result is a SmarterBaseQuerySetWithPermissions. They check no permissions.
+    """
+
+    # --------------------------------------------------------------------------
+    # Override base Manager methods to return SmarterBaseQuerySetWithPermissions
+    # to ensure all queries go through the permission-aware queryset.
+    # --------------------------------------------------------------------------
+    def get_queryset(self) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions for the model."""
+        return SmarterBaseQuerySetWithPermissions(self.model, using=self._db)
+
+    def filter(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with the applied filter."""
+        return self.get_queryset().filter(*args, **kwargs)
+
+    def exclude(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with the applied exclusion."""
+        return self.get_queryset().exclude(*args, **kwargs)
+
+    def none(self) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns an empty SmarterBaseQuerySetWithPermissions."""
+        return self.get_queryset().none()
+
+    def complex_filter(self, filter_obj) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with the applied complex filter."""
+        return self.get_queryset().complex_filter(filter_obj)
+
+    # pylint: disable=W0622
+    def union(self, *other_qs, all=False) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions representing the union of querysets."""
+        return self.get_queryset().union(*other_qs, all=all)
+
+    def intersection(self, *other_qs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions representing the intersection of querysets."""
+        return self.get_queryset().intersection(*other_qs)
+
+    def difference(self, *other_qs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions representing the difference of querysets."""
+        return self.get_queryset().difference(*other_qs)
+
+    def select_for_update(
+        self, nowait: bool = False, skip_locked: bool = False, of: Sequence[str] = (), no_key: bool = False
+    ) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with select_for_update applied."""
+        return self.get_queryset().select_for_update(nowait=nowait, skip_locked=skip_locked, of=of, no_key=no_key)
+
+    @overload
+    def select_related(self, clear: None, /) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]: ...
+
+    @overload
+    def select_related(self, *fields: str) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]: ...
+
+    def select_related(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with select_related applied."""
+        return self.get_queryset().select_related(*args, **kwargs)
+
+    @overload
+    def prefetch_related(self, clear: None, /) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]: ...
+
+    @overload
+    def prefetch_related(self, *lookups: str | Prefetch) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]: ...
+
+    def prefetch_related(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with prefetch_related applied."""
+        return self.get_queryset().prefetch_related(*args, **kwargs)
+
+    def annotate(self, *args: Any, **kwargs: Any) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with annotate applied."""
+        return self.get_queryset().annotate(*args, **kwargs)
+
+    def alias(self, *args: Any, **kwargs: Any) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with alias applied."""
+        return self.get_queryset().alias(*args, **kwargs)
+
+    def order_by(self, *field_names: str | Combinable) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with order_by applied."""
+        return self.get_queryset().order_by(*field_names)
+
+    def distinct(self, *field_names: str) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """Returns a SmarterBaseQuerySetWithPermissions with distinct applied."""
+        return self.get_queryset().distinct(*field_names)
+
+    # --------------------------------------------------------------------------
+    # Custom permission-based queryset methods for filtering by user_profile
+    # read and ownership permissions.
+    # --------------------------------------------------------------------------
+    def with_read_permission_for(self, user: User) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """
+        Return every row for a superuser, and none for anyone else.
+
+        :param user: The user, or an ``AnonymousUser``. None isn't accepted.
+        :returns: The rows.
+        """
+        logger.debug(
+            "called for user: %s",
+            user,
+        )
+        return self.get_queryset().with_read_permission_for(user)
+
+    def with_ownership_permission_for(self, user: User) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
+        """
+        Return every row for a superuser, and none for anyone else.
+
+        :param user: The user. Any value that isn't a User gets no rows.
+        :returns: The rows.
+        """
+        logger.debug(
+            "called for user: %s",
+            user,
+        )
+        return self.get_queryset().with_ownership_permission_for(user)
+
+
+__all__ = [
+    "SmarterBaseModelManager",
+]

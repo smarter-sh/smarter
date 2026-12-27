@@ -1,7 +1,7 @@
 Free Course Designs
 ===================
 
-Smarter comes with 23 complete, ready-to-teach course designs, from prompt engineering for
+Smarter comes with 24 complete, ready-to-teach course designs, from prompt engineering for
 non-programmers to Kubernetes for platform engineers. Like Smarter itself, they are free and open
 source, published with Smarter's source code under the same license, with no license fees, no
 seat counts and no sign-up forms. Each course design comes with turnkey course plans, with schedules,
@@ -10,12 +10,12 @@ take a plan, set the dates, and teach it. Paths in the courses are relative to t
 `smarter <https://github.com/smarter-sh/smarter>`__ repository.
 
 .. image:: /_static/landing/course-map.svg
-   :alt: The 23 course designs. For everyone, with no programming: prompt engineering, AI applications, AI governance
+   :alt: The 24 course designs. For everyone, with no programming: prompt engineering, AI applications, AI governance
          and AI economics. Software development: back end, front end, full stack, API design, Extensions and AI
          features. Engineering practice: secure software, software quality, documentation, architecture, agentic coding
-         and open source. Platform operations: Docker, Kubernetes, infrastructure as code and self-hosted models. Three
-         master classes of 18 hours: Django, AI application development, and Python with agentic AI. Every design
-         includes schedules, graded assignments, rubrics, capstone projects and reading lists.
+         and open source. Platform operations: Docker, Kubernetes, infrastructure as code and self-hosted models. Four
+         master classes of 18 hours: Django, AI application development, Python with agentic AI, and AI application
+         security. Every design includes schedules, graded assignments, rubrics, capstone projects and reading lists.
    :width: 100%
    :class: img-bottom-margin
 
@@ -29,8 +29,9 @@ The course designs come in two kinds:
   grading scale and the course policies that the plans share.
 - :doc:`master-classes`: longer courses that take experienced practitioners deep into one
   subject. The :doc:`master-classes/django-master-class`, the
-  :doc:`master-classes/ai-application-development` and the
-  :doc:`master-classes/python-agentic-ai` each have 18 hours of instruction, as a
+  :doc:`master-classes/ai-application-development`, the
+  :doc:`master-classes/python-agentic-ai` and the
+  :doc:`master-classes/ai-application-security` each have 18 hours of instruction, as a
   three-day classroom course or a six-week online course.
 
 To go with them, the :doc:`/case-studies/index` are detailed reports, in the format of a consulting firm's case.
