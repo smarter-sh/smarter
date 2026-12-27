@@ -10,6 +10,7 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {
         "standard": {
+            "class": "smarter.lib.logging.formatters.SmarterFormatter",
             "format": logging.LOG_FORMAT,
             "datefmt": logging.LOG_DATE_FORMAT,
         },
@@ -17,7 +18,7 @@ LOGGING = {
         # record's arguments into request_line and status_code, so it works only on uvicorn.access
         # records: don't give it to a handler that sees other loggers.
         "access": {
-            "()": "uvicorn.logging.AccessFormatter",
+            "()": "smarter.lib.logging.access_formatter.SmarterAccessFormatter",
             "fmt": '%(asctime)s %(levelname)s "%(request_line)s" %(status_code)s',
             "datefmt": logging.LOG_DATE_FORMAT,
             "use_colors": False,
@@ -94,9 +95,11 @@ Formatters
 ----------
 standard
     Timestamp, log level and message, e.g. ``[2026-11-21 18:37:08] INFO smarter.apps...``.
-    Used by the default and redis handlers.
+    Used by the default and redis handlers. :class:`smarter.lib.logging.formatters.SmarterFormatter`
+    masks chat session keys in the message and its traceback.
 access
-    uvicorn's :class:`uvicorn.logging.AccessFormatter`, for the uvicorn handler: timestamp, log
+    :class:`smarter.lib.logging.access_formatter.SmarterAccessFormatter`, uvicorn's own formatter with
+    chat session keys masked, for the uvicorn handler: timestamp, log
     level, request line and status, e.g. ``[2026-11-21 18:37:24] INFO "POST /api/web/... HTTP/1.1"
     200 OK``. It leaves out the client's address and port, which behind the ingress are the
     ingress's own. It works only on ``uvicorn.access`` records.

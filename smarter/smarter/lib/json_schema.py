@@ -15,7 +15,8 @@ def smarter_schema_id(filename: str) -> str:
 
     **Example:**
 
-    >>> smarter_schema_id("chat-contract.schema.json") 'https://smarter.sh/schemas/chat-contract.schema.json'
+    >>> smarter_schema_id("chat-contract.schema.json")
+    'https://smarter.sh/schemas/chat-contract.schema.json'
 
     :param filename: The file name of the schema.
     :returns: The ``$id``.

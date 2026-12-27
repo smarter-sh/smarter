@@ -10,6 +10,8 @@ logger. Django replaces the handler when it applies ``LOGGING``, so no record is
 import logging
 import sys
 
+from .formatters import SmarterFormatter
+
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 """The format of log records, which ``LOGGING`` uses in its ``standard`` formatter."""
 
@@ -49,7 +51,7 @@ def configure_startup_logging() -> bool:
     if root.handlers:
         return False
     handler = logging.StreamHandler(sys.stderr)
-    formatter = logging.Formatter(LOG_FORMAT, LOG_DATE_FORMAT)
+    formatter = SmarterFormatter(LOG_FORMAT, LOG_DATE_FORMAT)
     handler.setFormatter(formatter)
     root.addHandler(handler)
     root.setLevel(STARTUP_LOG_LEVEL)

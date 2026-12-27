@@ -6,6 +6,8 @@ import logging
 import os
 import tempfile
 
+from .formatters import SmarterFormatter
+
 
 class StreamingFileHandler(logging.Handler):
     """
@@ -29,6 +31,7 @@ class StreamingFileHandler(logging.Handler):
 
     def __init__(self, job_id: str):
         super().__init__()
+        self.setFormatter(SmarterFormatter())
         log_dir = os.path.join(tempfile.gettempdir(), "logs")
         os.makedirs(log_dir, exist_ok=True)
         #: The full path to the log file where records are written.

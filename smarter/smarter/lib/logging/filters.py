@@ -128,10 +128,12 @@ class AccessLogQueryFilter(logging.Filter):
 
         **Example:**
 
-        >>> f = AccessLogQueryFilter() >>> args = ("127.0.0.1:1", "POST",
-        "/config/?session_key=77846410f51045319bd666642e325c05", "1.1", 200) >>> record = logging.makeLogRecord({"name":
-        "uvicorn.access", "msg": '%s - "%s %s HTTP/%s" %d', "args": args}) >>> f.filter(record) True >>> record.args[2]
-        '/config/?session_key=****325c05'
+        .. code-block:: python
+
+            args = ("127.0.0.1:1", "POST", "/config/?session_key=77846410f51045319bd666642e325c05", "1.1", 200)
+            record = logging.makeLogRecord({"name": "uvicorn.access", "msg": '%s - "%s %s HTTP/%s" %d', "args": args})
+            AccessLogQueryFilter().filter(record)  # True
+            record.args[2]                         # "/config/?session_key=****325c05"
 
         :param record: The log record. Its ``args`` are replaced if the path contains a sensitive parameter.
         :returns: True.
@@ -202,9 +204,11 @@ class AsyncioShieldedCancelFilter(logging.Filter):
 
         **Example:**
 
-        >>> f = AsyncioShieldedCancelFilter() >>> f.filter(logging.makeLogRecord({"name": "asyncio", "msg":
-        "CancelledError exception in shielded future"})) False >>> f.filter(logging.makeLogRecord({"name": "asyncio",
-        "msg": "Task exception was never retrieved"})) True
+        .. code-block:: python
+
+            f = AsyncioShieldedCancelFilter()
+            f.filter(logging.makeLogRecord({"name": "asyncio", "msg": "CancelledError exception in shielded future"}))  # False
+            f.filter(logging.makeLogRecord({"name": "asyncio", "msg": "Task was destroyed but it is pending!"}))  # True
 
         :param record: The log record.
         :returns: False if the record reports the cancellation of a shielded future, otherwise True.
