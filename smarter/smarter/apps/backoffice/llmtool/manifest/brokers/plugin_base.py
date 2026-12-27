@@ -405,6 +405,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                 thing=self.kind,
                 command=command,
             ) from e
+        # the base class's: the plugin's own cached copies are gone, and the signal refreshes the owner's list.
+        super().cache_invalidations()
         return self.json_response_ok(command=command, data={})
 
     @property
@@ -523,7 +525,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
         Every plugin uses the Provider that its ``spec.prompt.provider`` names. An SqlPlugin and an
         ApiPlugin also use their Connection, a WebsearchPlugin and an ImageSearchPlugin the Secret of their search
-        api key, and a FileLibraryPlugin its FileStore, or the Secret that opens its files' source.
+        api key, and a FileLibraryPlugin its FileStore, or the Secrets that open its files' source.
 
         :param instance: The plugin's PluginMeta.
         :type instance: PluginMeta
@@ -553,6 +555,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
         # these plugins name their Secrets, and find them each time that they are called.
         secret_names: List[Optional[str]] = []
+        secret_ids: List[int] = []
         for image_search in PluginDataImageSearch.objects.filter(plugin=instance):
             secret_names.append(image_search.api_key_secret_name)
         file_store_ids = []
@@ -561,7 +564,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             secret_names.append(file_library.cloudfront_private_key_secret_name)
             secret_names.append(file_library.oauth_client_secret_secret_name)
             secret_names.append(file_library.service_account_key_secret_name)
-        secret_ids = []
+            token_ids = (file_library.oauth_access_token_id, file_library.oauth_refresh_token_id)
+            secret_ids.extend(token_id for token_id in token_ids if token_id is not None)
         for secret_name in secret_names:
             secret = usable_secret(secret_name, instance.user_profile.user) if secret_name else None
             if secret is not None:

@@ -10,7 +10,8 @@ receives the HTTP request that the command line sent, and returns a response, wh
 
 - ``apply``, ``delete``, ``deploy`` and ``undeploy`` are for superusers only. They change the person's user, which every
   account to which the person belongs has in common.
-- ``get`` and ``describe`` are limited to the users of the account of whoever sends the command.
+- ``get`` is limited to the users of the account of whoever sends the command. So is ``describe``, except that a
+  superuser may describe any user.
 
 **Deploying a user**
 
@@ -75,7 +76,6 @@ class UserBrokerCommands(UserBrokerDependencies):
     adds nothing to it.
 
     Start with :meth:`apply`, which creates or updates a user, and :meth:`describe`, which returns one as a manifest.
-    :meth:`delete` identifies the user differently from the other commands: by the ``username`` query parameter.
     """
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -265,13 +265,15 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return the manifest of an existing user of the requester's account.
+        Return the manifest of an existing user.
+
+        A superuser may describe any user, and anyone else only the users of their own account.
 
         :param request: The request.
         :param args: Additional positional arguments, which are ignored.
         :param kwargs: Additional keyword arguments, which are ignored.
         :returns: The journaled response, whose data is the user's manifest, including the status.
-        :raises SAMBrokerNotFoundError: If the user does not exist, or does not belong to the account.
+        :raises SAMBrokerNotFoundError: If the user does not exist, or the requester may not describe them.
         :raises SAMUserBrokerError: If the manifest cannot be built.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
@@ -303,33 +305,38 @@ class UserBrokerCommands(UserBrokerDependencies):
 
     def find_described_user(self, command: SmarterJournalCliCommands) -> None:
         """
-        Check that the user that :meth:`describe` describes exists, and belongs to the requester's account.
+        Check that the user that :meth:`describe` describes exists, and that the requester may see them.
+
+        :attr:`brokered_user_profile` decides the latter: it finds a user of any account for a superuser, and only one
+        of the requester's own account for anyone else.
 
         As a side effect, the broker's ``user`` and ``user_profile`` become those of the described user, in place of the
         requester's.
 
         :param command: The command that is being processed, which the error reports.
-        :raises SAMBrokerNotFoundError: If no user has the username, or the user does not belong to the account.
+        :raises SAMBrokerNotFoundError: If no user has the username, or the requester may not see the user.
         """
         try:
-            self._user = User.objects.get(username=self.username)
+            described_user = User.objects.get(username=self.username)
         except User.DoesNotExist as e:
             raise SAMBrokerNotFoundError(
                 f"Failed to describe {self.kind} {self.username}. Not found", thing=self.kind, command=command
             ) from e
 
-        try:
-            self._user_profile = UserProfile.get_cached_object(user=self._user, account=self.account)
-        except UserProfile.DoesNotExist as e:
+        # read before the broker's user changes, because it depends on who the requester is.
+        described_user_profile = self.brokered_user_profile
+        if described_user_profile is None:
             raise SAMBrokerNotFoundError(
                 f"Failed to describe {self.kind} {self.username}. User is not associated with your account",
                 thing=self.kind,
                 command=command,
-            ) from e
+            )
+        self._user = described_user
+        self._user_profile = described_user_profile
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the user whose username is in the request's ``username`` query parameter.
+        Delete the user whose username is the command's ``name``, e.g. ``maria`` in ``smarter delete user maria``.
 
         The user must own no resources, because deleting a user would delete these too.
 
@@ -338,7 +345,7 @@ class UserBrokerCommands(UserBrokerDependencies):
         :param kwargs: Additional keyword arguments, which are ignored.
         :returns: The journaled response, whose data is empty.
         :raises SAMBrokerPermissionError: If the requester is not a superuser.
-        :raises SAMBrokerNotFoundError: If the broker's user does not exist, or no user has the ``username``.
+        :raises SAMBrokerNotFoundError: If the user does not exist.
         :raises SAMBrokerDependenciesError: If the user still owns resources.
         :raises SAMUserBrokerError: If the request has no authenticated user, or the user cannot be deleted.
         """
@@ -354,30 +361,20 @@ class UserBrokerCommands(UserBrokerDependencies):
 
         self.constrain_to_superuser(command)
 
-        if not self.brokered_user:
-            raise SAMBrokerNotFoundError(f"Failed to delete {self.kind}. Not found", thing=self.kind, command=command)
-
-        if not isinstance(self.params, dict):
-            raise SAMBrokerNotImplementedError(message="Params must be a dictionary", thing=self.kind, command=command)
-        username = self.params.get("username")
-        try:
-            user = User.objects.get(username=username)
-        except User.DoesNotExist as e:
+        user = self.brokered_user
+        if not user:
             raise SAMBrokerNotFoundError(
-                f"Failed to delete {self.kind} {username}. Not found", thing=self.kind, command=command
-            ) from e
+                f"Failed to delete {self.kind} {self.name}. Not found", thing=self.kind, command=command
+            )
 
-        self._brokered_user = user
         self.verify_no_dependencies(command)
-        if user:
-            try:
-                user.delete()
-                return self.json_response_ok(command=command, data={})
-            except Exception as e:
-                raise SAMUserBrokerError(
-                    f"Failed to delete {self.kind} {user.email}", thing=self.kind, command=command
-                ) from e
-        raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
+        try:
+            user.delete()
+        except Exception as e:
+            raise SAMUserBrokerError(
+                f"Failed to delete {self.kind} {user.username}", thing=self.kind, command=command
+            ) from e
+        return self.json_response_ok(command=command, data={})
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
@@ -453,7 +450,7 @@ class UserBrokerCommands(UserBrokerDependencies):
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMUserBrokerError(
-                    f"Failed to deploy {self.kind} {self.brokered_user.email}", thing=self.kind, command=command
+                    f"Failed to undeploy {self.kind} {self.brokered_user.email}", thing=self.kind, command=command
                 ) from e
         raise SAMBrokerNotReadyError(f"{self.kind} not ready", thing=self.kind, command=command)
 

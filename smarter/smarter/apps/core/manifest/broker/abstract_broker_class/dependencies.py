@@ -39,6 +39,7 @@ from smarter.apps.core.journal.enum import (
     SmarterJournalCliCommands,
 )
 from smarter.apps.core.platform.sam import registry
+from smarter.apps.core.platform.sam.names import dependent_name
 from smarter.lib import logging
 from smarter.lib.manifest.broker.error_classes import (
     SAMBrokerDependenciesError,
@@ -245,8 +246,9 @@ class BrokerDependencies(BrokerPermissions[ModelT, MetaModelT]):
         :param kind: The SAM kind of the resources, e.g. ``SAMKinds.LLM_CLIENT.value``, or None if each resource has a
             kind of its own, in its ``kind`` field, as a plugin's ``PluginMeta`` does.
         :param instances: The resources' Django ORM instances.
-        :returns: A broker for each resource, without duplicates, or a reference if the broker cannot be created, or if
-            :meth:`dependency_references` is the caller. See :meth:`dependency_broker`.
+        :returns: A broker for each resource, without duplicates, or a reference if the broker cannot be created, if
+            :meth:`dependency_references` is the caller, or if the resource has no owner, as an Extension, which is not
+            a SAM kind. See :meth:`dependency_broker`.
         """
         unique = {instance.pk: instance for instance in instances}
         brokers: List[SAMDependency] = []
@@ -258,9 +260,9 @@ class BrokerDependencies(BrokerPermissions[ModelT, MetaModelT]):
                 row_kind = getattr(instance, "kind")
                 instance_kind = getattr(row_kind, "value", row_kind)
             broker: SAMDependency
-            if self._dependency_references_only:
-                name = getattr(instance, "name")
-                user_profile = getattr(instance, "user_profile")
+            user_profile = getattr(instance, "user_profile", None)
+            if self._dependency_references_only or user_profile is None:
+                name = dependent_name(instance) or str(instance.pk)
                 broker = SAMDependencyReference(kind=instance_kind, name=name, user_profile=user_profile)
             else:
                 broker = self.dependency_broker(instance_kind, instance)

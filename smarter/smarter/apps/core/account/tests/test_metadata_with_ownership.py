@@ -163,6 +163,37 @@ class TestMetaDataWithOwnership(TestAccountMixin):
         self.mine.save()
         self.assertEqual(Secret.get_cached_object(pk=self.mine.pk).description, "changed")
 
+    def test_delete_removes_the_cached_copies(self):
+        """A deleted resource can't be found in the cache any more, however it was cached, and whatever deleted it."""
+        owner = self.non_admin_user_profile
+        lookups: dict[str, dict] = {
+            "pk": {"pk": self.mine.pk},
+            "name and owner": {"name": self.name, "user_profile": owner},
+            "name and account": {"name": self.name, "account": self.account},
+            "name": {"name": self.name},
+        }
+        for lookup in lookups.values():
+            self.assertEqual(Secret.get_cached_object(**lookup), self.mine)
+        self.assertIn(self.mine, Secret.get_cached_objects(user_profile=owner))
+
+        # a queryset's delete() doesn't call the model's own.
+        Secret.objects.filter(pk=self.mine.pk).delete()
+
+        for description, lookup in lookups.items():
+            with self.subTest(lookup=description), self.assertRaises(Secret.DoesNotExist):
+                Secret.get_cached_object(**lookup)
+        self.assertNotIn(self.mine, Secret.get_cached_objects(user_profile=owner))
+
+    def test_drop_cached_copies_reads_no_resource(self):
+        """Dropping the copies doesn't read the owner's resources, which the deletion of many would repeat."""
+        with (
+            patch.object(Secret, "_owned_object_queryset") as owned_object_queryset,
+            patch.object(Secret, "get_cached_object") as get_cached_object,
+        ):
+            self.mine.drop_cached_copies()
+        owned_object_queryset.assert_not_called()
+        get_cached_object.assert_not_called()
+
     def test_has_concrete_parent(self):
         """A model that extends another's table has a concrete parent; one that combines abstract models has none."""
         self.assertFalse(Secret.has_concrete_parent())

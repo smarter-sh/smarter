@@ -1044,10 +1044,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         if self.smarter_auth_token:
             try:
                 self.smarter_auth_token.delete()
+                self._smarter_auth_token = None
+                self.cache_invalidations()
                 return self.json_response_ok(command=command, data={})
             except Exception as e:
                 raise SAMSmarterAuthTokenBrokerError(
-                    f"Failed to delete {self.kind} {self.smarter_auth_token.name}", thing=self.kind, command=command
+                    f"Failed to delete {self.kind} {self.name}", thing=self.kind, command=command
                 ) from e
         raise SAMBrokerNotReadyError(f"{self.kind} {self.name} is not ready", thing=self.kind, command=command)
 

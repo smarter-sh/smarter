@@ -61,22 +61,43 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
         )
 
     @property
+    def lookup_username(self) -> Optional[str]:
+        """
+        The username by which the broker finds an existing user, or None if the broker has no name.
+
+        It is the ``metadata.username`` of a manifest, with which ``apply()`` also creates the user, so that applying
+        the manifest again finds the same user, even if ``metadata.name`` is different. A command that receives only a
+        name, such as ``smarter describe user maria``, uses the name.
+        """
+        if not self.name:
+            return None
+        if isinstance(self._manifest, SAMUser):
+            return self._manifest.metadata.username
+        metadata = self.manifest_metadata
+        if metadata is not None:
+            username = metadata.get("username")
+            if username:
+                return str(username)
+        return self.name
+
+    @property
     def brokered_user(self) -> Optional[User]:
         """
         The user that the manifest describes, or None if they do not exist yet or the broker has no name.
 
-        It is not the same as ``user``, the authenticated user who made the request. The user is looked up by the
-        broker's name, which is compared with the username, and kept once found.
+        It is not the same as ``user``, the authenticated user who made the request. The user is looked up by
+        :attr:`lookup_username`, and kept once found.
         """
         if self._brokered_user:
             return self._brokered_user
-        if self.name is None:
+        username = self.lookup_username
+        if username is None:
             logger.debug(
                 "brokered user name is not set. Cannot retrieve User.",
             )
             return None
         try:
-            self._brokered_user = User.objects.get(username=self._name)
+            self._brokered_user = User.objects.get(username=username)
             logger.debug(
                 "initialized existing User: %s",
                 self.name,

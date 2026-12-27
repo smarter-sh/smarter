@@ -360,7 +360,7 @@ class TestSmarterUserBrokerPermissions(TestSAMBrokerBaseClass):
         with self.assertRaises(SAMUserBrokerError):
             broker.deploy(self.request)
         failing_user.is_active = True
-        with self.assertRaises(SAMUserBrokerError):
+        with self.assertRaisesRegex(SAMUserBrokerError, "Failed to undeploy"):
             broker.undeploy(self.request)
 
     def test_dependencies_of_a_user(self):

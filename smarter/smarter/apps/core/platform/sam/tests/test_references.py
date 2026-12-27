@@ -379,6 +379,62 @@ class TestReferences(TestAccountMixin):
                         references = self.references(kind, source)
                         self.assertEqual(references.count(target), 1, "references() of what names it")
 
+    def test_every_foreign_key_to_a_secret(self):
+        """
+        Each foreign key to Secret, of any model, is a condition of one of the queries of a Secret's dependents.
+
+        Most of the keys are ``SET_NULL``. If a Secret's ``dependents()`` left one out, the Secret could be deleted
+        while it is in use, and the resource would silently lose its credential.
+        """
+        secret = self.create(SAMKinds.SECRET)
+        broker = registry.get_broker(SAMKinds.SECRET.value)
+        assert broker is not None
+        conditions = []
+        for _, rows in broker.dependents(secret):
+            # the rows that are found by name are generators, which have no query.
+            if isinstance(rows, models.QuerySet):
+                _, _, condition = str(rows.query).partition(" WHERE ")
+                conditions.append((str(rows.query), condition))
+
+        relations = []
+        # include_hidden adds the keys whose related_name is "+".
+        for field in Secret._meta.get_fields(include_hidden=True):
+            if isinstance(field, models.ManyToOneRel):
+                relations.append(field)
+        self.assertGreater(len(relations), 10)
+        for relation in relations:
+            table = relation.related_model._meta.db_table
+            column = relation.field.column
+            with self.subTest(table=table, column=column):
+                found = any(
+                    f"`{table}`" in query and f"`{column}` = {secret.pk}" in condition
+                    for query, condition in conditions
+                )
+                self.assertTrue(found, "add the model to SAMSecretBroker.dependents()")
+
+    def test_oauth_tokens(self):
+        """The Secrets of OAuth tokens, which no manifest names, are in use by the plugin or MCPClient they belong to."""
+        plugin = self.create(SAMKinds.FILE_LIBRARY_PLUGIN)
+        access_token = self.create(SAMKinds.SECRET)
+        refresh_token = self.create(SAMKinds.SECRET)
+        # create() returns a row of any model.
+        assert isinstance(plugin, PluginMeta)
+        assert isinstance(access_token, Secret) and isinstance(refresh_token, Secret)
+        self.save(
+            PluginDataFileLibrary(plugin=plugin, oauth_access_token=access_token, oauth_refresh_token=refresh_token)
+        )
+        mcp_token = self.create(SAMKinds.SECRET)
+        mcpclient = self.create(SAMKinds.MCP_CLIENT, oauth_refresh_token=mcp_token)
+        cases = (
+            (SAMKinds.FILE_LIBRARY_PLUGIN, plugin, access_token),
+            (SAMKinds.FILE_LIBRARY_PLUGIN, plugin, refresh_token),
+            (SAMKinds.MCP_CLIENT, mcpclient, mcp_token),
+        )
+        for kind, source, token in cases:
+            with self.subTest(kind=kind.value, token=token.pk):
+                self.assertEqual(self.dependents(SAMKinds.SECRET, token), [source])
+                self.assertIn(token, self.references(kind, source))
+
     def test_a_name_is_looked_up_for_its_owner(self):
         """A resource that names another only depends on the one that its own owner finds, not on a namesake."""
         other_user, other_account, other_profile = admin_user_factory()

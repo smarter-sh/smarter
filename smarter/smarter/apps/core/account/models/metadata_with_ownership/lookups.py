@@ -9,9 +9,9 @@ A name is unique only for one owner, so a lookup normally gives the owner too. T
 the task of the querysets, in :mod:`~smarter.apps.core.account.models.metadata_with_ownership.querysets`.
 """
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, NamedTuple, Optional
 
-from cache_results import cache_results
+from cache_results import CachedFunction, cache_results
 from django.contrib.auth.models import User
 from django.db import models
 
@@ -30,6 +30,27 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ACCOUNT_LOGGING])
 
 
+class CachedLookups(NamedTuple):
+    """
+    The cached functions that find one resource of a model, one for each way to look it up.
+
+    Calling one returns the resource, from the cache if it is there. Its ``invalidate()``, with the same arguments,
+    removes the resource from the cache. Every argument is passed by name.
+    """
+
+    by_pk: CachedFunction[..., "MetaDataWithOwnershipModel"]
+    """Finds a resource by ``pk``."""
+
+    by_name_and_user_profile: CachedFunction[..., "MetaDataWithOwnershipModel"]
+    """Finds a resource by ``name`` and ``user_profile_id``."""
+
+    by_name_and_account: CachedFunction[..., "MetaDataWithOwnershipModel"]
+    """Finds a resource by ``name`` and ``account_id``."""
+
+    by_session_key: CachedFunction[..., "MetaDataWithOwnershipModel"]
+    """Finds a resource by ``session_key``, for a model that has that field."""
+
+
 class OwnedResourceLookups(OwnedResourceSharing):
     """
     The part of an owned resource that finds one by its name and owner, and keeps it in the cache.
@@ -39,7 +60,8 @@ class OwnedResourceLookups(OwnedResourceSharing):
     - :meth:`get_cached_objects` returns every resource that a UserProfile owns.
 
     Saving a resource replaces its cached copies, which
-    :meth:`~smarter.apps.core.account.models.metadata_with_ownership.MetaDataWithOwnershipModel.save` does. Code that
+    :meth:`~smarter.apps.core.account.models.metadata_with_ownership.MetaDataWithOwnershipModel.save` does. Deleting one
+    removes them (:meth:`drop_cached_copies`). Code that
     changes a row in another way, such as with a queryset's ``update()``, must pass ``invalidate=True`` to the next
     lookup.
 
@@ -262,6 +284,121 @@ class OwnedResourceLookups(OwnedResourceSharing):
 
     # pylint: disable=W0221
     @classmethod
+    def _cached_lookups(cls, taggit: bool = True) -> CachedLookups:
+        """
+        Return the cached functions that find one resource of this model.
+
+        The cache key of each is built from its module, its qualified name and its arguments, so the functions that one
+        call returns read and invalidate the entries of those that another call returned.
+
+        :param taggit: Whether a resource that isn't cached yet is read with its tags.
+        :returns: The four functions.
+        """
+
+        @cache_results(cls.cache_expiration)
+        def by_pk(pk: Optional[int], class_name: str = cls.__name__) -> "MetaDataWithOwnershipModel":
+            """
+            Cache :meth:`_fetch_by_pk`.
+
+            :param pk: The resource's primary key.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
+            """
+            return cls._fetch_by_pk(pk, taggit)
+
+        @cache_results(cls.cache_expiration)
+        def by_name_and_user_profile(
+            name: Optional[str], user_profile_id: Optional[int], class_name: str = cls.__name__
+        ) -> "MetaDataWithOwnershipModel":
+            """
+            Cache :meth:`_fetch_by_name_and_user_profile`.
+
+            :param name: The resource's name.
+            :param user_profile_id: The id of the owner's profile.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
+            """
+            return cls._fetch_by_name_and_user_profile(name, user_profile_id, taggit, class_name)
+
+        @cache_results(cls.cache_expiration)
+        def by_name_and_account(
+            name: Optional[str], account_id: Optional[int], class_name: str = cls.__name__
+        ) -> "MetaDataWithOwnershipModel":
+            """
+            Cache :meth:`_fetch_by_name_and_account`.
+
+            :param name: The resource's name.
+            :param account_id: The account's id.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
+            """
+            return cls._fetch_by_name_and_account(name, account_id, taggit, class_name)
+
+        @cache_results(cls.cache_expiration)
+        def by_session_key(session_key: Optional[str], class_name: str = cls.__name__) -> "MetaDataWithOwnershipModel":
+            """
+            Cache :meth:`_fetch_by_session_key`.
+
+            :param session_key: The key of a chat session.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resource.
+            """
+            return cls._fetch_by_session_key(session_key, taggit, class_name)
+
+        return CachedLookups(by_pk, by_name_and_user_profile, by_name_and_account, by_session_key)
+
+    @classmethod
+    def _cached_list(cls, taggit: bool = True) -> CachedFunction[..., models.QuerySet["MetaDataWithOwnershipModel"]]:
+        """
+        Return the cached function that lists the resources of one owner.
+
+        :param taggit: Whether resources that aren't cached yet are read with their tags.
+        :returns: The function, whose arguments are a ``user_profile_id`` and the ``class_name``.
+        """
+
+        # pylint: disable=W0613
+        @cache_results(cls.cache_expiration)
+        def for_user_profile_id(
+            user_profile_id: int, class_name: str = cls.__name__
+        ) -> models.QuerySet["MetaDataWithOwnershipModel"]:
+            """
+            Query the resources of one user profile, and cache them.
+
+            :param user_profile_id: The id of the owner's profile.
+            :param class_name: The model's name, which keeps the cache keys of different models apart.
+            :returns: The resources.
+            """
+            return cls._owned_object_queryset(taggit).filter(user_profile_id=user_profile_id)
+
+        return for_user_profile_id
+
+    def drop_cached_copies(self) -> None:
+        """
+        Remove this resource from the cache: each copy of it, and its owner's list of resources.
+
+        A receiver of ``post_delete`` calls it, so that a deleted resource can't be found any more, whichever code
+        deleted it. Unlike a lookup with ``invalidate=True``, it reads nothing back into the cache. The deletion of a
+        thousand resources would otherwise read their owner's list a thousand times.
+        """
+        cls = type(self)
+        class_name = cls.__name__
+        user_profile_id = self.user_profile_id  # type: ignore[attr-defined]
+        account_ids = UserProfile.objects.filter(pk=user_profile_id).values_list("account_id", flat=True)
+        lookups = cls._cached_lookups()
+        lookups.by_pk.invalidate(pk=self.pk, class_name=class_name)
+        lookups.by_name_and_user_profile.invalidate(
+            name=self.name, user_profile_id=user_profile_id, class_name=class_name
+        )
+        lookups.by_name_and_account.invalidate(name=self.name, account_id=account_ids.first(), class_name=class_name)
+        # only a few models, such as Prompt, have a session key.
+        session_key = getattr(self, "session_key", None)
+        if session_key:
+            lookups.by_session_key.invalidate(session_key=session_key, class_name=class_name)
+        if self.name:
+            cls._cached_by_name().invalidate(self.name, class_name)
+        cls._cached_list().invalidate(user_profile_id=user_profile_id, class_name=class_name)
+
+    @classmethod
     def get_cached_object(
         cls,
         *args,
@@ -319,127 +456,46 @@ class OwnedResourceLookups(OwnedResourceSharing):
         """
         user, user_profile, account = cls._resolve_owner(invalidate, user, user_profile, username, account)
 
-        # The cache key of each lookup below is built from its module, its qualified name and its arguments,
-        # so each one stays a function defined here.
-
-        # pylint: disable=W0613
-        @cache_results(cls.cache_expiration)
-        def _get_object_by_pk(pk: Optional[int], class_name: str = cls.__name__) -> "MetaDataWithOwnershipModel":
-            """
-            Cache :meth:`_fetch_by_pk`.
-
-            :param pk: The resource's primary key.
-            :param class_name: The model's name, which keeps the cache keys of different models apart.
-            :returns: The resource.
-            """
-            logger.debug(
-                "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
-                pk,
-                name,
-                user,
-                user_profile,
-                mask_email(username),
-                account,
-            )
-            return cls._fetch_by_pk(pk, taggit)
-
-        @cache_results(cls.cache_expiration)
-        def _get_object_by_name_and_user_profile(
-            name: Optional[str], user_profile_id: Optional[int], class_name: str = cls.__name__
-        ) -> "MetaDataWithOwnershipModel":
-            """
-            Cache :meth:`_fetch_by_name_and_user_profile`.
-
-            :param name: The resource's name.
-            :param user_profile_id: The id of the owner's profile.
-            :param class_name: The model's name, which keeps the cache keys of different models apart.
-            :returns: The resource.
-            """
-            logger.debug(
-                "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
-                pk,
-                name,
-                user,
-                user_profile,
-                mask_email(username),
-                account,
-            )
-            return cls._fetch_by_name_and_user_profile(name, user_profile_id, taggit, class_name)
-
-        @cache_results(cls.cache_expiration)
-        def _get_object_by_name_and_account(
-            name: Optional[str], account_id: Optional[int], class_name: str = cls.__name__
-        ) -> "MetaDataWithOwnershipModel":
-            """
-            Cache :meth:`_fetch_by_name_and_account`.
-
-            :param name: The resource's name.
-            :param account_id: The account's id.
-            :param class_name: The model's name, which keeps the cache keys of different models apart.
-            :returns: The resource.
-            """
-            logger.debug(
-                "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
-                pk,
-                name,
-                user,
-                user_profile,
-                mask_email(username),
-                account,
-            )
-            return cls._fetch_by_name_and_account(name, account_id, taggit, class_name)
-
-        @cache_results(cls.cache_expiration)
-        def _get_object_by_session_key(
-            session_key: Optional[str], class_name: str = cls.__name__
-        ) -> "MetaDataWithOwnershipModel":
-            """
-            Cache :meth:`_fetch_by_session_key`.
-
-            :param session_key: The key of a chat session.
-            :param class_name: The model's name, which keeps the cache keys of different models apart.
-            :returns: The resource.
-            """
-            logger.debug(
-                "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
-                pk,
-                name,
-                user,
-                user_profile,
-                mask_email(username),
-                account,
-            )
-            return cls._fetch_by_session_key(session_key, taggit, class_name)
+        lookups = cls._cached_lookups(taggit)
+        logger.debug(
+            "called with pk: %s, name: %s, user: %s, user_profile: %s, username: %s, account: %s",
+            pk,
+            name,
+            user,
+            user_profile,
+            mask_email(username),
+            account,
+        )
 
         # an argument that wasn't given is None: its lookup never cached anything, so there is nothing to invalidate.
         if invalidate:
-            _get_object_by_pk.invalidate(pk=pk, class_name=cls.__name__)
-            _get_object_by_name_and_user_profile.invalidate(
+            lookups.by_pk.invalidate(pk=pk, class_name=cls.__name__)
+            lookups.by_name_and_user_profile.invalidate(
                 name=name, user_profile_id=user_profile.pk if user_profile else None, class_name=cls.__name__
             )
-            _get_object_by_name_and_account.invalidate(
+            lookups.by_name_and_account.invalidate(
                 name=name, account_id=account.pk if account else None, class_name=cls.__name__
             )
-            _get_object_by_session_key.invalidate(session_key=session_key, class_name=cls.__name__)
+            lookups.by_session_key.invalidate(session_key=session_key, class_name=cls.__name__)
 
         if pk:
-            retval = _get_object_by_pk(pk=pk, class_name=cls.__name__)
+            retval = lookups.by_pk(pk=pk, class_name=cls.__name__)
             return retval
 
         if session_key:
-            retval = _get_object_by_session_key(session_key=session_key, class_name=cls.__name__)
+            retval = lookups.by_session_key(session_key=session_key, class_name=cls.__name__)
             return retval
 
         user_profile = cls._user_profile_of(user, user_profile, account)
 
         if user_profile:
             # call this regardless of whether name is provided.
-            retval = _get_object_by_name_and_user_profile(
+            retval = lookups.by_name_and_user_profile(
                 name=name, user_profile_id=user_profile.pk, class_name=cls.__name__
             )
             return retval
         elif account:
-            retval = _get_object_by_name_and_account(name=name, account_id=account.pk, class_name=cls.__name__)
+            retval = lookups.by_name_and_account(name=name, account_id=account.pk, class_name=cls.__name__)
             return retval
 
         # no ownership info provided, so fall back to the super().
@@ -463,40 +519,12 @@ class OwnedResourceLookups(OwnedResourceSharing):
         :returns: The resources.
         """
 
-        # pylint: disable=W0613
-        @cache_results(cls.cache_expiration)
-        def _get_objects_for_user_profile_id(
-            user_profile_id: int, class_name: str = cls.__name__
-        ) -> models.QuerySet["MetaDataWithOwnershipModel"]:
-            """
-            Query the resources of one user profile, and cache them.
-
-            :param user_profile_id: The id of the owner's profile.
-            :param class_name: The model's name, which keeps the cache keys of different models apart.
-            :returns: The resources.
-            """
-            logger.debug(
-                "called for %s with user_profile: %s invalidate: %s",
-                cls.__name__,
-                user_profile,
-                invalidate,
-            )
-            if taggit:
-                return (
-                    cls.objects.prefetch_related("tags")
-                    .select_related("user_profile", "user_profile__account", "user_profile__user")
-                    .filter(user_profile_id=user_profile_id)
-                )
-            else:
-                return cls.objects.select_related("user_profile", "user_profile__account", "user_profile__user").filter(
-                    user_profile_id=user_profile_id
-                )
-
+        list_for_user_profile = cls._cached_list(taggit)
         if invalidate and user_profile:
-            _get_objects_for_user_profile_id.invalidate(user_profile_id=user_profile.id, class_name=cls.__name__)  # type: ignore
+            list_for_user_profile.invalidate(user_profile_id=user_profile.pk, class_name=cls.__name__)
 
         if user_profile:
-            return _get_objects_for_user_profile_id(user_profile_id=user_profile.id, class_name=cls.__name__)  # type: ignore
+            return list_for_user_profile(user_profile_id=user_profile.pk, class_name=cls.__name__)
 
         return super().get_cached_objects(invalidate=invalidate, **kwargs)  # type: ignore[return-value]
 

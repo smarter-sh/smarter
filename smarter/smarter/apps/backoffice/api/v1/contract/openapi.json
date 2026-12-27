@@ -16367,12 +16367,20 @@
         "type": "object"
       },
       "SAMAccountStatus": {
-        "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the account's own number.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
+        "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the username of the account's administrator, the one with the lowest id if it has several. It is\n  null if the account has no administrator.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
         "properties": {
           "adminAccount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
             "description": "Account.status.adminAccount: The designated Smarter admin user for this Account. Read only.",
-            "title": "Adminaccount",
-            "type": "string"
+            "title": "Adminaccount"
           },
           "created": {
             "description": "The date in which this resource was created. Read only.",
@@ -16411,8 +16419,7 @@
         "required": [
           "recordLocator",
           "created",
-          "modified",
-          "adminAccount"
+          "modified"
         ],
         "title": "SAMAccountStatus",
         "type": "object"
@@ -27413,7 +27420,7 @@
         "type": "object"
       },
       "SAMSecretSpecConfig": {
-        "description": "The credential that a Secret keeps, and the date on which it expires.\n\nIt is the ``spec.config`` section of a Secret manifest. The value can be any text that another system accepts as\nproof of identity: a password, an API key, an access token, or the whole JSON key of a cloud service account.\n\n**Fields**\n\n- ``value``: the credential, in plain text. Smarter encrypts it before it stores it. In every response, it is\n  masked: ``smarter describe`` returns asterisks and the last four characters, which is enough to recognize a key.\n  A value of fewer than eight characters is masked entirely.\n- ``expiration_date``: when the credential expires, as a date or a time. A time without a time zone is in UTC.\n  Smarter doesn't delete an expired Secret, or obtain a new credential. A Proxy refuses to use an expired one. If\n  the field is omitted for an existing Secret, the stored date is kept.\n\nTo change a credential, apply the manifest again with the new value. To change something else, e.g. the\ndescription, the output of ``smarter describe`` can be applied with its masked value, which keeps the credential.",
+        "description": "The credential that a Secret keeps, and the date on which it expires.\n\nIt is the ``spec.config`` section of a Secret manifest. The value can be any text that another system accepts as\nproof of identity: a password, an API key, an access token, or the whole JSON key of a cloud service account.\n\n**Fields**\n\n- ``value``: the credential, in plain text. Smarter encrypts it before it stores it. In every response, it is\n  masked: ``smarter describe`` returns asterisks and the last four characters, which is enough to recognize a key.\n  A value of fewer than eight characters is masked entirely.\n- ``expiration_date``: when the credential expires, as a date or a time. A time without a time zone is in UTC.\n  Smarter doesn't delete an expired Secret, or obtain a new credential. A Proxy refuses to use an expired one. If\n  the field is omitted for an existing Secret, the stored date is kept. ``expiration_date: null`` removes it.\n\nTo change a credential, apply the manifest again with the new value. To change something else, e.g. the\ndescription, the output of ``smarter describe`` can be applied with its masked value, which keeps the credential.",
         "properties": {
           "expiration_date": {
             "anyOf": [
@@ -28175,7 +28182,7 @@
         "type": "object"
       },
       "SAMUserMetadata": {
-        "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in, and ``apply`` gives it to a user that it creates. Every\ncommand finds an existing user by ``name``, so give ``name`` and ``username`` the same value. A username never\nchanges: applying a manifest to an existing user leaves it as it is.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
+        "description": "The ``metadata`` of a User manifest: the identity of the user that the manifest describes.\n\n``username`` is the name with which the person signs in. ``apply`` updates the user who has it, or creates them, and\nnever changes a username. The other commands receive only a name, which they compare with the username, so give\n``name`` and ``username`` the same value.\n\nA user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's\nmemberships of an account.",
         "properties": {
           "annotations": {
             "anyOf": [

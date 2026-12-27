@@ -6,6 +6,11 @@ from urllib.parse import urlencode
 import yaml
 
 from smarter.apps.backoffice.api.v1.cli.urls import ApiV1CliReverseViews
+from smarter.apps.core.account.models import User
+from smarter.apps.core.account.tests.factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.common.api import SmarterApiVersions
@@ -248,6 +253,64 @@ class TestApiCliV1User(ApiV1CliTestBase):
         # validate the response and status are both good
         self.assertEqual(status, HTTPStatus.OK)
         self.assertIsInstance(response, dict)
+
+    def command_url(self, view: str, name: str) -> str:
+        """
+        Return the url of a command for a user, with the one query parameter that the released CLI sends.
+
+        :param view: The command's url name, e.g. ``ApiV1CliReverseViews.delete``.
+        :param name: The username.
+        :returns: The path and the query.
+        """
+        path = reverse(self.namespace + view, kwargs=self.kwargs)
+        query = urlencode({"name": name})
+        return f"{path}?{query}"
+
+    def user_manifest(self, name: str, username: str, first_name: str) -> str:
+        """Return a User manifest as YAML."""
+        return yaml.dump(
+            {
+                "apiVersion": SmarterApiVersions.V1,
+                "kind": KIND,
+                "metadata": {"name": name, "username": username, "description": "A test user", "version": "1.0.0"},
+                "spec": {
+                    "config": {
+                        "firstName": first_name,
+                        "lastName": "User",
+                        "email": f"{username}@example.com",
+                        "isStaff": False,
+                        "isActive": True,
+                    }
+                },
+            }
+        )
+
+    def test_apply_again_and_delete(self) -> None:
+        """A manifest whose name and username differ creates one user, updates them, and they are deleted by username."""
+        username = f"test_cli_username_{self.hash_suffix}"
+        self.addCleanup(User.objects.filter(username=username).delete)
+        path = reverse(self.namespace + ApiV1CliReverseViews.apply)
+        for first_name in ("First", "Second"):
+            with self.subTest(first_name=first_name):
+                manifest = self.user_manifest(f"test_cli_name_{self.hash_suffix}", username, first_name)
+                response, status = self.get_response(path=path, manifest=manifest)
+                self.assertEqual(status, HTTPStatus.OK, response)
+                self.assertEqual(User.objects.get(username=username).first_name, first_name)
+
+        _, status = self.get_response(path=self.command_url(ApiV1CliReverseViews.delete, username))
+        self.assertEqual(status, HTTPStatus.OK)
+        self.assertFalse(User.objects.filter(username=username).exists())
+        _, status = self.get_response(path=self.command_url(ApiV1CliReverseViews.delete, username))
+        self.assertEqual(status, HTTPStatus.NOT_FOUND)
+
+    def test_describe_a_user_of_another_account(self) -> None:
+        """A superuser describes a user who doesn't belong to the superuser's account."""
+        user, account, user_profile = mortal_user_factory()
+        self.addCleanup(factory_account_teardown, user=user, account=account, user_profile=user_profile)
+        response, status = self.get_response(path=self.command_url(ApiV1CliReverseViews.describe, user.username))
+        self.assertEqual(status, HTTPStatus.OK)
+        data = response[SmarterJournalApiResponseKeys.DATA]
+        self.assertEqual(data["metadata"]["username"], user.username)
 
     def test_logs(self) -> None:
         """Test logs command."""
