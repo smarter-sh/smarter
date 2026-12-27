@@ -7,11 +7,11 @@ app can connect a receiver of its own.
 
 **What it provides**
 
-- **Events of the model**: :data:`secret_created`, :data:`secret_edited` and :data:`secret_accessed`. The
-  :class:`~smarter.apps.core.secret.models.Secret` model sends them, regardless of which code saves the Secret or
-  reads its value.
-- **Events of the transformer**: :data:`secret_initializing`, :data:`secret_ready`, :data:`secret_saved`,
-  :data:`secret_updated` and :data:`secret_deleted`.
+- **Events of the model**: :data:`secret_created`, :data:`secret_edited`, :data:`secret_accessed` and
+  :data:`secret_deleted`. They are sent for every :class:`~smarter.apps.core.secret.models.Secret`, regardless of
+  which code saves it, reads its value or deletes it.
+- **Events of the transformer**: :data:`secret_initializing`, :data:`secret_ready`, :data:`secret_saved` and
+  :data:`secret_updated`.
   :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`, which applies a Secret's
   manifest, sends them.
 - **The manifest broker**: :data:`broker_ready`.
@@ -30,8 +30,7 @@ For example, a user applies the manifest of a new Secret, ``crm_api_key``:
 - No signal has an argument for the value. A receiver that gets a Secret or a transformer can read the value from it,
   and must not log it.
 - The ``secret`` argument is a Secret in the events of the model, and a SecretTransformer in those of the transformer.
-- To learn of every deletion, use Django's ``post_delete``. The CLI, the web console and the Django admin delete the
-  row without the transformer, and therefore without :data:`secret_deleted`.
+  :data:`secret_deleted` has the Secret's id and name instead, because the row is gone.
 """
 
 from django.dispatch import Signal
@@ -92,11 +91,11 @@ that is being applied for the first time is ready before its Secret has been sav
 
 secret_deleted = Signal()
 """
-Sent when a transformer has deleted a Secret.
+Sent when a Secret has been deleted, by a manifest command, the web console, the Django admin or any other code.
 
-The sender is the class :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`. The CLI's
-``delete`` command, the web console and the Django admin delete the Secret without the transformer, and send only
-Django's ``post_delete``.
+The sender is the Secret class. The receiver of Django's ``post_delete`` in :mod:`smarter.apps.core.secret.receivers`
+sends it, so it is also sent for each Secret that is deleted in bulk or together with its owner. If the deletion is
+part of a transaction, that transaction can still be rolled back.
 
 **Arguments**
 

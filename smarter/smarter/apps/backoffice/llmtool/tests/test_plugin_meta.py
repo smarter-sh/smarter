@@ -78,7 +78,7 @@ class TestPluginMetaLookups(PluginAppTestBase):
     def test_kind_properties(self):
         meta = PluginMeta(plugin_class="static")
         self.assertTrue(meta.is_billable_resource)
-        self.assertEqual(meta.kind, SAMKinds.STATIC_PLUGIN)
+        self.assertEqual(meta.kind, SAMKinds.STATIC_PLUGIN_V2)
         self.assertEqual(meta.rfc1034_compliant_kind, meta.kind.value.lower())
         with self.assertRaises(SmarterValueError):
             _ = PluginMeta(plugin_class="nope").kind

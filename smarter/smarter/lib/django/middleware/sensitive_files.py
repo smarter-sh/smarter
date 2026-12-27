@@ -97,7 +97,7 @@ Sensitive resource detection supports:
 Examples of protected resources include:
 
 - ``.env``, and its copies (``.env1``, ``.env_copy``)
-- ``wp-config.php``
+- ``wp-config.php``, and its copies under other names (``wp-config.txt``)
 - ``settings.py``
 - ``.git/``
 - ``id_rsa``
@@ -110,6 +110,7 @@ Examples of protected resources include:
   ``*.save``, ``*.orig``)
 - credentials in dotfiles (``.git-credentials``, ``.bash_history``, gcloud's ``.config``), and Spring
   Boot's ``actuator``
+- Vite's build folder (``.vite/manifest.json``), outside ``/static/``
 
 Probes of a host that Smarter doesn't serve, which
 :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
@@ -449,6 +450,11 @@ SENSITIVE_FILES = frozenset(
         # package managers' folders: Composer's registry tokens (auth.json), and installed npm packages.
         ".composer",
         "node_modules",
+        # copies of wp-config.php under another name, e.g. /wp-config.txt, which a web server sends as plain text.
+        "wp-config.*",
+        # Vite's build folder, whose manifest lists a single-page app's bundles. The web console's own build is under
+        # /static/, which the amnesty patterns exempt.
+        ".vite",
     }
 )
 

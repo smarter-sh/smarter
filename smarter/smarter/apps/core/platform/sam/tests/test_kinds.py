@@ -7,6 +7,8 @@ from smarter.apps.core.platform.sam.kinds import (
     SAM_KIND_ICON_DEFAULT,
     SAM_KIND_ICONS,
     SAMKinds,
+    current_kind,
+    names_of_kind,
     sam_kind_icon,
 )
 from smarter.common.const import PYTHON_ROOT
@@ -25,9 +27,14 @@ class TestSAMKindsIcon(SmarterTestBase):
     """
 
     def test_every_kind_has_an_icon_of_its_own(self):
-        """Every SAM kind has an icon, and no two kinds share one."""
+        """Every SAM kind has an icon, and no two kinds share one, except a deprecated kind and its replacement."""
         self.assertEqual(set(SAM_KIND_ICONS), set(SAMKinds.all()))
-        icons = [sam_kind_icon(kind) for kind in SAMKinds.all()]
+        icons = []
+        for kind in SAMKinds:
+            if kind.deprecation is None:
+                icons.append(sam_kind_icon(kind))
+            else:
+                self.assertEqual(sam_kind_icon(kind), sam_kind_icon(kind.deprecation.replaced_by))
         self.assertEqual(len(icons), len(set(icons)), icons)
         self.assertNotIn(SAM_KIND_ICON_DEFAULT, icons)
 
@@ -45,6 +52,23 @@ class TestSAMKindsIcon(SmarterTestBase):
         defined = set(re.findall(r"\.ki-([a-z0-9-]+)", KEEN_ICONS_CSS.read_text(encoding="utf-8", errors="ignore")))
         for icon in [*SAM_KIND_ICONS.values(), SAM_KIND_ICON_DEFAULT]:
             self.assertIn(icon, defined, f"ki-{icon} is not a Keen icon")
+
+
+class TestDeprecatedKinds(SmarterTestBase):
+    """Test how the platform treats a deprecated kind and the kind that replaces it as one."""
+
+    def test_current_kind(self):
+        """A deprecated kind has the name of its replacement, and any other value is returned as it is."""
+        self.assertEqual(current_kind("Plugin"), "StaticPlugin")
+        self.assertEqual(current_kind("SmarterAuthToken"), "AuthToken")
+        for kind in ("StaticPlugin", "Secret", "Extension", ""):
+            self.assertEqual(current_kind(kind), kind)
+
+    def test_names_of_kind(self):
+        """The names are the current one first, whichever name was given."""
+        self.assertEqual(names_of_kind("Plugin"), ("StaticPlugin", "Plugin"))
+        self.assertEqual(names_of_kind("AuthToken"), ("AuthToken", "SmarterAuthToken"))
+        self.assertEqual(names_of_kind("Secret"), ("Secret",))
 
 
 class TestSAMKindsSource(SmarterTestBase):

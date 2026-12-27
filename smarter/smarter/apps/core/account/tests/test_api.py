@@ -29,9 +29,8 @@ class TestUrls(TestAccountMixin):
     """
     Test reading and deleting account contacts, and listing users, with the REST API.
 
-    Only a superuser may read or delete a contact. Deleting one also deletes the signed-in user's own contact in the
-    account; if they have none, nothing is deleted. A refused delete is a 400 and any other failure a 500. :meth:`setUp`
-    signs in the admin user as a superuser.
+    Only a superuser may read or delete a contact. A refused delete is a 400 and any other failure a 500.
+    :meth:`setUp` signs in the admin user as a superuser.
     """
 
     namespace = ":".join([api_namespace, v1_namespace, account_namespace])
@@ -75,7 +74,7 @@ class TestUrls(TestAccountMixin):
         self.assertIsNotNone(json_data)
 
     def test_account_contact_delete(self):
-        """Test that deleting a contact also deletes the request user's contact, found by email."""
+        """Deleting a contact deletes that contact only, and keeps the request user's own contact in the account."""
         contact = AccountContact.objects.create(
             account=self.account,
             email=f"delete-me-{self.hash_suffix}@example.com",
@@ -83,37 +82,34 @@ class TestUrls(TestAccountMixin):
             last_name="Me",
             welcomed=True,
         )
+        self.addCleanup(AccountContact.objects.filter(pk=contact.pk).delete)
         user_contact, _ = AccountContact.objects.get_or_create(
             account=self.account, email=self.admin_user.email, defaults={"welcomed": True}
         )
+        self.addCleanup(AccountContact.objects.filter(pk=user_contact.pk).delete)
         reverse_name = ":".join([self.namespace, AccountAPINamespaces.account_contact_view])
-        try:
-            response = self.client.delete(reverse(reverse_name, args=[str(contact.id)]))  # type: ignore
+        response = self.client.delete(reverse(reverse_name, args=[str(contact.id)]))  # type: ignore
 
-            self.assertEqual(response.status_code, HTTPStatus.FOUND)
-            self.assertFalse(AccountContact.objects.filter(pk=contact.pk).exists())
-            self.assertFalse(AccountContact.objects.filter(pk=user_contact.pk).exists())
-        finally:
-            AccountContact.objects.filter(pk__in=[contact.pk, user_contact.pk]).delete()
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertFalse(AccountContact.objects.filter(pk=contact.pk).exists())
+        self.assertTrue(AccountContact.objects.filter(pk=user_contact.pk).exists())
 
     def test_account_contact_delete_without_user_contact(self):
-        """Test that nothing is deleted when the request user has no contact in the account."""
+        """A user who has no contact of their own in the account can delete another."""
         contact = AccountContact.objects.create(
             account=self.account,
-            email=f"keep-me-{self.hash_suffix}@example.com",
-            first_name="Keep",
+            email=f"delete-me-too-{self.hash_suffix}@example.com",
+            first_name="Delete",
             last_name="Me",
             welcomed=True,
         )
+        self.addCleanup(AccountContact.objects.filter(pk=contact.pk).delete)
         AccountContact.objects.filter(account=self.account, email=self.admin_user.email).delete()
         reverse_name = ":".join([self.namespace, AccountAPINamespaces.account_contact_view])
-        try:
-            response = self.client.delete(reverse(reverse_name, args=[str(contact.id)]))  # type: ignore
+        response = self.client.delete(reverse(reverse_name, args=[str(contact.id)]))  # type: ignore
 
-            self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
-            self.assertTrue(AccountContact.objects.filter(pk=contact.pk).exists())
-        finally:
-            contact.delete()
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertFalse(AccountContact.objects.filter(pk=contact.pk).exists())
 
     def test_account_contact_delete_reports_errors(self):
         """A refused delete is a 400 and any other failure a 500, and both contacts are kept."""

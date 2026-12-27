@@ -695,7 +695,7 @@ msgid "Invalid link. The user does not exist."
 msgstr ""
 
 #: smarter/apps/core/account/auth/multitenant.py
-msgid "Your subscription is not active. Please check your payment status."
+msgid "Your subscription is not active. Please check the status of your account."
 msgstr ""
 
 #: smarter/apps/core/account/auth/password_reset.py

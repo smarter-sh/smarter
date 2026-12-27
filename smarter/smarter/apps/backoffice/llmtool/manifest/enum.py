@@ -20,10 +20,6 @@ class SAMPluginCommonSpecSelectorKeyDirectiveValues(SmarterEnumAbstract):
     # Plugin is always selected, for every prompt request
     ALWAYS = "always"
 
-    # Plugin is included in a list of plugins shown to an LLM prompt
-    # in which we ask it to select suitable plugins to use for the prompt
-    LLM = "llm"
-
 
 ###############################################################################
 # Enums for manifest keys in error handlers and other on-screen messages

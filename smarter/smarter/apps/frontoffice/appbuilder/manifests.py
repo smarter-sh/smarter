@@ -61,7 +61,11 @@ from smarter.apps.backoffice.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.backoffice.guardrail.services.strategies.detectors import detect
 from smarter.apps.core.account.caching import smarter_cached_objects
 from smarter.apps.core.account.models import MetaDataWithOwnershipModel, UserProfile
-from smarter.apps.core.platform.sam.kinds import SAMKinds, kind_of_instance
+from smarter.apps.core.platform.sam.kinds import (
+    SAMKinds,
+    current_kind,
+    kind_of_instance,
+)
 from smarter.lib.django.http.serializers import is_sensitive_body_key
 from smarter.lib.django.validators import SmarterValidator
 from smarter.lib.typing import SmarterDictType
@@ -86,6 +90,7 @@ validator logs the values that it rejects, and these may be credentials.
 
 REFUSED_KINDS: dict[str, str] = {
     SAMKinds.SECRET.value: "A Secret's manifest would hold its value. Ask for the Secret by its name instead.",
+    SAMKinds.AUTH_TOKEN_V2.value: "The person creates API keys in the web console.",
     SAMKinds.AUTH_TOKEN.value: "The person creates API keys in the web console.",
     SAMKinds.ACCOUNT.value: "An administrator manages accounts in the web console.",
     SAMKinds.USER.value: "An administrator manages users in the web console.",
@@ -306,7 +311,8 @@ def own_resource(user_profile: UserProfile, identity: ManifestIdentity) -> Optio
         return None
     resource = model.objects.filter(user_profile=user_profile, name=identity.name).first()
     # all kinds of plugin share one model, as do all kinds of connection.
-    if resource is None or kind_of_instance(resource) != identity.kind:
+    # the manifest may use a deprecated name of its kind, e.g. Plugin for a StaticPlugin.
+    if resource is None or kind_of_instance(resource) != current_kind(identity.kind):
         return None
     return resource
 

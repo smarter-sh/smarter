@@ -60,17 +60,6 @@ from .base import InfrastructureService
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.INFRASTRUCTURE_LOGGING])
 
-SMTP_ERRORS = (
-    smtplib.SMTPDataError,
-    smtplib.SMTPAuthenticationError,
-    smtplib.SMTPConnectError,
-    smtplib.SMTPHeloError,
-    smtplib.SMTPRecipientsRefused,
-    smtplib.SMTPSenderRefused,
-    smtplib.SMTPServerDisconnected,
-    smtplib.SMTPNotSupportedError,
-)
-
 
 def masked_recipients(recipients: Union[str, Iterable[str], None]) -> list[str]:
     """

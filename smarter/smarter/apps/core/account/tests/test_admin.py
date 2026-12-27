@@ -166,6 +166,19 @@ class TestAccountAdmin(TestAccountMixin):
         self.assertEqual(user_profile_admin.get_queryset(request).count(), 0)
         self.assertEqual(user_profile_admin.get_queryset(self.request(self.staff_user)).count(), 0)
 
+    def test_user_profile_membership_is_read_only(self):
+        """The user and the account can be chosen for a new profile, and not changed for an existing one."""
+        user_profile_admin = account_admin.smarter_restricted_admin_site._registry[
+            UserProfile
+        ]  # pylint: disable=protected-access
+        request = self.request(self.admin_user)
+        fields_of_new_profile = user_profile_admin.get_readonly_fields(request)
+        self.assertNotIn("user", fields_of_new_profile)
+        self.assertNotIn("account", fields_of_new_profile)
+        fields_of_saved_profile = user_profile_admin.get_readonly_fields(request, self.staff_user_profile)
+        self.assertIn("user", fields_of_saved_profile)
+        self.assertIn("account", fields_of_saved_profile)
+
     def test_llm_prices_admin(self):
         """A price that a person changes is marked as theirs, unless they also chose its source."""
         prices_admin = account_admin.smarter_restricted_admin_site._registry[

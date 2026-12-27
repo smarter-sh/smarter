@@ -58,6 +58,7 @@ from pydantic import ValidationError
 
 from smarter.apps.core.account.auth.activation import activate, resend_activation_email
 from smarter.apps.core.account.auth.email_links import EmailLinkError
+from smarter.apps.core.account.auth.multitenant import inactive_subscription_message
 from smarter.apps.core.account.auth.password_reset import (
     send_password_reset_email,
     user_from_reset_link,
@@ -65,6 +66,7 @@ from smarter.apps.core.account.auth.password_reset import (
 from smarter.apps.core.account.auth.sign_in import (
     awaits_activation,
     email_is_taken,
+    has_inactive_subscription,
     sign_in_with_email,
     sign_up,
 )
@@ -258,7 +260,8 @@ class SignInApiView(AccountApiView):
 
     The response to a successful request is the console's new session. An unknown address and a wrong password both
     get the same ``400`` response, so that it doesn't reveal which addresses have accounts. Only someone who enters
-    the right password learns that an account hasn't been activated yet (``403``). The credentials rate limit applies.
+    the right password learns that an account hasn't been activated yet, or that its subscription is inactive (``403``).
+    The console then links to the inactive account page. The credentials rate limit applies.
     """
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
@@ -271,7 +274,8 @@ class SignInApiView(AccountApiView):
         :param kwargs: Unused.
         :returns: The new :class:`~smarter.apps.backoffice.console.session.contract.ConsoleSession`; ``400``, with an
             :class:`~smarter.apps.core.account.api.web.contract.AccountErrors`, for an invalid body or credentials
-            that don't match; ``403`` for the right password of an account that isn't activated yet; or ``429``.
+            that don't match; ``403`` for the right password of an account that isn't activated yet, or whose
+            subscription is inactive; or ``429``.
         """
         throttled = self.throttle_credentials(request)
         if throttled is not None:
@@ -289,6 +293,8 @@ class SignInApiView(AccountApiView):
                 _("Your account isn't activated yet. Follow the link that we emailed you, or ask for a new one."),
                 status=HTTPStatus.FORBIDDEN,
             )
+        if has_inactive_subscription(body.email, body.password):
+            return errors_response(inactive_subscription_message(), status=HTTPStatus.FORBIDDEN)
         return errors_response(_("Email and/or password do not match."))
 
 

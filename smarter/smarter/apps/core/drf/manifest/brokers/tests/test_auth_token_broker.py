@@ -11,17 +11,17 @@ from pydantic_core import ValidationError
 from smarter.apps.core.account.models import User, UserProfile
 from smarter.apps.core.drf.manifest.brokers.auth_token import (
     LOGGED_FIELDS,
-    SAMSmarterAuthTokenBroker,
-    SAMSmarterAuthTokenBrokerError,
+    SAMAuthTokenBroker,
+    SAMAuthTokenBrokerError,
     loggable_fields,
 )
 from smarter.apps.core.drf.manifest.models.auth_token.metadata import (
-    SAMSmarterAuthTokenMetadata,
+    SAMAuthTokenMetadata,
 )
-from smarter.apps.core.drf.manifest.models.auth_token.model import SAMSmarterAuthToken
+from smarter.apps.core.drf.manifest.models.auth_token.model import SAMAuthToken
 from smarter.apps.core.drf.manifest.models.auth_token.spec import (
-    SAMSmarterAuthTokenSpec,
-    SAMSmarterAuthTokenSpecConfig,
+    SAMAuthTokenSpec,
+    SAMAuthTokenSpecConfig,
 )
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
@@ -41,7 +41,7 @@ logger = logging.getSmarterLogger(__name__)
 
 class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
     """
-    Provide a SAMSmarterAuthTokenBroker, initialized from ``data/auth-token.yaml``, to this module's test classes.
+    Provide a SAMAuthTokenBroker, initialized from ``data/auth-token.yaml``, to this module's test classes.
 
     A broker carries out the CLI's commands, such as ``apply`` and ``describe``, for one kind of manifest. This one's
     kind is SmarterAuthToken, an API key.
@@ -55,7 +55,7 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
     def setUp(self):
         """Configure the base class with the broker's class and the test manifest."""
         super().setUp()
-        self._broker_class = SAMSmarterAuthTokenBroker
+        self._broker_class = SAMAuthTokenBroker
         self._here = os.path.abspath(os.path.dirname(__file__))
         self._manifest_filespec = self.get_data_full_filepath("auth-token.yaml")
 
@@ -73,12 +73,12 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
         return True
 
     @property
-    def SAMBrokerClass(self) -> type[SAMSmarterAuthTokenBroker]:
+    def SAMBrokerClass(self) -> type[SAMAuthTokenBroker]:
         """Return the class of the broker under test."""
-        return SAMSmarterAuthTokenBroker
+        return SAMAuthTokenBroker
 
     @property
-    def broker(self) -> SAMSmarterAuthTokenBroker:
+    def broker(self) -> SAMAuthTokenBroker:
         return super().broker  # type: ignore
 
     @property
@@ -95,7 +95,7 @@ class TestSmarterAuthTokenBrokerBase(TestSAMBrokerBaseClass):
 
 class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
     """
-    Test SAMSmarterAuthTokenBroker's initialization, properties and commands, with real requests and API keys.
+    Test SAMAuthTokenBroker's initialization, properties and commands, with real requests and API keys.
 
     Applying a manifest creates an API key, or updates the one with the same name. A new key must have a digest of its
     own, because the digest is the primary key: keys with an empty one would overwrite each other. The key gets the
@@ -114,10 +114,10 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertIsInstance(self.manifest_data, dict)
         self.assertIsInstance(self.request, HttpRequest)
         self._broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
-        self.assertIsInstance(self.broker, SAMSmarterAuthTokenBroker)
+        self.assertIsInstance(self.broker, SAMAuthTokenBroker)
         self._broker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
-        self.assertIsInstance(self.broker, SAMSmarterAuthTokenBroker)
-        logger.info("SAMSmarterAuthTokenBroker initialized successfully for testing.")
+        self.assertIsInstance(self.broker, SAMAuthTokenBroker)
+        logger.info("SAMAuthTokenBroker initialized successfully for testing.")
 
     def test_is_valid(self):
         """A broker with a valid manifest is valid."""
@@ -160,32 +160,32 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
         self.assertTrue(self.ready)
 
     def test_sam_broker_initialization(self):
-        """The test manifest's sections are accepted by the SAMSmarterAuthToken model and its nested models."""
+        """The test manifest's sections are accepted by the SAMAuthToken model and its nested models."""
         # Verify that our SAM manifest is capable of initializing the SAM Model.
         metadata = {**required(self.manifest_data["metadata"], "manifest_metadata")}
         logger.info("loading manifest spec: %s", self.manifest_data["spec"])
         spec = {
-            "config": SAMSmarterAuthTokenSpecConfig(**required(self.manifest_data["spec"], "manifest_spec")["config"]),
+            "config": SAMAuthTokenSpecConfig(**required(self.manifest_data["spec"], "manifest_spec")["config"]),
         }
-        SAMSmarterAuthToken(
+        SAMAuthToken(
             apiVersion=self.manifest_data["apiVersion"],
             kind=self.manifest_data["kind"],
-            metadata=SAMSmarterAuthTokenMetadata(**metadata),
-            spec=SAMSmarterAuthTokenSpec(**spec),
+            metadata=SAMAuthTokenMetadata(**metadata),
+            spec=SAMAuthTokenSpec(**spec),
         )
 
     def test_broker_initialization(self):
         """A new broker has the SmarterAuthToken kind and ORM model."""
-        broker: SAMSmarterAuthTokenBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
-        self.assertIsInstance(broker, SAMSmarterAuthTokenBroker)
-        self.assertEqual(broker.kind, "SmarterAuthToken")
+        broker: SAMAuthTokenBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+        self.assertIsInstance(broker, SAMAuthTokenBroker)
+        self.assertEqual(broker.kind, "AuthToken")
         self.assertIsNotNone(broker.ORMModelClass)
         self.assertEqual(broker.ORMModelClass.__name__, "SmarterAuthToken")
 
     def test_initialization_from_class(self):
         """A broker created from a request and a manifest dict is ready."""
-        broker: SAMSmarterAuthTokenBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
-        self.assertIsInstance(broker, SAMSmarterAuthTokenBroker)
+        broker: SAMAuthTokenBroker = self.SAMBrokerClass(self.request, manifest=self.manifest_data)
+        self.assertIsInstance(broker, SAMAuthTokenBroker)
         self.assertTrue(broker.ready)
 
     def test_to_json(self):
@@ -196,12 +196,12 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
     def test_manifest_initialization(self):
         """A broker is created from another broker's manifest model."""
         broker = self.SAMBrokerClass(self.request, self.broker.manifest)
-        self.assertIsInstance(broker, SAMSmarterAuthTokenBroker)
+        self.assertIsInstance(broker, SAMAuthTokenBroker)
 
     def test_manifest_model_initialization(self):
         """The manifest model is rebuilt from its own dump."""
-        sam_account = SAMSmarterAuthToken(**self.broker.manifest.model_dump())  # type: ignore
-        self.assertIsInstance(sam_account, SAMSmarterAuthToken)
+        sam_account = SAMAuthToken(**self.broker.manifest.model_dump())  # type: ignore
+        self.assertIsInstance(sam_account, SAMAuthToken)
 
     def test_formatted_class_name(self):
         """The formatted class name is a string."""
@@ -210,7 +210,7 @@ class TestSmarterAuthTokenBroker(TestSmarterAuthTokenBrokerBase):
 
     def test_kind_property(self):
         """The broker's kind is SmarterAuthToken."""
-        self.assertEqual(self.broker.kind, "SmarterAuthToken")
+        self.assertEqual(self.broker.kind, "AuthToken")
 
     def test_manifest_property(self):
         """Reading the manifest doesn't raise."""
@@ -402,13 +402,13 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         :param name: The property's name.
         :param value: The value that it returns.
         """
-        patcher = patch.object(SAMSmarterAuthTokenBroker, name, new_callable=PropertyMock, return_value=value)
+        patcher = patch.object(SAMAuthTokenBroker, name, new_callable=PropertyMock, return_value=value)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_error_message(self):
-        error = SAMSmarterAuthTokenBrokerError(message="x", thing="SmarterAuthToken")
-        self.assertEqual(error.get_formatted_err_message, "Smarter API SmarterAuthToken Manifest Broker Error")
+        error = SAMAuthTokenBrokerError(message="x", thing="AuthToken")
+        self.assertEqual(error.get_formatted_err_message, "Smarter API AuthToken Manifest Broker Error")
 
     def test_loggable_fields(self):
         """A key is logged without its ``digest`` or ``token_key``, which are derived from the token."""
@@ -463,7 +463,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
             self.assertIsNone(broker._orm_meta_instance)
             mock_logger.error.assert_not_called()
             self.assertIn("Rename all but one", str(mock_logger.warning.call_args))
-            with self.assertRaisesRegex(SAMSmarterAuthTokenBrokerError, "Rename all but one"):
+            with self.assertRaisesRegex(SAMAuthTokenBrokerError, "Rename all but one"):
                 _ = broker.smarter_auth_token
 
     def test_duplicate_names_are_a_client_error(self):
@@ -485,9 +485,9 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         self.patch_property("token_username", self.admin_user.username)
         duplicates = SmarterAuthToken.MultipleObjectsReturned("get() returned more than one SmarterAuthToken")
         with patch.object(SmarterAuthToken.objects, "get", side_effect=duplicates):
-            with self.assertRaises(SAMSmarterAuthTokenBrokerError) as describe_error:
+            with self.assertRaises(SAMAuthTokenBrokerError) as describe_error:
                 _ = broker.smarter_auth_token
-            with self.assertRaisesRegex(SAMSmarterAuthTokenBrokerError, "Rename all but one") as orm_error:
+            with self.assertRaisesRegex(SAMAuthTokenBrokerError, "Rename all but one") as orm_error:
                 _ = broker.orm_instance
         for error in (describe_error.exception, orm_error.exception):
             self.assertIsNone(error.__cause__)
@@ -508,14 +508,14 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
     def test_conversions_need_a_manifest_and_token(self):
         broker = self.broker
         broker._manifest = {"kind": "Wrong"}  # type: ignore[assignment]
-        with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+        with self.assertRaises(SAMAuthTokenBrokerError):
             _ = broker.manifest
         broker._manifest = None
         self.patch_property("smarter_auth_token", None)
-        with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+        with self.assertRaises(SAMAuthTokenBrokerError):
             broker.django_orm_to_manifest_dict()
         self.patch_property("manifest", None)
-        with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+        with self.assertRaises(SAMAuthTokenBrokerError):
             broker.manifest_to_django_orm()
 
     def test_token_key_after_create(self):
@@ -534,8 +534,8 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
             calls.append(value)
             return real(value) if len(calls) == 1 else "not a dict"
 
-        with patch.object(SAMSmarterAuthTokenBroker, "to_snake_case", side_effect=to_snake_case):
-            with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+        with patch.object(SAMAuthTokenBroker, "to_snake_case", side_effect=to_snake_case):
+            with self.assertRaises(SAMAuthTokenBrokerError):
                 broker.manifest_to_django_orm()
 
     def test_django_orm_to_manifest_dict_needs_a_manifest(self):
@@ -553,7 +553,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         broker.manifest_data_setter(invalid)
         try:
             manifest = broker.manifest
-        except SAMSmarterAuthTokenBrokerError:
+        except SAMAuthTokenBrokerError:
             manifest = None
         self.assertIsNone(manifest)
 
@@ -572,7 +572,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
                     ),
                     patch.object(SmarterAuthToken, "get_cached_objects", return_value=[self.broker.smarter_auth_token]),
                 ):
-                    with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+                    with self.assertRaises(SAMAuthTokenBrokerError):
                         self.broker.get(self.request, **self.kwargs)
 
     def test_apply_and_delete_permissions(self):
@@ -581,7 +581,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         non_staff = MagicMock(spec=self.admin_user.__class__, is_staff=False, is_superuser=False)
         for user in ("not a user", non_staff):
             with self.subTest(user=user):
-                with patch.object(SAMSmarterAuthTokenBroker, "user", new_callable=PropertyMock, return_value=user):
+                with patch.object(SAMAuthTokenBroker, "user", new_callable=PropertyMock, return_value=user):
                     with self.assertRaises(SAMBrokerError):
                         self.broker.apply(self.request, **self.kwargs)
                     with self.assertRaises(SAMBrokerError):
@@ -590,8 +590,8 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
     def test_allowed_networks_are_validated(self):
         """A manifest is invalid if ``allowedNetworks`` has anything but CIDR ranges or addresses."""
         with self.assertRaises(ValidationError):
-            SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin", allowedNetworks=["the office"])
-        config = SAMSmarterAuthTokenSpecConfig(isActive=True, username="admin")
+            SAMAuthTokenSpecConfig(isActive=True, username="admin", allowedNetworks=["the office"])
+        config = SAMAuthTokenSpecConfig(isActive=True, username="admin")
         self.assertEqual(config.allowedNetworks, [])
 
     def test_apply_needs_a_manifest(self):
@@ -615,7 +615,7 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
         staff = MagicMock(spec=self.admin_user.__class__, is_staff=True, is_superuser=False, username="staff")
         superuser = MagicMock(is_superuser=True)
         with (
-            patch.object(SAMSmarterAuthTokenBroker, "user", new_callable=PropertyMock, return_value=staff),
+            patch.object(SAMAuthTokenBroker, "user", new_callable=PropertyMock, return_value=staff),
             patch("smarter.apps.core.drf.manifest.brokers.auth_token.User.objects.get", return_value=superuser),
         ):
             with self.assertRaises(SAMBrokerError):
@@ -628,11 +628,11 @@ class TestSmarterAuthTokenBrokerBranches(TestSmarterAuthTokenBrokerBase):
 
     def test_describe_and_delete_errors(self):
         self.broker.apply(self.request, **self.kwargs)
-        with patch.object(SAMSmarterAuthTokenBroker, "django_orm_to_manifest_dict", side_effect=RuntimeError("x")):
-            with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+        with patch.object(SAMAuthTokenBroker, "django_orm_to_manifest_dict", side_effect=RuntimeError("x")):
+            with self.assertRaises(SAMAuthTokenBrokerError):
                 self.broker.describe(self.request, **self.kwargs)
         with patch.object(SmarterAuthToken, "delete", side_effect=RuntimeError("x")):
-            with self.assertRaises(SAMSmarterAuthTokenBrokerError):
+            with self.assertRaises(SAMAuthTokenBrokerError):
                 self.broker.delete(self.request, **self.kwargs)
 
     def test_deploy_activates_and_undeploy_needs_a_token(self):
@@ -667,7 +667,7 @@ class TestSmarterAuthTokenBrokerAccountAdmin(TestSmarterAuthTokenBrokerBase):
         super().setUp()
         self.member = self.make_non_admin_an_account_admin()
 
-    def broker_for(self, username: str) -> SAMSmarterAuthTokenBroker:
+    def broker_for(self, username: str) -> SAMAuthTokenBroker:
         """
         Return a broker that acts as the account admin, whose manifest requests a new API key for a user.
 
@@ -681,9 +681,9 @@ class TestSmarterAuthTokenBrokerAccountAdmin(TestSmarterAuthTokenBrokerBase):
         data["metadata"]["name"] = name
         data["spec"]["config"]["username"] = username
         self.addCleanup(SmarterAuthToken.objects.filter(name=name).delete)
-        broker = SAMSmarterAuthTokenBroker(request=self.request, manifest=parse_manifest(json.dumps(data)))
+        broker = SAMAuthTokenBroker(request=self.request, manifest=parse_manifest(json.dumps(data)))
         for prop, value in (("user", self.non_admin_user), ("user_profile", self.member), ("account", self.account)):
-            patcher = patch.object(SAMSmarterAuthTokenBroker, prop, new_callable=PropertyMock, return_value=value)
+            patcher = patch.object(SAMAuthTokenBroker, prop, new_callable=PropertyMock, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
         return broker

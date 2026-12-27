@@ -11,8 +11,8 @@ The first that applies is used:
 
 1. **AWS Lambda.** ``AWS_DEPLOYED`` is set, and boto3 obtains the credentials from the environment.
 2. **A profile**: ``smarter_settings.aws_profile``, which names a section of the developer's AWS configuration files.
-3. **An access key pair**: ``smarter_settings.aws_access_key_id`` and ``smarter_settings.aws_secret_access_key``,
-   together with a region. They do not expire, and are not recommended.
+3. **An access key pair**: the constructor's arguments, or else ``smarter_settings.aws_access_key_id`` and
+   ``smarter_settings.aws_secret_access_key``, together with a region. They do not expire, and are not recommended.
 4. **The IAM role of the pod** (IAM Roles for Service Accounts, IRSA). Kubernetes sets ``AWS_ROLE_ARN`` and
    ``AWS_WEB_IDENTITY_TOKEN_FILE``, and boto3 exchanges the token in the file for temporary credentials.
 
@@ -29,6 +29,7 @@ from typing import Optional
 
 import boto3  # AWS SDK for Python https://boto3.amazonaws.com/v1/documentation/api/latest/index.html
 import botocore.exceptions
+from pydantic import SecretStr
 
 from smarter.common.conf import smarter_settings
 
@@ -41,6 +42,22 @@ from smarter.lib.typing import SmarterDictType
 from .exceptions import SmarterAWSError
 
 logger = logging.getSmarterLogger(__name__)
+
+
+def access_key_value(argument: Optional[str], setting: Optional[SecretStr]) -> tuple[Optional[str], Optional[str]]:
+    """
+    Return one half of an access key pair, i.e. its id or its secret, and where it came from.
+
+    :param argument: The value that was passed to the constructor, which takes precedence.
+    :param setting: The value of the corresponding setting.
+    :returns: The value and its source, ``passed parameter`` or ``smarter_settings``. Both are None if there is no
+        value.
+    """
+    if argument:
+        return argument, "passed parameter"
+    if setting:
+        return setting.get_secret_value(), "smarter_settings"
+    return None, None
 
 
 # pylint: disable=too-many-instance-attributes,too-many-public-methods
@@ -67,10 +84,8 @@ class AWSBase(SmarterHelperMixin):
 
     Every argument of the constructor is optional, and replaces the corresponding setting.
 
-    :param aws_access_key_id: The id of an access key. It has an effect only if the setting ``aws_access_key_id`` has a
-        value too.
-    :param aws_secret_access_key: The secret of the access key. It has an effect only if the setting
-        ``aws_secret_access_key`` has a value too.
+    :param aws_access_key_id: The id of an access key. A profile takes precedence over an access key pair.
+    :param aws_secret_access_key: The secret of the access key.
     :param aws_region: The AWS region, e.g. ``us-east-1``.
     :param aws_profile: The name of an AWS profile.
     :param shared_resource_identifier: The prefix of the names of shared cloud resources.
@@ -146,16 +161,10 @@ class AWSBase(SmarterHelperMixin):
             self._aws_secret_access_key_source = "overridden by IAM role-based security"
             self._authentication_credentials_are_initialized = True
 
-        # initialize creentials from smarter_settings unless any of these were passed as parameters
-        self._aws_access_key_id = (
-            aws_access_key_id or smarter_settings.aws_access_key_id.get_secret_value()
-            if smarter_settings.aws_access_key_id
-            else None
-        )
-        self._aws_secret_access_key = (
-            aws_secret_access_key or smarter_settings.aws_secret_access_key.get_secret_value()
-            if smarter_settings.aws_secret_access_key
-            else None
+        # initialize credentials from smarter_settings unless any of these were passed as parameters
+        self._aws_access_key_id, key_id_source = access_key_value(aws_access_key_id, smarter_settings.aws_access_key_id)
+        self._aws_secret_access_key, secret_source = access_key_value(
+            aws_secret_access_key, smarter_settings.aws_secret_access_key
         )
         self._aws_region = aws_region or smarter_settings.aws_region
         self._aws_profile = aws_profile or smarter_settings.aws_profile
@@ -175,8 +184,8 @@ class AWSBase(SmarterHelperMixin):
             and self.aws_region
         ):
             self._authentication_credentials_are_initialized = True
-            self._aws_access_key_id_source = "passed parameter"
-            self._aws_secret_access_key_source = "passed parameter"
+            self._aws_access_key_id_source = key_id_source
+            self._aws_secret_access_key_source = secret_source
 
         # priority 4: the pod's IAM role (IRSA). Static credentials win, as they do in boto3's
         # default credential chain, so a pod that has both is labeled with the one it uses.
@@ -381,7 +390,8 @@ class AWSBase(SmarterHelperMixin):
         Where the credentials came from, for the log and for diagnosis, or None if none were found.
 
         The values are ``overridden by IAM role-based security`` (AWS Lambda), ``aws_profile``, ``passed parameter`` (an
-        access key pair, also when it is from the settings) and ``IAM role for service accounts``.
+        access key that was passed to the constructor), ``smarter_settings`` (an access key from the settings) and
+        ``IAM role for service accounts``.
         """
         return self._aws_access_key_id_source
 
@@ -397,7 +407,7 @@ class AWSBase(SmarterHelperMixin):
     def aws_secret_access_key_source(self) -> Optional[str]:
         """Where the credentials came from.
 
-        It always has the same value as :attr:`aws_access_key_id_source`.
+        It has the same values as :attr:`aws_access_key_id_source`.
         """
         return self._aws_secret_access_key_source
 

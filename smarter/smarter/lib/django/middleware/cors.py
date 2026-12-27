@@ -77,7 +77,7 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
     - one class for sync and async mode
 
     The allowed origins come from the ``CORS_*`` Django settings, through
-    :class:`corsheaders.middleware.CorsMiddleware`. In sync mode, an amnesty path skips the
+    :class:`corsheaders.middleware.CorsMiddleware`. An amnesty path, e.g. a health check, skips the
     middleware too.
 
     **Example**
@@ -140,14 +140,19 @@ class SmarterCorsMiddleware(CorsMiddleware, SmarterHelperMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Add CORS headers to an async response, unless ``ENABLE_MIDDLEWARE_CORS`` is off.
+        Add CORS headers to an async response.
 
-        Unlike :meth:`__call__`, it does not check for an amnesty path.
+        As in :meth:`__call__`, an amnesty path, or a request while ``ENABLE_MIDDLEWARE_CORS`` is off, gets the next
+        handler's response unchanged.
 
         :param request: The incoming request.
         :returns: The response.
         """
-        if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS):
+        skipped = self.deserves_amnesty(request.path)
+        if not skipped:
+            enabled = await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_CORS)
+            skipped = not enabled
+        if skipped:
             result = self.get_response(request)
             if isawaitable(result):
                 return await result

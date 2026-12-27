@@ -2,7 +2,7 @@
 The ``spec`` section of an API key's manifest: who owns the key, whether it works, and from where.
 
 These are the settings with which an owner limits the harm that a lost key can do.
-:class:`SAMSmarterAuthTokenSpecConfig` defines them, and :class:`SAMSmarterAuthTokenSpec` is the section that contains
+:class:`SAMAuthTokenSpecConfig` defines them, and :class:`SAMAuthTokenSpec` is the section that contains
 them. When a manifest is applied, the networks are checked and converted to their canonical form, so that a mistake in
 one is reported to the author instead of locking the program out later.
 
@@ -24,7 +24,7 @@ filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
-class SAMSmarterAuthTokenSpecConfig(AbstractSAMSpecBase):
+class SAMAuthTokenSpecConfig(AbstractSAMSpecBase):
     """
     The settings of an API key: who owns it, whether it works, and from which networks.
 
@@ -76,7 +76,7 @@ class SAMSmarterAuthTokenSpecConfig(AbstractSAMSpecBase):
         return networks
 
 
-class SAMSmarterAuthTokenSpec(AbstractSAMSpecBase):
+class SAMAuthTokenSpec(AbstractSAMSpecBase):
     """
     The ``spec`` of an API key's manifest: how the author wants the key to be set up.
 
@@ -90,7 +90,7 @@ class SAMSmarterAuthTokenSpec(AbstractSAMSpecBase):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    config: SAMSmarterAuthTokenSpecConfig = Field(
+    config: SAMAuthTokenSpecConfig = Field(
         ...,
         description=(f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."),
     )

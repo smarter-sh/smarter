@@ -39,7 +39,7 @@ class TestAuthTokenViews(TestAccountMixin):
         """Test that the manifest page is the console's, and that the resource API returns the key's manifest."""
         self.assertEqual(self.token.record_locator, f"smarterauthtoken-{self.token.key_id}")
         detail = resource_detail_json(self, self.token.record_locator)
-        self.assertEqual(detail["kind"], "SmarterAuthToken")
+        self.assertEqual(detail["kind"], "AuthToken")
         self.assertEqual(detail["name"], self.token.name)
         self.assertIn(self.token.name, detail["manifest"] or "")
         assert_no_resource(self, "smarterauthtoken-not-a-key-id")

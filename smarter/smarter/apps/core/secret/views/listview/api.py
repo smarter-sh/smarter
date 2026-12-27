@@ -32,10 +32,6 @@ from smarter.apps.core.account.api.web.listview.actions import (
     SmarterListApiDeleteView,
     SmarterListApiRenameView,
 )
-from smarter.apps.core.account.models import UserProfile
-from smarter.apps.core.secret.caching import (
-    invalidate_all_cached_secrets_for_user_profile,
-)
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.serializers import SecretSerializer
 from smarter.lib import logging
@@ -69,22 +65,12 @@ class SecretListApiActionMixin(SmarterListApiActionView):
     What the Clone, Rename and Delete views of the Secret list have in common.
 
     It tells the shared views which model and serializer to use, and that a URL's ``secret_id`` is the Secret's
-    primary key. After an action, the shared view calls :meth:`invalidate_caches`.
+    primary key.
     """
 
     model = Secret
     serializer_class = SecretSerializer
     id_kwarg = "secret_id"
-
-    def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """
-        Invalidate the cached Secrets of the user who performed the action.
-
-        The caches of other users, such as the account's administrators, are not invalidated.
-
-        :param user_profile: The user's profile.
-        """
-        invalidate_all_cached_secrets_for_user_profile(user_profile=user_profile)
 
 
 class SecretListApiCloneView(SecretListApiActionMixin, SmarterListApiCloneView):

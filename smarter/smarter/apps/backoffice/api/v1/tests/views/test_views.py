@@ -10,7 +10,6 @@ from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAuthenticatedListAPIView,
 )
 from smarter.apps.core.platform.api.helpers import (
-    SmarterUnauthenticatedAPIListView,
     SmarterUnauthenticatedAPIView,
 )
 from smarter.lib import logging
@@ -62,10 +61,8 @@ class TestJsonDictView(SmarterUnauthenticatedAPIView):
         return Response(request.data, status=status.HTTP_200_OK)
 
 
-class TestJsonListView(SmarterUnauthenticatedAPIListView):
+class TestJsonListView(SmarterUnauthenticatedAPIView):
     """Returns a list of JSON dicts for testing purposes."""
-
-    serializer_class = FauxDictSerializer
 
     def get_queryset(self):
         """Provide a faux queryset for the view."""

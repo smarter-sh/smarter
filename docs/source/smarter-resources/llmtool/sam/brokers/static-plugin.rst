@@ -5,3 +5,7 @@ Static Plugin Broker
     :members:
     :undoc-members:
     :inherited-members:
+
+.. autoclass:: smarter.apps.backoffice.llmtool.manifest.brokers.plugin.SAMPluginBroker
+    :members:
+    :show-inheritance:

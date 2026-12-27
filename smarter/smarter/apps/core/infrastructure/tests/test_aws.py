@@ -10,12 +10,13 @@ import base64
 import os
 import subprocess
 import time
-from typing import Any, TypeVar
+from typing import Any, Optional, TypeVar
 from unittest.mock import MagicMock, PropertyMock, patch
 from urllib.parse import parse_qs, urlparse
 
 import boto3
 import botocore.exceptions
+from pydantic import SecretStr
 
 from smarter.apps.core.infrastructure.const import CertificateStatus, CloudProviders
 from smarter.apps.core.infrastructure.exceptions import (
@@ -706,12 +707,19 @@ class TestAWSBase(AWSTestBase):
             setattr(settings, key, value)
         return settings
 
-    def base(self, aws_deployed: bool = False, web_identity: bool = False, **settings) -> AWSBase:
+    def base(
+        self,
+        aws_deployed: bool = False,
+        web_identity: bool = False,
+        arguments: Optional[SmarterDictType] = None,
+        **settings,
+    ) -> AWSBase:
         """
         Return a helper that was created with these settings and this environment.
 
         :param aws_deployed: Whether ``AWS_DEPLOYED`` is set, as it is inside AWS.
         :param web_identity: Whether the pod has an IAM role for its ServiceAccount: see :data:`WEB_IDENTITY`.
+        :param arguments: The arguments of the helper's constructor, by name.
         :param settings: The settings to change, by name.
         :returns: The helper. The settings and the environment are restored when this method returns.
         """
@@ -729,7 +737,7 @@ class TestAWSBase(AWSTestBase):
             if not web_identity:
                 for name in WEB_IDENTITY:
                     os.environ.pop(name, None)
-            return AWSBase()
+            return AWSBase(**(arguments or {}))
 
     def test_not_initialized(self):
         base = self.base()
@@ -753,10 +761,28 @@ class TestAWSBase(AWSTestBase):
         self.assertIsNotNone(base.aws_session)
 
     def test_key_pair(self):
-        base = self.base(aws_access_key_id=MagicMock(), aws_secret_access_key=MagicMock())
-        self.assertEqual(base.aws_access_key_id_source, "passed parameter")
+        base = self.base(aws_access_key_id=SecretStr("from-settings"), aws_secret_access_key=SecretStr("secret"))
+        self.assertEqual(base.aws_access_key_id_source, "smarter_settings")
+        self.assertEqual(base.aws_secret_access_key_source, "smarter_settings")
+        self.assertEqual(base.aws_access_key_id, "from-settings")
         self.assertIsNotNone(base.aws_session)
         self.assertEqual(base.aws_auth["aws_region"], "us-east-1")
+
+    def test_passed_key_pair(self):
+        """A key pair that is passed as arguments is used, whether or not the settings have one."""
+        arguments = {"aws_access_key_id": "passed-id", "aws_secret_access_key": "passed-secret"}
+        configured: SmarterDictType = {
+            "aws_access_key_id": SecretStr("from-settings"),
+            "aws_secret_access_key": SecretStr("secret"),
+        }
+        for settings in ({}, configured):
+            with self.subTest(settings=list(settings)):
+                base = self.base(arguments=arguments, **settings)
+                self.assertTrue(base.authentication_credentials_are_initialized)
+                self.assertEqual(base.aws_access_key_id, "passed-id")
+                self.assertEqual(base.aws_secret_access_key, "passed-secret")
+                self.assertEqual(base.aws_access_key_id_source, "passed parameter")
+                self.assertEqual(base.aws_secret_access_key_source, "passed parameter")
 
     def test_key_pair_error(self):
         self.session.side_effect = [RuntimeError("bad keys"), RuntimeError("no credentials")]
@@ -784,7 +810,7 @@ class TestAWSBase(AWSTestBase):
     def test_key_pair_wins_over_web_identity(self):
         """A key pair takes precedence over a web identity, as in boto3's default chain, and is named as the source."""
         base = self.base(web_identity=True, aws_access_key_id=MagicMock(), aws_secret_access_key=MagicMock())
-        self.assertEqual(base.aws_access_key_id_source, "passed parameter")
+        self.assertEqual(base.aws_access_key_id_source, "smarter_settings")
 
     def test_web_identity_needs_both_variables(self):
         environment = {"AWS_ROLE_ARN": WEB_IDENTITY["AWS_ROLE_ARN"]}

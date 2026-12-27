@@ -7,7 +7,9 @@ The subscription status API is never called, because ``requests.get`` is patched
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
 
-from django.test import RequestFactory
+from django.contrib.auth import SESSION_KEY
+from django.core.exceptions import PermissionDenied
+from django.test import Client, RequestFactory, override_settings
 from pydantic import SecretStr
 from requests.exceptions import (
     HTTPError,
@@ -17,21 +19,29 @@ from requests.exceptions import (
 )
 
 from smarter.apps.core.account.auth.multitenant import (
-    INACTIVE_ACCOUNT_REDIRECT_URL,
     DjangoModelBackendMultitenant,
     GithubOAuth2Multitenant,
     GoogleOAuth2Multitenant,
+    InactiveSubscriptionError,
     email_or_none,
     subscription_status_code,
     subscription_status_headers,
     verify_payment_status,
 )
+from smarter.apps.core.account.models import AccountContact, User
 from smarter.common.const import SmarterEnvironments
-from smarter.lib.unittest.narrowing import http_response
 
 from .mixins import TestAccountMixin
 
 MODULE = "smarter.apps.core.account.auth.multitenant"
+SIGN_IN_MODULE = "smarter.apps.core.account.auth.sign_in"
+GOOGLE_BACKEND = "social_core.backends.google.GoogleOAuth2"
+MULTITENANT_BACKENDS = [
+    f"{MODULE}.GoogleOAuth2Multitenant",
+    f"{MODULE}.GithubOAuth2Multitenant",
+    f"{MODULE}.DjangoModelBackendMultitenant",
+]
+PASSWORD = "Correct-Horse-Battery-9"
 
 
 def verify(username: str, email=None) -> bool:
@@ -186,9 +196,9 @@ class TestMultitenantBackends(TestAccountMixin):
     """
     Test that the sign-in backends refuse a user whose subscription isn't active.
 
-    The Google and GitHub backends return no user details, and the password backend redirects to the inactive account
-    page. GitHub sign-ins are allowed in a local environment. ``verify_payment_status()`` and each backend's parent
-    method are patched, and :meth:`backend` creates a backend with a request and an empty session.
+    The Google and GitHub backends raise InactiveSubscriptionError, and the password backend PermissionDenied. GitHub
+    sign-ins are allowed in a local environment. ``verify_payment_status()`` and each backend's parent method are
+    patched, and :meth:`backend` creates a backend with a request and an empty session.
     """
 
     def backend(self, backend_class):
@@ -211,14 +221,10 @@ class TestMultitenantBackends(TestAccountMixin):
                     verify_status.assert_called_once_with("someone", "someone@example.com")
                     with (
                         patch(f"{MODULE}.verify_payment_status", return_value=False),
-                        patch(f"{MODULE}.messages"),
                         patch(f"{MODULE}.smarter_settings", MagicMock(environment=SmarterEnvironments.PROD)),
+                        self.assertRaises(InactiveSubscriptionError),
                     ):
-                        self.assertIsNone(backend.get_user_details({}))
-                    # the backend's strategy is the MagicMock that backend() made; python-social-auth types it as a
-                    # BaseStrategy, which declares no request.
-                    strategy: MagicMock = backend.strategy  # type: ignore[assignment]
-                    self.assertEqual(strategy.request.session["account_status"], "inactive")
+                        backend.get_user_details({})
                 with patch(parent, return_value=None):
                     self.assertIsNone(backend.get_user_details({}))
                 with patch(parent, return_value="not a dict"):
@@ -236,7 +242,7 @@ class TestMultitenantBackends(TestAccountMixin):
             self.assertEqual(backend.get_user_details({}), details)
 
     def test_model_backend(self):
-        """The password backend returns an active user, and redirects an inactive one with an error message."""
+        """The password backend returns an active user, and refuses one whose subscription is inactive."""
         backend = DjangoModelBackendMultitenant()
         request = RequestFactory().post("/")
         with patch("django.contrib.auth.backends.ModelBackend.authenticate", return_value=self.non_admin_user):
@@ -247,23 +253,115 @@ class TestMultitenantBackends(TestAccountMixin):
             with (
                 patch(f"{MODULE}.verify_payment_status", return_value=False),
                 patch(f"{MODULE}.messages") as messages,
-                patch(f"{MODULE}.redirect", return_value="redirected") as redirect,
             ):
-                self.assertEqual(backend.authenticate(request, username="u", password="p"), "redirected")
-            redirect.assert_called_once_with(INACTIVE_ACCOUNT_REDIRECT_URL)
-            messages.error.assert_called_once()
+                with self.assertRaises(PermissionDenied):
+                    backend.authenticate(request, username="u", password="p")
+                messages.error.assert_called_once()
+                # without a request, there is nobody to show the message to.
+                with self.assertRaises(PermissionDenied):
+                    backend.authenticate(None, username="u", password="p")
+                messages.error.assert_called_once()
         with patch("django.contrib.auth.backends.ModelBackend.authenticate", return_value=None):
             self.assertIsNone(backend.authenticate(request, username="u", password="p"))
 
-    def test_model_backend_inactive_redirect(self):
-        """The redirect's address is ``/account/inactive/``."""
-        request = RequestFactory().post("/")
+
+class TestInactiveSubscriptionSignIn(TestAccountMixin):
+    """
+    Test the whole sign-in of a hosted platform's user whose subscription is inactive, through the platform's urls.
+
+    Neither a password nor Google signs the user in. Both explain why, and lead to ``/account/inactive/``. The Account
+    Manager's answer and Google's responses are patched: everything between them is the platform's own.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.email = f"inactive_subscription_{self.hash_suffix}@example.com"
+        self.user = User.objects.create_user(self.email, email=self.email, password=PASSWORD)
+        self.addCleanup(User.objects.filter(email=self.email).delete)
+        # signing in makes the user a contact of the default account, which outlives the user.
+        self.addCleanup(AccountContact.objects.filter(email=self.email).delete)
+        # Django's override_settings can decorate only Django's own test cases, so it is enabled here.
+        settings_override = override_settings(AUTHENTICATION_BACKENDS=MULTITENANT_BACKENDS)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+        # the sign-in api is rate limited by address: this one is used by no other test.
+        self.client = Client(REMOTE_ADDR="203.0.113.77")
+        for module in (MODULE, SIGN_IN_MODULE):
+            switch_patcher = patch(f"{module}.switch_is_active", return_value=True)
+            switch_patcher.start()
+            self.addCleanup(switch_patcher.stop)
+        # social_core remembers the backends that it loaded, which are those of the platform's own settings.
+        backends_patcher = patch.dict("social_core.backends.utils.BACKENDSCACHE", clear=True)
+        backends_patcher.start()
+        self.addCleanup(backends_patcher.stop)
+
+    def account_manager(self, status: HTTPStatus):
+        """Patch the Account Manager's answer about the user's subscription."""
+        for email in (None, self.email):
+            for username in (self.email, self.email.split("@", maxsplit=1)[0]):
+                subscription_status_code.invalidate(username, email)  # type: ignore[attr-defined]
+        return patch(f"{MODULE}.requests.get", return_value=MagicMock(status_code=status))
+
+    def is_signed_in(self) -> bool:
+        """Return whether the client's session has a user."""
+        return SESSION_KEY in self.client.session
+
+    def sign_in_with_password(self, password: str):
+        """Send the sign-in page's request."""
+        body = {"email": self.email, "password": password}
+        return self.client.post("/api/web/account/login/", body, content_type="application/json")
+
+    def sign_in_with_google(self):
+        """Return from Google's consent page to the platform, as the browser does."""
+        session = self.client.session
+        session["google-oauth2_state"] = "the-state"
+        session.save()
+        profile = {"sub": "1234567890", "email": self.email, "given_name": "Ada", "family_name": "Lovelace"}
         with (
-            patch("django.contrib.auth.backends.ModelBackend.authenticate", return_value=self.non_admin_user),
-            patch(f"{MODULE}.verify_payment_status", return_value=False),
-            patch(f"{MODULE}.messages"),
+            patch(f"{GOOGLE_BACKEND}.request_access_token", return_value={"access_token": "a-token"}),
+            patch(f"{GOOGLE_BACKEND}.user_data", return_value=profile),
         ):
-            # authenticate() is typed to return a user, but it returns the redirect for an inactive subscription.
-            response = http_response(DjangoModelBackendMultitenant().authenticate(request, username="u", password="p"))
+            return self.client.get("/social-auth/complete/google-oauth2/", {"state": "the-state", "code": "the-code"})
+
+    def test_password(self):
+        """The right password gets a 403 that says why, with which the sign-in page links to the inactive page."""
+        with self.account_manager(HTTPStatus.PAYMENT_REQUIRED):
+            response = self.sign_in_with_password(PASSWORD)
+        self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN)
+        self.assertEqual(
+            response.json()["detail"],
+            "Your subscription is not active. Please check the status of your account.",
+        )
+        self.assertFalse(self.is_signed_in())
+
+    def test_wrong_password_does_not_reveal_the_subscription(self):
+        """A wrong password gets the same answer as for any other user."""
+        with self.account_manager(HTTPStatus.PAYMENT_REQUIRED) as get:
+            response = self.sign_in_with_password("wrong")
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST)
+        self.assertEqual(response.json()["detail"], "Email and/or password do not match.")
+        get.assert_not_called()
+
+    def test_password_with_an_active_subscription(self):
+        with self.account_manager(HTTPStatus.OK):
+            response = self.sign_in_with_password(PASSWORD)
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertTrue(self.is_signed_in())
+
+    def test_google(self):
+        """Google's user is redirected to the inactive page, and their user isn't changed."""
+        with self.account_manager(HTTPStatus.PAYMENT_REQUIRED):
+            response = self.sign_in_with_google()
         self.assertEqual(response.status_code, HTTPStatus.FOUND)
         self.assertEqual(response["Location"], "/account/inactive/")
+        self.assertFalse(self.is_signed_in())
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "")
+
+    def test_google_with_an_active_subscription(self):
+        """The same request signs the user in while the subscription is active."""
+        with self.account_manager(HTTPStatus.OK):
+            response = self.sign_in_with_google()
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertNotEqual(response["Location"], "/account/inactive/")
+        self.assertTrue(self.is_signed_in())

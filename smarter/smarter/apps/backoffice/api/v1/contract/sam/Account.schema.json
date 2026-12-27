@@ -260,12 +260,20 @@
       "type": "object"
     },
     "SAMAccountStatus": {
-      "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the account's own number.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
+      "description": "What Smarter reports about an account: when it was created and changed, and who belongs to it.\n\n``smarter describe`` returns it in the manifest of the account. It is read-only: a status in a manifest that is\napplied is ignored.\n\n**Fields**\n\n- ``adminAccount``: the username of the account's administrator, the one with the lowest id if it has several. It is\n  null if the account has no administrator.\n- ``recordLocator``: identifies the account in Smarter's reports and budgets.\n- ``created`` and ``modified``: when the account was created, and when it last changed.\n- ``dependencies``: the users who belong to the account.",
       "properties": {
         "adminAccount": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
           "description": "Account.status.adminAccount: The designated Smarter admin user for this Account. Read only.",
-          "title": "Adminaccount",
-          "type": "string"
+          "title": "Adminaccount"
         },
         "created": {
           "description": "The date in which this resource was created. Read only.",
@@ -304,8 +312,7 @@
       "required": [
         "recordLocator",
         "created",
-        "modified",
-        "adminAccount"
+        "modified"
       ],
       "title": "SAMAccountStatus",
       "type": "object"

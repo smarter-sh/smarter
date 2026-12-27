@@ -11,7 +11,7 @@ the :doc:`reports <smarter-platform/system-administration/costs-and-auditing/usa
          stands on a much larger one: what Smarter provides for every application. One Proxy for all of your
          organization's AI (Proxy, Provider); budgets that stop spending at the limit (Budget); a complete audit
          trail of prompts, answers and costs (Prompt); guardrails on prompts, tools and answers (Guardrail);
-         security at every layer (Secret, SmarterAuthToken); your organization chart, each part with its own access
+         security at every layer (Secret, AuthToken); your organization chart, each part with its own access
          (Account, User); your databases, APIs and documents (SqlPlugin, ApiPlugin, Vectorstore); a chat window, web
          address and certificate (LLMClient, CustomDomain); and capacity that scales with demand (LLMHost,
          LLMHostCompute). Below them, reports on all of it: who uses what, how much, and what it costs.
@@ -162,7 +162,7 @@ same three groups as Smarter's source code.
    * - :doc:`Orchestrator <smarter-resources/smarter-orchestrator>`
      - Several LLMClients that work on one objective
    * - :doc:`LLMTool <smarter-resources/smarter-llmtool>`
-     - The tools that a model can call: ``Plugin``, ``SqlPlugin``, ``ApiPlugin``, ``SkillPlugin``, ``WebsearchPlugin``,
+     - The tools that a model can call: ``StaticPlugin``, ``SqlPlugin``, ``ApiPlugin``, ``SkillPlugin``, ``WebsearchPlugin``,
        ``ImageSearchPlugin`` and ``FileLibraryPlugin``
    * - :doc:`Prompt <smarter-resources/smarter-prompt>`
      - A conversation and its history

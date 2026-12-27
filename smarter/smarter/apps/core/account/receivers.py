@@ -12,6 +12,7 @@ management command or the Django admin.
   sign-up joins the default account.
 - **Caches**: :func:`user_post_save`, :func:`user_profile_post_save` and :func:`user_profile_post_delete` replace the
   cached copies of users and profiles, which every permission check reads.
+  :func:`drop_cached_copies_of_deleted_resource` removes a deleted resource from the cache.
 - **Accounts**: :func:`account_post_delete` deletes the admin user that was created for a deleted account.
 - **Budgets**: :func:`new_charge_created_receiver`, :func:`budget_post_save` and :func:`resource_constraint_post_save`
   compare spending with the budgets at once, and :func:`resource_lock_changed` clears the cached lock of a resource.
@@ -48,6 +49,7 @@ from .models import (
     Budget,
     Charge,
     DataExport,
+    MetaDataWithOwnershipModel,
     ResourceConstraint,
     ResourceLock,
     User,
@@ -351,6 +353,23 @@ def account_post_save(sender: Account, instance: Account, created, **kwargs):
             "invalidating cache for Account: %s",
             instance.account_number,
         )
+
+
+@receiver(post_delete, dispatch_uid=f"{__name__}.drop_cached_copies_of_deleted_resource")
+def drop_cached_copies_of_deleted_resource(sender, instance, **kwargs):
+    """
+    Remove a deleted resource from the cache, whichever code deleted it.
+
+    Django sends the signal for each row of a queryset's ``delete()``, and for each resource that is deleted with its
+    owner. Instances of models that aren't a
+    :class:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel` are ignored.
+
+    :param sender: The model of the deleted instance.
+    :param instance: The deleted instance.
+    :param kwargs: Additional signal arguments, which are ignored.
+    """
+    if isinstance(instance, MetaDataWithOwnershipModel):
+        instance.drop_cached_copies()
 
 
 @receiver(post_delete, sender=Account)

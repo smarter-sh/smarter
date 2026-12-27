@@ -249,7 +249,10 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
     def test_schema(self):
         response = self.broker.schema(self.request)
         self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertIn("properties", json.loads(response.content)["data"])
+        content = json.loads(response.content)
+        self.assertIn("properties", content["data"])
+        # the journal and the response name the command that was sent.
+        self.assertEqual(content["metadata"]["command"], SmarterJournalCliCommands.JSON_SCHEMA.value)
 
     def test_json_error_responses(self):
         """Test the broker's json error responses, and their http statuses."""
@@ -321,6 +324,7 @@ class TestAbstractBroker(TestSAMBrokerBaseClass, TestMCPClientQueuedTasksMixin):
             SAMKinds.PROVIDER.value: Provider(),
             SAMKinds.PROXY.value: Proxy(),
             SAMKinds.SECRET.value: Secret(),
+            SAMKinds.AUTH_TOKEN_V2.value: SmarterAuthToken(),
             SAMKinds.AUTH_TOKEN.value: SmarterAuthToken(),
             SAMKinds.SQL_CONNECTION.value: SqlConnection(),
             SAMKinds.USER.value: User(),

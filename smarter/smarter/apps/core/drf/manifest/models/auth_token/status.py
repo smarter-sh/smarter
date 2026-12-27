@@ -19,7 +19,7 @@ filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
-class SAMSmarterAuthTokenStatus(AbstractSAMStatusBase):
+class SAMAuthTokenStatus(AbstractSAMStatusBase):
     """
     What Smarter reports about an API key: when it was created, changed and last used.
 

@@ -1,4 +1,4 @@
-"""Smarter API Plugin Manifest."""
+"""Smarter API StaticPlugin Manifest."""
 
 from typing import ClassVar
 
@@ -21,7 +21,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class SAMStaticPlugin(SAMPluginCommon):
-    """Smarter API Manifest - Plugin."""
+    """Smarter API Manifest - StaticPlugin."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

@@ -3,7 +3,7 @@ The ``metadata`` section of a User manifest: the name of the person's user.
 
 Every manifest has a ``name``, by which commands such as ``smarter describe user maria`` find the resource. A user also
 has a username, with which the person signs in, so :class:`SAMUserMetadata` adds the field ``username``. The two should
-be the same, because Smarter compares the name in a command with the username.
+be the same, because a command such as ``smarter describe user maria`` compares its name with the username.
 
 The other fields are those that every kind has: a description, a version, tags and annotations.
 """
@@ -26,9 +26,9 @@ class SAMUserMetadata(AbstractSAMMetadataBase):
     """
     The ``metadata`` of a User manifest: the identity of the user that the manifest describes.
 
-    ``username`` is the name with which the person signs in, and ``apply`` gives it to a user that it creates. Every
-    command finds an existing user by ``name``, so give ``name`` and ``username`` the same value. A username never
-    changes: applying a manifest to an existing user leaves it as it is.
+    ``username`` is the name with which the person signs in. ``apply`` updates the user who has it, or creates them, and
+    never changes a username. The other commands receive only a name, which they compare with the username, so give
+    ``name`` and ``username`` the same value.
 
     A user has no description, version, tags or annotations of their own. Smarter stores these with each of the user's
     memberships of an account.

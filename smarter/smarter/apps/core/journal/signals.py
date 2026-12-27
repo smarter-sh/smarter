@@ -38,7 +38,8 @@ Signal sent when a journal entry could not be saved.
 
 The code that made the entry sends it if the entry could be neither queued nor saved. That is normally a journaled
 response, which is then returned without a key. It can also be the code that journals a Proxy's request, or a resource's
-own LLM call. The Celery task sends it when its last attempt fails.
+own LLM call. The Celery task sends it when its last attempt fails, or if the entry isn't valid. The queue sends it if the
+entry was lost after its transaction had committed.
 
 **Arguments:**
 

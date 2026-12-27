@@ -52,6 +52,7 @@ from rest_framework import serializers
 
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.platform.sam import registry
+from smarter.apps.core.platform.sam.names import dependent_name
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -403,7 +404,7 @@ class SmarterListApiDeleteView(SmarterListApiActionView):
                 owner = getattr(dependent, "user_profile", None)
                 is_own_account = owner is not None and owner.account_id == user_profile.account_id  # type: ignore
                 if is_own_account or user_profile.user.is_superuser:
-                    names.add(f"{dependent_kind} {getattr(dependent, 'name', dependent.pk)}")
+                    names.add(f"{dependent_kind} {dependent_name(dependent) or dependent.pk}")
                 else:
                     hidden.add((dependent_kind, dependent.pk))
         if not names and not hidden:

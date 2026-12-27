@@ -13,7 +13,6 @@ from smarter.apps.backoffice.console.dependency_tree import (
     DependencyTree,
     SAMDependencyTreeNode,
     dependency_tree,
-    node_name,
     node_owner,
     with_owners,
 )
@@ -30,6 +29,7 @@ from smarter.apps.core.account.models import Budget, User, UserProfile
 from smarter.apps.core.account.tests.factories import admin_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.platform.sam.kinds import SAMKinds, sam_kind_icon
+from smarter.apps.core.platform.sam.names import dependent_name
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.tests.factories import secret_factory
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
@@ -170,12 +170,12 @@ class TestDependencyTree(TestAccountMixin, TestMCPClientQueuedTasksMixin):
         self.assertIsNone(node_owner(Extension(publisher="")))
         self.assertIsNone(node_owner(Budget()))
 
-    def test_node_name(self):
+    def test_dependent_name(self):
         """Test that a resource is named by its name, and an Extension, which has no name, by its slug."""
-        self.assertEqual(node_name(Guardrail(name="pii")), "pii")
-        self.assertEqual(node_name(Extension(slug="weather")), "weather")
-        self.assertIsNone(node_name(Extension(slug="")))
-        self.assertIsNone(node_name(Budget()))
+        self.assertEqual(dependent_name(Guardrail(name="pii")), "pii")
+        self.assertEqual(dependent_name(Extension(slug="weather")), "weather")
+        self.assertIsNone(dependent_name(Extension(slug="")))
+        self.assertIsNone(dependent_name(Budget()))
 
     def test_dependency_tree_hides_what_the_user_may_not_read(self):
         """Test that a resource of another account keeps its kind and record locator, but not its name, url or children."""

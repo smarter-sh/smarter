@@ -3,7 +3,7 @@
 import shutil
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from smarter_types import SAMKinds
 from waffle.models import Switch
@@ -327,6 +327,7 @@ class TestResources(ExtensionTestMixin):
         """An extension can't create a user, an account, an api key or any kind but the permitted ones."""
         refused = {kind.value for kind in SAMKinds} - PERMITTED_KINDS
         self.assertIn("User", refused)
+        self.assertIn("AuthToken", refused)
         self.assertIn("SmarterAuthToken", refused)
         self.assertIn("LLMClient", refused)
         for kind in sorted(refused | {"Nope", "secret"}):
@@ -382,6 +383,38 @@ class TestResources(ExtensionTestMixin):
             )
         )
         self.assertEqual([document.kind for document in documents], ["Secret", "ApiConnection", "ApiPlugin"])
+
+    def test_a_deprecated_kind(self):
+        """
+        A resource is recorded by its kind's current name, whichever name the extension's manifests use.
+
+        An update that replaces a deprecated name must change the resource. If the two names were two resources, the
+        update would delete the one that it has just applied.
+        """
+        name = f"echo_plugin_{self.hash_suffix}".lower()
+        spec = "{selector: {directive: always}, prompt: {}, data: {staticData: {hours: 9 to 5}}}"
+        plugin_text = manifest_text("Plugin", name, spec)
+        for kind in ("Plugin", "StaticPlugin"):
+            with self.subTest(kind=kind):
+                documents = check_extension_manifests(self.archive(a=manifest_text(kind, name, spec)))
+                self.assertEqual([(document.kind, document.name) for document in documents], [("StaticPlugin", name)])
+                self.assertEqual(documents[0].data["kind"], "StaticPlugin")
+
+        # an extension that was installed before the kind was renamed recorded the resource as a Plugin.
+        extension = Extension.objects.create(slug="echo")
+        self.addCleanup(Extension.objects.filter(pk=extension.pk).delete)
+        owner = self.installer.owner
+        ExtensionResource.objects.create(
+            extension=extension, kind="Plugin", name=name, user_profile=owner, version="1.0.0"
+        )
+        documents = check_extension_manifests(self.archive(a=plugin_text))
+        broker_class = MagicMock()
+        broker_class.return_value.apply.return_value.status_code = 200
+        with patch("smarter.apps.backoffice.api.v1.cli.brokers.Brokers.get_broker", return_value=broker_class):
+            applied = apply_extension_manifest(extension, documents[0], owner, "1.1.0")
+        self.assertEqual(applied, ("StaticPlugin", name))
+        resource = ExtensionResource.objects.get(extension=extension)
+        self.assertEqual((resource.kind, resource.name, resource.version), ("StaticPlugin", name, "1.1.0"))
 
     def test_existing_resources(self):
         """An extension can't change a resource that it didn't create, whoever owns it."""

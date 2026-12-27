@@ -123,6 +123,30 @@ class TestSecretTransformerBranches(TestAccountMixin):
         SecretTransformer(user_profile=self.user_profile, data=data)
         self.assertEqual(self.stored_value(name), "pass*word*with*stars")
 
+    def test_expiration_date_is_kept_or_removed(self):
+        """A manifest without an expiration date keeps the stored one, and a null date removes it."""
+        name = required(self.create_secret("expiration").name, "name")
+        secrets = Secret.objects.filter(user_profile=self.user_profile, name=name)
+        stored = secrets.get().expires_at
+        self.assertIsNotNone(stored)
+
+        without_date = self.manifest_data(name)
+        del without_date["spec"]["config"]["expiration_date"]
+        SecretTransformer(user_profile=self.user_profile, data=without_date)
+        self.assertEqual(secrets.get().expires_at, stored)
+
+        null_date = self.manifest_data(name)
+        null_date["spec"]["config"]["expiration_date"] = None
+        SecretTransformer(user_profile=self.user_profile, data=null_date)
+        self.assertIsNone(secrets.get().expires_at)
+
+    def test_unparsed_data(self):
+        """A manifest that wasn't parsed is refused, and the message doesn't contain it."""
+        text = "kind: Secret, value: the-credential"
+        with self.assertRaisesRegex(SmarterSecretTransformerError, "not str") as raised:
+            SecretTransformer(user_profile=self.user_profile, data=text)  # type: ignore[arg-type]
+        self.assertNotIn("the-credential", str(raised.exception))
+
     def test_data_dict_of_the_wrong_kind(self):
         """A manifest dict of another kind is rejected."""
         data = self.manifest_data("transformer_branches_wrong_kind")

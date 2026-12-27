@@ -419,7 +419,7 @@
       "description": "Smarter API Plugin Manifest - Spec - Selector class.",
       "properties": {
         "directive": {
-          "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always', 'llm']",
+          "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always']",
           "title": "Directive",
           "type": "string"
         },

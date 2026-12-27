@@ -44,6 +44,7 @@ NOT_SHARED = {Prompt, SmarterAuthToken}
 
 KINDS_NOT_SHARED = {
     SAMKinds.ACCOUNT.value,
+    SAMKinds.AUTH_TOKEN_V2.value,
     SAMKinds.AUTH_TOKEN.value,
     SAMKinds.BUDGET.value,
     SAMKinds.PROMPT.value,

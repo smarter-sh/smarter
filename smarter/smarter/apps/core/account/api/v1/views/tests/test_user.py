@@ -160,8 +160,7 @@ class TestUserViewInvalidId(TestUserViewBase):
     """
     Test deleting a user who doesn't exist, and one who has no user profile.
 
-    The first is a 404. The second is a 500: the test deletes the user's profile, which the view expects to find, before
-    it sends the request.
+    The first is a 404. The second succeeds: a user who belongs to no account can still be deleted.
     """
 
     def test_delete_invalid_id(self):
@@ -170,13 +169,14 @@ class TestUserViewInvalidId(TestUserViewBase):
         response = self.client.delete(url)
         self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
 
-    def test_delete_internal_error(self):
-        """Deleting a user who has no user profile is a 500."""
+    def test_delete_user_without_a_profile(self):
+        """A user who belongs to no account can be deleted."""
         user = self.non_admin_user
-        url = reverse(self.reverse_name, args=[user.id])  # type: ignore
-        self.non_admin_user_profile.delete()  # Simulate error
+        url = reverse(self.reverse_name, args=[user.pk])
+        self.non_admin_user_profile.delete()
         response = self.client.delete(url)
-        self.assertEqual(response.status_code, HTTPStatus.INTERNAL_SERVER_ERROR)
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())
 
 
 class TestUserListView(TestAccountMixin):

@@ -30,6 +30,7 @@ from pydantic import ConfigDict, Field
 from smarter.apps.backoffice.api.v1.cli.brokers import Brokers
 from smarter.apps.core.manifest.models import SmarterBasePydanticModel
 from smarter.apps.core.platform.sam.kinds import sam_kind_icon
+from smarter.apps.core.platform.sam.names import dependent_name
 
 from .console_pages import (
     console_url,
@@ -155,24 +156,6 @@ class SAMDependencyTreeNode(SmarterBasePydanticModel):
     )
 
 
-def node_name(instance: models.Model) -> Optional[str]:
-    """Return a resource's name in a dependency tree.
-
-    It is the resource's ``name``. An Extension, which has no name, has its slug, e.g. ``weather``,
-    which is how its manifest and the extension registry identify it.
-
-    :param instance: The resource's Django ORM instance.
-    :return: The name, or None if the resource has neither a name nor a slug.
-    """
-    name = getattr(instance, "name", None)
-    if name:
-        return name
-    slug = getattr(instance, "slug", None)
-    if slug:
-        return slug
-    return None
-
-
 def node_owner(instance: models.Model) -> Optional[str]:
     """Return who owns a resource of a dependency tree, as the web console names a person.
 
@@ -294,7 +277,7 @@ class DependencyTree:
         return SAMDependencyTreeNode(
             kind=kind,
             icon=icon,
-            name=node_name(instance),
+            name=dependent_name(instance),
             owner=node_owner(instance),
             recordLocator=record_locator,
             url=console_url(record_locator),
@@ -370,7 +353,6 @@ __all__ = [
     "DependencyTree",
     "SAMDependencyTreeNode",
     "dependency_tree",
-    "node_name",
     "node_owner",
     "with_owners",
 ]
