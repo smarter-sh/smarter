@@ -25,10 +25,13 @@ For example, ``example.com`` failed yesterday, and its owner has now added the N
 
 - The command reports that verification has started, not its result. Read the result in ``smarter describe``, or in
   the web console's Custom Domain list.
-- With ``--foreground``, the first check runs in the command's own process, which shows its log. The command reports
-  success even if that check finds that the domain is not verified.
-- A domain that was never registered has no DNS zone, and cannot be verified. Register it first.
+- With ``--foreground``, the first check runs in the command's own process, which shows its log. The command then
+  reports whether the domain is verified or will be checked again, and exits with status 1 if it can't be verified.
+- A domain that was never registered has no DNS zone, and cannot be verified, so the command exits with status 1.
+  Register it first.
 """
+
+from django.core.management.base import CommandError
 
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.tasks.queue import queue_verify_custom_domain
@@ -53,7 +56,7 @@ class Command(SmarterCommand):
 
     - ``domain``: the domain name, e.g. ``example.com``. Required.
     - ``--foreground``: make the first check in this process. If the domain is not verified yet, the further checks
-      are queued as Celery tasks. The command does not inspect the result, and reports success in either case.
+      are queued as Celery tasks, and the command reports which of the two is the case.
     """
 
     def add_arguments(self, parser):
@@ -71,25 +74,36 @@ class Command(SmarterCommand):
 
         :param args: Positional arguments (unused).
         :param options: The parsed options: ``domain`` and ``foreground``.
-        :raises SystemExit: With status 1, if no account has a CustomDomain with the domain name.
+        :raises CommandError: If no account has a CustomDomain with the domain name, if it has no DNS zone, or if the
+            check in the foreground fails. ``manage.py`` prints the message, and exits with status 1.
         """
         self.handle_begin()
 
         domain = options["domain"]
         foreground = options["foreground"]
 
-        try:
-            custom_domain = CustomDomain.objects.get(domain_name=domain)
-        except CustomDomain.DoesNotExist as e:
-            self.handle_completed_failure(
-                e, msg=f"The domain name {domain} is not registered with any Smarter account."
-            )
-            return
+        # several CustomDomains may have the same domain, e.g. one and its clone. Only a registered one has a DNS zone.
+        custom_domains = CustomDomain.objects.filter(domain_name=domain)
+        if not custom_domains.exists():
+            raise CommandError(f"The domain name {domain} is not registered with any Smarter account.")
+        custom_domain = custom_domains.exclude(aws_hosted_zone_id="").first()
+        if custom_domain is None:
+            raise CommandError(f"The domain name {domain} has no DNS zone. Run register_custom_domain first.")
 
         if foreground:
             print(f"Verifying {domain}")
-            verify_custom_domain(hosted_zone_id=custom_domain.aws_hosted_zone_id, sleep_interval=1800, max_attempts=48)
-            ns_records = infrastructure.dns.get_name_servers(custom_domain.aws_hosted_zone_id)
+            verified = verify_custom_domain(
+                hosted_zone_id=custom_domain.aws_hosted_zone_id, sleep_interval=1800, max_attempts=48
+            )
+            if verified is None:
+                # the check has saved the step that is incomplete.
+                custom_domain.refresh_from_db()
+                self.handle_completed_success(
+                    msg=f"{domain} is not verified yet, and will be checked again: {custom_domain.verification_message}"
+                )
+                return
+            if not verified:
+                raise CommandError(f"{domain} could not be verified. See the log for the reason.")
             self.handle_completed_success(
                 msg=f"Successfully verified the domain name {domain} for account {custom_domain.user_profile.account.account_number} {custom_domain.user_profile.account.company_name}."
             )

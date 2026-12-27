@@ -26,6 +26,8 @@ name, the command prints one of them, and doesn't say whose it is.
 :mod:`~smarter.apps.core.secret.management.commands.update_secret` replaces a value.
 """
 
+from django.core.management.base import CommandError
+
 from smarter.apps.core.secret.models import Secret, User, UserProfile
 from smarter.lib.django.management.base import SmarterCommand
 
@@ -40,8 +42,8 @@ class Command(SmarterCommand):
     - ``--name``: the name of the Secret, such as ``crm_api_key``. Required.
     - ``--username``: a user who may read the Secret, normally its owner. Required.
 
-    If the user or the Secret doesn't exist, or the value can't be decrypted, the command logs the reason and prints
-    no value. Its exit status is 0 in these cases too, so a script must not rely on it.
+    If the user or the Secret doesn't exist, or the value can't be decrypted, the command prints the reason and
+    no value. Its exit status is then 1.
     """
 
     def add_arguments(self, parser):
@@ -65,32 +67,28 @@ class Command(SmarterCommand):
         """
         Find the Secret, decrypt it, and write its value to the standard output.
 
-        A failure is logged, and doesn't raise an exception.
-
         :param args: Positional arguments (unused).
         :param options: The parsed options: ``name`` and ``username``.
+        :raises CommandError: If an option is missing, the user or the Secret doesn't exist, or the value can't be
+            decrypted. ``manage.py`` prints the message, and exits with status 1.
         """
         self.handle_begin()
 
         name = options.get("name")
         if not name:
-            self.handle_completed_failure(msg="You must provide a name for the Secret")
-            return
+            raise CommandError("You must provide a name for the Secret")
         username = options.get("username")
         if not username:
-            self.handle_completed_failure(msg="No username provided. You must provide --username.")
-            return
+            raise CommandError("No username provided. You must provide --username.")
 
         try:
             user = User.objects.get(username=username)
-        except User.DoesNotExist:
-            self.handle_completed_failure(msg=f"User '{username}' does not exist.")
-            return
+        except User.DoesNotExist as e:
+            raise CommandError(f"User '{username}' does not exist.") from e
 
         user_profile = UserProfile.get_cached_object(user=user)
         if not user_profile:
-            self.handle_completed_failure(msg=f"User profile for '{username}' does not exist.")
-            return
+            raise CommandError(f"User profile for '{username}' does not exist.")
 
         try:
             secret = Secret.objects.filter(name=name).with_read_permission_for(user).first()
@@ -98,12 +96,10 @@ class Command(SmarterCommand):
                 raise Secret.DoesNotExist()
             decrypted_value = secret.get_secret(update_last_accessed=False)
             self.stdout.write(self.style.SUCCESS(f"Secret '{name}' for user '{username}': {decrypted_value}"))
-        except Secret.DoesNotExist:
-            self.handle_completed_failure(msg=f"Secret '{name}' does not exist for user '{username}'.")
-            return
+        except Secret.DoesNotExist as e:
+            raise CommandError(f"Secret '{name}' does not exist for user '{username}'.") from e
         # pylint: disable=W0718
         except Exception as e:
-            self.handle_completed_failure(msg=f"Error retrieving Secret '{name}': {e}")
-            return
+            raise CommandError(f"Error retrieving Secret '{name}': {e}") from e
 
         self.handle_completed_success()

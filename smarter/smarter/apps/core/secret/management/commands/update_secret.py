@@ -30,6 +30,8 @@ For example, the owner of ``crm_api_key`` has received a new key:
 
 import getpass
 
+from django.core.management.base import CommandError
+
 from smarter.apps.core.secret.models import Secret, User, UserProfile
 from smarter.lib.django.management.base import SmarterCommand
 
@@ -45,8 +47,8 @@ class Command(SmarterCommand):
     - ``--username``: the user who owns the Secret. Required.
     - ``--value``: the new value. If it is omitted, the command asks for it without displaying it, which is safer.
 
-    The command exits with status 1 if the user or the Secret doesn't exist, or the Secret can't be saved. If
-    ``--name`` or ``--username`` is missing, it only prints a message.
+    The command exits with status 1 if ``--name`` or ``--username`` is missing, if the user or the Secret doesn't exist,
+    or if the Secret can't be saved.
     """
 
     def add_arguments(self, parser):
@@ -77,6 +79,7 @@ class Command(SmarterCommand):
 
         :param args: Positional arguments (unused).
         :param options: The parsed options: ``name``, ``username`` and ``value``.
+        :raises CommandError: If an option or the user's profile is missing.
         :raises SystemExit: With status 1, if the user or the Secret does not exist, or the Secret cannot be saved.
         :raises SmarterValueError: If the new value is empty.
         """
@@ -84,12 +87,10 @@ class Command(SmarterCommand):
 
         name = options.get("name")
         if not name:
-            self.stdout.write(self.style.ERROR("You must provide a name for the Secret"))
-            return
+            raise CommandError("You must provide a name for the Secret")
         username = options.get("username")
         if not username:
-            self.stdout.write(self.style.ERROR("No username provided. You must provide --username."))
-            return
+            raise CommandError("No username provided. You must provide --username.")
         value = options.get("value")
         if not value:
             value = getpass.getpass(f"Provide the value for Secret {name} owned by user {username}: ")
@@ -103,8 +104,7 @@ class Command(SmarterCommand):
 
         user_profile = UserProfile.get_cached_object(user=user)
         if not user_profile:
-            self.handle_completed_failure(msg=f"User profile for '{username}' does not exist.")
-            return
+            raise CommandError(f"User profile for '{username}' does not exist.")
 
         try:
             secret = Secret.objects.get(name=name, user_profile=user_profile)
