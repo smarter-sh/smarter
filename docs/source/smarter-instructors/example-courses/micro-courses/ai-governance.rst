@@ -30,7 +30,7 @@ and apply without writing any code:
   name, the version and the time as evidence.
 - **Access that follows ownership.** Every resource belongs to an
   :doc:`account and a user </smarter-platform/system-administration/accounts-and-access/account-management>`, and every query is
-  `filtered by owner <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__.
+  `filtered by owner <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__.
   Provider keys and passwords are encrypted :doc:`Secrets </smarter-resources/smarter-secret>`,
   never shown to users or models.
 - **Data with an end date.** An application's own :doc:`Database

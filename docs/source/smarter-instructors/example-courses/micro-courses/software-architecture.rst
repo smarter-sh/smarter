@@ -48,7 +48,7 @@ Beyond the twelve factors, students find:
   code.
 - **Explicit data models.** Django models for what is stored, Pydantic models for what crosses a
   boundary, and an `ownership base class
-  <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+  <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
   that makes every resource belong to an account.
 - **Infrastructure as code.** Terraform and Terragrunt in
   `smarter-infrastructure <https://github.com/smarter-sh/smarter-infrastructure>`__, a Helm chart

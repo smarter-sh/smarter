@@ -346,7 +346,7 @@ class TestPromptPath(DiagramTestBase):
 
     def test_a_budget_forbids_a_model_call(self):
         """A text isn't tried on a model when a budget forbids the user more charges."""
-        target = "smarter.apps.core.account.models.budget.get_resource_lock_message"
+        target = "smarter.apps.core.account.models.budget.enforcement.get_resource_lock_message"
         self.use(self.new_guardrail("test_diagram_free"))
         with patch(target, return_value="Your allowance is spent."):
             self.post(self.llmclient, {"stage": "input", "text": "hello"})

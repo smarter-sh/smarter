@@ -21,7 +21,7 @@ It shows the patterns that small projects never reach, each in code that student
   `Settings class <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/common/conf/settings>`__
   that validates every environment variable (:doc:`ADR 031 </adr/031-pydantic-over-json>`).
 - **Ownership and multi-tenancy:** an
-  `abstract base model <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+  `abstract base model <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
   that makes every resource belong to an account and a user, with permission-aware querysets.
 - **Domain logic apart from Django.** The `cart
   <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/frontoffice/catalog/cart>`__

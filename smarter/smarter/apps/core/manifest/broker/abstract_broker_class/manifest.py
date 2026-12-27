@@ -137,7 +137,7 @@ class BrokerManifest(BrokerIdentity[ModelT, MetaModelT]):
 
         A manifest that omits it means the default, regardless of the resource's current sharing. The default is
         private, except for the Smarter account's own resources. See
-        :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.default_sharing`.
+        :meth:`~smarter.apps.core.account.models.metadata_with_ownership.sharing.OwnedResourceSharing.default_sharing`.
 
         :returns: ``{"sharing": <value>}``, or an empty dict for a kind that cannot be shared, e.g. an Account.
         """

@@ -123,7 +123,7 @@ Classic Web Security
        `apps/core/drf/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`__
    * - Object-level authorization
      - Every resource belongs to an account and a user, and querysets are filtered by owner.
-     - `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+     - `account/models/metadata_with_ownership/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
    * - Probing and scanning
      - Middleware that blocks requests for sensitive files and common attack paths, and throttles
        unauthenticated clients that generate many 404s.

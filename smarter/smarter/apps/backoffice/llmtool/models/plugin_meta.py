@@ -368,8 +368,12 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         """
         Return the PluginMeta that the base class's ``get_cached_object()`` finds, for :meth:`get_cached_object`.
 
-        :param args: Passed on to :meth:`MetaDataWithOwnershipModel.get_cached_object`.
-        :param kwargs: Passed on to :meth:`MetaDataWithOwnershipModel.get_cached_object`.
+        :param args: Passed on to
+            :meth:`get_cached_object
+            <smarter.apps.core.account.models.metadata_with_ownership.lookups.OwnedResourceLookups.get_cached_object>`.
+        :param kwargs: Passed on to
+            :meth:`get_cached_object
+            <smarter.apps.core.account.models.metadata_with_ownership.lookups.OwnedResourceLookups.get_cached_object>`.
         :returns: The PluginMeta, or None if the base class returns anything else.
         """
         retval = super().get_cached_object(*args, **kwargs)
@@ -419,8 +423,12 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         :type invalidate: bool
         :param user_profile: The user profile whose plugins should be retrieved.
         :type user_profile: UserProfile
-        :param taggit: Passed on to :meth:`MetaDataWithOwnershipModel.get_cached_objects`.
-        :param kwargs: Passed on to :meth:`MetaDataWithOwnershipModel.get_cached_objects`.
+        :param taggit: Passed on to
+            :meth:`get_cached_objects
+            <smarter.apps.core.account.models.metadata_with_ownership.lookups.OwnedResourceLookups.get_cached_objects>`.
+        :param kwargs: Passed on to
+            :meth:`get_cached_objects
+            <smarter.apps.core.account.models.metadata_with_ownership.lookups.OwnedResourceLookups.get_cached_objects>`.
         :return: A QuerySet of PluginMeta instances for the user profile.
         :rtype: QuerySet[PluginMeta]
         """

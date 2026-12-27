@@ -84,7 +84,7 @@ Django
        reading from owning. `Commit 0bbf92444 <https://github.com/smarter-sh/smarter/commit/0bbf924441a890ba7e10d5ffcde9e88652c26ed2>`__ closes account enumeration. `Commit ac8ade29b <https://github.com/smarter-sh/smarter/commit/ac8ade29bf387a2de07337945d4d0f2d0de97f79>`__ finds one-day reset
        links that lived for three, and tests that asserted the wrong arithmetic. `Commit 48e3491a2 <https://github.com/smarter-sh/smarter/commit/48e3491a2f32c4d8a75cef584f168fe8ea8cc2bb>`__ proves who an
        embedded chat's user is. :doc:`ADR 036 </adr/036-account-hierarchy>`.
-     - `apps/core/account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__, `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__, `apps/core/drf/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/models.py>`__,
+     - `apps/core/account/models/metadata_with_ownership/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__, `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__, `apps/core/drf/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/drf/models.py>`__,
        `apps/core/platform/api/token_authentication.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/platform/api/token_authentication.py>`__, `apps/core/account/auth/sign_in.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/auth/sign_in.py>`__,
        `apps/frontoffice/llmclient/end_users/tokens.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/frontoffice/llmclient/end_users/tokens.py>`__
 
@@ -156,8 +156,8 @@ The LLM
        Budgets lock a resource at its limit. :doc:`/smarter-resources/smarter-budget`.
      - `apps/backoffice/llmtool/end_user.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/end_user.py>`__, `apps/backoffice/llmtool/approvals/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/approvals>`__, `apps/backoffice/llmtool/actions/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/llmtool/actions>`__,
        `apps/backoffice/llmtool/agents/chain.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/llmtool/agents/chain.py>`__, `apps/backoffice/visitor/memories/toolkit.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/visitor/memories/toolkit.py>`__, `apps/backoffice/harness/base/tool_calls.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/harness/base/tool_calls.py>`__,
-       `apps/core/account/models/budget.py
-       <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/budget.py>`__,
+       `apps/core/account/models/budget/
+       <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/budget>`__,
        `apps/backoffice/storage/data/app-databases.sql
        <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/storage/data/app-databases.sql>`__
 

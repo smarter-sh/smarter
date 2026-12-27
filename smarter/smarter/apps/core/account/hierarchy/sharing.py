@@ -42,8 +42,8 @@ department of the same company applies a plugin that names it:
     connection = resolve_by_name(SqlConnection.objects, "stackademy_hr", user_profile)
 
 This module decides access by account only. A resource can also be private to its owner:
-:meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.restrict_readable` hides it, and
-:func:`resolve_by_name` applies that rule as well.
+:meth:`~smarter.apps.core.account.models.metadata_with_ownership.sharing.OwnedResourceSharing.restrict_readable`
+hides it, and :func:`resolve_by_name` applies that rule as well.
 """
 
 from typing import TYPE_CHECKING, Optional, TypeVar

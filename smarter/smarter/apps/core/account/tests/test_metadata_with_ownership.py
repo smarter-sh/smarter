@@ -127,7 +127,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
 
     def test_fetch_logs_the_model_class_name(self):
         """The uncached lookups log the model's class name, not its metaclass's."""
-        with patch("smarter.apps.core.account.models.metadata_with_ownership.logger") as logger:
+        with patch("smarter.apps.core.account.models.metadata_with_ownership.lookups.logger") as logger:
             Secret._fetch_by_name_and_user_profile(
                 name=self.name, user_profile_id=self.non_admin_user_profile.pk, taggit=False, class_name="Secret"
             )
@@ -194,7 +194,7 @@ class TestMetaDataWithOwnership(TestAccountMixin):
     def test_authorize_a_resource_that_is_not_billable(self):
         with (
             patch.object(Secret, "is_billable_resource", new_callable=PropertyMock, return_value=False),
-            patch("smarter.apps.core.account.models.metadata_with_ownership.charge_authorization") as charge,
+            patch("smarter.apps.core.account.models.metadata_with_ownership.model.charge_authorization") as charge,
         ):
             self.mine.authorize()
         charge.assert_not_called()

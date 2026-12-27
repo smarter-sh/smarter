@@ -19,7 +19,7 @@ the labs change. Every app in ``apps/`` has the same layout.
      - What is stored: fields, choices, relationships, and an ownership base class that makes
        every guardrail belong to an account and a user.
      - `guardrail/models/guardrail.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/guardrail/models/guardrail.py>`__,
-       `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+       `account/models/metadata_with_ownership/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
    * - Migrations
      - The schema history. Smarter prefers one regenerated ``0001_initial.py`` per app, and adds
        a new migration instead for released apps that hold production data.

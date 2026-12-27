@@ -79,7 +79,7 @@ Money and Access
    * - Ownership
      - Every resource belongs to an account and a user, and every query is filtered by them, so
        one department cannot see another's applications.
-     - `account/models/metadata_with_ownership.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/account/models/metadata_with_ownership.py>`__
+     - `account/models/metadata_with_ownership/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/core/account/models/metadata_with_ownership>`__
    * - Secrets
      - Provider keys, database passwords and tokens are encrypted at rest, and referred to by
        name, so a manifest, a prompt or a model never contains them.

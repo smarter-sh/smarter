@@ -58,7 +58,7 @@ class TestUserProfileMultipleAccounts(TestAccountMixin):
         other_user, other_account, other_profile = admin_user_factory()
         second_profile = UserProfile.objects.create(user=self.non_admin_user, account=other_account, is_test=True)
         try:
-            with self.assertNoLogs("smarter.apps.core.account.models.user_profile", level="WARNING"):
+            with self.assertNoLogs("smarter.apps.core.account.models.user_profile.lookups", level="WARNING"):
                 profile = UserProfile.get_cached_object(user=self.non_admin_user, invalidate=True)
             self.assertEqual(profile, second_profile)
         finally:

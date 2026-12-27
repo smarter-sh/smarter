@@ -42,7 +42,7 @@ from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
 
-BUDGET_MODULE = "smarter.apps.core.account.models.budget"
+RESOURCES_MODULE = "smarter.apps.core.account.models.budget.resources"
 """The module of :func:`resolve_resource`, whose lookup of the model the tests replace."""
 
 
@@ -337,7 +337,7 @@ class TestBudget(TestAccountMixin):
 
     def test_resolve_resource_of_a_model_that_is_not_timestamped(self):
         """Test that a prefix whose model isn't a TimestampedModel resolves to nothing."""
-        with patch(f"{BUDGET_MODULE}.models_by_record_locator_prefix", return_value={"account": User}):
+        with patch(f"{RESOURCES_MODULE}.models_by_record_locator_prefix", return_value={"account": User}):
             self.assertIsNone(resolve_resource(self.account.record_locator))
 
     def test_resolve_resource_and_visibility(self):

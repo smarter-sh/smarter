@@ -43,8 +43,8 @@ def get_visible_or_404(model_class: Type[OwnedModel], user: object, **lookup: An
     Return the resource that matches a lookup, or raise a 404 if there is none or it is hidden from the user.
 
     Another user's private resource is hidden, and the response is the same as for a resource that doesn't exist. See
-    :meth:`~smarter.apps.core.account.models.MetaDataWithOwnershipModel.restrict_readable`. The view must check any
-    other permission itself, e.g. that the user administers the resource's account.
+    :meth:`~smarter.apps.core.account.models.metadata_with_ownership.sharing.OwnedResourceSharing.restrict_readable`.
+    The view must check any other permission itself, e.g. that the user administers the resource's account.
 
     :param model_class: The resource's model.
     :param user: The user who sent the request. Anything other than a ``User``, such as an anonymous user, sees nothing.

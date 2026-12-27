@@ -376,7 +376,7 @@ and only inside functions.
   instance method, because `self` would be part of the key. Classmethods and
   `async` functions are fine. A function defined inside a method that subclasses
   inherit keeps a `class_name: str = cls.__name__` parameter (see
-  `get_cached_object()` in `metadata_with_ownership.py`): its qualified name
+  `get_cached_object()` in `metadata_with_ownership/lookups.py`): its qualified name
   names the class that defines it, so it is the same for every subclass.
 - **Never pass a secret as an argument.** Arguments become the cache key and are
   logged on hits and misses when verbose cache logging is on. The normal pattern is an
