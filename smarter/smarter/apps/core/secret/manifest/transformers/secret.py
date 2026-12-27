@@ -52,7 +52,6 @@ from smarter.apps.core.secret.manifest.models.secret.spec import (
 from smarter.apps.core.secret.manifest.models.secret.status import SAMSecretStatus
 from smarter.apps.core.secret.models import Secret
 from smarter.apps.core.secret.signals import (
-    secret_deleted,
     secret_initializing,
     secret_ready,
     secret_saved,
@@ -926,21 +925,16 @@ class SecretTransformer(SmarterHelperMixin):
 
         The broker's ``delete`` command, which checks this, deletes the Secret itself, and doesn't call the method.
 
-        **Side effects:** sends ``secret_deleted``.
-
         :returns: True if the transformer was :attr:`ready`, or False otherwise.
         """
 
         if not self.ready:
             return False
 
-        secret_id = self.id
-        secret_name = self.name
         if isinstance(self.secret, Secret):
             self.secret.delete()
         self._secret = None
         self._secret_serializer = None
-        secret_deleted.send(sender=self.__class__, secret_id=secret_id, secret_name=secret_name)
         return True
 
     def to_json(self, version: str = "v1") -> Optional[SmarterDictType]:

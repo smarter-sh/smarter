@@ -59,9 +59,6 @@ Every kind of plugin has a ``spec.selector``, whose ``directive`` decides which 
 - ``always`` offers it with every message. Choose this for a plugin that the LLMClient exists to use, and for one whose
   subject people may describe in words that you can't foresee.
 
-The schema accepts a third directive, ``llm``, which Smarter doesn't act on yet: a plugin that has it is never offered. Use one
-of the two above.
-
 Choosing Another Kind
 ---------------------
 

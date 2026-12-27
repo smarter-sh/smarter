@@ -166,11 +166,6 @@ class SAMSecretBroker(AbstractBroker[Secret, Secret]):
             self.ready_state,
         )
 
-    def init_secret(self):
-        """Forget the manifest and the transformer, so that the next access builds them again."""
-        self._manifest = None
-        self._secret_transformer = None
-
     @property
     def secret_transformer(self) -> Optional[SecretTransformer]:
         """

@@ -26027,7 +26027,7 @@
         "description": "Smarter API Plugin Manifest - Spec - Selector class.",
         "properties": {
           "directive": {
-            "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always', 'llm']",
+            "description": "Plugin.spec.selector.directive[str]: Required. the kind of selector directive to use for the Plugin. Must be one of: ['search_terms', 'always']",
             "title": "Directive",
             "type": "string"
           },
@@ -27348,7 +27348,7 @@
             "title": "Description"
           },
           "name": {
-            "description": "Secret.metadata.name[str]. Required. The name of the secret. camelCase, no spaces, no special characters.",
+            "description": "Secret.metadata.name[str]. Required. The name of the secret. snake_case, no spaces, no special characters.",
             "title": "Name",
             "type": "string"
           },
@@ -27504,7 +27504,7 @@
             "type": "string"
           },
           "username": {
-            "description": "Secret.status.account_number: The Smarter user who created this Secret. Read only.",
+            "description": "Secret.status.username: The Smarter user who created this Secret. Read only.",
             "title": "Username",
             "type": "string"
           }
