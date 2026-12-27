@@ -1,12 +1,17 @@
 """
-URL configuration for the Secret app's endpoints in the web console's api.
+The URLs of the web console's API for Secrets.
 
-These are mounted at ``/api/web/secret/``, and the Secret list page's React app calls
-them. See :mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.core.secret.views.listview.api`.
+The console's Secret list gets its rows from these URLs, and calls them when the user clones, renames or deletes a
+Secret from a row's menu. They are mounted at ``/api/web/secret/``, unless the setting ``app_secret_enable`` is false:
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+- ``listview/``, optionally followed by ``owned/``, ``shared/`` or ``all/``: a page of the Secret list.
+- ``clone/<secret_id>/<new_name>/``, ``rename/<secret_id>/<new_name>/`` and ``delete/<secret_id>/``: the actions of a
+  row, which are ``POST`` requests.
+
+None of them returns or accepts the value of a Secret.
+
+The views are in :mod:`smarter.apps.core.secret.views.listview.api`. The console calls them with the browser's Django
+session and CSRF token. See :mod:`smarter.apps.backoffice.api.web`, and
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -27,15 +32,21 @@ app_name = namespace
 
 class SecretApiWebReverseNames:
     """
-    Reverse view names for the Secret app's endpoints in the web console's api.
+    The names of the URL patterns of the web console's API for Secrets.
 
-    Example
-    -------
+    Code that needs the URL of an endpoint, such as a test, passes one of the names to
+    :func:`~smarter.lib.django.shortcuts.reverse`, together with ``namespace``, instead of writing the path itself.
+    The path can then change without breaking that code.
+
+    ``listview_all`` is the URL without an ownership filter, and ``listview`` the one that accepts it. ``clone``,
+    ``delete`` and ``rename`` are the actions of a row.
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
 
         url = reverse(SecretApiWebReverseNames.namespace, SecretApiWebReverseNames.listview_all)
+        # "/api/web/secret/listview/"
     """
 
     namespace = f"{path_namespace}:{namespace}"

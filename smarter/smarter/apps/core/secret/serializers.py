@@ -1,4 +1,16 @@
-"""Account serializers for Smarter API."""
+"""
+Serializers: what a user may see of a stored credential, as JSON.
+
+A person who looks through a list of credentials needs their names, owners and expiration dates. The credentials
+themselves must not leave the platform, so neither serializer has a field for the value.
+
+- :class:`SecretSerializer` is a Secret's complete metadata. The Secret list of the web console displays it, and so
+  does the CLI's ``get`` command.
+- :class:`SecretMiniSerializer` is a short form, for a resource that refers to a Secret, such as a Provider.
+
+The REST API at ``/api/v1/secrets/`` uses the models in :mod:`smarter.apps.core.secret.contract.models` instead, which
+are part of the API contract.
+"""
 
 from smarter.apps.core.account.serializers import (
     MetaDataWithOwnershipModelSerializer,
@@ -11,31 +23,29 @@ from .models import Secret
 
 class SecretSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Serializer for the `Secret` model in the Smarter API.
+    A Secret's metadata, as the web console's list and the CLI's ``get`` command show it.
 
-    This serializer exposes all fields of the `Secret` model, including related user profile information.
-    Use it for endpoints that require secure credential or secret management.
+    It never contains the value of the Secret, encrypted or not. ``Meta.fields`` lists the fields explicitly, so that
+    a new field of the model is not exposed by accident.
 
-    :param id: Integer. Unique identifier for the secret.
-    :param name: String. Name of the secret.
-    :param description: String. Description of the secret.
-    :param last_accessed: DateTime. Timestamp of last access.
-    :param expires_at: DateTime. Expiration timestamp.
-    :param user_profile: Instance of :class:`UserProfileSerializer`. Associated user profile.
+    **Fields**
 
-    .. note::
+    - ``user_profile``: the owner.
+    - ``ready``: whether the Secret has a value.
+    - ``expires_at``: the time at which the credential expires, or null.
+    - ``last_accessed``: the time at which the value was last read, or null.
+    - ``manifest_url``: the page of the web console that shows the manifest.
 
-            All fields are read-only in this serializer.
+    ``MetaDataWithOwnershipModelSerializer`` adds ``can_delete``, which requires the request in the serializer's
+    context, and ``detail_url``.
 
-    **Example usage**::
+    **Example**
 
-        from smarter.apps.core.account.serializers import SecretSerializer
-        serializer = SecretSerializer(secret_instance)
-        data = serializer.data
+    .. code-block:: python
 
-    .. seealso::
+        from smarter.apps.core.secret.serializers import SecretSerializer
 
-            For user profile details, see :class:`UserProfileSerializer`.
+        data = SecretSerializer(secret, context={"request": request}).data
     """
 
     user_profile = UserProfileSerializer()
@@ -70,23 +80,11 @@ class SecretSerializer(MetaDataWithOwnershipModelSerializer):
 
 class SecretMiniSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Minimal serializer for the `Secret` model, exposing only essential fields.
+    A short form of a Secret, for the data of a resource that refers to one.
 
-    This serializer is intended for use in contexts where only basic secret information is needed,
-    such as listing secrets without sensitive details.
-
-    :param id: Integer. Unique identifier for the secret.
-    :param name: String. Name of the secret.
-
-    .. note::
-
-            All fields are read-only in this serializer.
-
-    **Example usage**::
-
-        from smarter.apps.core.account.serializers import SecretMiniSerializer
-        serializer = SecretMiniSerializer(secret_instance)
-        data = serializer.data
+    The Provider serializer uses it for ``api_key``, so that the web console can show the name of the Secret and link
+    to it. It contains the Secret's ``id``, ``name``, ``manifest_url`` and ``ready``, with the ``can_delete`` and
+    ``detail_url`` that the base class adds. Every field is read-only, and the value is never included.
     """
 
     # pylint: disable=missing-class-docstring

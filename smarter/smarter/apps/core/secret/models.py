@@ -1,4 +1,25 @@
-"""Secret models."""
+"""
+The Secret model: the credentials that a customer's resources need, stored encrypted.
+
+Many Smarter resources authenticate with another system: a SqlConnection has a password, and a Provider has an API
+key. A manifest that contained the credential could not be kept in version control or shared. The credential is
+therefore a resource of its own, a :class:`Secret`, and every other manifest refers to it by name.
+
+**What it provides**
+
+- **The model**: :class:`Secret` encrypts a value with :meth:`Secret.encrypt`, and decrypts it with
+  :meth:`Secret.get_secret`.
+- **Permissions**: :class:`SecretQuerySet` and :class:`SecretManager` determine which Secrets a user may read, and
+  which a user's resources may use.
+
+**Security**
+
+- The database contains only the ciphertext. The encryption is Fernet, which is symmetric, with the key
+  ``smarter_settings.platform_fernet_encryption_key``. Without the key, no Secret can be read.
+- Nobody may read a Secret merely because it is shared with them, which differs from every other kind of resource.
+  :class:`SecretQuerySet` explains the rule.
+- Every call of :meth:`Secret.get_secret` sends the ``secret_accessed`` signal, which is logged.
+"""
 
 from typing import Optional, Union
 
@@ -31,7 +52,12 @@ from .signals import (
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module's logger is enabled, by the waffle switch for account logging.
+
+    :param level: The level of the message (unused).
+    :returns: True if the switch is active.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.ACCOUNT_LOGGING)
 
 
@@ -40,97 +66,134 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class SecretQuerySet(SmarterQuerySetWithPermissions["Secret"]):
     """
-    The permission-aware queryset of :class:`Secret`.
+    The queryset of :class:`Secret`, which restricts who may read a Secret to those who may manage it.
 
-    Other resources that the platform account owns, such as its Providers and example Plugins,
-    are shared built-ins that every account may read. A Secret holds a credential, so its read
-    permission is its ownership permission instead: a superuser reads every Secret, a staff user
-    the Secrets of their own account, and any other user only their own. No account but the
-    platform's reads the platform's Secrets, e.g. the provider api keys that
-    ``manage.py initialize_providers`` stores. Whatever a caller does with a Secret that it reads,
-    whether it clones it, describes it, or attaches it to a resource that sends it to a url of its
-    owner's choosing, it can't reach another account's credential.
+    The resources that the platform's own account shares, such as its Providers and example Plugins, are readable by
+    every account. A Secret holds a credential, so its read permission is its ownership permission instead: a
+    superuser reads every Secret, an account's administrators read their own and the account's shared ones, and any
+    other user only their own. No account but the platform's reads the platform's Secrets, e.g. the provider API keys
+    that ``manage.py initialize_providers`` uses.
 
-    Platform code that needs a platform Secret looks it up by its owner, e.g.
-    ``Secret.get_cached_object(name=..., user_profile=smarter_cached_objects.smarter_admin_user_profile)``,
-    rather than through a user's permissions.
+    The rule holds whatever the caller does with the Secret. Cloning it, describing it, or attaching it to a resource
+    that sends it to a URL of its owner's choosing cannot expose another account's credential.
+
+    **Which method to use**
+
+    - :meth:`with_read_permission_for`, for a Secret whose value the user could obtain through the operation.
+    - :meth:`with_use_permission_for`, for a Secret that Smarter sends to an endpoint that Smarter itself determines.
+    - Platform code that needs a Secret of the platform looks it up by its owner, rather than by a user's permissions,
+      e.g. ``Secret.get_cached_object(name=..., user_profile=smarter_cached_objects.smarter_admin_user_profile)``.
     """
 
     def with_read_permission_for(self, user: Union[User, AnonymousUser, None]) -> "SecretQuerySet":
         """
-        Returns the Secrets that ``user`` may read: the same Secrets that they may manage.
+        Return the Secrets that a user may read, which are the ones that the user may manage.
 
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check. Any other value, e.g. an ``AnonymousUser``, gets no Secrets.
-        :returns: :class:`SecretQuerySet`
-            The Secrets that the user owns, or, for a staff user, that their account owns, or,
-            for a superuser, every Secret.
+        ``with_ownership_permission_for()`` of the base class selects them.
 
-        .. seealso::
-
-            :meth:`~smarter.apps.core.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_ownership_permission_for`
+        :param user: The user. Any other value, e.g. an ``AnonymousUser``, may read none.
+        :returns: The Secrets that the user owns. For an account's administrator, also the shared Secrets of the
+            account, and for a superuser, every Secret.
         """
         return self.with_ownership_permission_for(user)  # type: ignore[return-value]
 
     def with_use_permission_for(self, user: User) -> "SecretQuerySet":
         """
-        Returns the Secrets that a resource of ``user`` may use without revealing their value.
+        Return the Secrets that a user's resources may use without revealing their values to the user.
 
-        These are the Secrets of the user's accounts and of the platform account, which is the
-        read permission that the platform's other shared resources have. Use it only where Smarter
-        itself fixes the endpoint that receives the credential, e.g. the web search and image
-        search api keys of WebsearchPlugins and ImageSearchPlugins, which every account's copy of
-        the example plugins shares, and never to return a Secret's value to the user, to copy a
-        Secret, or to attach it to a resource whose url its owner chooses.
+        These are the Secrets that the read permission of other kinds of resources would include: the user's own, and
+        the shared ones of the user's account and of the platform's account.
 
-        :param user: :class:`django.contrib.auth.models.User`
-            The user to check.
-        :returns: :class:`SecretQuerySet`
-            The Secrets that a resource of the user may use.
+        Use it only where Smarter itself determines the endpoint that receives the credential, e.g. for the search API
+        keys of WebsearchPlugins and ImageSearchPlugins, which every account's copy of the example plugins shares.
+        Never use it to return a value to the user, to copy a Secret, or to attach one to a resource whose URL its
+        owner chooses.
+
+        :param user: The user who owns the resource.
+        :returns: The Secrets that the resource may use.
         """
         return super().with_read_permission_for(user)  # type: ignore[return-value]
 
 
 class SecretManager(MetaDataWithOwnershipModelManager["Secret"]):
-    """The manager of :class:`Secret`, which returns a :class:`SecretQuerySet`."""
+    """
+    The manager of :class:`Secret`, available as ``Secret.objects``.
+
+    Every query that starts from it is a :class:`SecretQuerySet`, so the restricted read permission of Secrets applies
+    to all code that uses the generic ``with_read_permission_for()``, such as the base class of the web console's
+    lists. The manager adds :meth:`with_use_permission_for`, which the managers of other resources do not have.
+    """
 
     def get_queryset(self) -> SecretQuerySet:
-        """Returns a :class:`SecretQuerySet` for the model."""
+        """
+        Return an unfiltered :class:`SecretQuerySet`.
+
+        :returns: All Secrets.
+        """
         return SecretQuerySet(self.model, using=self._db)
 
     def with_use_permission_for(self, user: User) -> SecretQuerySet:
-        """Returns the Secrets that a resource of ``user`` may use.
+        """
+        Return the Secrets that a user's resources may use without revealing their values to the user.
 
-        See :meth:`SecretQuerySet.with_use_permission_for`.
+        :param user: The user who owns the resource.
+        :returns: The Secrets. See :meth:`SecretQuerySet.with_use_permission_for`, which also states when not to use
+            it.
         """
         return self.get_queryset().with_use_permission_for(user)
 
 
 class Secret(MetaDataWithOwnershipModel):
     """
-    Secret model for securely storing and managing sensitive account-level information.
+    A password, an API key or another credential that Smarter keeps for a user, encrypted.
 
-    Usage::
+    An AI application has to sign in to other systems on its owner's behalf, and somebody has to store those
+    credentials safely. In practice, a Secret might be:
 
-        # Encrypt a secret value before saving it
-        secret_value = Secret.encrypt("my-sensitive-api-key")
+    - the API key of an organization's account with OpenAI or another LLM provider;
+    - the password of a company's sales database, which a plugin queries;
+    - the access token of a CRM system, whose API an LLMClient calls;
+    - a token that a user granted by signing in to another service with OAuth.
 
-        # Create a new secret
+    **Why it is a resource of its own**
+
+    A manifest contains the name of a Secret, never its value. People can therefore show each other their manifests,
+    and commit them to a Git repository, without revealing a password. It also means that a credential is stored once:
+    when the database's password changes, its owner updates one Secret, and every Connection that refers to it uses
+    the new one.
+
+    Smarter's own API keys are something else. A Secret lets Smarter sign in to another system. A
+    :class:`~smarter.apps.core.drf.models.SmarterAuthToken` lets another program sign in to Smarter.
+
+    A Secret is created by ``smarter apply``, by the web console, by App Builder, by the OAuth helpers in
+    :mod:`smarter.apps.core.secret.oauth`, or by ``manage.py initialize_bootstrap_secrets``. Smarter finds the Secret
+    that a manifest names with the functions in :mod:`smarter.apps.core.secret.utils`.
+
+    The model has no field for the plain text. The caller encrypts the value with :meth:`encrypt`, and assigns the
+    result to ``encrypted_value``. :meth:`get_secret` is the only method that returns the plain text.
+
+    **Fields**
+
+    - ``encrypted_value``: the ciphertext. It is as sensitive as the value itself to anyone who has the encryption
+      key, so it is never logged.
+    - ``expires_at``: the time at which the credential expires, or None if it does not. Smarter does not delete an
+      expired Secret, and :meth:`get_secret` still returns its value. A caller that cares must call
+      :meth:`is_expired`.
+    - ``last_accessed``: the time at which the value was last read.
+    - ``user_profile``: the owner. The name of a Secret is unique per owner.
+
+    **Example**
+
+    .. code-block:: python
+
         secret = Secret(
-            name="API Key",
-            user_profile=user_profile_instance,
-            encrypted_value=secret_value
+            name="crm_api_key",
+            user_profile=user_profile,
+            encrypted_value=Secret.encrypt("my-sensitive-api-key"),
         )
         secret.save()
 
-        # Retrieve and decrypt a secret
-        retrieved_secret = Secret.objects.get(id=secret.id)
-        decrypted_value = retrieved_secret.get_secret()
-
-    .. note::
-
-        The `value` field is transient and only used during runtime. It is not stored in the database
-        to ensure sensitive data is only saved in encrypted form.
+        Secret.objects.get(pk=secret.pk).get_secret()  # "my-sensitive-api-key"
     """
 
     # pylint: disable=missing-class-docstring
@@ -162,19 +225,9 @@ class Secret(MetaDataWithOwnershipModel):
     @property
     def manifest_url(self) -> Optional[str]:
         """
-        Returns the URL to the plugin's manifest.
+        Return the URL of the page that shows the Secret's manifest in the web console.
 
-        This property constructs the URL to the plugin's manifest based on its kind and RFC 1034-compliant name.
-        The URL follows the pattern: ``/plugins/{kind}/{name}/manifest/``, where ``{kind}`` is the RFC 1034-compliant kind
-        of the plugin, and ``{name}`` is the RFC 1034-compliant name of the plugin.
-
-        **Example:**
-
-        .. code-block:: python
-
-            self.rfc1034_compliant_kind  # 'static'
-            self.rfc1034_compliant_name  # 'example-plugin
-            self.manifest_url  # '/plugins/static/example-plugin/manifest/'
+        :returns: The path of the page, e.g. ``/secret/secrets/<hashed_id>/``.
         """
         # pylint: disable=C0415
         from .urls import SecretReverseNames
@@ -186,37 +239,24 @@ class Secret(MetaDataWithOwnershipModel):
 
     @property
     def ready(self) -> bool:
-        """Whether the Secret is ready: the parent's check passes, and it has an encrypted value."""
+        """
+        Whether the Secret can be used: it has an owner, and an encrypted value.
+
+        The value is not decrypted, so a Secret that was encrypted with another key is also ready.
+
+        :returns: True if the Secret is ready.
+        """
         return super().ready and self.encrypted_value is not None
 
     def save(self, *args, **kwargs):
         """
-        Encrypt and persist the secret value for this instance.
+        Save the Secret, whose value must already be encrypted.
 
-        This method encrypts the transient `value` field and stores the result in `encrypted_value`.
-        It validates that both `name` and `encrypted_value` are present and that the value is a string.
+        The method sends ``secret_created`` for a new Secret, and ``secret_edited`` for an existing one.
 
-        :param args: Positional arguments passed to the parent save method.
-        :param kwargs: Keyword arguments passed to the parent save method.
-
-        :raises: :class:`SmarterValueError` if `name` or `encrypted_value` is missing.
-
-        .. important::
-
-            Only the encrypted value is stored in the database; the plaintext value is never persisted.
-
-        .. note::
-
-            Emits a signal on creation or edit for audit and notification purposes.
-
-        **Example usage**::
-
-            secret = Secret(
-                name="apiKey",
-                user_profile=user_profile,
-                encrypted_value=Secret.encrypt("my-api-key")
-            )
-            secret.save()
+        :param args: Positional arguments of Django's ``save()``.
+        :param kwargs: Keyword arguments of Django's ``save()``.
+        :raises SmarterValueError: If ``name`` or ``encrypted_value`` is empty.
         """
         is_new = self.pk is None
         if not self.name or not self.encrypted_value:
@@ -232,23 +272,16 @@ class Secret(MetaDataWithOwnershipModel):
 
     def get_secret(self, update_last_accessed=True) -> Optional[str]:
         """
-        Decrypt and return the original secret value.
+        Decrypt and return the value.
 
-        Optionally updates the `last_accessed` timestamp and emits an access signal. If decryption fails, raises a :class:`SmarterValueError`.
+        Every call sends the ``secret_accessed`` signal. By default, the call also records the time in
+        ``last_accessed``, with a queryset ``update()`` rather than ``save()``: reading a Secret is not an edit, so it
+        neither sends ``secret_edited`` nor invalidates the cached Secret.
 
-        :param update_last_accessed: Boolean. If True, updates the `last_accessed` timestamp. Defaults to True.
-        :returns: Optional[str]
-            The decrypted secret value, or None if not set.
-
-        :raises: :class:`SmarterValueError` if decryption fails.
-
-        .. note::
-
-            Accessing the secret updates its last accessed time for audit purposes.
-
-        **Example usage**::
-
-            secret_value = secret.get_secret(update_last_accessed=True)
+        :param update_last_accessed: Whether to record the time. Pass False for a read on behalf of the platform, e.g.
+            to compare values.
+        :returns: The plain text, or None if the Secret has no value.
+        :raises SmarterValueError: If the value cannot be decrypted, e.g. because the encryption key has changed.
         """
         try:
             if update_last_accessed:
@@ -267,19 +300,11 @@ class Secret(MetaDataWithOwnershipModel):
 
     def is_expired(self) -> bool:
         """
-        Determine whether the secret has expired based on its `expires_at` timestamp.
+        Return whether the Secret's expiration time has passed.
 
-        :returns: bool
-            True if the current time is past the expiration timestamp; False otherwise.
+        An ``expires_at`` without a time zone is interpreted in Django's current time zone.
 
-        .. note::
-
-            If `expires_at` is not set, the secret is considered non-expiring.
-
-        **Example usage**::
-
-            if secret.is_expired():
-                print("This secret is no longer valid.")
+        :returns: True if the Secret has expired, or False if it has not, or never expires.
         """
         if not self.expires_at:
             return False
@@ -297,33 +322,15 @@ class Secret(MetaDataWithOwnershipModel):
     @classmethod
     def encrypt(cls, value: Optional[str]) -> bytes:
         """
-        Encrypt a string value using Fernet symmetric encryption.
+        Encrypt a value, for the ``encrypted_value`` field.
 
-        :param value: str
-            The plaintext string to encrypt. None, or an empty string, is rejected.
+        The result differs each time, even for the same value, so two ciphertexts cannot be compared. To find out
+        whether a value has changed, compare the plain text.
 
-        :returns: bytes
-            The encrypted value as bytes.
-
-        :raises: :class:`SmarterValueError`
-            If the input value is not a non-empty string.
-
-        .. attention::
-
-            The original plaintext value is not stored or persisted; only the encrypted bytes are returned.
-
-        .. caution::
-
-            Always clear or avoid storing the plaintext value after encryption to prevent accidental exposure.
-
-        **Example usage**::
-
-            encrypted = Secret.encrypt("my-api-key")
-            # Store `encrypted` in the database, never the plaintext
-
-        .. seealso::
-
-            :meth:`get_fernet` -- Returns the Fernet encryption object.
+        :param value: The plain text.
+        :returns: The ciphertext.
+        :raises SmarterValueError: If the value is empty or is not a string.
+        :raises SmarterConfigurationError: If the platform has no encryption key.
         """
         if not value or not isinstance(value, str):
             raise SmarterValueError("Value must be a non-empty string")
@@ -335,28 +342,12 @@ class Secret(MetaDataWithOwnershipModel):
     @classmethod
     def get_fernet(cls) -> Fernet:
         """
-        Return a Fernet encryption object for secure value encryption and decryption.
+        Return the Fernet object that encrypts and decrypts every Secret of the platform.
 
-        :returns: :class:`cryptography.fernet.Fernet`
-            A Fernet instance initialized with the configured encryption key.
+        Its key is ``smarter_settings.platform_fernet_encryption_key``.
 
-        :raises: :class:`SmarterConfigurationError`
-            If the encryption key is missing from settings.
-
-        .. important::
-
-            The encryption key must be set in ``smarter.common.conf.settings.fernet_encryption_key``.
-            Without a valid key, secrets cannot be encrypted or decrypted.
-
-        **Example usage**::
-
-            fernet = Secret.get_fernet()
-            encrypted = fernet.encrypt(b"my-value")
-            decrypted = fernet.decrypt(encrypted)
-
-        .. seealso::
-
-            :meth:`encrypt` -- Uses the Fernet object to encrypt values.
+        :returns: The Fernet object.
+        :raises SmarterConfigurationError: If the platform has no encryption key.
         """
         encryption_key = smarter_settings.platform_fernet_encryption_key.get_secret_value()
         if not encryption_key:
@@ -380,29 +371,26 @@ class Secret(MetaDataWithOwnershipModel):
         **kwargs,
     ) -> "Secret":
         """
-        Retrieve a model instance using caching to optimize performance.
+        Return a Secret from the cache, or from the database if it is not cached.
 
-        Examples of retrieval patterns:
+        Identify the Secret by its primary key, or by its name and its owner:
 
         .. code-block:: python
 
-            # By primary key
-            instance = MyModel.get_cached_object(pk=123)
+            Secret.get_cached_object(pk=123)
+            Secret.get_cached_object(name="openai_api_key", user_profile=user_profile)
+            Secret.get_cached_object(name="openai_api_key", account=account)
 
-            # By name and user profile
-            instance = MyModel.get_cached_object(name="Resource Name", user_profile=user_profile)
-
-            # By name and account
-            instance = MyModel.get_cached_object(name="Resource Name", account=account)
-
-        :param pk: The primary key of the model instance to retrieve.
-        :param name: The name of the model instance to retrieve.
-        :param user: The user associated with the model instance.
-        :param user_profile: The user profile associated with the model instance.
-        :param account: The account associated with the model instance.
-
-        :returns: The model instance if found, otherwise None.
-        :rtype: Secret
+        :param args: Positional arguments of the base class's method.
+        :param invalidate: Whether to discard the cached Secret first.
+        :param pk: The Secret's primary key.
+        :param name: The Secret's name.
+        :param user: The user who owns the Secret.
+        :param user_profile: The user profile that owns the Secret.
+        :param account: The account whose Secret it is.
+        :param kwargs: Keyword arguments of the base class's method.
+        :returns: The Secret.
+        :raises Secret.DoesNotExist: If there is no such Secret. The base class's method returns None instead.
         """
         logger.debug(
             "called with pk: %s, name: %s, user: %s, user_profile: %s, account: %s, invalidate: %s",

@@ -16,7 +16,14 @@ from smarter.lib.typing import SmarterDictType, required
 
 
 class TestSecretTransformerBranches(TestAccountMixin):
-    """Test the SecretTransformer branches that the manifest-file tests don't reach."""
+    """
+    Test how SecretTransformer validates its input, reads a Secret from the database, and reports failures.
+
+    The tests start from manifest dicts, which :meth:`manifest_data` builds, rather than manifest files. They cover what
+    a transformer rejects, e.g. another kind, an unknown apiVersion or a missing user profile, the properties that it
+    reads from the ORM when it has no manifest, and its behavior when it isn't ready. The Secrets are real rows, deleted
+    after each test; only the conversion to the ORM and the Secret lookup are patched, to make them fail.
+    """
 
     @classmethod
     def tearDownClass(cls):
@@ -148,7 +155,7 @@ class TestSecretTransformerBranches(TestAccountMixin):
         self.assertIsNone(transformer.secret)
 
     def test_id_setter(self):
-        """Setting id loads the Secret, clears it on 0, and raises for an unknown pk."""
+        """Setting ``id`` loads the Secret, clears it on 0, and raises for an unknown pk."""
         created = self.create_secret("id")
         transformer = SecretTransformer(user_profile=self.user_profile, secret_id=created.id)
         self.assertTrue(transformer.refresh())

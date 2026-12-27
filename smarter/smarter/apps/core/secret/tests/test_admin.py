@@ -15,7 +15,13 @@ SECRET_VALUE = "test-secret-admin-value"
 
 
 class TestSecretAdmin(TestAccountMixin):
-    """Test the Secret admin form and model admin."""
+    """
+    Test that the Django admin shows and saves a Secret without exposing its value.
+
+    The form masks a saved value, encrypts a new one, and is read-only without an authenticated user; the list includes
+    only the Secrets that the user may see. Each test uses a Secret of the account's admin and calls ``SecretAdmin``
+    directly, with a request built for a given user, rather than through the admin's urls.
+    """
 
     def setUp(self):
         super().setUp()

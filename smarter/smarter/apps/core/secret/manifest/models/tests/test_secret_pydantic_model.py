@@ -1,5 +1,5 @@
 # pylint: disable=wrong-import-position
-"""Test SAMSecret Pydantic Model."""
+"""Test the validation of a Secret's manifest by the SAMSecret model."""
 
 import os
 
@@ -13,13 +13,19 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 
 
 class TestSmarterSecretPydanticModel(TestAccountMixin):
-    """Test SAMSecret Pydantic Model."""
+    """
+    Test that SAMSecret accepts a valid manifest and names the field that makes one invalid.
+
+    Each test reads a manifest file from the ``data`` folder beside this module: a valid one, and three that lack a
+    value, lack a description, or have an expiration date that isn't a date. The tests check that the error names the
+    field.
+    """
 
     def get_data_full_filepath(self, filename: str) -> str:
         return os.path.join(HERE, "data", filename)
 
     def test_manifest_initalization_good(self):
-        """Test the manifest initialization with a good manifest file."""
+        """A valid manifest file is accepted, and serializes to JSON."""
 
         filespec = self.get_data_full_filepath("secret-good.yaml")
         manifest_data = read_manifest_file(filespec)
@@ -33,11 +39,7 @@ class TestSmarterSecretPydanticModel(TestAccountMixin):
         # self.assertTrue(dict_is_contained_in(content, round_trip_dict))
 
     def test_manifest_initalization_bad(self):
-        """
-        Test the manifest initialization with a manifest file.
-
-        this is missing the required spec key, 'value'.
-        """
+        """A manifest without ``spec.config.value`` is rejected."""
 
         filespec = self.get_data_full_filepath("secret-bad.yaml")
         manifest_data = read_manifest_file(filespec)
@@ -51,11 +53,7 @@ class TestSmarterSecretPydanticModel(TestAccountMixin):
         self.assertIn("Field required [type=missing", str(context.exception))
 
     def test_manifest_initalization_bad2(self):
-        """
-        Test the manifest initialization with a manifest file.
-
-        this is missing the required metadata key, 'description'.
-        """
+        """A manifest without ``metadata.description`` is rejected."""
 
         filespec = self.get_data_full_filepath("secret-bad2.yaml")
         # parsing checks nothing. The Pydantic model validates the metadata.
@@ -66,7 +64,7 @@ class TestSmarterSecretPydanticModel(TestAccountMixin):
         self.assertIn("metadata.description", str(context.exception))
 
     def test_manifest_initalization_bad3(self):
-        """Test the manifest initialization with a manifest file that has an invalid expiration_date."""
+        """A manifest whose ``expiration_date`` isn't a date is rejected."""
 
         filespec = self.get_data_full_filepath("secret-bad3.yaml")
         manifest_data = read_manifest_file(filespec)

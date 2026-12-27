@@ -26,7 +26,13 @@ from smarter.tests.resource_views import (
 
 
 class TestSecretViews(ResourceViewsTestMixin, TestAccountMixin):
-    """Test the Secret dashboard views."""
+    """
+    Test the Secret pages of the web console, and the api that lists, clones, renames and deletes Secrets.
+
+    :class:`~smarter.tests.resource_views.ResourceViewsTestMixin` provides the client and the checks that every kind of
+    resource shares; :meth:`create_resource` gives it a Secret to work on. The class adds the rule that the manifest
+    page's api never returns a Secret's value.
+    """
 
     model = Secret
     reverse_names = SecretReverseNames
@@ -68,13 +74,16 @@ class TestSecretViews(ResourceViewsTestMixin, TestAccountMixin):
 
 class TestSecretViewsRefusePlatformSecrets(TestAccountMixin):
     """
-    Test that a user outside the platform account can't clone, or read from the resource api, a platform Secret.
+    Test that a user can't clone or open a Secret that they may not manage, such as one of the platform's.
 
-    The platform account owns the provider api key Secrets. Its other resources are readable by
-    every account, but a Secret holds a credential, so the clone api and the resource api, from which
-    the manifest page loads a Secret, must
-    treat a platform Secret, and any other account's, as missing. A clone would otherwise put
-    the platform's api key into the user's own account, where describe returns its value.
+    The platform's account owns the API keys of the built-in Providers. If a user could clone one, they would have a
+    copy in their own account, and could give it to a resource that sends it to their own server. The clone API, and
+    the resource API from which the manifest page loads a Secret, must therefore answer ``404``, as for a Secret that
+    doesn't exist.
+
+    ``setUpClass`` creates a Secret of the platform, a shared one of the test account's administrator, and a staff
+    user. The tests request both Secrets as a regular user, the staff user and a superuser. The last two may clone the
+    account's Secret, and only the superuser the platform's.
     """
 
     platform_value: str

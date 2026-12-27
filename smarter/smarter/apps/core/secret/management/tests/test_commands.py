@@ -18,7 +18,13 @@ from smarter.apps.core.secret.models import Secret
 
 
 class TestSecretCommands(TestAccountMixin):
-    """Test the secret app's get_secret and update_secret commands."""
+    """
+    Test that ``get_secret`` prints a Secret's value and that ``update_secret`` changes it.
+
+    Both commands identify the Secret by its name and owner. The error cases are missing arguments, an unknown Secret, a
+    missing user profile, and a value that can't be decrypted or saved. Each test runs a command against a real Secret
+    of the account's admin; only the failures and the password prompt are patched.
+    """
 
     def setUp(self):
         super().setUp()
@@ -39,7 +45,7 @@ class TestSecretCommands(TestAccountMixin):
         return self.secret.get_secret(update_last_accessed=False)
 
     def test_commands_belong_to_the_secret_app(self):
-        """Manage.py runs the secret app's commands: no other app shadows them."""
+        """``manage.py`` runs the secret app's commands: no other app shadows them."""
         commands = get_commands()
         for name in ("get_secret", "update_secret"):
             with self.subTest(command=name):

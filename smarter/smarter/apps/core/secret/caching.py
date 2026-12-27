@@ -1,32 +1,23 @@
 # pylint: disable=W0613,W0212
 """
-Cache management utilities for Secret objects.
+Caching: the Secrets of a user profile, without a database query each time.
 
-This module provides functions for efficient type-annotated retrieval and
-caching of Secret querysets. It includes utilities to:
+The module caches three collections per user profile: the Secrets that the user **owns**, the ones that are **shared**
+with the user, and all that are **available** to the user, i.e. both. For each, one function returns the collection,
+and another invalidates it. :func:`invalidate_all_cached_secrets_for_user_profile` invalidates all three.
 
-- Retrieve and cache Secrets owned by a user profile
-- Retrieve and cache Secrets shared with a user profile
-- Retrieve and cache Secrets available to a user profile (owned or shared)
-- Invalidate caches for owned, shared, and available Secrets
-- Invalidate all Secret-related caches for a user profile
+"Shared" has a narrow meaning for a Secret, because only those who may manage a Secret may read it
+(:class:`~smarter.apps.core.secret.models.SecretQuerySet`). The shared Secrets of a user who is not an administrator
+are therefore an empty collection.
 
-Functions:
+**Invalidation**
 
-    - get_cached_secrets_owned_by_user_profile(user_profile)
-    - invalidate_cached_secrets_owned_by_user_profile(user_profile)
-    - get_cached_secrets_shared_with_user_profile(user_profile)
-    - invalidate_cached_secrets_shared_with_user_profile(user_profile)
-    - get_cached_secrets_available_to_user_profile(user_profile)
-    - invalidate_cached_secrets_available_to_user_profile(user_profile)
-    - invalidate_all_cached_secrets_for_user_profile(user_profile)
+The clone, rename and delete actions of the web console's Secret list invalidate the collections of the user who
+performs the action (:mod:`smarter.apps.core.secret.views.listview.api`). Saving a Secret in any other way does not,
+so its collections may be outdated until the cache entries expire. Code that must see the current state queries
+``Secret.objects`` instead.
 
-Dependencies:
-
-    - Django ORM
-    - cache_results.cache_results
-    - smarter.apps.core.account.models.user_profile.UserProfile
-    - smarter.apps.core.secret.models.Secret
+The cached objects contain only the encrypted values.
 """
 
 from cache_results import cache_results
@@ -45,6 +36,13 @@ logger = logging.getSmarterLogger(
 
 @cache_results()
 def _get_cached_secrets_owned_by_user_profile(user_profile_id: int) -> models.QuerySet[Secret]:
+    """
+    Query the Secrets that a user owns, and cache the result by the id of the user profile.
+
+    :param user_profile_id: The id of the user profile.
+    :returns: The Secrets that the profile's user owns, in any account.
+    :raises UserProfile.DoesNotExist: If the user profile does not exist.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Secret.objects.owned_by(user_profile.user)  # type: ignore
     return retval
@@ -52,28 +50,11 @@ def _get_cached_secrets_owned_by_user_profile(user_profile_id: int) -> models.Qu
 
 def get_cached_secrets_owned_by_user_profile(user_profile: UserProfile) -> models.QuerySet[Secret]:
     """
-    Retrieve the Secrets owned by the given UserProfile, using caching to optimize performance.
+    Return the Secrets that a user owns, from the cache if possible.
 
-    This function returns a queryset of Secret objects that are owned by the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose owned Secrets should be retrieved.
-    :type user_profile: UserProfile
-
-    :returns: A Django queryset containing the Secret objects owned by the user.
-    :rtype: QuerySet[Secret]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> secrets = get_cached_secrets_owned_by_user_profile(user_profile)
-        >>> for bot in secrets:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_secrets_owned_by_user_profile` - Invalidate the cache for owned Secrets of a user profile.
+    :param user_profile: The user profile.
+    :returns: The Secrets that the profile's user owns, in any account.
+        :func:`invalidate_cached_secrets_owned_by_user_profile` invalidates them.
     """
 
     return _get_cached_secrets_owned_by_user_profile(user_profile.id)  # type: ignore
@@ -81,17 +62,22 @@ def get_cached_secrets_owned_by_user_profile(user_profile: UserProfile) -> model
 
 def invalidate_cached_secrets_owned_by_user_profile(user_profile: UserProfile) -> None:
     """
-    Drop the cached queryset of Secrets owned by a user profile.
+    Invalidate the cached Secrets that a user owns, so that the next call queries the database.
 
-    The next :func:`get_cached_secrets_owned_by_user_profile` call queries the database again.
-
-    :param user_profile: The user profile whose cached queryset is dropped.
+    :param user_profile: The user profile, as passed to :func:`get_cached_secrets_owned_by_user_profile`.
     """
     _get_cached_secrets_owned_by_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_secrets_shared_with_user_profile(user_profile_id: int) -> models.QuerySet[Secret]:
+    """
+    Query the Secrets that are shared with a user, and cache the result by the id of the user profile.
+
+    :param user_profile_id: The id of the user profile.
+    :returns: The Secrets that the profile's user may read, but does not own.
+    :raises UserProfile.DoesNotExist: If the user profile does not exist.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Secret.objects.shared_with(user_profile.user)  # type: ignore
     return retval
@@ -99,27 +85,12 @@ def _get_cached_secrets_shared_with_user_profile(user_profile_id: int) -> models
 
 def get_cached_secrets_shared_with_user_profile(user_profile: UserProfile) -> models.QuerySet[Secret]:
     """
-    Retrieve the Secrets shared with the given UserProfile, using caching to optimize performance.
+    Return the Secrets that are shared with a user, from the cache if possible.
 
-    This function returns a queryset of Secret objects that are shared with the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose shared Secrets should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the Secret objects shared with the user.
-    :rtype: QuerySet[Secret]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> shared_secrets = get_cached_secrets_shared_with_user_profile(user_profile)
-        >>> for bot in shared_secrets:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_secrets_shared_with_user_profile` - Invalidate the cache for shared Secrets of a user profile.
+    :param user_profile: The user profile.
+    :returns: The Secrets that the profile's user may read, but does not own. The result is empty unless the user is a
+        superuser or administers an account. :func:`invalidate_cached_secrets_shared_with_user_profile` invalidates
+        them.
     """
 
     return _get_cached_secrets_shared_with_user_profile(user_profile.id)  # type: ignore
@@ -127,17 +98,22 @@ def get_cached_secrets_shared_with_user_profile(user_profile: UserProfile) -> mo
 
 def invalidate_cached_secrets_shared_with_user_profile(user_profile: UserProfile) -> None:
     """
-    Drop the cached queryset of Secrets shared with a user profile.
+    Invalidate the cached Secrets that are shared with a user, so that the next call queries the database.
 
-    The next :func:`get_cached_secrets_shared_with_user_profile` call queries the database again.
-
-    :param user_profile: The user profile whose cached queryset is dropped.
+    :param user_profile: The user profile, as passed to :func:`get_cached_secrets_shared_with_user_profile`.
     """
     _get_cached_secrets_shared_with_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_secrets_available_to_user_profile(user_profile_id) -> models.QuerySet[Secret]:
+    """
+    Query the Secrets that a user may read, and cache the result by the id of the user profile.
+
+    :param user_profile_id: The id of the user profile.
+    :returns: The Secrets that the profile's user may read, both owned and shared.
+    :raises UserProfile.DoesNotExist: If the user profile does not exist.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Secret.objects.with_read_permission_for(user_profile.user)  # type: ignore
     return retval
@@ -145,28 +121,10 @@ def _get_cached_secrets_available_to_user_profile(user_profile_id) -> models.Que
 
 def get_cached_secrets_available_to_user_profile(user_profile: UserProfile) -> models.QuerySet[Secret]:
     """
-    Retrieve the Secrets available to the given UserProfile, using caching to optimize performance.
+    Return the Secrets that a user may read, both owned and shared, from the cache if possible.
 
-    This function returns a queryset of Secret objects that are available to the specified user profile,
-    which may include both owned and shared Secrets. The results are cached to reduce database queries
-    and improve performance. If the cache is invalidated, the queryset is fetched from the database again
-    and re-cached.
-
-    :param user_profile: The user profile whose available Secrets should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the Secret objects available to the user.
-    :rtype: QuerySet[Secret]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> available_secrets = get_cached_secrets_available_to_user_profile(user_profile)
-        >>> for bot in available_secrets:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_secrets_available_to_user_profile` - Invalidate the cache for available Secrets of a user profile.
+    :param user_profile: The user profile.
+    :returns: The Secrets. :func:`invalidate_cached_secrets_available_to_user_profile` invalidates them.
     """
 
     return _get_cached_secrets_available_to_user_profile(user_profile.id)  # type: ignore
@@ -174,38 +132,21 @@ def get_cached_secrets_available_to_user_profile(user_profile: UserProfile) -> m
 
 def invalidate_cached_secrets_available_to_user_profile(user_profile: UserProfile) -> None:
     """
-    Drop the cached queryset of Secrets available to (owned or shared) a user profile.
+    Invalidate the cached Secrets that a user may read, so that the next call queries the database.
 
-    The next :func:`get_cached_secrets_available_to_user_profile` call queries the database again.
-
-    :param user_profile: The user profile whose cached queryset is dropped.
+    :param user_profile: The user profile, as passed to :func:`get_cached_secrets_available_to_user_profile`.
     """
     _get_cached_secrets_available_to_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 def invalidate_all_cached_secrets_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate all cached Secret querysets related to the given UserProfile.
+    Invalidate all three cached collections of a user profile: its owned, shared and available Secrets.
 
-    This function invalidates the caches for all Secret querysets that are related to the specified user profile,
-    including owned, shared, and available Secrets. This is useful when a change occurs that may
-    affect any of these querysets, ensuring that subsequent calls will fetch fresh data from the database.
+    Call it after a change to one of the user's Secrets, which can affect each of the collections. The collections of
+    other users, e.g. of the account's administrators, are not invalidated.
 
-    :param user_profile: The user profile for which to invalidate cached Secret querysets.
-    :type user_profile: UserProfile
-    :returns: None
-    :rtype: None
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> invalidate_all_cached_secrets_for_user_profile(user_profile)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_secrets_owned_by_user_profile` - Invalidate the cache for owned Secrets of a user profile.
-        - :func:`invalidate_cached_secrets_shared_with_user_profile` - Invalidate the cache for shared Secrets of a user profile.
-        - :func:`invalidate_cached_secrets_available_to_user_profile` - Invalidate the cache for available Secrets of a user profile.
+    :param user_profile: The user profile.
     """
     invalidate_cached_secrets_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_secrets_shared_with_user_profile(user_profile=user_profile)

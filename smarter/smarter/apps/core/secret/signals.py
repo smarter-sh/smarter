@@ -1,126 +1,159 @@
 """
-Signals of the secret app.
+Signals: the events in the life of a credential, which Smarter logs so that an operator can trace them.
 
-The Secret model sends ``secret_created``, ``secret_edited`` and ``secret_accessed``, whichever
-code saves or reads it. The SecretTransformer, which applies a Secret's manifest, sends the others.
+When a password has to be replaced after an incident, somebody asks when it was changed, and when it was used. The app
+sends a Django signal for each such event, and :mod:`smarter.apps.core.secret.receivers` writes it to the log. Another
+app can connect a receiver of its own.
+
+**What it provides**
+
+- **Events of the model**: :data:`secret_created`, :data:`secret_edited` and :data:`secret_accessed`. The
+  :class:`~smarter.apps.core.secret.models.Secret` model sends them, regardless of which code saves the Secret or
+  reads its value.
+- **Events of the transformer**: :data:`secret_initializing`, :data:`secret_ready`, :data:`secret_saved`,
+  :data:`secret_updated` and :data:`secret_deleted`.
+  :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`, which applies a Secret's
+  manifest, sends them.
+- **The manifest broker**: :data:`broker_ready`.
+
+**How it works**
+
+For example, a user applies the manifest of a new Secret, ``crm_api_key``:
+
+1. The transformer sends :data:`secret_initializing`, and then :data:`secret_ready`, because it has a valid manifest.
+2. The model sends :data:`secret_created` when the row is inserted. The transformer saves the row once more, with its
+   tags, so :data:`secret_edited` follows, and then :data:`secret_saved`.
+3. Later, a service that calls the CRM system reads the value, and the model sends :data:`secret_accessed`.
+
+**Rules**
+
+- No signal has an argument for the value. A receiver that gets a Secret or a transformer can read the value from it,
+  and must not log it.
+- The ``secret`` argument is a Secret in the events of the model, and a SecretTransformer in those of the transformer.
+- To learn of every deletion, use Django's ``post_delete``. The CLI, the web console and the Django admin delete the
+  row without the transformer, and therefore without :data:`secret_deleted`.
 """
 
 from django.dispatch import Signal
 
 secret_initializing = Signal()
 """
-Signal sent when a secret is initializing.
+Sent when a transformer is created, before it has looked for the Secret or checked the manifest.
 
-Arguments:
-    secret_name (str): The name of the secret being initialized.
-    user_profile (UserProfile): The profile of the user associated with the secret.
+The sender is the class :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`. The Secret
+may not exist, and the transformer may still raise an error, so the signal is useful only for tracing.
 
-Example::
+**Arguments**
 
-    secret_initializing.send(sender=self.__class__, secret_name=name, user_profile=user_profile)
+- ``secret_name`` (str): the name of the Secret, or None if the transformer was created without a name.
+- ``user_profile`` (UserProfile): the user on whose behalf the transformer works.
 """
 
 
 secret_created = Signal()
 """
-Signal sent when a secret is created.
+Sent when a new Secret has been saved, i.e. when Smarter has received a credential that it didn't have.
 
-Arguments:
-    secret (Secret): The newly created secret instance.
+The sender is the Secret class, whose ``save()`` method sends it, whether the Secret comes from a manifest, the web
+console, a management command or another app.
 
-Example::
+**Arguments**
 
-    secret_created.send(sender=self.__class__, secret=self)
+- ``secret`` (Secret): the new Secret.
 """
 
 
 secret_edited = Signal()
 """
-Signal sent when a secret is edited.
+Sent when an existing Secret has been saved, for example with a new password or a new name.
 
-Arguments:
-    secret (Secret): The edited secret instance.
+The sender is the Secret class, whose ``save()`` method sends it. It doesn't say what changed, and is also sent if
+nothing did. Applying a manifest saves the Secret more than once, so one command can cause several of these signals.
+Reading the value isn't an edit.
 
-Example::
+**Arguments**
 
-    secret_edited.send(sender=self.__class__, secret=self)
+- ``secret`` (Secret): the Secret.
 """
 
 
 secret_ready = Signal()
 """
-Signal sent when a secret is ready.
+Sent when a new transformer has a valid manifest, or has found the stored Secret.
 
-Arguments:
-    secret (Secret): The secret instance that is ready.
+The sender is the class :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`. A manifest
+that is being applied for the first time is ready before its Secret has been saved, so don't assume that a row exists.
 
-Example::
+**Arguments**
 
-    secret_ready.send(sender=self.__class__, secret=self)
+- ``secret`` (SecretTransformer): the transformer. Its ``secret`` property is the Secret, or None.
 """
 
 
 secret_deleted = Signal()
 """
-Signal sent when a secret is deleted.
+Sent when a transformer has deleted a Secret.
 
-Arguments:
-    secret_id (int): The deleted secret's id.
-    secret_name (str): The deleted secret's name.
+The sender is the class :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`. The CLI's
+``delete`` command, the web console and the Django admin delete the Secret without the transformer, and send only
+Django's ``post_delete``.
 
-Example::
+**Arguments**
 
-    secret_deleted.send(sender=self.__class__, secret_id=secret_id, secret_name=secret_name)
+- ``secret_id`` (int): the primary key that the Secret had.
+- ``secret_name`` (str): the name of the Secret.
 """
 
 secret_accessed = Signal()
 """
-Signal sent when a secret is accessed.
+Sent each time that the platform decrypts a Secret's value, before the value is returned.
 
-Arguments:
-    secret (Secret): The accessed secret instance.
-    user_profile (UserProfile): The profile of the user who accessed the secret.
+The sender is the Secret class, whose :meth:`~smarter.apps.core.secret.models.Secret.get_secret` method sends it. This
+includes reads that don't change ``last_accessed``, so the log contains more reads than that field shows. The signal
+doesn't say who read the value, or for what purpose.
 
-Example::
+**Arguments**
 
-    secret_accessed.send(sender=self.__class__, secret=self, user_profile=self.user_profile)
+- ``secret`` (Secret): the Secret.
+- ``user_profile`` (UserProfile): the owner of the Secret, who isn't necessarily the user who caused the read.
 """
 
 secret_saved = Signal()
 """
-Signal sent when a secret is saved.
+Sent when a transformer has saved a Secret and its tags, which is the last step of applying a manifest.
 
-Arguments:
-    secret (Secret): The saved secret instance.
-    user_profile (UserProfile): The profile of the user who saved the secret.
+The sender is the class :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`.
 
-Example::
+**Arguments**
 
-    secret_saved.send(sender=self.__class__, secret=self, user_profile=self.user_profile)
+- ``secret`` (SecretTransformer): the transformer. Its ``secret`` property is the saved Secret.
+- ``user_profile`` (UserProfile): the user who applied the manifest.
 """
 
 secret_updated = Signal()
 """
-Signal sent when a secret is updated.
+Sent when a transformer has copied a manifest's values, including the credential, to an existing Secret.
 
-Arguments:
-    secret (Secret): The updated secret instance.
-    user_profile (UserProfile): The profile of the user who updated the secret.
+The sender is the class :class:`~smarter.apps.core.secret.manifest.transformers.secret.SecretTransformer`. When a
+manifest is applied, :data:`secret_saved` follows. A new Secret sends :data:`secret_created` instead.
 
-Example::
+**Arguments**
 
-    secret_updated.send(sender=self.__class__, secret=self, user_profile=self.user_profile)
+- ``secret`` (SecretTransformer): the transformer. Its ``secret`` property is the updated Secret.
+- ``user_profile`` (UserProfile): the user who applied the manifest.
 """
 
 broker_ready = Signal()
 """
-Signal sent when a broker achieves a ready state.
+Reserved for a Secret broker that has what it needs to carry out a command.
 
-Arguments:
-    broker: The broker instance that is ready.
+Nothing sends it.
 
-Example::
+The other apps that have manifests define the same signal, and their brokers send it from their ``ready`` property.
+:class:`~smarter.apps.core.secret.manifest.brokers.secret.SAMSecretBroker` doesn't. Use :data:`secret_ready` to learn
+that a Secret can be read or saved.
 
-    # a broker sends it once, from its ready property
-    self.send_broker_ready(broker_ready)
+**Arguments**
+
+- ``broker`` (SAMSecretBroker): the broker that is ready.
 """

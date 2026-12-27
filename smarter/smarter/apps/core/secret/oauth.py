@@ -1,37 +1,55 @@
 """
-OAuth 2.0 tokens kept in Smarter Secrets: what every resource that Smarter authorizes with OAuth shares (ADR-033).
+OAuth: the parts of the OAuth 2.0 authorization code flow that Smarter's resources share (ADR-033).
 
-Two kinds of resources run the authorization code flow with PKCE, and keep the tokens it returns: an oauth2
-MCPClient (:mod:`smarter.apps.backoffice.mcpclient.oauth`), whose authorization server Smarter discovers, and a
-FileLibraryPlugin of Dropbox or OneDrive (:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives.oauth`), whose
-provider's endpoints are fixed. They differ in how they find the endpoints, and agree on everything else, which is
-here:
+A user can authorize Smarter to access another service on their behalf, without giving Smarter a password. The service
+returns an access token, which expires, and usually a refresh token, with which Smarter obtains a new access token.
+Smarter stores both as Secrets of the resource's owner.
 
-- **The pending authorization.** :class:`PendingAuthorization` is what the user's Django session keeps between the
-  Authorize action and the callback: the random ``state``, the PKCE code verifier and the redirect url. Each resource
-  subclasses it with the id of what it authorizes, and keeps its own session key, through
-  :func:`remember_authorization` and :func:`take_authorization`. A ``state`` is taken out of the session when the
-  callback reads it, so it is used once.
-- **The token request.** :func:`client_authentication` adds the client's credentials to a token request, and
-  :func:`token_from_response` reads the authorization server's answer into the MCP SDK's
-  :class:`~mcp.shared.auth.OAuthToken`, quoting only the registered error code of a refusal (RFC 6749, section 5.2),
-  never its description.
-- **The token storage.** Tokens are Secrets of the resource's owner, Fernet-encrypted like every Secret.
-  :func:`write_owned_secret` writes a value into one that Smarter created, or creates it, and refuses a name that
-  another Secret of the owner holds. :func:`expiry_of` turns ``expires_in`` into the Secret's ``expires_at``.
-- **The refresh lock.** :func:`refreshed_secret` returns a Secret of an access token as it is, or refreshed first
-  when it expires within :data:`REFRESH_MARGIN`. A cache lock keeps two processes from spending one refresh token
-  twice: the second waits for the first one's token.
+Two kinds of resources run the flow, with PKCE. They differ only in how they find the authorization server's
+endpoints:
 
-The callers send the http requests themselves: an MCPClient through its guarded async client, a drive through its
-sync client. No token, code, code verifier or client secret is ever logged.
+- An oauth2 **MCPClient** discovers them (:mod:`smarter.apps.backoffice.mcpclient.oauth`).
+- A **FileLibraryPlugin** for Dropbox or OneDrive uses its provider's fixed endpoints
+  (:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives.oauth`).
 
-.. code-block:: python
+**What it provides**
 
-    from smarter.apps.core.secret.oauth import refreshed_secret
+- **The pending authorization**: :class:`PendingAuthorization` contains what Smarter must remember between the
+  Authorize action and the callback. :func:`remember_authorization` stores it in the user's Django session, and
+  :func:`take_authorization` retrieves it. Each kind of resource has a subclass and a session key of its own.
+- **The token request**: :func:`client_authentication` adds the client's credentials to the request, and
+  :func:`token_from_response` parses the response into an :class:`~mcp.shared.auth.OAuthToken`.
+- **The token storage**: :func:`write_owned_secret` saves a token in a Secret, and :func:`expiry_of` computes the
+  Secret's ``expires_at``.
+- **The refresh**: :func:`refreshed_secret` returns an access token's Secret, and refreshes the token first if it is
+  about to expire.
 
-    credentials = refreshed_secret(credentials, lock_key, lambda: refresh(resource))
-    access_token = credentials.get_secret()
+The callers send the HTTP requests themselves: an MCPClient with its guarded asynchronous client, and a drive with its
+synchronous client.
+
+**How it works**
+
+1. The user clicks Authorize. The resource creates a :class:`PendingAuthorization` with a random ``state``, calls
+   :func:`remember_authorization`, and redirects the user to the authorization server.
+2. The user approves, and the server redirects to the callback. :func:`take_authorization` returns the pending
+   authorization that matches the ``state``, and removes it from the session.
+3. The resource exchanges the code for tokens, and saves each with :func:`write_owned_secret`.
+4. Before each use, the resource obtains a current access token:
+
+   .. code-block:: python
+
+      from smarter.apps.core.secret.oauth import refreshed_secret
+
+      credentials = refreshed_secret(credentials, lock_key, lambda: refresh(resource))
+      access_token = credentials.get_secret()
+
+**Security**
+
+- A ``state`` can be used once, and expires after :data:`PENDING_TIMEOUT` seconds.
+- No token, code, code verifier or client secret is ever logged. An error message quotes only the registered error
+  code of a refusal (RFC 6749, section 5.2), never its description.
+- A cache lock prevents two processes from using the same refresh token at the same time. The second waits for the
+  first one's token.
 """
 
 import base64
@@ -73,19 +91,41 @@ CLIENT_SECRET_POST = "client_secret_post"
 
 
 class SmarterOAuthError(SmarterException):
-    """An OAuth authorization can't start or complete, or its access token can't be refreshed."""
+    """
+    Raised when an OAuth authorization cannot start or complete, or an access token cannot be refreshed.
+
+    The functions of this module that raise it accept an ``error_class``, with which a caller substitutes its own
+    subclass, so that the caller's error handling applies. The subclasses are the MCPClient's
+    ``SmarterMCPClientOAuthError`` and the cloud drives' ``SmarterCloudDriveOAuthError``.
+
+    The message is suitable for the user. It contains no token, and nothing that the authorization server wrote except
+    a registered error code.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """
+        Return the heading of this error's message.
+
+        :returns: ``Smarter OAuth error``.
+        """
         return "Smarter OAuth error"
 
 
 class PendingAuthorization(BaseModel):
     """
-    An authorization that a user started, and that its callback completes.
+    An authorization that a user has started, and that the authorization server's callback will complete.
 
-    It is kept in the user's session, by its ``state``. A subclass adds the id of what it authorizes.
+    It is created when the user clicks Authorize, and is stored in the user's Django session, under its ``state``, by
+    ``remember_authorization()``. The callback retrieves it with ``take_authorization()``, which proves that the same
+    user started the authorization. A subclass adds the id of the resource that is being authorized.
+
+    **Fields**
+
+    - ``state``: the random value that the authorization server returns to the callback, unchanged.
+    - ``code_verifier``: the PKCE code verifier, which the token request must include. It is secret.
+    - ``redirect_uri``: the callback's URL. The token request must repeat it exactly.
+    - ``expires_at``: the Unix time after which the callback is refused, as ``pending_expiry()`` computes it.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -97,7 +137,11 @@ class PendingAuthorization(BaseModel):
 
     @property
     def expired(self) -> bool:
-        """Whether the user took longer than :data:`PENDING_TIMEOUT` to approve it."""
+        """
+        Whether the user took longer than :data:`PENDING_TIMEOUT` seconds to approve the authorization.
+
+        :returns: True if the authorization has expired.
+        """
         now = time.time()
         has_expired = self.expires_at < now
         return has_expired
@@ -105,7 +149,7 @@ class PendingAuthorization(BaseModel):
 
 def pending_expiry() -> float:
     """
-    Return when an authorization that starts now expires.
+    Return the time at which an authorization that starts now expires.
 
     :returns: A Unix time, :data:`PENDING_TIMEOUT` seconds from now.
     """
@@ -118,11 +162,11 @@ def pending_expiry() -> float:
 # ------------------------------------------------------------------------------
 def pending_authorizations(request: HttpRequest, session_key: str) -> SmarterDictType:
     """
-    Return the authorizations that the user started and that haven't expired, by ``state``.
+    Return the authorizations that the user has started and that have not expired.
 
-    :param request: The request.
-    :param session_key: The key of the session that holds them, one per kind of resource.
-    :returns: Each pending authorization, as a dict.
+    :param request: The request, whose session contains the authorizations.
+    :param session_key: The session key of the kind of resource.
+    :returns: The authorizations, each as a dict, keyed by ``state``.
     """
     stored = request.session.get(session_key) or {}
     now = time.time()
@@ -137,10 +181,12 @@ def pending_authorizations(request: HttpRequest, session_key: str) -> SmarterDic
 
 def remember_authorization(request: HttpRequest, session_key: str, pending: PendingAuthorization) -> None:
     """
-    Keep an authorization that the user started in their session, until its callback.
+    Store an authorization in the user's session, until its callback.
+
+    Expired authorizations are removed from the session at the same time.
 
     :param request: The request.
-    :param session_key: The key of the session that holds them.
+    :param session_key: The session key of the kind of resource.
     :param pending: The authorization.
     """
     stored = pending_authorizations(request, session_key)
@@ -150,12 +196,12 @@ def remember_authorization(request: HttpRequest, session_key: str, pending: Pend
 
 def take_authorization(request: HttpRequest, session_key: str, state: str) -> Optional[SmarterDictType]:
     """
-    Take an authorization out of the user's session, so that its ``state`` is used once.
+    Remove an authorization from the user's session, and return it, so that its ``state`` can be used only once.
 
     :param request: The callback's request.
-    :param session_key: The key of the session that holds them.
-    :param state: The callback's ``state``.
-    :returns: The authorization, as a dict, or None if the user didn't start it, or it expired.
+    :param session_key: The session key of the kind of resource.
+    :param state: The ``state`` that the callback received.
+    :returns: The authorization, as a dict, or None if this user did not start it, or it has expired.
     """
     stored = pending_authorizations(request, session_key)
     value = stored.pop(state, None)
@@ -170,14 +216,15 @@ def client_authentication(
     method: str, client_id: str, client_secret: Optional[str], data: dict[str, str]
 ) -> tuple[dict[str, str], dict[str, str]]:
     """
-    Add a client's authentication to a token request, as the MCP SDK's client does.
+    Add a client's authentication to a token request, in the same way as the MCP SDK's client.
 
-    :param method: How the client authenticates at the token endpoint: :data:`CLIENT_SECRET_BASIC`,
+    :param method: The client's authentication method at the token endpoint: :data:`CLIENT_SECRET_BASIC`,
         :data:`CLIENT_SECRET_POST`, or ``none`` for a public client.
     :param client_id: The client id.
-    :param client_secret: The client secret, if the client has one.
-    :param data: The form data.
-    :returns: The form data and the headers.
+    :param client_secret: The client secret, or None if the client has none.
+    :param data: The form data of the request. With :data:`CLIENT_SECRET_POST`, the client secret is added to this
+        dict.
+    :returns: The form data, and the HTTP headers.
     """
     headers = {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"}
     if method == CLIENT_SECRET_BASIC and client_secret:
@@ -194,10 +241,12 @@ def token_error_code(response: httpx2.Response) -> str:
     """
     Return the error code of a refused token request (RFC 6749, section 5.2), e.g. ``invalid_grant``.
 
-    Only the code, which is one of a few registered words: the description could quote anything.
+    Only the code is returned, because it is one of a few registered words. The description, which is free text, could
+    quote a credential.
 
-    :param response: The response.
-    :returns: The code, or an empty string.
+    :param response: The response of the token endpoint.
+    :returns: The code, or an empty string if the response has none, or one that contains anything but letters and
+        underscores.
     """
     try:
         body = response.json()
@@ -218,12 +267,12 @@ def token_from_response(
     response: httpx2.Response, error_class: type[SmarterOAuthError] = SmarterOAuthError
 ) -> OAuthToken:
     """
-    Read an authorization server's answer to a token request.
+    Parse an authorization server's response to a token request.
 
     :param response: The response.
-    :param error_class: The error to raise, the caller's own subclass of :class:`SmarterOAuthError`.
+    :param error_class: The exception to raise, which is the caller's own subclass of :class:`SmarterOAuthError`.
     :returns: The tokens.
-    :raises SmarterOAuthError: If the server refused, or answered with no token.
+    :raises SmarterOAuthError: If the status is not ``200``, or the response is not a valid token response.
     """
     if response.status_code != 200:
         error = token_error_code(response)
@@ -242,10 +291,10 @@ def token_from_response(
 # ------------------------------------------------------------------------------
 def expiry_of(token: OAuthToken) -> Optional[datetime]:
     """
-    Return when an access token expires.
+    Return the time at which an access token expires.
 
     :param token: The token response.
-    :returns: Its expiry, or None if the server didn't say.
+    :returns: The time, or None if the server did not state the token's lifetime.
     """
     if token.expires_in is None:
         return None
@@ -264,17 +313,20 @@ def write_owned_secret(
     error_class: type[SmarterOAuthError] = SmarterOAuthError,
 ) -> Secret:
     """
-    Write a value into a Secret that Smarter created for a resource's owner, or create it.
+    Save a value in the Secret that Smarter manages for a resource, or create that Secret.
 
-    :param user_profile_id: The id of the resource's owner, who owns the Secret.
-    :param existing: The Secret that holds the value already, if any.
-    :param name: The Secret's name, if it must be created.
-    :param value: The value, e.g. a refresh token.
-    :param description: The new Secret's description, which says what created it.
-    :param expires_at: When the value expires, e.g. an access token's expiry, or None.
-    :param error_class: The error to raise, the caller's own subclass of :class:`SmarterOAuthError`.
-    :returns: The Secret.
-    :raises SmarterOAuthError: If a Secret of that name exists that Smarter didn't create for the resource.
+    An existing Secret keeps its name and description. A new one is not created if the owner already has a Secret of
+    that name, because overwriting it would destroy a credential that belongs to something else.
+
+    :param user_profile_id: The id of the resource's owner, who also owns the Secret.
+    :param existing: The Secret that already contains the previous value, or None.
+    :param name: The name of a new Secret.
+    :param value: The plain text, e.g. a refresh token.
+    :param description: The description of a new Secret, which should state what created it.
+    :param expires_at: The time at which the value expires, or None if it does not.
+    :param error_class: The exception to raise, which is the caller's own subclass of :class:`SmarterOAuthError`.
+    :returns: The saved Secret.
+    :raises SmarterOAuthError: If ``existing`` is None, and the owner already has a Secret of that name.
     """
     secret = existing
     if secret is None:
@@ -297,10 +349,10 @@ def write_owned_secret(
 # ------------------------------------------------------------------------------
 def needs_refresh(secret: Secret) -> bool:
     """
-    Whether an access token must be refreshed before it is used.
+    Return whether an access token must be refreshed before it is used.
 
-    :param secret: The Secret that holds it.
-    :returns: True if it expires within :data:`REFRESH_MARGIN`.
+    :param secret: The Secret that contains the access token.
+    :returns: True if the token has expired, or expires within :data:`REFRESH_MARGIN`. False if its expiry is unknown.
     """
     if secret.expires_at is None:
         return False
@@ -311,10 +363,12 @@ def needs_refresh(secret: Secret) -> bool:
 
 def wait_for_other_refresh(secret: Secret) -> Secret:
     """
-    Wait for another process's refresh of the same token, and return the Secret as it left it.
+    Wait until another process has refreshed the token, for at most :data:`REFRESH_WAIT` seconds.
 
-    :param secret: The Secret of the access token.
-    :returns: The Secret, read again.
+    The function blocks, and reads the Secret from the database four times per second.
+
+    :param secret: The Secret that contains the access token.
+    :returns: The Secret, as it is in the database now. If the wait timed out, its token may still be expired.
     """
     deadline = time.monotonic() + REFRESH_WAIT
     while time.monotonic() < deadline:
@@ -328,15 +382,16 @@ def wait_for_other_refresh(secret: Secret) -> Secret:
 
 def refreshed_secret(secret: Secret, lock_key: str, refresh: Callable[[], None]) -> Secret:
     """
-    Return the Secret of an access token, refreshed first if it expires within :data:`REFRESH_MARGIN`.
+    Return the Secret of an access token, after refreshing the token if it expires within :data:`REFRESH_MARGIN`.
 
-    One process refreshes, under a cache lock named ``lock_key``; another that finds the lock taken waits for its
-    token, and spends no refresh token.
+    Only one process refreshes a token at a time, because an authorization server may accept a refresh token only
+    once. A process that finds the lock taken waits for the other's token (:func:`wait_for_other_refresh`).
 
-    :param secret: The Secret of the access token.
-    :param lock_key: The cache key of the lock, one per resource.
-    :param refresh: A function that refreshes the token and stores it in ``secret``. It raises when it can't.
-    :returns: The Secret, as it is now.
+    :param secret: The Secret that contains the access token.
+    :param lock_key: The cache key of the lock, which must be unique to the resource.
+    :param refresh: A function that obtains a new token, and saves it in ``secret``. An exception that it raises is
+        passed on to the caller, after the lock is released.
+    :returns: The Secret, as it is in the database now.
     """
     if not needs_refresh(secret):
         return secret
