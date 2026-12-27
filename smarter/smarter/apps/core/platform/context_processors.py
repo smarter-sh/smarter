@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__)
 
 
-def branding(request: "HttpRequest") -> SmarterDictType:
+def branding(request: "HttpRequest") -> SmarterDictType:  # pylint: disable=unused-argument
     """
     Return the platform's brand, as the ``branding`` variable of a Django template.
 
@@ -41,7 +41,7 @@ def branding(request: "HttpRequest") -> SmarterDictType:
     - the names of the platform and the product, and the organization that operates it, with its address
     - the logo, the website, the documentation and the profiles on social media
     - how to reach support: ``support_email``, ``support_phone_number``, ``support_hours`` and ``contact_url``
-    - ``root_url``, the URL of the platform, from which a template builds absolute links
+    - ``root_url``, the URL of the platform, without a trailing slash, from which a template builds absolute links
     - ``copyright``, with the current year
 
     Example, in a Django template::
@@ -49,10 +49,11 @@ def branding(request: "HttpRequest") -> SmarterDictType:
         <p>{{ branding.corporate_name }}</p>
         <a href="mailto:{{ branding.support_email }}">{{ branding.support_email }}</a>
 
-    The values come from ``smarter_settings``, except ``root_url`` and ``canonical``, which come from the request. The
-    result is cached without regard to the request, so all requests share it until the cached copy expires.
+    The values come from ``smarter_settings`` and never from the request, because all requests share one cached copy.
+    The platform answers on several hosts, such as those of its deployed LLMClients. A value that depended on the host
+    of one request would appear in the pages and emails of the others.
 
-    :param request: The request for which the template is rendered.
+    :param request: The request for which the template is rendered. Django requires the parameter, which is unused.
     :returns: A dictionary with one key, ``branding``, whose value is a dictionary of the values above.
     """
 
@@ -60,10 +61,9 @@ def branding(request: "HttpRequest") -> SmarterDictType:
     @snake_case()
     def get_cached_context() -> SmarterDictType:
         current_year = datetime.now().year
-        root_url = request.build_absolute_uri("/").rstrip("/")
+        root_url = smarter_settings.environment_url.rstrip("/")
         context = {
             "branding": {
-                "canonical": request.path,
                 "root_url": root_url,
                 "corporate_name": smarter_settings.platform_branding_corporate_name,
                 "corporate_address": ", ".join(

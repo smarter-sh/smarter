@@ -1,11 +1,13 @@
 # pylint: disable=wrong-import-position
 """Test the ``branding`` template context processor."""
 
+from cache_results import lazy_cache
 from django.test import RequestFactory
 
 # our stuff
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.platform.context_processors import branding
+from smarter.common.conf import smarter_settings
 
 
 class TestContext(TestAccountMixin):
@@ -31,3 +33,11 @@ class TestContext(TestAccountMixin):
         self.assertIn("support_email", branding_context)
         # asset that support_email is a valid email
         self.assertIn("@", branding_context["support_email"])
+
+    def test_root_url_is_not_the_host_of_a_request(self):
+        """An email links to the platform, even if a request to another host was the first to fill the cache."""
+        expected = smarter_settings.environment_url.rstrip("/")
+        lazy_cache.clear()
+        for host in ("support.example.com", "localhost:9357"):
+            request = RequestFactory().get("/some/page/", HTTP_HOST=host)
+            self.assertEqual(branding(request=request)["branding"]["root_url"], expected)
