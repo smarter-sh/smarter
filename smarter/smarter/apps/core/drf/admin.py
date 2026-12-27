@@ -11,6 +11,8 @@ key's token isn't on the page, because Smarter stores only a digest of it. The w
 :mod:`smarter.apps.core.drf.api.web.keys`.
 """
 
+from django.http import HttpRequest
+
 from smarter.apps.core.account.admin.site import (
     SmarterStaffOnlyModelAdmin,
     smarter_restricted_admin_site,
@@ -27,9 +29,11 @@ class SmarterAuthTokenAdmin(SmarterStaffOnlyModelAdmin):
     Django creates one instance when the module registers the model. The base class determines what a user may do: a
     superuser sees every key, and other staff see and change only those that they have permission for.
 
-    The list has a column for every field of the model, because ``__init__()`` replaces the shorter ``list_display``
-    that the class declares. The search also compares the first characters of the token, by which a user can identify a
-    key that they have saved somewhere.
+    A key is identified by its name and its ``key_id``. The page shows neither the digest of the token nor the token's
+    first characters, which are kept to authenticate requests and are of no use to a person. The search still compares
+    the first characters, so that staff can find a key of which a user has only the token.
+
+    A key can't be added here: see :meth:`has_add_permission`.
     """
 
     # pylint: disable=C0115
@@ -38,30 +42,38 @@ class SmarterAuthTokenAdmin(SmarterStaffOnlyModelAdmin):
 
     search_fields = ("name", "description", "token_key", "user__username")
 
+    exclude = ("digest", "token_key")
+
     readonly_fields = (
+        "key_id",
         "created_at",
         "updated_at",
     )
 
     list_display = (
-        "created_at",
-        "account",
         "name",
+        "key_id",
+        "user",
         "description",
-        "last_used_at",
+        "resource_scope",
         "is_active",
+        "last_used_at",
         "expiry",
+        "created_at",
     )
 
-    def __init__(self, model, admin_site):
+    def has_add_permission(self, request: HttpRequest, obj=None) -> bool:
         """
-        Initialize the admin, listing every field of the model.
+        Return False: a key can't be added here.
 
-        :param model: The SmarterAuthToken model.
-        :param admin_site: The admin site.
+        A key that this page saved would have no token, so nothing could authenticate with it. The web console, a
+        manifest and ``manage.py create_api_key`` create a key and its token together.
+
+        :param request: The admin request.
+        :param obj: The parent row of an inline, which this page isn't.
+        :returns: False.
         """
-        super().__init__(model, admin_site)
-        self.list_display = tuple(field.name for field in model._meta.fields)
+        return False
 
 
 smarter_restricted_admin_site.register(SmarterAuthToken, SmarterAuthTokenAdmin)
