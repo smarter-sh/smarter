@@ -6,8 +6,13 @@ from django.test import RequestFactory
 
 from smarter.apps.core.account.admin.site import smarter_restricted_admin_site
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
-from smarter.apps.core.secret.admin import CustomPasswordWidget, SecretAdmin
+from smarter.apps.core.secret.admin import (
+    VIEWER_ATTRIBUTE,
+    CustomPasswordWidget,
+    SecretAdmin,
+)
 from smarter.apps.core.secret.models import Secret
+from smarter.common.utils import mask_string
 
 from .factories import secret_factory
 
@@ -39,6 +44,14 @@ class TestSecretAdmin(TestAccountMixin):
         request.user = user
         return request
 
+    def opened_by(self, user, secret=None) -> Secret:
+        """Return the Secret as the change page loads it for a user."""
+        secret = secret or self.secret
+        retval = self.model_admin.get_object(self.request(user), str(secret.pk))
+        self.assertIsNotNone(retval)
+        assert isinstance(retval, Secret)
+        return retval
+
     def form_class(self, user, obj=None):
         """The admin's SecretAdminForm, which SecretAdmin.get_form() gives its model and user."""
         return self.model_admin.get_form(self.request(user), obj=obj)
@@ -69,17 +82,39 @@ class TestSecretAdmin(TestAccountMixin):
 
     def test_display_value(self):
         """Test that the owner sees the secret's value, and a user without permission sees it masked."""
-        self.model_admin.request = self.request(self.admin_user)
-        self.assertEqual(self.model_admin.display_value(self.secret), SECRET_VALUE)
+        secret = self.opened_by(self.admin_user)
+        self.assertEqual(self.model_admin.display_value(secret), SECRET_VALUE)
 
-        self.model_admin.request = self.request(self.non_admin_user)
-        masked = self.model_admin.display_value(self.secret)
-        self.assertNotEqual(masked, SECRET_VALUE)
+        setattr(secret, VIEWER_ATTRIBUTE, self.non_admin_user)
+        self.assertEqual(self.model_admin.display_value(secret), mask_string(SECRET_VALUE, string_length=8))
 
-        # deliberately wrong types: a value that isn't a Secret, and a request without a user, are masked.
+        # deliberately the wrong type: a value that isn't a Secret is masked, and so is a Secret without a viewer.
         self.assertEqual(self.model_admin.display_value("not a secret"), "********")  # type: ignore[arg-type]
-        self.model_admin.request = object()  # type: ignore[assignment]
         self.assertEqual(self.model_admin.display_value(self.secret), "********")
+
+    def test_display_value_of_two_requests_at_once(self):
+        """Each page shows the value as its own user may see it, even if another request arrives in between."""
+        own_secret = secret_factory(
+            user_profile=self.non_admin_user_profile,
+            name=f"test_secret_admin_own_{self.hash_suffix}",
+            description="test secret admin",
+            value=SECRET_VALUE,
+        )
+        self.addCleanup(Secret.objects.filter(pk=own_secret.pk).delete)
+        first_page = self.opened_by(self.admin_user)
+        # the other user, who may not see the admin's Secret, opens a page before the first one is rendered.
+        second_page = self.opened_by(self.non_admin_user, own_secret)
+        self.assertEqual(self.model_admin.display_value(first_page), SECRET_VALUE)
+        self.assertEqual(self.model_admin.display_value(second_page), SECRET_VALUE)
+        self.assertEqual(getattr(first_page, VIEWER_ATTRIBUTE), self.admin_user)
+        self.assertFalse(hasattr(self.model_admin, "request"))
+        self.assertFalse(hasattr(self.model_admin, "user"))
+
+    def test_get_object_of_another_users_secret(self):
+        """The page of a private Secret doesn't open for a user who has no ownership permission for it."""
+        self.assertIsNone(
+            self.model_admin.get_object(self.request(self.non_admin_user), str(self.secret.pk)),
+        )
 
     def test_get_form_injects_the_user(self):
         form_class = self.model_admin.get_form(self.request(self.admin_user), obj=self.secret)

@@ -17,6 +17,8 @@ to anyone else (:meth:`SecretAdmin.display_value`). The log contains only masked
 fields.
 """
 
+from typing import Optional
+
 from django import forms
 from django.contrib import admin
 from django.http.request import HttpRequest
@@ -26,13 +28,16 @@ from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
     smarter_restricted_admin_site,
 )
-from smarter.apps.core.account.models import User, UserProfile, get_resolved_user
+from smarter.apps.core.account.models import User, get_resolved_user
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.lib import logging
 
 from .models import Secret
 
 logger = logging.getSmarterLogger(__name__)
+
+VIEWER_ATTRIBUTE = "_admin_viewer"
+"""The attribute of a Secret in which :meth:`SecretAdmin.get_object` stores the user who opened its page."""
 
 
 class SecretAdminForm(forms.ModelForm):
@@ -137,14 +142,10 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
     :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin` applies the same permission to changing
     and deleting one.
 
-    :meth:`display_value` shows the decrypted value on the change page. It needs the request, to identify the user,
-    but Django does not pass the request to a display method. :meth:`changelist_view` and :meth:`change_view`
-    therefore store it in ``self.request``.
+    :meth:`display_value` shows the decrypted value on the change page. It needs to know the user, but Django passes
+    only the Secret to a display method. :meth:`get_object` therefore stores the user on the Secret. One SecretAdmin
+    serves every request, so it must never store anything about a request in its own attributes.
     """
-
-    request: HttpRequest
-    user: User
-    user_profile: UserProfile
 
     model = Secret
 
@@ -164,34 +165,27 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
     )
     list_display = ("user_profile", "name", "description", "created_at", "updated_at", "last_accessed", "expires_at")
 
-    def changelist_view(self, request, extra_context=None):
+    def get_object(self, request: HttpRequest, object_id: str, from_field: Optional[str] = None) -> Optional[Secret]:
         """
-        Store the request for :meth:`display_value`, and render the list.
+        Load the Secret of the page, and store the user who is looking at it on the Secret itself.
 
-        :param request: The admin request.
-        :param extra_context: Additional template context.
-        :returns: The rendered list.
-        """
-        self.request = request
-        return super().changelist_view(request, extra_context=extra_context)
-
-    def change_view(self, request, object_id, form_url="", extra_context=None):
-        """
-        Store the request for :meth:`display_value`, and render the change form.
+        Each request loads a Secret of its own, whereas all requests share this admin object. Storing the user on the
+        Secret therefore keeps two people who open the page at the same time apart.
 
         :param request: The admin request.
         :param object_id: The Secret's id.
-        :param form_url: The URL to which the form is submitted.
-        :param extra_context: Additional template context.
-        :returns: The rendered change form.
+        :param from_field: The field that ``object_id`` refers to, if it isn't the primary key.
+        :returns: The Secret, or None if it doesn't exist or the user has no ownership permission for it.
         """
-        self.request = request
-        return super().change_view(request, object_id, form_url, extra_context=extra_context)
+        secret = super().get_object(request, object_id, from_field)
+        if secret is not None:
+            setattr(secret, VIEWER_ATTRIBUTE, request.user)
+        return secret
 
     @admin.display(description="Value")
     def display_value(self, obj: Secret):
         """
-        Return the value of a Secret as the current user may see it.
+        Return the value of a Secret as the user who opened the page may see it.
 
         The value is decrypted, without changing ``last_accessed``, before the permission is checked, so displaying
         the page sends ``secret_accessed`` in either case.
@@ -203,14 +197,14 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
         :raises SmarterValueError: If the value cannot be decrypted.
         """
 
-        def has_all_permission() -> bool:
+        def has_all_permission(user: User) -> bool:
             """
-            Return whether the current user has ownership permission for the Secret, and may see its value.
+            Return whether the user has ownership permission for the Secret, and may see its value.
 
             :returns: True for a superuser, the Secret's owner, and an administrator of the owner's account if the
                 Secret is shared.
             """
-            if Secret.objects.filter(pk=obj.pk).with_ownership_permission_for(user=self.user).exists():
+            if Secret.objects.filter(pk=obj.pk).with_ownership_permission_for(user=user).exists():
                 return True
             return False
 
@@ -222,32 +216,32 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
             )
             return "********"
 
-        if not hasattr(self.request, "user"):
+        viewer = getattr(obj, VIEWER_ATTRIBUTE, None)
+        user = get_resolved_user(viewer) if viewer is not None else None
+        if not isinstance(user, User):
             logger.error(
-                "called without a request user. Cannot determine permissions to display Secret value.",
+                "called without a user. Cannot determine permissions to display Secret value.",
             )
             return "********"
 
-        self.user = self.request.user  # type: ignore
-        self.user_profile = UserProfile.get_cached_object(user=self.user)  # type: ignore
         retval = obj.get_secret(update_last_accessed=False)
         logger.debug(
             "Retrieved secret value for Secret %s. Checking permissions for user %s. Actual value: %s",
             str(obj),
-            self.user,
+            user,
             self.mask_string(retval),
         )
 
-        if has_all_permission():
+        if has_all_permission(user):
             logger.debug(
                 "User %s has permission to view the Secret value. Displaying actual value.",
-                self.user,
+                user,
             )
             return retval
 
         logger.debug(
             "User %s does not have permission to view the Secret value. Displaying masked value.",
-            self.user,
+            user,
         )
 
         return self.mask_string(retval)
