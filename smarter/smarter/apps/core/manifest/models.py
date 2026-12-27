@@ -533,4 +533,9 @@ class AbstractSAMBase(SmarterBasePydanticModel, abc.ABC):
         return v
 
     def __str__(self) -> str:
+        """
+        Return the class, ``apiVersion`` and ``kind`` of the manifest.
+
+        :returns: The text.
+        """
         return f"{self.formatted_class_name}(apiVersion={self.apiVersion}, kind={self.kind})"

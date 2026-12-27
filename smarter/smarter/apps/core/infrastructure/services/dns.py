@@ -109,6 +109,7 @@ class DNSZone:
     """The zone's authoritative name servers, which a parent domain delegates the zone to."""
 
     def __post_init__(self):
+        """Normalize the name of the zone and its name servers with :func:`normalize_name`."""
         self.name = normalize_name(self.name)
         self.name_servers = [normalize_name(ns) for ns in self.name_servers]
 
@@ -154,6 +155,7 @@ class DNSRecord:
     """A provider-specific alias target, e.g. an AWS load balancer, in place of values."""
 
     def __post_init__(self):
+        """Normalize the name of the record, convert its type to upper case, and its values to strings."""
         self.name = normalize_name(self.name)
         self.type = str(self.type).upper()
         self.values = [str(value) for value in self.values]

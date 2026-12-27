@@ -644,4 +644,9 @@ class AccountContact(TimestampedModel):
             self.save()
 
     def __str__(self) -> str:
+        """
+        Return the contact's first and last name.
+
+        :returns: The full name.
+        """
         return self.first_name + " " + self.last_name

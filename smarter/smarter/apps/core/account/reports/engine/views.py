@@ -197,7 +197,16 @@ class ResourceUsageViewBase(ResourceReportViewBase):
         return self.respond(request, kwargs[self.url_kwarg])
 
     def build(self, request: HttpRequest, user_profile: UserProfile, resource: Optional[Model]) -> BaseModel:
-        """Build the resource's usage report."""
+        """
+        Build the resource's usage report.
+
+        :param request: The request, whose query string contains the report's query.
+        :param user_profile: The profile of the user who requests the report.
+        :param resource: The resource.
+        :returns: The report.
+        :raises pydantic.ValidationError: If the query is invalid.
+        :raises UsageQueryError: If the query is valid, but the report cannot be built for it.
+        """
         query = ResourceUsageQuery.model_validate(query_fields(request, USAGE_QUERY_FIELDS))
         report = build_usage_report(self.report_kind, resource, user_profile, query)  # type: ignore[arg-type]
         return report
@@ -223,7 +232,16 @@ class ResourceHistoryViewBase(ResourceReportViewBase):
         return self.respond(request, kwargs[self.url_kwarg])
 
     def build(self, request: HttpRequest, user_profile: UserProfile, resource: Optional[Model]) -> BaseModel:
-        """Build a page of the resource's history."""
+        """
+        Build a page of the resource's history.
+
+        :param request: The request, whose query string contains the page's query.
+        :param user_profile: The profile of the user who requests the page.
+        :param resource: The resource.
+        :returns: The page.
+        :raises pydantic.ValidationError: If the query is invalid.
+        :raises UsageQueryError: If the query is valid, but the report cannot be built for it.
+        """
         query = ResourceHistoryQuery.model_validate(query_fields(request, HISTORY_QUERY_FIELDS))
         page = build_history_page(self.report_kind, resource, user_profile, query)  # type: ignore[arg-type]
         return page
@@ -248,7 +266,17 @@ class ResourceSummaryViewBase(ResourceReportViewBase):
         return self.respond(request, None)
 
     def build(self, request: HttpRequest, user_profile: UserProfile, resource: Optional[Model]) -> BaseModel:
-        """Build the summary of the kind's resources."""
+        """
+        Build the summary of the kind's resources.
+
+        :param request: The request, whose query string contains the summary's range.
+        :param user_profile: The profile of the user who requests the summary. It determines which resources are
+            included.
+        :param resource: Always None, because the summary covers all resources of the kind.
+        :returns: The summary.
+        :raises pydantic.ValidationError: If the query is invalid.
+        :raises UsageQueryError: If the query is valid, but the report cannot be built for it.
+        """
         query = ResourceSummaryQuery.model_validate(query_fields(request, SUMMARY_QUERY_FIELDS))
         summary = build_summary(self.report_kind, user_profile, query)
         return summary

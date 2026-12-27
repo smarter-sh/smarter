@@ -40,42 +40,54 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
     # to ensure all queries go through the permission-aware queryset.
     # --------------------------------------------------------------------------
     def get_queryset(self) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions for the model."""
+        """Return a queryset of all rows of the model, with the permission methods."""
         return SmarterBaseQuerySetWithPermissions(self.model, using=self._db)
 
     def filter(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with the applied filter."""
+        """Return the rows that match the lookups.
+
+        See Django's ``QuerySet.filter()``.
+        """
         return self.get_queryset().filter(*args, **kwargs)
 
     def exclude(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with the applied exclusion."""
+        """Return the rows that don't match the lookups.
+
+        See Django's ``QuerySet.exclude()``.
+        """
         return self.get_queryset().exclude(*args, **kwargs)
 
     def none(self) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns an empty SmarterBaseQuerySetWithPermissions."""
+        """Return an empty queryset.
+
+        See Django's ``QuerySet.none()``.
+        """
         return self.get_queryset().none()
 
     def complex_filter(self, filter_obj) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with the applied complex filter."""
+        """Return the rows that match a ``Q`` object or a dict of lookups, given as ``filter_obj``."""
         return self.get_queryset().complex_filter(filter_obj)
 
     # pylint: disable=W0622
     def union(self, *other_qs, all=False) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions representing the union of querysets."""
+        """Return the rows of this queryset and the others, with duplicates only if ``all`` is True."""
         return self.get_queryset().union(*other_qs, all=all)
 
     def intersection(self, *other_qs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions representing the intersection of querysets."""
+        """Return the rows that this queryset and all of the others contain."""
         return self.get_queryset().intersection(*other_qs)
 
     def difference(self, *other_qs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions representing the difference of querysets."""
+        """Return the rows that none of the other querysets contains."""
         return self.get_queryset().difference(*other_qs)
 
     def select_for_update(
         self, nowait: bool = False, skip_locked: bool = False, of: Sequence[str] = (), no_key: bool = False
     ) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with select_for_update applied."""
+        """Return a queryset that locks its rows until the end of the transaction.
+
+        See Django's ``select_for_update()``.
+        """
         return self.get_queryset().select_for_update(nowait=nowait, skip_locked=skip_locked, of=of, no_key=no_key)
 
     @overload
@@ -85,7 +97,7 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
     def select_related(self, *fields: str) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]: ...
 
     def select_related(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with select_related applied."""
+        """Return a queryset that loads the given foreign keys in the same query, with a SQL join."""
         return self.get_queryset().select_related(*args, **kwargs)
 
     @overload
@@ -95,23 +107,29 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
     def prefetch_related(self, *lookups: str | Prefetch) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]: ...
 
     def prefetch_related(self, *args, **kwargs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with prefetch_related applied."""
+        """Return a queryset that loads the given relations in one additional query each."""
         return self.get_queryset().prefetch_related(*args, **kwargs)
 
     def annotate(self, *args: Any, **kwargs: Any) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with annotate applied."""
+        """Return a queryset that adds the given expressions to each row.
+
+        See Django's ``QuerySet.annotate()``.
+        """
         return self.get_queryset().annotate(*args, **kwargs)
 
     def alias(self, *args: Any, **kwargs: Any) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with alias applied."""
+        """Return a queryset on which the given expressions can be used in later calls, but aren't added to the rows."""
         return self.get_queryset().alias(*args, **kwargs)
 
     def order_by(self, *field_names: str | Combinable) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with order_by applied."""
+        """Return a queryset that is sorted by the given fields."""
         return self.get_queryset().order_by(*field_names)
 
     def distinct(self, *field_names: str) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Returns a SmarterBaseQuerySetWithPermissions with distinct applied."""
+        """Return a queryset without duplicate rows.
+
+        See Django's ``QuerySet.distinct()``.
+        """
         return self.get_queryset().distinct(*field_names)
 
     # --------------------------------------------------------------------------

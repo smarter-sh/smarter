@@ -312,6 +312,11 @@ class UserProfile(UserProfileLookups):
         return f"pk={self.pk} {company_name}-{user_identifier}"
 
     def __repr__(self) -> str:
+        """
+        Return a representation for debugging, which contains only ids and thus no personal data.
+
+        :returns: The representation.
+        """
         return f"<{self.__class__.__name__} pk={self.pk} user_id={self.user_id} account_id={self.account_id}>"  # type: ignore[attr-defined]
 
 

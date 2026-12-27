@@ -246,9 +246,19 @@ class MetaDataWithOwnershipModel(OwnedResourceLookups):
         return retval
 
     def __str__(self) -> str:
+        """
+        Return the primary key, the name and the owner of the resource.
+
+        :returns: The text, in the format ``<pk> <name> (owned by <user profile>)``.
+        """
         return f"{self.pk} {self.name} (owned by {self.user_profile})"
 
     def __repr__(self) -> str:
+        """
+        Return a representation for debugging, with the class, primary key, name, version and owner.
+
+        :returns: The representation.
+        """
         return f"<{self.__class__.__name__} pk={self.pk} name={self.name} version={self.version} user_profile={self.user_profile}>"
 
 

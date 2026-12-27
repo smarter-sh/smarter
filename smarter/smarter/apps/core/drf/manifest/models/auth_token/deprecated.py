@@ -1,4 +1,9 @@
-"""The manifest of the deprecated kind ``SmarterAuthToken``, the former name of the kind ``AuthToken``."""
+"""
+The manifest of the deprecated kind ``SmarterAuthToken``, the former name of the kind ``AuthToken``.
+
+Existing manifests of the former kind continue to work. The model inherits all fields from
+:class:`~smarter.apps.core.drf.manifest.models.auth_token.model.SAMAuthToken`.
+"""
 
 from smarter_types import SAMKinds
 
