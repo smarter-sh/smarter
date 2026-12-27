@@ -200,6 +200,19 @@ class BrokerResponses(BrokerReadiness[ModelT, MetaModelT]):
         self._journal_resource_locator = record_locator
         return record_locator
 
+    def confidential_message(self) -> Optional[str]:
+        """
+        Return a message about the last command for the person who sent it, and for nobody else.
+
+        It is for a secret that Smarter shows only once, such as the token of a new API key. The ``apply`` endpoint of
+        the CLI's API adds it to the response after the response was journaled, so neither the Smarter Journal nor the
+        log contains it. A broker that is called from elsewhere, e.g. on behalf of an LLM, never returns it with its
+        response.
+
+        :returns: The message, or None, which is the default.
+        """
+        return None
+
     def json_response_ok(
         self, command: SmarterJournalCliCommands, data: Optional[SmarterDictType] = None, message: Optional[str] = None
     ) -> SmarterJournaledJsonResponse:

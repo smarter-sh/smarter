@@ -30,8 +30,9 @@ For example, a user applies a manifest with the name ``website_chat`` and the us
 
 **Rules**
 
-- The token of a key that a manifest creates is discarded. It is neither returned nor logged, and can't be recovered, so
-  issue a key in the web console if a program needs its token.
+- The token of a new key is shown once, in the response to the ``apply`` request that created it, and only to the key's
+  owner (:meth:`~SAMSmarterAuthTokenBroker.confidential_message`). It is never logged or journaled, and can't be
+  recovered. An owner who didn't create the key can clone it in the web console, which shows the clone's token.
 - A key is found by its owner and its name, so the command fails if an owner has two keys with the same name.
 - The kind has no ``prompt`` or ``logs`` command. ``deploy`` and ``undeploy`` activate and deactivate the key.
 - Never log a key's ``digest`` or ``token_key``. Log its :func:`loggable_fields` instead.
@@ -313,15 +314,26 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
     @property
     def token_key(self) -> Optional[str]:
         """
-        Return the plaintext token of a new API key, if the broker has it.
+        Return the plaintext token of the API key that this broker created for its own user.
 
-        :meth:`apply` discards the token of the key that it creates, so the value is None.
+        It is a credential, so never log it.
 
-        :returns: The token, or None.
+        :returns: The token, or None if :meth:`apply` created no key, or created it for another user.
         """
-        if self.created and self._token_key:
-            return self._token_key
-        return None
+        return self._token_key
+
+    def confidential_message(self) -> Optional[str]:
+        """
+        Return the message with the token of a new API key, which its owner sees this once.
+
+        An administrator who creates a key for another user doesn't get the token, with which they could act as that
+        user.
+
+        :returns: The message, or None if :attr:`token_key` is None.
+        """
+        if self.token_key is None:
+            return None
+        return f"Copy its token now, because it won't be shown again: {self.token_key}"
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
@@ -626,12 +638,15 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
 
     def cache_invalidations(self) -> None:
         """
-        Discard the cached API key with the broker's user and name, and then the base class's caches.
+        Discard the cached copy of the broker's API key, and then the base class's caches.
 
-        :meth:`apply` calls it after it has saved the key.
+        :meth:`apply` calls it after it has saved the key. The key is cached under its owner's profile, which isn't that
+        of the broker's user if an administrator manages another user's key.
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
-        SmarterAuthToken.get_cached_object(invalidate=True, user=self.user, name=self.name, taggit=False)  # type: ignore
+        if self._smarter_auth_token is not None:
+            user_profile = self._smarter_auth_token.user_profile
+            SmarterAuthToken.get_cached_object(invalidate=True, user_profile=user_profile, name=self.name, taggit=False)
         return super().cache_invalidations()
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
@@ -807,7 +822,8 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         """
         Create the API key that the manifest describes, or change and save the existing one.
 
-        The token of a new key is discarded, and never logged or journaled.
+        The token of a new key is kept in :attr:`token_key` if the key belongs to the broker's user, and discarded
+        otherwise. It is never logged or journaled.
 
         :param data: The fields from the manifest, without the read-only ones and the tags.
         :param tags: The names of all of the key's tags.
@@ -816,9 +832,9 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         """
         if self.smarter_auth_token is None:
             # The manager generates the key's digest, its primary key: without one, every key that a manifest
-            # creates would be the same row. The plain token is not kept, and is never logged or journaled.
+            # creates would be the same row.
             # The manifest's metadata always has a name, and its spec.config an isActive, so data has both.
-            token, _ = SmarterAuthToken.objects.create(
+            token, token_key = SmarterAuthToken.objects.create(
                 user=api_key_user,
                 user_profile=self.api_key_profile(api_key_user),
                 name=data["name"],
@@ -830,8 +846,12 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
                 tags=tags,
             )
             self.smarter_auth_token = token
+            if self.user is not None and api_key_user.pk == self.user.pk:
+                self._token_key = token_key
             return token
         token = self.smarter_auth_token
+        # the profile in data is that of the user who sent the request. The key keeps its owner's.
+        data.pop("user_profile", None)
         for key, value in data.items():
             setattr(token, key, value)
         token.user = api_key_user
@@ -843,7 +863,7 @@ class SAMSmarterAuthTokenBroker(AbstractBroker[SmarterAuthToken, SmarterAuthToke
         Create the API key that the manifest describes, or change the existing one to match it.
 
         Fields that a manifest can't change, such as the ``key_id`` and the time of the last use, are ignored. The
-        response doesn't contain the token of a new key.
+        response doesn't contain the token of a new key: see :meth:`confidential_message`.
 
         :param request: The request.
         :param args: Unused.

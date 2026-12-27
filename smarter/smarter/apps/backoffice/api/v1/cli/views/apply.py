@@ -10,7 +10,9 @@ from http import HTTPStatus
 import yaml
 from django.core.handlers.asgi import ASGIRequest
 
-from smarter.lib import logging
+from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
+from smarter.apps.core.journal.http import SmarterJournaledJsonResponse
+from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .base import APIV1CLIViewBadRequestError, APIV1CLIViewError, CliBaseApiView
@@ -95,4 +97,24 @@ class ApiV1CliApplyApiView(CliBaseApiView):
                 self.manifest_kind,
                 self.manifest_name,
             )
+            self.add_confidential_message(response)
         return response
+
+    def add_confidential_message(self, response: SmarterJournaledJsonResponse) -> None:
+        """
+        Add the broker's confidential message, such as the token of a new API key, to the response.
+
+        The response was journaled when the broker created it, so the journal doesn't contain the message. Never log
+        the response afterwards.
+
+        :param response: The response to a successful request, which is changed in place.
+        """
+        confidential_message = self.broker.confidential_message() if self.broker else None
+        if not confidential_message:
+            return
+        body = json.loads(response.content)
+        message = body.get(SmarterJournalApiResponseKeys.MESSAGE, "")
+        body[SmarterJournalApiResponseKeys.MESSAGE] = f"{message}. {confidential_message}"
+        response.content = json.dumps(body).encode()
+        # no browser or proxy may store the response.
+        response["Cache-Control"] = "no-store"
