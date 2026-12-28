@@ -39,6 +39,7 @@ from smarter.workers.celery import app
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
 QUEUE = smarter_settings.app_llmclient_tasks_celery_task_queue
+"""The Celery queue of the task."""
 
 
 def announce_failure(project_id: int, pack_id: str, error: Exception) -> None:
@@ -76,6 +77,11 @@ def build_app_deboard_pack(project_id: int, pack_id: str) -> bool:
     pack = pack.model_copy(update={"databases": [], "file_stores": [], "left_out": []})
 
     def report(step: PackStep) -> None:
+        """
+        Record the step that has started, so that the project page can display it.
+
+        :param step: The step.
+        """
         pack.status = "running"
         pack.step = step
         save_pack(project_id, pack)

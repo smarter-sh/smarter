@@ -66,6 +66,7 @@ class AppProject(TimestampedModel):
 
     def __str__(self) -> str:
         # the name says what the person is building, which is private.
+        """Return the project's id, without its name, which is private."""
         return f"AppProject {self.pk}"
 
 

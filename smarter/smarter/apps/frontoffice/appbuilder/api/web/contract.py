@@ -89,6 +89,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "app-builder.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("app-builder.schema.json")
+"""The ``$id`` of the schema, which identifies it on the web."""
 
 AppRecordKind = Literal["requirement", "decision", "note"]
 """The kinds of record, which match the values of :class:`AppRecord.Kind`."""
@@ -1024,7 +1025,11 @@ RESPONSE_MODELS: tuple[type[AppBuilderModel], ...] = (
 
 
 def contract_schema() -> SmarterDictType:
-    """Return the contract's JSON Schema (draft 2020-12), with one definition in ``$defs`` for each model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12), with one definition in ``$defs`` for each model.
+
+    :returns: The schema, which describes the models as they are serialized.
+    """
     _, schema = models_json_schema(
         [(model, "serialization") for model in RESPONSE_MODELS],
         title="Smarter App Builder api contract",
@@ -1037,7 +1042,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """Return the contract's JSON Schema, serialized as the contents of ``app-builder.schema.json``."""
+    """
+    Return the contract's JSON Schema, serialized as the contents of ``app-builder.schema.json``.
+
+    :returns: The JSON, indented, with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 
