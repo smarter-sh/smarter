@@ -92,6 +92,7 @@ class QdrantBackend(SmarterVectorstoreBackend):
     ):
         super().__init__(vectorstore, embeddings)
         self._client = client
+        self._hosted_client: QdrantClient | None = None
         self._kubernetes = kubernetes
 
     @property
@@ -112,21 +113,33 @@ class QdrantBackend(SmarterVectorstoreBackend):
 
         :raises VectorStoreBackendError: For a Qdrant Cloud vectorstore without an injected client.
         """
-        if self._client is None:
-            if not self.vectorstore.is_self_hosted:
-                raise VectorStoreBackendError(
-                    f"Vectorstore {self.vectorstore.name} is Qdrant Cloud, which the tool runner reaches, not the app."
-                )
-            api_key = self.auth_secret_api_key()
-            secret = self.vectorstore.api_key_secret
-            if api_key is None and secret:
-                api_key = secret.get_secret()
-            from qdrant_client import (
-                QdrantClient,  # pylint: disable=import-outside-toplevel
-            )
+        if self._client is not None:
+            return self._client
+        if self._hosted_client is None:
+            self._hosted_client = self.new_client(QDRANT_TIMEOUT)
+        return self._hosted_client
 
-            self._client = QdrantClient(url=self.kubernetes.endpoint, api_key=api_key, timeout=QDRANT_TIMEOUT)
-        return self._client
+    def new_client(self, timeout: int) -> QdrantClient:
+        """
+        Create a client of a self-hosted Qdrant server.
+
+        :param timeout: The seconds that each of its requests may take.
+        :returns: The client.
+        :raises VectorStoreBackendError: For a Qdrant Cloud vectorstore.
+        """
+        if not self.vectorstore.is_self_hosted:
+            raise VectorStoreBackendError(
+                f"Vectorstore {self.vectorstore.name} is Qdrant Cloud, which the tool runner reaches, not the app."
+            )
+        api_key = self.auth_secret_api_key()
+        secret = self.vectorstore.api_key_secret
+        if api_key is None and secret:
+            api_key = secret.get_secret()
+        from qdrant_client import (
+            QdrantClient,  # pylint: disable=import-outside-toplevel
+        )
+
+        return QdrantClient(url=self.kubernetes.endpoint, api_key=api_key, timeout=timeout)
 
     def managed_url_and_api_key(self) -> tuple[str, str]:
         """
@@ -158,14 +171,18 @@ class QdrantBackend(SmarterVectorstoreBackend):
         :param name: The operation, a key of :data:`~smarter.apps.backoffice.vectorstore.execution.QDRANT_OPERATIONS`,
             e.g. ``exists``.
         :param params: Its parameters, as JSON.
-        :param timeout: The seconds that it may take, when it goes through the tool runner.
+        :param timeout: The seconds that it may take. One that is longer than usual, e.g. a snapshot's, gets a client of
+            its own.
         :returns: Its result.
         :raises VectorStoreBackendError: If it fails. The subclass says whether Qdrant refused the api key, refused the
             request, or couldn't be reached.
         """
         if self._client is not None or self.vectorstore.is_self_hosted:
+            client = self.client
+            if self._client is None and timeout > QDRANT_TIMEOUT:
+                client = self.new_client(int(timeout))
             return run_vectorstore_operation(
-                QDRANT, name, params, index_name=self.index_name, client=self.client, timeout=timeout
+                QDRANT, name, params, index_name=self.index_name, client=client, timeout=timeout
             )
         url, api_key = self.managed_url_and_api_key()
         return run_vectorstore_operation(

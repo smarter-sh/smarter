@@ -23,6 +23,7 @@ from .queue import (
     queue_load_vectorstore_documents,
     queue_pending_documents,
     queue_provision_vectorstore,
+    queue_snapshot_vectorstore,
     queue_undeploy_vectorstore,
 )
 
@@ -35,5 +36,6 @@ __all__ = [
     "queue_load_vectorstore_documents",
     "queue_pending_documents",
     "queue_provision_vectorstore",
+    "queue_snapshot_vectorstore",
     "queue_undeploy_vectorstore",
 ]

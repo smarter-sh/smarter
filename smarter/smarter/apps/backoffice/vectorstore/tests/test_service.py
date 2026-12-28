@@ -15,6 +15,7 @@ from smarter.apps.backoffice.vectorstore.backends import (
     VectorStoreBackendError,
     VectorStoreBackendRejectedError,
 )
+from smarter.apps.backoffice.vectorstore.backends.base import SnapshotInfo
 from smarter.apps.backoffice.vectorstore.deployment import (
     CREDENTIALS,
     DEPLOY_CHECK_INTERVAL,
@@ -33,6 +34,7 @@ from smarter.apps.backoffice.vectorstore.models import (
     VectorstoreDocumentStatus,
     VectorstoreMeta,
     VectorstoreSnapshot,
+    VectorstoreSnapshotStatus,
     VectorstoreStatus,
 )
 from smarter.apps.backoffice.vectorstore.service import (
@@ -475,12 +477,165 @@ class TestVectorstoreService(VectorstoreTestBase):
             _ = self_hosted.backend.client
         self.assertEqual(client.call_args.kwargs["api_key"], "read-only-key")
 
+    def test_a_long_operation_gets_a_longer_timeout(self):
+        """Test that a snapshot's client may wait for it, while the client of the other operations may not."""
+        service = VectorstoreService(self.new_vectorstore("test_service_timeouts"))
+        backend = service.backend
+        with (
+            patch("qdrant_client.QdrantClient") as client,
+            patch("smarter.apps.backoffice.vectorstore.backends.qdrant.run_vectorstore_operation"),
+        ):
+            backend.exists()
+            backend.stats()
+            self.assertEqual([call.kwargs["timeout"] for call in client.call_args_list], [30])
+            backend.operation("create_snapshot", timeout=600.0)  # type: ignore[attr-defined]
+            self.assertEqual([call.kwargs["timeout"] for call in client.call_args_list], [30, 30 * 20])
+
+    def test_no_chunk_overlap(self):
+        """Test that a chunkOverlap of 0 is none, and that a missing one is the default."""
+        service = self.service(self.new_vectorstore("test_service_overlap"))
+        embeddings = service.vectorstore.spec["embeddings"]
+        embeddings["chunkSize"] = 1000
+        embeddings["chunkOverlap"] = 0
+        self.assertEqual(service.text_splitter()._chunk_overlap, 0)  # pylint: disable=protected-access
+        del embeddings["chunkOverlap"]
+        self.assertEqual(service.text_splitter()._chunk_overlap, 200)  # pylint: disable=protected-access
+
+    def test_a_deleted_document_waits_for_the_vectorstore(self):
+        """Test that a document isn't forgotten while its chunks can't be removed, and is deleted once they can be."""
+        service = self.ready_service("test_service_delete_waits")
+        document, _ = service.add_document(name="a.txt", text=TEXT)
+        service.load_document(document)
+        service.set_status(VectorstoreStatus.FAILED, "the database is away")
+        document = queue.queue_delete_vectorstore_document(document)
+        self.assertFalse(service.delete_document(document))
+        document.refresh_from_db()
+        self.assertEqual(document.status, VectorstoreDocumentStatus.DELETING)
+        # the next deploy queues the deletion again, which now removes the chunks.
+        self.forget_vectorstore_tasks()
+        self.deploy_now(service)
+        self.delete_task.assert_called_once_with(document.pk)
+        self.assertTrue(service.search("vector database"), "its chunks are still there")
+        self.assertTrue(service.delete_document(document))
+        self.assertEqual(service.search("vector database"), [])
+        self.assertFalse(VectorstoreDocument.objects.filter(pk=document.pk).exists())
+
+    def test_a_document_added_again_is_not_deleted(self):
+        """Test that adding the text of a document that waits to be deleted keeps it, with its new name."""
+        service = self.ready_service("test_service_added_again")
+        document, _ = service.add_document(name="a.txt", text=TEXT)
+        queue.queue_delete_vectorstore_document(document)
+        again, created = service.add_document(name="b.txt", text=TEXT, metadata={"team": "b"})
+        self.assertTrue(created)
+        self.assertEqual(again.pk, document.pk)
+        again.refresh_from_db()
+        self.assertEqual((again.name, again.metadata), ("b.txt", {"team": "b"}))
+        self.assertEqual(again.status, VectorstoreDocumentStatus.PENDING)
+
+    def test_a_document_deleted_while_it_loads_is_still_deleted(self):
+        """Test that the end of a load doesn't replace the status deleting."""
+        service = self.ready_service("test_service_deleted_loading")
+        document, _ = service.add_document(name="a.txt", text=TEXT)
+        upsert = service.backend.upsert
+
+        def delete_meanwhile(**kwargs):
+            upsert(**kwargs)
+            queue.queue_delete_vectorstore_document(VectorstoreDocument.objects.get(pk=document.pk))
+
+        with patch.object(service.backend, "upsert", side_effect=delete_meanwhile):
+            service.load_document(document)
+        document.refresh_from_db()
+        self.assertEqual(document.status, VectorstoreDocumentStatus.DELETING)
+
+    def test_a_load_that_fails_partway_leaves_no_unknown_chunks(self):
+        """Test that the chunks of a load that failed after writing some are removed with the document."""
+        service = self.ready_service("test_service_partial_load")
+        document, _ = service.add_document(name="a.txt", text=TEXT)
+        upsert = service.backend.upsert
+
+        def fail_after_writing(**kwargs):
+            upsert(**kwargs)
+            raise RuntimeError("the database is away")
+
+        with patch.object(service.backend, "upsert", side_effect=fail_after_writing):
+            with self.assertRaises(RuntimeError):
+                service.load_document(document)
+        self.assertGreater(service.refresh_stats()["vector_count"], 0)
+        document.refresh_from_db()
+        self.assertTrue(service.delete_document(document))
+        self.assertEqual(service.refresh_stats()["vector_count"], 0)
+
+    def test_a_failed_destroy_is_not_undone(self):
+        """Test that reconcile doesn't create a database again whose destruction failed, and that a retry finishes."""
+        service = self.ready_service("test_service_destroy_failed")
+        waiting, _ = service.add_document(name="a.txt", text=TEXT)
+        queue.queue_delete_vectorstore_document(waiting)
+        with patch.object(service.backend, "destroy", side_effect=RuntimeError("the cluster is away")):
+            with self.assertRaises(RuntimeError):
+                service.destroy()
+        self.assertEqual(service.vectorstore.status, VectorstoreStatus.DELETING)
+        self.assertIn("the cluster is away", service.vectorstore.status_message)
+        with patch.object(service.backend, "create") as create:
+            self.assertEqual(service.reconcile(), VectorstoreStatus.DELETING)
+        create.assert_not_called()
+        service.destroy()
+        self.assertEqual(service.vectorstore.status, VectorstoreStatus.PENDING)
+        self.assertFalse(VectorstoreDocument.objects.filter(pk=waiting.pk).exists())
+
+    def test_a_deploy_that_loses_its_first_task_is_taken_over(self):
+        """Test that reconcile finishes a deploy whose first check never ran, or died partway."""
+        service = self.service(self.new_vectorstore("test_service_first_task_lost"))
+        queue.queue_deploy_vectorstore(service)
+        self.assertEqual(service.reconcile(), VectorstoreStatus.PROVISIONING)
+        later = timezone.now() + timedelta(minutes=11)
+        with patch("smarter.apps.backoffice.vectorstore.deployment.timezone.now", return_value=later):
+            self.assertEqual(service.reconcile(), VectorstoreStatus.READY)
+        self.assertFalse(service.deployment.in_progress)
+
+    def test_snapshots_in_progress(self):
+        """Test that reconcile records what became of the snapshots that the database was still creating."""
+        service = self.ready_service("test_service_snapshots_creating")
+        backend = self.mock_snapshots(service)
+        backend.create_snapshot.side_effect = lambda name: SnapshotInfo(name="bk-1", ready=False)
+        snapshot = self.snapshot(service)
+        self.assertEqual(snapshot.status, VectorstoreSnapshotStatus.CREATING)
+        with self.assertRaisesRegex(VectorstoreServiceError, "creating, not ready"):
+            service.restore(snapshot)
+        backend.restore_snapshot.assert_not_called()
+
+        # not finished, unreachable, and unknown but recent: it is still creating.
+        for outcome in (SnapshotInfo(name="bk-1", ready=False), RuntimeError("timed out"), None):
+            backend.snapshot_info.side_effect = [outcome]
+            self.assertEqual(service.reconcile(), VectorstoreStatus.READY)
+            snapshot.refresh_from_db()
+            self.assertEqual(snapshot.status, VectorstoreSnapshotStatus.CREATING)
+        backend.snapshot_info.side_effect = [SnapshotInfo(name="bk-1", size_bytes=99)]
+        service.reconcile()
+        snapshot.refresh_from_db()
+        self.assertEqual((snapshot.status, snapshot.size_bytes), (VectorstoreSnapshotStatus.READY, 99))
+
+        # the database gave up, or never heard of it.
+        for outcome in (SnapshotInfo(name="bk-1", ready=False, failed=True), None):
+            VectorstoreSnapshot.objects.filter(pk=snapshot.pk).update(
+                status=VectorstoreSnapshotStatus.CREATING, updated_at=timezone.now() - timedelta(hours=1)
+            )
+            backend.snapshot_info.side_effect = [outcome]
+            service.reconcile()
+            snapshot.refresh_from_db()
+            self.assertEqual(snapshot.status, VectorstoreSnapshotStatus.FAILED)
+            self.assertTrue(snapshot.status_message)
+
+    @staticmethod
+    def snapshot(service: VectorstoreService) -> VectorstoreSnapshot:
+        """Take a snapshot now, as maintenance does."""
+        return service.take_snapshot(service.start_snapshot())
+
     def test_snapshots(self):
         """Test snapshots, their retention, and restoring one."""
         service = self.ready_service("test_service_snapshots")
         backend = self.mock_snapshots(service)
         for _ in range(3):
-            service.snapshot()
+            self.snapshot(service)
         self.assertEqual(service.vectorstore.snapshots.count(), 3)  # type: ignore[attr-defined]
         self.assertIsNotNone(service.vectorstore.last_snapshot_at)
         self.assertEqual(service.prune_snapshots(), 1)  # snapshotRetention is 2
@@ -492,7 +647,7 @@ class TestVectorstoreService(VectorstoreTestBase):
 
         backend.create_snapshot.side_effect = RuntimeError("disk full")
         with self.assertRaises(RuntimeError):
-            service.snapshot()
+            self.snapshot(service)
         self.assertTrue(VectorstoreSnapshot.objects.filter(vectorstore=service.vectorstore, status="failed").exists())
         service.prune_snapshots()
         self.assertFalse(VectorstoreSnapshot.objects.filter(vectorstore=service.vectorstore, status="failed").exists())

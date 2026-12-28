@@ -62,9 +62,10 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def manifest_text(self, model: str = "test-embedding", storage: str = "1Gi") -> str:
+    def manifest_text(self, model: str = "test-embedding", storage: str = "1Gi", overlap: int = 20) -> str:
         with open(self.manifest_filespec, encoding="utf-8") as f:
-            return f.read().format(name=self.vs_name, provider=self.provider.name, model=model, storage=storage)
+            text = f.read().format(name=self.vs_name, provider=self.provider.name, model=model, storage=storage)
+        return text.replace("chunkOverlap: 20", f"chunkOverlap: {overlap}")
 
     @property
     def manifest_data(self) -> SmarterDictType:
@@ -205,6 +206,15 @@ class TestVectorstoreBroker(VectorstoreTestBase, TestSAMBrokerBaseClass):
         self.load_task.assert_called_once_with(document.pk)
         document.refresh_from_db()
         self.assertEqual(document.status, VectorstoreDocumentStatus.PENDING)
+
+        # the overlap decides where the chunks begin, so changing it loads the documents again too.
+        document.status = VectorstoreDocumentStatus.LOADED
+        document.save()
+        self.load_task.reset_mock()
+        self.apply(model="test-embedding-2")
+        self.load_task.assert_not_called()
+        self.apply(model="test-embedding-2", overlap=0)
+        self.load_task.assert_called_once_with(document.pk)
 
     def cli_documents(self, data=None, kind: str = "Vectorstore", **params) -> tuple[int, SmarterDictType]:
         """POST the cli's documents command, as the smarter cli does: multipart, with an api key."""

@@ -88,7 +88,8 @@ def vectorstore_status_changed_receiver(sender, vectorstore: VectorstoreMeta, pr
     :param kwargs: The signal's other arguments. Not used.
     """
     log = logger.warning if status == "failed" else logger.info
-    log("Vectorstore %s: %s -> %s %s", vectorstore, previous, status, message)
+    # not the message, which may quote the database's error: it is on the vectorstore.
+    log("Vectorstore %s: %s -> %s", vectorstore, previous, status)
 
 
 @receiver(document_loaded)
@@ -101,8 +102,9 @@ def document_loaded_receiver(sender, document, **kwargs):
     :param kwargs: The signal's other arguments. Not used.
     """
     logger.info(
-        "%s loaded, %s chunks.",
-        document,
+        "document %s of %s loaded, %s chunks.",
+        document.pk,
+        document.vectorstore,
         document.chunk_count,
     )
 
@@ -117,7 +119,8 @@ def document_load_failed_receiver(sender, document, error, **kwargs):
     :param error: The error's message.
     :param kwargs: The signal's other arguments. Not used.
     """
-    logger.warning("%s failed to load: %s", document, error)
+    # neither its name, which may be a person's file or a signed url, nor the error, which may quote its text.
+    logger.warning("document %s of %s failed to load.", document.pk, document.vectorstore)
 
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.

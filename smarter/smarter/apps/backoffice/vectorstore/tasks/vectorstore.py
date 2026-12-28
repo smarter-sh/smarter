@@ -6,14 +6,13 @@ Celery tasks that deploy, change, check and maintain vectorstores.
 - :func:`provision_vectorstore`, :func:`undeploy_vectorstore` and :func:`delete_vectorstore` apply a self-hosted
   server's changed spec, stop serving, and destroy the database, then delete the vectorstore. The web server only reads
   the cluster, and the infrastructure worker makes every change (ADR-038, phase 3, issue #1080).
-- :func:`snapshot_vectorstore` takes a snapshot, or backup. Nothing queues it yet: the REST API takes a snapshot in its
-  request.
+- :func:`snapshot_vectorstore` takes the snapshot, or backup, that a person requested.
 - :func:`reconcile_vectorstores`, which Celery Beat runs every few minutes, checks the deployed vectorstores, records
   their status, conditions and statistics, and takes over a deploy whose task was lost.
 - :func:`maintain_vectorstores`, which Celery Beat runs hourly, takes snapshots on each manifest's schedule, deletes
   those beyond its retention, and queues again the documents whose task was lost.
 
-The first four are queued by the functions of :mod:`smarter.apps.backoffice.vectorstore.tasks.queue`, never with
+The first five are queued by the functions of :mod:`smarter.apps.backoffice.vectorstore.tasks.queue`, never with
 ``.delay()`` (ADR-030, rule 10).
 """
 
@@ -24,6 +23,7 @@ from smarter.apps.backoffice.vectorstore.models import (
     VectorstoreDocument,
     VectorstoreDocumentStatus,
     VectorstoreMeta,
+    VectorstoreSnapshot,
     VectorstoreStatus,
 )
 from smarter.apps.backoffice.vectorstore.service import (
@@ -99,14 +99,14 @@ def record_task_failure(service: VectorstoreService, action: str, error: Excepti
 
     Whoever queued the change has already been answered, so they see the failure in the output of ``describe``, or in
     the web console. :meth:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.destroy` records its own
-    failure, with the status failed.
+    failure, with the status deleting.
 
     :param service: The vectorstore's service.
     :param action: The change that failed, e.g. ``Undeploy``.
     :param error: The error.
     """
     message = f"{action} failed: {error}"
-    logger.error("%s of %s", message, service.vectorstore)
+    logger.error("%s of %s failed: %s", action, service.vectorstore, type(error).__name__)
     service.set_status(service.vectorstore.status, message)
 
 
@@ -178,29 +178,42 @@ def delete_vectorstore(vectorstore_id: int) -> bool:
         record_task_failure(service, "Delete", e)
         return False
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # destroy() has recorded the failure, failed.
-        logger.error("could not delete %s: %s", service.vectorstore, e)
+        # destroy() has recorded the failure, as the status message.
+        logger.error("could not delete %s: %s", service.vectorstore, type(e).__name__)
         return False
     logger.info("deleted vectorstore %s", vectorstore_id)
     return True
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.snapshot_vectorstore", queue=INFRASTRUCTURE_QUEUE)
-def snapshot_vectorstore(vectorstore_id: int) -> Optional[str]:
+def snapshot_vectorstore(snapshot_id: int) -> Optional[str]:
     """
-    Take a snapshot, or backup, of a vectorstore, then delete those beyond its retention.
+    Take a snapshot, or backup, that was requested, then delete those beyond the vectorstore's retention.
 
-    :param vectorstore_id: The vectorstore's primary key.
-    :returns: The snapshot's name, or None if the vectorstore does not exist.
-    :raises Exception: Whatever the service raises, e.g. because the vectorstore isn't ready.
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_snapshot_vectorstore` queues it. A failure is recorded
+    on the snapshot, not raised, and the snapshot's record is kept until the next maintenance.
+
+    :param snapshot_id: The primary key of the snapshot's record.
+    :returns: The snapshot's status, or None if its record does not exist.
     """
-    vectorstore = VectorstoreMeta.objects.filter(pk=vectorstore_id).first()
-    if vectorstore is None:
+    snapshot = (
+        VectorstoreSnapshot.objects.select_related(
+            "vectorstore__user_profile", "vectorstore__connection", "vectorstore__api_key_secret"
+        )
+        .filter(pk=snapshot_id)
+        .first()
+    )
+    if snapshot is None:
+        logger.warning("snapshot %s does not exist.", snapshot_id)
         return None
-    service = VectorstoreService(vectorstore)
-    snapshot = service.snapshot(scheduled=False)
+    service = VectorstoreService(snapshot.vectorstore)
+    try:
+        service.take_snapshot(snapshot)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        logger.error("the snapshot of %s failed: %s", snapshot.vectorstore, type(e).__name__)
+        return snapshot.status
     service.prune_snapshots()
-    return snapshot.name
+    return snapshot.status
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.reconcile_vectorstores", queue=INFRASTRUCTURE_QUEUE)
@@ -255,7 +268,7 @@ def maintain_vectorstores() -> SmarterDictType:
             _requeue(result["retry"])
             results[str(vectorstore)] = result
         except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.error("%s: %s", vectorstore, e)
+            logger.error("the maintenance of %s failed: %s", vectorstore, type(e).__name__)
             results[str(vectorstore)] = {"error": str(e)}
     return results
 

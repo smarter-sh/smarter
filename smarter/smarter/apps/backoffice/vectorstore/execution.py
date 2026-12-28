@@ -81,7 +81,7 @@ Retrying may succeed.
 """
 
 QDRANT_TIMEOUT = 30
-"""The timeout, in seconds, of each request of a Qdrant client."""
+"""The timeout, in seconds, of each request of a Qdrant client, unless its operation takes longer."""
 
 QDRANT_DISTANCES = {
     "cosine": "Cosine",
@@ -573,6 +573,31 @@ def pinecone_create_backup(client: Pinecone, name: str, params: SmarterDictType)
     return snapshot
 
 
+def pinecone_describe_backup(client: Pinecone, name: str, params: SmarterDictType) -> JsonValue:
+    """
+    Return the state of a backup, which Pinecone creates in the background.
+
+    :param client: The Pinecone client.
+    :param name: The index's name. Not used.
+    :param params: ``name``, the backup's id.
+    :returns: The backup's id, as ``name``, its ``size_bytes`` and its ``status``, or None if Pinecone has no such
+        backup.
+    """
+    try:
+        backup = client.describe_backup(backup_id=str(params["name"]))
+    except PineconeApiException as e:
+        # 404 is an unknown id, and 400 a malformed one, e.g. the name of a backup that was never created.
+        if e.status_code in (400, 404):
+            return None
+        raise
+    snapshot: SmarterDictType = {
+        "name": backup.backup_id,
+        "size_bytes": backup.size_bytes,
+        "status": str(backup.status),
+    }
+    return snapshot
+
+
 def pinecone_delete_backup(client: Pinecone, name: str, params: SmarterDictType) -> JsonValue:
     """
     Delete a backup.
@@ -618,6 +643,7 @@ PINECONE_OPERATIONS: dict[str, Callable[[Any, str, SmarterDictType], JsonValue]]
     "delete": pinecone_delete,
     "query": pinecone_query,
     "create_snapshot": pinecone_create_backup,
+    "describe_snapshot": pinecone_describe_backup,
     "delete_snapshot": pinecone_delete_backup,
     "restore_snapshot": pinecone_restore_backup,
 }
@@ -732,7 +758,9 @@ def client_for(call: VectorstoreToolCall) -> Any:
         raise VectorStoreBackendRejectedError(f"The Qdrant Cloud url is not permitted: {e}") from e
     from qdrant_client import QdrantClient  # pylint: disable=import-outside-toplevel
 
-    return QdrantClient(url=call.url, api_key=call.api_key or None, timeout=QDRANT_TIMEOUT)
+    # a snapshot takes longer than the client's usual timeout.
+    timeout = max(QDRANT_TIMEOUT, int(call.timeout))
+    return QdrantClient(url=call.url, api_key=call.api_key or None, timeout=timeout)
 
 
 def execute_vectorstore_call(call: ToolCall) -> ToolCallResult:

@@ -28,6 +28,7 @@ from smarter.apps.backoffice.vectorstore.models import (
     VectorstoreDocument,
     VectorstoreDocumentStatus,
     VectorstoreMeta,
+    VectorstoreSnapshot,
     VectorstoreStatus,
 )
 from smarter.apps.backoffice.vectorstore.service import (
@@ -42,6 +43,7 @@ from .vectorstore import (
     delete_vectorstore,
     deploy_vectorstore,
     provision_vectorstore,
+    snapshot_vectorstore,
     undeploy_vectorstore,
 )
 
@@ -149,6 +151,24 @@ def queue_delete_vectorstore(service: VectorstoreService) -> bool:
     return False
 
 
+def queue_snapshot_vectorstore(service: VectorstoreService) -> VectorstoreSnapshot:
+    """
+    Record a snapshot that a person requested, and queue the task that takes it.
+
+    A snapshot can take minutes, so the task,
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.snapshot_vectorstore`, takes it, rather than the
+    request. The REST API's snapshots view calls this function.
+
+    :param service: The vectorstore's service.
+    :returns: The snapshot's record, with the status creating.
+    :raises VectorstoreServiceError: If the vectorstore isn't ready.
+    """
+    snapshot = service.start_snapshot()
+    snapshot_id = snapshot.pk
+    transaction.on_commit(lambda: snapshot_vectorstore.delay(snapshot_id))
+    return snapshot
+
+
 def queue_load_vectorstore_document(document: VectorstoreDocument) -> bool:
     """
     Queue the task that loads a document, if its vectorstore is ready.
@@ -188,17 +208,22 @@ def queue_load_vectorstore_documents(documents: Iterable[VectorstoreDocument]) -
 
 def queue_pending_documents(vectorstore: VectorstoreMeta) -> int:
     """
-    Queue the load of a vectorstore's pending documents, e.g. those that were added before it was deployed.
+    Queue the documents that waited for a vectorstore to be ready: the load of the pending, and the deletion of others.
 
-    The service calls it when a deploy ends with the vectorstore ready.
+    Documents may be added, or deleted, while the vectorstore isn't ready. The service calls this function when a deploy
+    ends with the vectorstore ready.
 
     :param vectorstore: The vectorstore.
     :returns: The number queued.
     """
+    deleting = vectorstore.documents.filter(status=VectorstoreDocumentStatus.DELETING)  # type: ignore[attr-defined]
     pending = vectorstore.documents.filter(status=VectorstoreDocumentStatus.PENDING)  # type: ignore[attr-defined]
     count = queue_load_vectorstore_documents(pending)
+    for document in deleting:
+        queue_delete_vectorstore_document(document)
+        count += 1
     if count:
-        logger.info("%s: queued %s pending documents.", vectorstore, count)
+        logger.info("%s: queued %s documents that waited.", vectorstore, count)
     return count
 
 
@@ -231,5 +256,6 @@ __all__ = [
     "queue_load_vectorstore_documents",
     "queue_pending_documents",
     "queue_provision_vectorstore",
+    "queue_snapshot_vectorstore",
     "queue_undeploy_vectorstore",
 ]

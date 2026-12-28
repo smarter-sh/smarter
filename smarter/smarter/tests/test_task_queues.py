@@ -23,8 +23,6 @@ NOTHING_SENDS = frozenset(
     {
         # llmtool: a plugin call's charge, which is not implemented yet.
         "smarter.apps.llmtool.tasks.create_plugin_charge",
-        # vectorstore: a snapshot on request, which no request makes yet.
-        "smarter.apps.vectorstore.tasks.snapshot_vectorstore",
     }
 )
 """The tasks that no queue module queues and Celery Beat doesn't send: each one is waiting for its caller."""

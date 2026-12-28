@@ -108,9 +108,11 @@ class VectorstoreDeploymentState(BaseModel):
         """
         Create the state of a new deploy, with a new id and no conditions.
 
+        Its first check is due now, so that the deploy is stalled if its first task is lost.
+
         :returns: The state, which is not saved.
         """
-        state = cls(id=uuid4().hex)
+        state = cls(id=uuid4().hex, nextRetryAt=timezone.now())
         return state
 
     def save_to(self, vectorstore: "VectorstoreMeta") -> None:
@@ -133,7 +135,7 @@ class VectorstoreDeploymentState(BaseModel):
 
         :param now: The current time, by default ``timezone.now()``.
         :returns: True if the next check is overdue by more than :data:`DEPLOY_STALLED_AFTER`. False if the deploy has
-            ended, or has no next check scheduled, as before its first one.
+            ended, or has no next check scheduled.
         """
         if not self.in_progress:
             return False

@@ -44,6 +44,10 @@ RESTORE_TIMEOUT_SECONDS = 600.0
 """The timeout, in seconds, of restoring a backup: Pinecone deletes the index, then creates it again."""
 
 
+BACKUP_FAILED = "initializationfailed"
+"""The status, in lowercase, of a backup that Pinecone could not create."""
+
+
 class PineconeBackend(SmarterVectorstoreBackend):
     """
     The operations of a vectorstore that is a Pinecone index.
@@ -287,6 +291,26 @@ class PineconeBackend(SmarterVectorstoreBackend):
             size_bytes=json_int(data.get("size_bytes")),
             ready=str(data.get("status", "Ready")).lower() == "ready",
         )
+
+    def snapshot_info(self, name: str) -> Optional[SnapshotInfo]:
+        """
+        Return what Pinecone now reports about a backup, which it creates in the background.
+
+        :param name: The backup's id.
+        :returns: The backup, or None if Pinecone doesn't have it.
+        :raises VectorStoreBackendError: If Pinecone can't be reached, or refuses the api key.
+        """
+        data = json_dict(self.operation("describe_snapshot", {"name": name}))
+        if not data:
+            return None
+        status = str(data.get("status")).lower()
+        info = SnapshotInfo(
+            name=name,
+            size_bytes=json_int(data.get("size_bytes")),
+            ready=status == "ready",
+            failed=status == BACKUP_FAILED,
+        )
+        return info
 
     def delete_snapshot(self, name: str) -> None:
         """

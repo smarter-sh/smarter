@@ -412,7 +412,8 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             self.finish_deployment()
             return None
         state.attempt += 1
-        state.nextRetryAt = None
+        # this check is due now: if its worker dies, the deploy stalls, and reconcile takes it over.
+        state.nextRetryAt = timezone.now()
         try:
             status = self.advance_deployment(provision=not state.provisioned)
         except NOT_RETRYABLE as e:
@@ -420,7 +421,9 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             self.fail_deployment(f"Deploy failed: {e}")
             return None
         except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.warning("%s: check %s of %s: %s", vectorstore, state.attempt, state.maxAttempts, e)
+            logger.warning(
+                "%s: check %s of %s failed: %s", vectorstore, state.attempt, state.maxAttempts, type(e).__name__
+            )
             self.record_error(e)
             return self.check_again(str(e))
         if status == VectorstoreStatus.READY:
@@ -455,7 +458,8 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         Check a deployed database, and record its status, conditions and statistics.
 
         Celery Beat runs it every few minutes. It creates a missing index or collection. It leaves a deploy in progress
-        to the deploy task, unless that task was lost, and then takes the deploy over. An error sets the status to
+        to the deploy task, unless that task was lost, and then takes the deploy over. It also checks the snapshots that
+        a ready database is still creating. An error sets the status to
         failed, until a later check succeeds, and is not raised. A vectorstore that is pending, stopped or being deleted
         is not checked.
 
@@ -484,8 +488,10 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
                 from .tasks import queue  # pylint: disable=import-outside-toplevel
 
                 queue.queue_pending_documents(self.vectorstore)
+            if status == VectorstoreStatus.READY:
+                self.refresh_snapshots()
         except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.warning("%s: %s", vectorstore, e)
+            logger.warning("the check of %s failed: %s", vectorstore, type(e).__name__)
             self.record_error(e)
             self.set_status(VectorstoreStatus.FAILED, str(e))
         finally:
@@ -514,8 +520,8 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         never deployed.
 
         :raises VectorstoreServiceError: If the vectorstore was deployed, and ``deletionProtection`` is enabled.
-        :raises Exception: Whatever the backend raises when it destroys the database. :meth:`destroy` records it as a
-            failed status, and the vectorstore is kept.
+        :raises Exception: Whatever the backend raises when it destroys the database. :meth:`destroy` records it in
+            the status message, and the vectorstore is kept.
         """
         vectorstore = self.vectorstore
         if vectorstore.deployed_at:
@@ -543,10 +549,11 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         Delete the vectorstore's database and all of its data, and send ``vectorstore_destroyed``.
 
         The vectorstore is kept, pending, and so are its documents, which are loaded again if it is deployed again. The
-        records of its snapshots are deleted.
+        records of its snapshots are deleted, and so are the documents that waited to be deleted.
 
         :raises VectorstoreServiceError: If ``deletionProtection`` is enabled.
-        :raises Exception: Whatever the backend raises. The status is then failed.
+        :raises Exception: Whatever the backend raises. The status is then still deleting, with the error as its
+            message, so that :meth:`reconcile` doesn't create again what was destroyed.
         """
         vectorstore = self.vectorstore
         if vectorstore.deletion_protection:
@@ -558,11 +565,12 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         try:
             self.backend.destroy()
         except Exception as e:
-            self.set_status(VectorstoreStatus.FAILED, f"Destroy failed: {e}")
+            self.set_status(VectorstoreStatus.DELETING, f"Destroy failed: {e} Delete it again to retry.")
             raise
         vectorstore.vector_count = 0
         vectorstore.stats = {}
         vectorstore.save(update_fields=["vector_count", "stats", "updated_at"])
+        vectorstore.documents.filter(status=VectorstoreDocumentStatus.DELETING).delete()  # type: ignore[attr-defined]
         vectorstore.documents.update(  # type: ignore[attr-defined]
             status=VectorstoreDocumentStatus.PENDING, chunk_count=0, loaded_at=None
         )
@@ -596,7 +604,8 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         """
         Extract a document's text, and store it, to be loaded later by :meth:`load_document`.
 
-        A document whose text the vectorstore already has is not added again.
+        A document whose text the vectorstore already has is not added again, unless it waits to be deleted: it is then
+        kept, with the new name, source and metadata, and counts as new.
 
         :param name: The document's name, e.g. its file name or url, shortened to 255 characters.
         :param data: The file's bytes, e.g. a PDF. Not used if there is ``text``.
@@ -619,8 +628,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             size = len(text.encode("utf-8"))
         sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
         existing = VectorstoreDocument.objects.filter(vectorstore=self.vectorstore, sha256=sha256).first()
-        if existing:
+        if existing and existing.status != VectorstoreDocumentStatus.DELETING:
             return existing, False
+        if existing:
+            existing.name = name[:255]
+            existing.source = source
+            existing.metadata = metadata or {}
+            existing.status = VectorstoreDocumentStatus.PENDING
+            existing.save(update_fields=["name", "source", "metadata", "status", "updated_at"])
+            return existing, True
         document = VectorstoreDocument.objects.create(
             vectorstore=self.vectorstore,
             name=name[:255],
@@ -637,14 +653,17 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         """
         Create the text splitter of the vectorstore's chunks.
 
-        :returns: A splitter with the spec's ``chunkSize`` and ``chunkOverlap``, or the default of one that is missing
-            or 0.
+        :returns: A splitter with the spec's ``chunkSize`` and ``chunkOverlap``, or the default of one that is missing.
+            An overlap of 0 is none.
         """
         spec = self.vectorstore.spec or {}
         embeddings_spec = spec.get("embeddings") or {}
+        chunk_overlap = embeddings_spec.get("chunkOverlap")
+        if chunk_overlap is None:
+            chunk_overlap = DEFAULT_CHUNK_OVERLAP
         return RecursiveCharacterTextSplitter(
             chunk_size=embeddings_spec.get("chunkSize") or DEFAULT_CHUNK_SIZE,
-            chunk_overlap=embeddings_spec.get("chunkOverlap") or DEFAULT_CHUNK_OVERLAP,
+            chunk_overlap=chunk_overlap,
         )
 
     def chunks(self, document: VectorstoreDocument) -> tuple[list[str], list[SmarterDictType]]:
@@ -680,7 +699,9 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         """
         Split and embed a document, and load its chunks into the database, replacing those that it had.
 
-        It records the document's status, and sends ``document_loaded`` or ``document_load_failed``.
+        ``chunk_count`` is raised before the chunks are written, so that a load that fails partway leaves no chunk that
+        :meth:`delete_document` doesn't know about. It records the document's status, and sends ``document_loaded`` or
+        ``document_load_failed``.
 
         :param document: The document.
         :returns: The number of chunks.
@@ -700,35 +721,62 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             embeddings_spec = spec.get("embeddings") or {}
             batch_size = embeddings_spec.get("batchSize") or 64
             ids = document.chunk_ids(len(texts))
+            previous_count = document.chunk_count
+            document.chunk_count = max(previous_count, len(texts))
+            document.save(update_fields=["chunk_count", "updated_at"])
             backend.upsert(ids=ids, texts=texts, metadatas=metadatas, batch_size=batch_size)
-            if document.chunk_count > len(texts):
+            if previous_count > len(texts):
                 # it had more chunks before, e.g. with a smaller chunkSize.
-                backend.delete(document.chunk_ids(document.chunk_count)[len(texts) :])
+                backend.delete(document.chunk_ids(previous_count)[len(texts) :])
         except Exception as e:
-            document.status = VectorstoreDocumentStatus.FAILED
+            document.status = self.status_after_load(document, VectorstoreDocumentStatus.FAILED)
             document.status_message = str(e)
             document.save(update_fields=["status", "status_message", "updated_at"])
             document_load_failed.send(sender=self.__class__, document=document, error=str(e))
             raise
-        document.status = VectorstoreDocumentStatus.LOADED
+        document.status = self.status_after_load(document, VectorstoreDocumentStatus.LOADED)
         document.chunk_count = len(texts)
         document.loaded_at = timezone.now()
         document.save(update_fields=["status", "chunk_count", "loaded_at", "updated_at"])
         document_loaded.send(sender=self.__class__, document=document)
         return len(texts)
 
-    def delete_document(self, document: VectorstoreDocument) -> None:
+    @staticmethod
+    def status_after_load(
+        document: VectorstoreDocument, status: VectorstoreDocumentStatus
+    ) -> VectorstoreDocumentStatus:
+        """
+        Return the status of a document whose load has ended, which is still deleting if it was deleted meanwhile.
+
+        :param document: The document.
+        :param status: The load's result: loaded, or failed.
+        :returns: ``status``, or deleting, so that the queued deletion still applies.
+        """
+        deleting = VectorstoreDocument.objects.filter(pk=document.pk, status=VectorstoreDocumentStatus.DELETING)
+        if deleting.exists():
+            return VectorstoreDocumentStatus.DELETING
+        return status
+
+    def delete_document(self, document: VectorstoreDocument) -> bool:
         """
         Delete a document, after removing its chunks from the database.
 
-        The chunks are removed only while the vectorstore is ready. Otherwise only the document is deleted.
+        The chunks can be removed only while the vectorstore is ready. Until then the document is kept, because its
+        chunks would otherwise stay searchable, with no record of them. A deploy that ends, and maintenance, queue its
+        deletion again. A pending vectorstore has no database, so its documents have no chunks.
 
         :param document: The document.
+        :returns: True if the document was deleted, or False if it waits for the vectorstore.
         :raises Exception: Whatever the backend raises. The document is then kept.
         """
-        if document.chunk_count and self.vectorstore.status == VectorstoreStatus.READY:
+        status = self.vectorstore.status
+        if document.chunk_count and status != VectorstoreStatus.PENDING:
+            if status != VectorstoreStatus.READY:
+                logger.info("document %s waits to be deleted: %s is %s.", document.pk, self.vectorstore, status)
+                return False
             self.backend.delete(document.chunk_ids())
         document.delete()
+        return True
 
     def add_documents(
         self, sources: Iterable[DocumentSource], metadata: Optional[SmarterDictType] = None
@@ -836,14 +884,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
     # -------------------------------------------------------------------------
     # dumps
     # -------------------------------------------------------------------------
-    def snapshot(self, scheduled: bool = False) -> VectorstoreSnapshot:
+    def start_snapshot(self, scheduled: bool = False) -> VectorstoreSnapshot:
         """
-        Take a snapshot of the database now: a Qdrant snapshot, or a Pinecone backup.
+        Record a new snapshot, creating, which :meth:`take_snapshot` then takes.
 
         :param scheduled: Whether maintenance takes it, rather than a person.
-        :returns: The snapshot's record, ready, or creating if the database hasn't finished it.
+        :returns: The snapshot's record.
         :raises VectorstoreServiceError: If the vectorstore isn't ready.
-        :raises Exception: Whatever the backend raises. The snapshot's record is kept, failed.
         """
         self.require_ready()
         vectorstore = self.vectorstore
@@ -851,8 +898,24 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         snapshot = VectorstoreSnapshot.objects.create(
             vectorstore=vectorstore, name=name, scheduled=scheduled, vector_count=vectorstore.vector_count
         )
+        return snapshot
+
+    def take_snapshot(self, snapshot: VectorstoreSnapshot) -> VectorstoreSnapshot:
+        """
+        Take a snapshot of the database now, a Qdrant snapshot or a Pinecone backup, for its record.
+
+        It can take minutes, so it runs in a Celery task, never in a request.
+
+        :param snapshot: The record, from :meth:`start_snapshot`.
+        :returns: The record, ready, or creating if the database hasn't finished the snapshot. See
+            :meth:`refresh_snapshots`.
+        :raises VectorstoreServiceError: If the vectorstore isn't ready. The record is kept, failed.
+        :raises Exception: Whatever the backend raises. The record is kept, failed.
+        """
+        vectorstore = self.vectorstore
         try:
-            info = self.backend.create_snapshot(name)
+            self.require_ready()
+            info = self.backend.create_snapshot(snapshot.name)
         except Exception as e:
             snapshot.status = VectorstoreSnapshotStatus.FAILED
             snapshot.status_message = str(e)
@@ -865,6 +928,38 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         vectorstore.last_snapshot_at = timezone.now()
         vectorstore.save(update_fields=["last_snapshot_at", "updated_at"])
         return snapshot
+
+    def refresh_snapshots(self) -> None:
+        """
+        Check the snapshots that are still being created, and record those that are ready, or failed.
+
+        Pinecone creates a backup in the background. One that the database doesn't know :data:`STUCK_AFTER` after it was
+        requested has lost its Celery task, and failed. An error of the database is logged, and the next call checks
+        again.
+        """
+        snapshots = self.vectorstore.snapshots  # type: ignore[attr-defined]
+        cutoff = timezone.now() - STUCK_AFTER
+        lost = set(snapshots.filter(updated_at__lt=cutoff).values_list("pk", flat=True))
+        for snapshot in snapshots.filter(status=VectorstoreSnapshotStatus.CREATING):
+            try:
+                info = self.backend.snapshot_info(snapshot.name)
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                logger.warning("could not check %s: %s", snapshot, type(e).__name__)
+                continue
+            if info is None:
+                if snapshot.pk not in lost:
+                    continue
+                snapshot.status = VectorstoreSnapshotStatus.FAILED
+                snapshot.status_message = "The snapshot was not finished."
+            elif info.failed:
+                snapshot.status = VectorstoreSnapshotStatus.FAILED
+                snapshot.status_message = "The database could not create the snapshot."
+            elif info.ready:
+                snapshot.status = VectorstoreSnapshotStatus.READY
+                snapshot.size_bytes = info.size_bytes
+            else:
+                continue
+            snapshot.save(update_fields=["status", "status_message", "size_bytes", "updated_at"])
 
     def prune_snapshots(self, retention: Optional[int] = None) -> int:
         """
@@ -888,7 +983,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             try:
                 self.backend.delete_snapshot(snapshot.name)
             except Exception as e:  # pylint: disable=broad-exception-caught
-                logger.warning("%s: %s", snapshot, e)
+                logger.warning("could not delete %s: %s", snapshot, type(e).__name__)
                 continue
             snapshot.delete()
             removed += 1
@@ -902,13 +997,16 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         database, although their status is loaded.
 
         :param snapshot: The snapshot.
-        :raises VectorstoreServiceError: If the vectorstore isn't ready.
+        :raises VectorstoreServiceError: If the vectorstore or the snapshot isn't ready. Pinecone deletes the index
+            before it restores a backup, so restoring an unfinished one would lose the data.
         :raises SmarterValueError: If the snapshot belongs to another vectorstore.
         :raises smarter.apps.backoffice.vectorstore.backends.VectorStoreBackendError: If the database can't restore it.
         """
         self.require_ready()
         if snapshot.vectorstore_id != self.vectorstore.pk:  # type: ignore[attr-defined]
             raise SmarterValueError("The snapshot is not one of this vectorstore's.")
+        if snapshot.status != VectorstoreSnapshotStatus.READY:
+            raise VectorstoreServiceError(f"Snapshot {snapshot.name} is {snapshot.status}, not ready.")
         self.backend.restore_snapshot(snapshot.name)
         self.refresh_stats()
 
@@ -970,9 +1068,10 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             return result
         if self.snapshot_due(now):
             try:
-                result["snapshot"] = self.snapshot(scheduled=True).name
+                snapshot = self.start_snapshot(scheduled=True)
+                result["snapshot"] = self.take_snapshot(snapshot).name
             except Exception as e:  # pylint: disable=broad-exception-caught
-                logger.warning("snapshot of %s failed: %s", self.vectorstore, e)
+                logger.warning("the snapshot of %s failed: %s", self.vectorstore, type(e).__name__)
         result["pruned"] = self.prune_snapshots()
         result["retry"] = list(self.stuck_documents(now).values_list("pk", flat=True))
         with transaction.atomic():

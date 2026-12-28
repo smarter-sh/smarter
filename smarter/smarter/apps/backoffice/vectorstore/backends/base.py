@@ -80,11 +80,13 @@ class SnapshotInfo:
     :ivar name: The snapshot's name, or the backup's id, in the database.
     :ivar size_bytes: Its size, or None if the database does not report one.
     :ivar ready: Whether it can be restored now.
+    :ivar failed: Whether the database gave up on it, so that it will never be ready.
     """
 
     name: str
     size_bytes: Optional[int] = None
     ready: bool = True
+    failed: bool = False
 
 
 DEFAULT_MMR_LAMBDA = 0.5
@@ -174,7 +176,7 @@ def select_mmr(
     :param query_vector: The query's embedding.
     :param matches: The candidates, each with its ``vector``.
     :param k: The maximum number of results.
-    :param lambda_mult: The balance, from 0, the most diverse, to 1, the most relevant. None, or 0, is
+    :param lambda_mult: The balance, from 0, the most diverse, to 1, the most relevant. None is
         :data:`DEFAULT_MMR_LAMBDA`.
     :returns: The results, without scores.
     """
@@ -186,9 +188,9 @@ def select_mmr(
         return []
     query_vectors = np.array([query_vector], dtype=np.float32)
     match_vectors = [match["vector"] for match in matches]
-    selected = maximal_marginal_relevance(
-        query_vectors, match_vectors, k=k, lambda_mult=lambda_mult or DEFAULT_MMR_LAMBDA
-    )
+    if lambda_mult is None:
+        lambda_mult = DEFAULT_MMR_LAMBDA
+    selected = maximal_marginal_relevance(query_vectors, match_vectors, k=k, lambda_mult=lambda_mult)
     results = [result_of(matches[i], score=None) for i in selected]
     return results
 
@@ -386,6 +388,17 @@ class SmarterVectorstoreBackend(ABC):
         :param name: The name to give it. Qdrant ignores it, and names its own snapshots.
         :returns: The snapshot's name or id in the database, its size, and whether it is ready.
         """
+
+    def snapshot_info(self, name: str) -> Optional[SnapshotInfo]:
+        """
+        Return what the database now reports about a snapshot that it was still creating.
+
+        By default the backend can't tell, because it waits for each snapshot, as Qdrant's does.
+
+        :param name: The snapshot's name, or the backup's id.
+        :returns: The snapshot, or None if the database doesn't know it, or can't tell.
+        """
+        return None
 
     @abstractmethod
     def delete_snapshot(self, name: str) -> None:

@@ -7,7 +7,6 @@ its page. Text, Markdown, CSV, JSON and YAML are decoded as they are, and HTML h
 removed. Other formats, e.g. Word documents, are refused: convert them to PDF first.
 """
 
-import html
 import io
 import mimetypes
 import os
@@ -106,7 +105,8 @@ class _TextExtractor(HTMLParser):
     @property
     def text(self) -> str:
         """The text, with each run of spaces and tabs collapsed to one space, and at most one blank line in a row."""
-        text = html.unescape("".join(self.parts))
+        # the parser has already converted the character references, e.g. &amp;, once (convert_charrefs).
+        text = "".join(self.parts)
         single_spaced = re.sub(r"[ \t]+", " ", text)
         paragraphs = re.sub(r"\n\s*\n+", "\n\n", single_spaced)
         return paragraphs.strip()

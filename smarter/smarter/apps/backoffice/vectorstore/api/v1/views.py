@@ -408,16 +408,18 @@ class VectorstoreSnapshotsView(VectorstoreViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Take a snapshot of the vectorstore now.
+        Queue the task that takes a snapshot of the vectorstore, which can take minutes, and return at once.
+
+        The snapshot's status is creating until the task is over. Follow it in the list of snapshots.
 
         :param request: The request.
         :param kwargs: The url's arguments: ``hashed_id`` or ``vectorstore_id``.
-        :returns: The snapshot, 201 Created, or 400 Bad Request if it could not be taken.
+        :returns: The snapshot, 201 Created, or 400 Bad Request if the vectorstore isn't ready.
         :raises Http404: If it does not exist, or the user does not own it.
         """
         vectorstore = self.get_vectorstore(request, owner=True, **kwargs)
         try:
-            snapshot = self.get_service(vectorstore).snapshot(scheduled=False)
+            snapshot = queue.queue_snapshot_vectorstore(self.get_service(vectorstore))
         except SmarterException as e:
             return error(str(e))
         return Response(VectorstoreApiSnapshot.from_model(snapshot).model_dump(mode="json"), status=HTTPStatus.CREATED)

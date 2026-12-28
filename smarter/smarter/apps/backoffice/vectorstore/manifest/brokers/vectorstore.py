@@ -542,8 +542,8 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         Create or update the Vectorstore from the manifest, without creating its database, which :meth:`deploy` does.
 
         Once the Vectorstore is deployed, the fields of :data:`IMMUTABLE_WHILE_DEPLOYED` can't change. If its embeddings
-        Provider or model, or its chunk size, changes, its loaded documents are loaded again. A self-hosted server that
-        is running, or being created, is updated by the infrastructure worker.
+        Provider or model, or its chunk size or overlap, changes, its loaded documents are loaded again. A
+        self-hosted server that is running, or being created, is updated by the infrastructure worker.
 
         :param request: The request.
         :param args: Not used.
@@ -637,8 +637,8 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
         :param existing: The Vectorstore, whose status is not pending.
         :param spec: The manifest's spec.
         :param command: The command, for the error.
-        :returns: True if the embeddings Provider or model, or the chunk size, changes, so that the loaded documents
-            must be loaded again.
+        :returns: True if the embeddings Provider or model, or the chunk size or overlap, changes, so that the
+            loaded documents must be loaded again.
         :raises SAMVectorstoreBrokerError: If the manifest changes a field of :data:`IMMUTABLE_WHILE_DEPLOYED`.
         """
         previous = self.spec_of(existing)
@@ -654,11 +654,13 @@ class SAMVectorstoreBroker(AbstractBroker[VectorstoreMeta, VectorstoreMeta]):
             previous.embeddings.provider,
             previous.embeddings.model,
             previous.embeddings.chunkSize,
+            previous.embeddings.chunkOverlap,
         )
         new_embeddings = (
             spec.embeddings.provider,
             spec.embeddings.model,
             spec.embeddings.chunkSize,
+            spec.embeddings.chunkOverlap,
         )
         reload_documents = previous_embeddings != new_embeddings
         return reload_documents

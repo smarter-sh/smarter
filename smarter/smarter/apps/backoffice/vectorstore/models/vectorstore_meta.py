@@ -5,9 +5,7 @@ A row holds the manifest's spec, the state of its database, and the progress of 
 """
 
 import re
-from typing import Optional
 
-from cache_results import cache_results
 from django.db import models
 
 from smarter.apps.backoffice.connection.models import ApiConnection
@@ -17,16 +15,9 @@ from smarter.apps.backoffice.vectorstore.enum import (
     VectorstoreHosting,
     VectorstoreMetric,
 )
-from smarter.apps.core.account.models import (
-    MetaDataWithOwnershipModel,
-    User,
-)
+from smarter.apps.core.account.models import MetaDataWithOwnershipModel
 from smarter.apps.core.secret.models import Secret
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType, required
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSTORE_LOGGING])
 
 PINECONE_INDEX_NAME_MAX_LENGTH = 45
 """The maximum length of a Pinecone index's name, which has only lowercase letters, digits and hyphens."""
@@ -225,60 +216,6 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
         if self.is_self_hosted:
             return name
         return f"{name}-{account}"
-
-    @classmethod
-    def get_cached_object(cls, *args, backend: Optional[str] = None, **kwargs) -> "VectorstoreMeta":
-        """
-        Return a cached vectorstore, by its name and backend, or by the arguments of the parent class's method.
-
-        :param args: The parent method's arguments.
-        :param backend: The vectorstore's backend. With ``name``, it selects the lookup by name and backend.
-        :param kwargs: The parent method's keyword arguments, e.g. ``pk``, ``name`` and ``invalidate``, which reads the
-            vectorstore again.
-        :returns: The vectorstore.
-        :raises VectorstoreMeta.DoesNotExist: If there is no such vectorstore.
-        :raises VectorstoreMeta.MultipleObjectsReturned: If several users have a vectorstore with that name and backend.
-        """
-
-        @cache_results(cls.cache_expiration)
-        def _get_object_by_name_and_backend(name: str, backend: str) -> "VectorstoreMeta":
-            return (
-                cls.objects.prefetch_related("tags")
-                .select_related("user_profile", "user_profile__account", "user_profile__user")
-                .get(name=name, backend=backend)
-            )
-
-        invalidate = kwargs.get("invalidate", False)
-        name = kwargs.get("name")
-        if name is not None and backend is not None:
-            if invalidate:
-                _get_object_by_name_and_backend.invalidate(name=name, backend=backend)
-            return _get_object_by_name_and_backend(name=name, backend=backend)
-        return super().get_cached_object(*args, **kwargs)  # type: ignore
-
-    @classmethod
-    def get_cached_vectorstores_for_user(cls, user: User, invalidate: bool = False) -> list["VectorstoreMeta"]:
-        """
-        Return the vectorstores that a user may read, cached by the user's id.
-
-        :param user: The user, or None.
-        :param invalidate: Invalidate the cached list first.
-        :returns: The vectorstores, cached by user id, or an empty list for no user.
-        """
-        if user is None:
-            return []
-
-        # pylint: disable=unused-argument
-        @cache_results()
-        def get_cached_vectorstores_for_user_id(
-            user_id: int,
-        ) -> list["VectorstoreMeta"]:
-            return list(VectorstoreMeta.objects.with_read_permission_for(user))
-
-        if invalidate:
-            get_cached_vectorstores_for_user_id.invalidate(user_id=user.id)  # type: ignore
-        logger.debug("for %s", user)
-        return get_cached_vectorstores_for_user_id(user_id=user.id)  # type: ignore
 
     def __str__(self) -> str:
         """

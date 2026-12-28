@@ -100,8 +100,8 @@ def invalidate_all_cached_vectorstores_for_user_profile(user_profile: UserProfil
     _get_cached_vectorstores_shared_with_user_profile.invalidate(user_profile.id)  # type: ignore
     _get_cached_vectorstores_available_to_user_profile.invalidate(user_profile.id)  # type: ignore
     logger.debug(
-        "invalidated the vectorstores of %s",
-        user_profile,
+        "invalidated the vectorstores of user profile %s",
+        user_profile.pk,
     )
 
 
