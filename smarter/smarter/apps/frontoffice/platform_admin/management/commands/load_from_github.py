@@ -107,7 +107,11 @@ class Command(RepositoryLoader):
     )
 
     def add_arguments(self, parser):
-        """Add the arguments."""
+        """
+        Add the options that say which repository to load, as whom, and which of its manifests and scripts.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument("-u", "--url", type=str, help="The url of a public GitHub repository.")
         parser.add_argument(
             "-a",
@@ -164,7 +168,6 @@ class Command(RepositoryLoader):
         :param account_number: The account whose admin owns the resources, if no ``username``.
         :param username: The user who owns the resources.
         :returns: The owner.
-        :rtype: UserProfile
         :raises SmarterValueError: If neither is given, or the account or user does not exist.
         """
         if username:

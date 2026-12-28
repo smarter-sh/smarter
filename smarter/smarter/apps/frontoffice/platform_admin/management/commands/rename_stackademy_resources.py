@@ -68,7 +68,7 @@ RETIRED_SECRETS: tuple[str, ...] = ("smarter_test_user", "smarter_test_api", "sm
 
 def in_use(instance: models.Model) -> bool:
     """
-    Whether any row refers to the instance, through any foreign key.
+    Return whether any row refers to an instance, through any foreign key.
 
     It reads the model's relations, rather than a list of them, so that a model added later is counted too.
 
@@ -87,16 +87,20 @@ def in_use(instance: models.Model) -> bool:
 
 class Command(SmarterCommand):
     """
-    Django manage.py rename_stackademy_resources command.
+    Point every account's Stackademy plugins at the renamed Connections, and delete the old resources.
 
-    Points every account's Stackademy plugins at the renamed Connections of the Smarter admin, then deletes the old
-    Connections and Secrets that nothing uses any more.
+    The Smarter admin owns the renamed Connections. An old Connection or Secret that something still uses is kept, and
+    reported. The command can run any number of times.
     """
 
     help = "Move every account's Stackademy plugins to the renamed course database, and delete the old resources."
 
     def add_arguments(self, parser):
-        """Add the arguments."""
+        """
+        Add the ``--username`` option.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument(
             "--username",
             type=str,

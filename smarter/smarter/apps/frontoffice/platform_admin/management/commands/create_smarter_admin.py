@@ -1,33 +1,12 @@
 """
-This module provides a Django management command to create or update a superuser ("Smarter admin") account, user profile, and a corresponding API key for the platform.
+The ``create_smarter_admin`` command, which creates the Smarter account, its superuser and the superuser's API key.
 
-Classes
-========
-Command
-    Implements the logic for the ``manage.py create_smarter_admin`` command.
+``initialize_platform`` runs it before every other step, because the Smarter admin owns the platform's own resources. It
+runs on every deployment, so it changes only what is missing or different.
 
-Command-line Arguments
-=======================
--u, --username : str, optional
-    The username for the new superuser (defaults to value from settings).
--e, --email : str, optional
-    The email address for the new superuser (defaults to username@domain).
--p, --password : str, optional
-    The password for the new superuser. If not specified, a random password is generated.
+.. code-block:: console
 
-Functionality
-=============
-- Ensures there is a platform admin account in the system, fully populated.
-- Creates or updates User and UserProfile for the superuser.
-- Creates a default AccountContact if absent.
-- Creates a new API key (auth token) for the superuser if one does not exist, and emails its value
-  to the superuser's email address. The value is never printed or logged, and can't be recovered,
-  so if the email can't be sent, create another key with ``manage.py create_api_key``.
-- Most account and contact attributes are populated from configuration settings.
-
-Usage Example
-=============
-    python manage.py create_smarter_admin --username=admin --email=admin@example.com --password=s3cret
+    python manage.py create_smarter_admin --username admin --email admin@example.com
 """
 
 import secrets
@@ -45,24 +24,36 @@ from smarter.lib.django.models.utils import assign_changed_fields
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Create a new Smarter superuser."""
+    """
+    Create the Smarter account, its superuser and the superuser's API key, or update them.
+
+    - **The account** is the platform's own, :data:`~smarter.common.const.SMARTER_ACCOUNT_NUMBER`. Its name, address,
+      time zone and currency are copied from the ``platform_branding_*`` settings.
+    - **The superuser** gets the password only when the command creates them. An existing user keeps theirs.
+    - **The API key** is created if the superuser has none, and emailed to them. Its value is never printed or logged,
+      and can't be recovered. If the email can't be sent, create another key with ``manage.py create_api_key``.
+    """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--username``, ``--email`` and ``--password`` options.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument("-u", "--username", type=str, help="The username for the new superuser")
         parser.add_argument("-e", "--email", type=str, help="The email address for the new superuser")
         parser.add_argument("-p", "--password", type=str, help="The password for the new superuser")
 
     def email_api_key(self, user: User, auth_token: SmarterAuthToken, token_key: str) -> bool:
         """
-        Email a new api key's value to its owner.
+        Email the value of a new API key to its owner.
 
-        The value is shown only in this email: it is never printed or logged, and Smarter keeps only
-        its hash. The platform's admin gets no blind copy, because the email carries a secret.
+        The value is only in this email: Smarter stores its hash, and never prints or logs it. The platform's admin gets
+        no blind copy, because the email contains a secret.
 
-        :param user: the api key's owner, the recipient.
-        :param auth_token: the new api key.
-        :param token_key: the api key's value.
+        :param user: The key's owner, who receives the email.
+        :param auth_token: The new API key.
+        :param token_key: The key's value.
         :returns: True if the email was sent.
         """
         body = (
@@ -84,7 +75,13 @@ class Command(SmarterCommand):
         )
 
     def handle(self, *args, **options):
-        """Create the superuser account."""
+        """
+        Create or update the account, the superuser, their profile, the account's primary contact and the API key.
+
+        :param args: Unused.
+        :param options: The command's options. The defaults are ``smarter_settings.platform_admin_username`` for the
+            username, ``<username>@<root api domain>`` for the email address, and a random password.
+        """
         self.handle_begin()
 
         username = options["username"] or smarter_settings.platform_admin_username
