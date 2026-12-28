@@ -1,18 +1,10 @@
 """
-Utility functions for Django models and the dictionaries that are applied to them.
+Utilities for model instances and the dictionaries from which they are updated.
 
-This module provides utility functions for working with Django ORM base models and related data structures.
-It includes helpers for validating string values, cleaning dictionary keys, and transforming lists of dictionaries.
-
-**Main Features:**
-
-- :func:`dict_key_cleaner`: Cleans a string key by removing line breaks and tabs, and replacing spaces with underscores.
-- :func:`dict_keys_to_list`: Recursively extracts all keys from a nested dictionary into a flat list.
-- :func:`list_of_dicts_to_list`: Converts a list of dictionaries into a list of the cleaned values of their first key.
-- :func:`list_of_dicts_to_dict`: Converts a list of dictionaries into one dictionary of those cleaned values.
-- :func:`assign_changed_fields` and :func:`tags_changed`: Compare an ORM instance with the values to apply to it.
-
-These utilities are intended to simplify common data manipulation tasks in Django-based applications, especially when dealing with dynamic or nested data structures.
+- :func:`dict_key_cleaner` normalizes a key.
+- :func:`dict_keys_to_list` lists the keys of a nested dictionary.
+- :func:`list_of_dicts_to_list` and :func:`list_of_dicts_to_dict` convert a list of dictionaries that have the same key.
+- :func:`assign_changed_fields` and :func:`tags_changed` compare a model instance with new values.
 """
 
 from typing import Iterable, Optional
@@ -27,14 +19,11 @@ cache_prefix = f"{__name__}."
 
 
 def dict_key_cleaner(key: str) -> str:
-    """
-    Clean a key by removing line breaks and tabs, and replacing spaces with underscores.
+    r"""
+    Remove line breaks and tabs from a key, and replace spaces with underscores.
 
-    This function removes newline (``\\n``), carriage return (``\\r``) and tab (``\\t``) characters
-    from the input string, and replaces its spaces with underscores (``_``).
-
-    :param key: The string key to clean.
-    :returns: The cleaned key.
+    :param key: The key.
+    :returns: The normalized key.
 
     **Example:**
 
@@ -53,14 +42,11 @@ def dict_key_cleaner(key: str) -> str:
 
 def dict_keys_to_list(data: SmarterDictType, keys: Optional[list[str]] = None) -> list[str]:
     """
-    Recursively extract all keys from a nested dictionary.
+    Return all keys of a dictionary and its nested dictionaries, in depth-first order.
 
-    This function traverses a dictionary and all nested dictionaries,
-    collecting every key encountered into a flat list.
-
-    :param data: The dictionary to extract keys from.
-    :param keys: An existing list to append keys to, used for recursion.
-    :returns: A list of all keys found in the dictionary and its nested dictionaries.
+    :param data: The dictionary.
+    :param keys: The list to which the keys are appended, for recursive calls.
+    :returns: The keys.
 
     **Example:**
 
@@ -84,13 +70,13 @@ def dict_keys_to_list(data: SmarterDictType, keys: Optional[list[str]] = None) -
 
 def list_of_dicts_to_list(data: list[SmarterDictType]) -> Optional[list[str]]:
     """
-    Convert a list of dictionaries into a list of the cleaned values of the first dictionary's first key.
+    Convert a list of dictionaries to a list of values, normalized with :func:`dict_key_cleaner`.
 
-    This function takes the first key of the first dictionary, and, for each dictionary that has
-    that key, cleans its value with :func:`dict_key_cleaner`. It logs a warning each time it runs.
+    The values are those of the first key of the first dictionary. Dictionaries without that key are skipped. Each
+    conversion is logged as a warning.
 
-    :param data: A list of dictionaries.
-    :returns: A list of cleaned values, or None if the list is empty or doesn't start with a dict.
+    :param data: The dictionaries.
+    :returns: The normalized values, or None if the list is empty or its first item isn't a dictionary.
 
     **Example:**
 
@@ -114,14 +100,13 @@ def list_of_dicts_to_list(data: list[SmarterDictType]) -> Optional[list[str]]:
 
 def list_of_dicts_to_dict(data: list[SmarterDictType]) -> Optional[SmarterDictType]:
     """
-    Convert a list of dictionaries into one dict, keyed by the cleaned values of the first dictionary's first key.
+    Convert a list of dictionaries to a single dictionary, which maps normalized values to the original ones.
 
-    This function takes the first key of the first dictionary, and, for each dictionary that has
-    that key, maps its value, cleaned with :func:`dict_key_cleaner`, to the original value.
+    The values are those of the first key of the first dictionary, normalized with :func:`dict_key_cleaner`.
+    Dictionaries without that key are skipped.
 
-    :param data: A list of dictionaries.
-    :returns: A dictionary of cleaned values to original values, or None if the list is empty or
-        doesn't start with a dict.
+    :param data: The dictionaries.
+    :returns: The dictionary, or None if the list is empty or its first item isn't a dictionary.
 
     **Example:**
 
@@ -144,17 +129,16 @@ def list_of_dicts_to_dict(data: list[SmarterDictType]) -> Optional[SmarterDictTy
 
 def assign_changed_fields(instance: models.Model, data: SmarterDictType) -> list[str]:
     """
-    Set the fields of an ORM instance whose values differ from the given ones.
+    Assign new values to the fields of a model instance, and return the names of the fields that changed.
 
-    A caller that applies a manifest saves the instance only when this returns a field. Every deploy
-    applies the built-in manifests again, and saving an unchanged row moves its ``updated_at``, sends
-    ``post_save`` to every receiver, and invalidates its caches. A value that compares unequal to the
-    stored one only because of its type, e.g. a float and a Decimal, counts as changed, so the instance
-    is saved, as it always was.
+    The instance isn't saved. The caller should save it only if the result isn't empty. Each deployment applies the
+    built-in manifests again, and saving an unchanged instance would update its ``updated_at`` field, send the
+    ``post_save`` signal and invalidate caches unnecessarily. Values of different types that don't compare as equal are
+    treated as changed.
 
-    :param instance: The ORM instance.
-    :param data: The values, by field name, e.g. from a broker's ``manifest_to_django_orm()``.
-    :returns: The names of the fields that were set, because their values changed.
+    :param instance: The model instance.
+    :param data: The new values, keyed by field name, e.g. from ``manifest_to_django_orm()`` of a broker.
+    :returns: The names of the changed fields.
     """
     changed: list[str] = []
     for key, value in data.items():
@@ -166,11 +150,11 @@ def assign_changed_fields(instance: models.Model, data: SmarterDictType) -> list
 
 def tags_changed(instance: models.Model, tags: Optional[Iterable[str]]) -> bool:
     """
-    Return whether the tags of an ORM instance differ from the given ones.
+    Return whether the tags of a model instance differ from the given tags.
 
-    :param instance: The ORM instance, which has a ``tags`` TaggableManager.
-    :param tags: The tags, e.g. a manifest's ``metadata.tags``.
-    :returns: True if the instance is not saved yet, or its tags differ.
+    :param instance: The model instance, which must have a ``TaggableManager`` named ``tags``.
+    :param tags: The new tags, e.g. ``metadata.tags`` of a manifest.
+    :returns: True if the tags differ, or the instance hasn't been saved.
     """
     if instance.pk is None:
         return True

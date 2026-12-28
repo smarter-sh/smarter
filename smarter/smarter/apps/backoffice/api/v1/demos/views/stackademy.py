@@ -1,9 +1,9 @@
 """
 The Stackademy course catalogue, ``/api/v1/demos/stackademy/course-catalogue/``.
 
-Stackademy, https://github.com/smarter-sh/stackademy, is a fictional online code academy. Its course catalogue is the remote api that the
-Stackademy ApiPlugin queries, so that the Stackademy LLMClients work on every platform
-without an external service.
+Stackademy, https://github.com/smarter-sh/stackademy, is a fictional online code academy. Its course catalogue is the
+remote api that the Stackademy ApiPlugin queries, so that the Stackademy LLMClients work on every platform without an
+external service.
 """
 
 import functools
@@ -31,6 +31,7 @@ from ..const import STACKADEMY_API_CONNECTION_NAME
 logger = logging.getSmarterLogger(__name__)
 
 STACKADEMY_COURSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stackademy_courses.json")
+"""The JSON file of the course catalogue, beside this module."""
 
 
 @functools.cache
@@ -43,9 +44,7 @@ def load_courses(path: str) -> list[SmarterDictType]:
     list or the courses that it returns.
 
     :param path: The catalogue's file, :data:`STACKADEMY_COURSES`.
-    :type path: str
     :returns: The courses.
-    :rtype: list[SmarterDictType]
     :raises SmarterConfigurationError: If the file is not valid JSON.
     """
     with open(path, encoding="utf-8") as file:
@@ -66,7 +65,6 @@ def stackademy_password() -> Optional[str]:
     :data:`STACKADEMY_API_CONNECTION_NAME`, which the Stackademy ApiPlugin uses.
 
     :returns: The Secret's value, or ``None`` if the connection or its ``apiKey`` does not exist.
-    :rtype: Optional[str]
     """
     # not cached: a lookup before load_from_github creates the connection must not be remembered.
     connection = (
@@ -96,6 +94,7 @@ class StackademyBearerAuthentication(BaseAuthentication):
     """
 
     keyword = "Bearer"
+    """The scheme of the ``Authorization`` header, which is matched in any case."""
 
     def authenticate(self, request):
         """
@@ -120,7 +119,14 @@ class StackademyBearerAuthentication(BaseAuthentication):
         return (AnonymousUser(), token)
 
     def authenticate_header(self, request) -> str:
-        """The ``WWW-Authenticate`` header of a 401 response."""
+        """
+        Return the ``WWW-Authenticate`` header of a 401 response.
+
+        Without it, Django REST Framework answers an unauthenticated request with a 403.
+
+        :param request: The request.
+        :returns: ``Bearer realm="api"``.
+        """
         return f'{self.keyword} realm="api"'
 
 
@@ -129,7 +135,7 @@ class HasStackademyBearerToken(BasePermission):
 
     def has_permission(self, request, view) -> bool:
         """
-        Whether the request was authenticated by a Stackademy bearer token.
+        Return whether the request was authenticated by a Stackademy bearer token.
 
         :param request: The request.
         :param view: The view.
@@ -155,14 +161,26 @@ class StackademyCourseCatalogueView(SmarterUnauthenticatedAPIView):
         Return every course in the catalogue.
 
         :returns: The courses.
-        :rtype: list[SmarterDictType]
         :raises SmarterConfigurationError: If ``stackademy_courses.json`` is not valid JSON.
         """
         courses = load_courses(STACKADEMY_COURSES)
         return courses
 
     def get(self, request: Request, *args, **kwargs):
-        """Handle GET requests and return the filtered Stackademy course catalogue."""
+        """
+        Return the courses that match the request's query parameters.
+
+        A ``course_id`` or a ``max_cost`` that is not a number is ignored, rather than refused. ``description`` is
+        matched in any case.
+
+        .. code-block:: text
+
+            GET /api/v1/demos/stackademy/course-catalogue/?max_cost=500&description=python
+
+        :param request: The request.
+        :returns: A list of the courses, empty if none matches.
+        :raises SmarterConfigurationError: If ``stackademy_courses.json`` is not valid JSON.
+        """
         course_id = request.query_params.get("course_id")
         max_cost = request.query_params.get("max_cost")
         description = request.query_params.get("description")

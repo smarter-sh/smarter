@@ -1,4 +1,9 @@
-"""Uninstall a Smarter Extension."""
+"""
+``manage.py uninstall_extension``: uninstall a Smarter Extension.
+
+It is uninstalled as the platform admin, and what it created is removed. See
+:class:`~smarter.apps.backoffice.llmtool.extension.installer.ExtensionInstaller`.
+"""
 
 from smarter.apps.backoffice.llmtool.extension.exceptions import (
     SmarterExtensionException,
@@ -10,7 +15,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py uninstall_extension command."""
+    """Uninstall the extension with the given slug."""
 
     help = "Uninstall a Smarter Extension: its SAM resources, waffle switches, settings, versions and LLMClient links."
 

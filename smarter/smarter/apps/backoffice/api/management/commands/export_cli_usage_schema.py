@@ -1,4 +1,8 @@
-"""Write the JSON Schema of the web console's cli usage api contract."""
+"""
+``manage.py export_cli_usage_schema``: write the JSON Schema of the web console's cli usage reports.
+
+The console generates its TypeScript types from the file, which is committed, so a test fails when it is out of date.
+"""
 
 from smarter.apps.backoffice.api.web.cli.reports.contract import (
     SCHEMA_PATH,
@@ -8,7 +12,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_cli_usage_schema command."""
+    """
+    Write ``cli-usage.schema.json``.
+
+    Run it after changing a model of :mod:`smarter.apps.backoffice.api.web.cli.reports.contract`, and commit the file.
+    """
 
     help = (
         "Write the JSON Schema of the Smarter cli's usage reports, from which the console generates its TypeScript "

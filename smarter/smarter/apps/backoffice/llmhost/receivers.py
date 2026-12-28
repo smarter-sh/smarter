@@ -1,9 +1,16 @@
-"""Django Signal Receivers for llmhost."""
+"""
+Logs the lifecycle of LLMHosts, deletes the node group of a deleted LLMHostCompute, and clears cached lists.
+
+The receivers of the app's own signals (:mod:`smarter.apps.backoffice.llmhost.signals`) log each launch, failure and
+destruction. Those of Django's signals log each saved or deleted LLMHost, by its name and id. The web console's cached
+lists of LLMHosts, LLMHostComputes and Secrets are cleared when a resource that they show changes.
+"""
 
 # pylint: disable=W0613,C0115
 
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.lib import logging
 from smarter.lib.django.listview_cache import connect_listview_cache
@@ -93,9 +100,13 @@ def llmhost_compute_deleted(sender, instance: LLMHostCompute, **kwargs):
     """
     Queue the deletion of the compute's node group, and its nodes, by the infrastructure worker.
 
-    The web server doesn't call the cloud (ADR-038, phase 3, issue #1080): the
-    ``delete_llmhost_nodegroup`` task deletes the node group, by name, once the compute's deletion is
-    committed. A compute that LLMHosts use cannot be deleted: the foreign key protects it.
+    The web server doesn't call the cloud (ADR-038, phase 3, issue #1080): the ``delete_llmhost_nodegroup`` task deletes
+    the node group, by name, once the compute's deletion is committed. A compute that LLMHosts use cannot be deleted:
+    the foreign key protects it.
+
+    :param sender: The LLMHostCompute model.
+    :param instance: The LLMHostCompute being deleted.
+    :param kwargs: Other signal arguments (unused).
     """
     # pylint: disable=import-outside-toplevel
     from .tasks import queue_nodegroup_deletion
@@ -109,3 +120,5 @@ def llmhost_compute_deleted(sender, instance: LLMHostCompute, **kwargs):
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("LLMHost", "llmhost.LLMHost", "llmhost.LLMHostCompute")
 connect_listview_cache("LLMHostCompute", "llmhost.LLMHostCompute", "llmhost.LLMHost")
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "llmhost.LLMHost")

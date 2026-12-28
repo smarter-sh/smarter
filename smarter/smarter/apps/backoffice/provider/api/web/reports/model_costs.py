@@ -2,16 +2,16 @@
 The web console's Model costs api: the Reports page's Model costs reports.
 
 - ``GET /api/web/provider/reports/model-costs/``: what each model of every Provider cost. Its query string is
-  :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ModelCostsQuery`: ``granularity`` (day, week, month or
-  year), ``start`` and ``end`` (ISO dates). The answer is a
+  :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ModelCostsQuery`: ``granularity`` (day, week,
+  month or year), ``start`` and ``end`` (ISO dates). The answer is a
   :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ModelCostsReport`.
 - ``GET /api/web/provider/reports/model-costs/model/``: one model's usage. Its query string is
-  :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ModelCostDetailQuery`: the same, and ``provider`` (a
-  Provider's id) and ``model`` (its name, which may have slashes). The answer is a
+  :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ModelCostDetailQuery`: the same, and
+  ``provider`` (a Provider's id) and ``model`` (its name, which may have slashes). The answer is a
   :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ModelCostDetailReport`.
 
-Which calls a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`: their own, their account's, or,
-for a superuser, everyone's.
+Which calls a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`: their own, their
+account's, or, for a superuser, everyone's.
 """
 
 from http import HTTPStatus

@@ -1,14 +1,14 @@
 """
 A transcription of what a person said into Smarter Chat's microphone.
 
-An LLMClient whose manifest has ``spec.config.media.transcription`` shows a microphone in the chat. The chat records
-the person, and posts the recording to the transcription api
-(:class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptTranscriptionView`), which turns it into text here.
-The chat puts the text in the message box, where the person reads it, changes it, and sends it as any other message.
+An LLMClient whose manifest has ``spec.config.media.transcription`` shows a microphone in the chat. The chat records the
+person, and posts the recording to the transcription api
+(:class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptTranscriptionView`), which turns it into text here. The
+chat puts the text in the message box, where the person reads it, changes it, and sends it as any other message.
 
-The recording is saved nowhere but the journal of the request, as a prompt's text is. The call is journaled, and charged as ``media`` to the LLMClient, its Provider, its
-owner and the owner's account, once their budgets allow it. Transcriptions don't count toward
-``spec.config.media.maxPerConversation``, which caps the files that the LLM makes.
+The recording is saved nowhere but the journal of the request, as a prompt's text is. The call is journaled, and charged
+as ``media`` to the LLMClient, its Provider, its owner and the owner's account, once their budgets allow it.
+Transcriptions don't count toward ``spec.config.media.maxPerConversation``, which caps the files that the LLM makes.
 
 The recording and its text are a person's content, so nothing here logs them.
 """
@@ -92,7 +92,9 @@ def payer_of(llmclient: LLMClient) -> MediaPayer:
 
 def transcribe_recording(llmclient: LLMClient, recording: bytes, extension: str) -> Transcript:
     """
-    Turn a person's recording, from the microphone or attached, into text, with the Provider and model of the LLMClient's manifest, and charge it.
+    Transcribe a person's recording, and charge it.
+
+    The recording comes from the microphone, or is attached. The LLMClient's manifest names the Provider and the model.
 
     :param llmclient: The LLMClient whose chat recorded it.
     :param recording: The recording.

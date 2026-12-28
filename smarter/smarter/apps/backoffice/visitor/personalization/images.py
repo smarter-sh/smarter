@@ -1,5 +1,5 @@
 """
-Ranking image search results by what a visitor liked, with room for images they haven't seen the like of.
+Ranking image search results by what a visitor liked, with room for images unlike those they have seen.
 
 An image search tool finds more images than it shows, and shows the first ones that load. For a visitor without a
 profile, it shuffles them, so that the same search shows a different selection each time. For a visitor with one, it
@@ -7,10 +7,10 @@ puts first the images whose traits they liked, with :func:`rank_images`.
 
 The ranking reads only what is known about an image without an LLM, because it runs while the person waits:
 
-- **its site**, from its url (:func:`~smarter.apps.backoffice.visitor.dossiers.image_urls.site_of`), against the visitor's ``site``
-  preferences;
-- **its dossier's labels**, when somebody already voted on the same image in this LLMClient, so that its subject,
-  style, mood and quality are known.
+- **its site**, from its url (:func:`~smarter.apps.backoffice.visitor.dossiers.image_urls.site_of`), against the
+  visitor's ``site`` preferences;
+- **its dossier's labels**, when somebody already voted on the same image in this LLMClient, so that its subject, style,
+  mood and quality are known.
 
 An image's score is the sum of the visitor's lean, likes less dislikes, on each of those traits' values. Images that
 score the same are in random order.

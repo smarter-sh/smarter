@@ -23,7 +23,8 @@ class CliApiWebReverseNames:
     """
     Reverse view names for the Smarter cli's endpoints in the web console's api.
 
-    Its usage reports' names are in :class:`smarter.apps.backoffice.api.web.cli.reports.urls.CliReportsApiWebReverseNames`.
+    Its usage reports' names are in
+    :class:`smarter.apps.backoffice.api.web.cli.reports.urls.CliReportsApiWebReverseNames`.
     """
 
     namespace = f"{path_namespace}:{namespace}"

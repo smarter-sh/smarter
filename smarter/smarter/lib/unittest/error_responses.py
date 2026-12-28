@@ -1,12 +1,13 @@
 """
-Assert how a view answers the two kinds of error that :mod:`smarter.lib.django.http.client_errors` describes.
+Verify that a view reports errors as described in :mod:`smarter.lib.django.http.client_errors`.
 
-A view that catches exceptions answers an error that the client caused, e.g. a
-:class:`~django.core.exceptions.ValidationError`, with 400 and a message written for the
-client. Anything else is the server's fault: the catch-all answers 500 with a fixed message,
-``An unknown error occurred while ...``, and never the exception's text.
+A view responds with status 400 and an informative message to an error that the client caused, e.g. a
+:class:`~django.core.exceptions.ValidationError`. It responds to any other exception with status 500 and a generic
+message, ``An unknown error occurred while ...``, without the text of the exception.
 
-:func:`assert_reports_errors` checks both, by making one call inside the view raise::
+:func:`assert_reports_errors` verifies both cases by patching a call within the view:
+
+.. code-block:: python
 
     def test_delete_errors(self):
         url = self.url("secret_view", secret_id=self.secret.pk)
@@ -26,24 +27,24 @@ from django.http import HttpResponseBase
 from smarter.lib.django.http.client_errors import client_error_message
 
 UNEXPECTED_ERROR_TEXT = "internal detail"
-"""The text of the unexpected error, which the 500 response must not contain."""
+"""The text of the unexpected exception, which the response must not contain."""
 
 UNKNOWN_ERROR_MESSAGE_PREFIX = "An unknown error occurred while"
-"""The beginning of every catch-all's fixed message."""
+"""The prefix of the generic error message."""
 
 CLIENT_ERROR_TEXT = "The name is not valid."
-"""The message of the default client error, which the 400 response sends."""
+"""The message of the default client error, which the response must contain."""
 
 ErrorPatch = Callable[[Exception], AbstractContextManager]
-"""A function that takes an exception, and returns a context manager in which the view raises it."""
+"""A function that receives an exception and returns a context manager in which the view raises it."""
 
 
 def response_text(response: HttpResponseBase) -> str:
     """
-    Return a response's body as text.
+    Return the body of a response as text.
 
-    :param response: The response, e.g. of Django's test client, whose type declares no ``content``.
-    :returns: The body, or ``""`` for a streaming response, which has no ``content``.
+    :param response: The response.
+    :returns: The body, or an empty string for a streaming response.
     """
     content: bytes = getattr(response, "content", b"")
     text = content.decode()
@@ -52,11 +53,11 @@ def response_text(response: HttpResponseBase) -> str:
 
 def raising(target: object, attribute: str) -> ErrorPatch:
     """
-    Make ``target.attribute`` raise an exception, for :func:`assert_reports_errors`.
+    Return a function that patches an attribute to raise an exception.
 
-    :param target: The object, class or module whose attribute the view calls, e.g. ``Secret``.
-    :param attribute: The attribute's name, e.g. ``"delete"``.
-    :returns: A function that takes the exception, and returns the patch that raises it.
+    :param target: The object, class or module that has the attribute, e.g. ``Secret``.
+    :param attribute: The name of the attribute, e.g. ``delete``.
+    :returns: The function, for the ``patch_error`` parameter of :func:`assert_reports_errors`.
     """
 
     def patch_error(error: Exception) -> AbstractContextManager:
@@ -72,21 +73,16 @@ def assert_reports_errors(
     client_error: Optional[Exception] = None,
 ) -> None:
     """
-    Assert that a view answers an unexpected error with 500, and a client's error with 400.
+    Assert that a view responds with 500 to an unexpected error, and with 400 to a client error.
 
-    The request is sent twice. The first time, the patched call raises a :class:`RuntimeError`:
-    the response must be a 500 whose body starts the fixed message with
-    :data:`UNKNOWN_ERROR_MESSAGE_PREFIX` and doesn't contain the error's text. The second time,
-    it raises ``client_error``: the response must be a 400 whose body contains the message that
-    :func:`~smarter.lib.django.http.client_errors.client_error_message` gives for it. The body
-    is checked as text, so a json body, with ``error``, ``detail`` or ``exception``, and a plain
-    text body pass alike.
+    The request is sent once for each case. The body of the response is compared as text, so the view may return JSON or
+    plain text.
 
-    :param testcase: The test case, for its assertions and subtests.
+    :param testcase: The test case.
     :param send: A function that sends the request and returns the response.
-    :param patch_error: A function that takes an exception, and returns a context manager in
-        which the view raises it, e.g. ``raising(Secret, "delete")``.
-    :param client_error: The client's error, a ``ValidationError`` by default.
+    :param patch_error: A function that receives an exception and returns a context manager in which the view raises it,
+        e.g. ``raising(Secret, "delete")``.
+    :param client_error: The client error, by default a ``ValidationError``.
     """
     with testcase.subTest(error="unexpected"):
         with patch_error(RuntimeError(UNEXPECTED_ERROR_TEXT)):

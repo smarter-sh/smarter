@@ -1,4 +1,9 @@
-"""``detector``: ``guardrail.config["detectors"]`` names built-in detectors of personal data and secrets."""
+"""
+The ``detector`` strategy, which matches built-in detectors of personal data and secrets.
+
+The Guardrail's ``detectors`` names them, e.g. ``credit_card``. The detectors themselves are in
+:mod:`smarter.apps.backoffice.guardrail.services.strategies.detectors`.
+"""
 
 from smarter.apps.backoffice.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.backoffice.guardrail.services.exceptions import GuardrailConfigError

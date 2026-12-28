@@ -1,4 +1,8 @@
-"""This module retrieves the json representation of a plugin."""
+"""
+``manage.py retrieve_plugin``: print a plugin as JSON.
+
+It runs as the user that ``--username`` names, in the account that ``--account_number`` names.
+"""
 
 from typing import Optional
 
@@ -13,10 +17,14 @@ from smarter.lib.django.management.base import SmarterCommand
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Prints the json representation of a plugin to the console."""
+    """Print the plugin that ``--name`` names, as JSON."""
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add arguments to the command.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--account_number", type=str, required=True, help="Account number that owns the plugin.")
         parser.add_argument("--username", type=str, required=True, help="The user that owns the plugin.")
         parser.add_argument("--name", type=str, required=True, help="The name of the plugin to retrieve.")

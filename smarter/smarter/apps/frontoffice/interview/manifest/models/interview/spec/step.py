@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Interview.spec.steps[]: one step of an Interview."""
+"""One step of an Interview."""
 
 import re
 from typing import Any, ClassVar, Literal, Optional, Union
@@ -61,29 +61,29 @@ from .step_checks import (
 
 
 class SAMInterviewSpecStep(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.steps[]."""
+    """One step of an interview: a question to answer, or content to read."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".steps"
 
     name: str = Field(
         ...,
         max_length=MAX_NAME_LENGTH,
-        description=f"{class_identifier}.name[str]: the step's name, in snake_case, which goTo refers to. Unique.",
+        description="The step's name, in snake_case, which goTo refers to. Unique.",
     )
     type: Literal[tuple(SAMInterviewStepType.all())] = Field(  # type: ignore[valid-type]
         ...,
-        description=f"{class_identifier}.type[str]: what the step shows or asks. One of: {SAMInterviewStepType.all()}.",
+        description=f"What the step shows or asks. One of: {SAMInterviewStepType.all()}.",
     )
     prompt: str = Field(
         ...,
         min_length=1,
         max_length=MAX_PROMPT_LENGTH,
-        description=f"{class_identifier}.prompt[str]: the question, or the content to show, in Markdown.",
+        description="The question, or the content to show, in Markdown.",
     )
     options: Optional[list[Union[str, SAMInterviewSpecOption]]] = Field(
         default=None,
         description=(
-            f"{class_identifier}.options[list]: the options of a {PAIR} (exactly 2, each at most {MAX_OPTION_LENGTH} "
+            f"The options of a {PAIR} (exactly 2, each at most {MAX_OPTION_LENGTH} "
             f"characters of Markdown) or a {MULTIPLE_CHOICE} (2 to {MAX_OPTIONS}, each at most "
             f"{MAX_CHOICE_OPTION_LENGTH} characters). An order's option may be an object, with its text, price and "
             "maxQuantity."
@@ -93,94 +93,88 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         default=None,
         ge=1,
         description=(
-            f"{class_identifier}.maxPicks[int]: how many options of a {MULTIPLE_CHOICE} the person may pick. Defaults to "
+            f"How many options of a {MULTIPLE_CHOICE} the person may pick. Defaults to "
             "1, or to all of them if the step has several correct options."
         ),
     )
     allowOther: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.allowOther[bool]: whether the person may write an answer of their own to a "
-            f"{MULTIPLE_CHOICE}. Defaults to false."
+            "Whether the person may write an answer of their own to a " f"{MULTIPLE_CHOICE}. Defaults to false."
         ),
     )
     scale: Optional[int] = Field(
         default=None,
         ge=2,
         le=MAX_SCALE,
-        description=f"{class_identifier}.scale[int]: the highest number of a {RATING}. Defaults to {DEFAULT_SCALE}.",
+        description=f"The highest number of a {RATING}. Defaults to {DEFAULT_SCALE}.",
     )
     correct: Optional[list[str]] = Field(
         default=None,
         description=(
-            f"{class_identifier}.correct[list]: the right options of a quiz's {MULTIPLE_CHOICE}. The answer is right "
+            f"The right options of a quiz's {MULTIPLE_CHOICE}. The answer is right "
             "if it picks all of them and no other."
         ),
     )
     rubric: Optional[str] = Field(
         default=None,
         max_length=MAX_RUBRIC_LENGTH,
-        description=(
-            f"{class_identifier}.rubric[str]: what a good answer to a quiz's {TEXT} says. The LLM grades the answer by it."
-        ),
+        description=(f"What a good answer to a quiz's {TEXT} says. The LLM grades the answer by it."),
     )
     points: Optional[int] = Field(
         default=None,
         ge=1,
         le=MAX_POINTS,
         description=(
-            f"{class_identifier}.points[int]: what the right answer earns, for a step with correct or rubric. "
-            f"Defaults to {DEFAULT_POINTS}."
+            "What the right answer earns, for a step with correct or rubric. " f"Defaults to {DEFAULT_POINTS}."
         ),
     )
     format: Optional[Literal[tuple(SAMInterviewFieldFormat.all())]] = Field(  # type: ignore[valid-type]
         default=None,
         description=(
-            f"{class_identifier}.format[str]: the format of a {FIELD}'s answer, which Smarter checks. "
+            f"The format of a {FIELD}'s answer, which Smarter checks. "
             f"One of: {SAMInterviewFieldFormat.all()}. Defaults to {SAMInterviewFieldFormat.TEXT.value}."
         ),
     )
     required: Optional[bool] = Field(
         default=None,
         description=(
-            f"{class_identifier}.required[bool]: whether a {FIELD} must be answered. Defaults to true. The person skips "
+            f"Whether a {FIELD} must be answered. Defaults to true. The person skips "
             "a field that isn't required by sending a message that says so, e.g. skip."
         ),
     )
     pattern: Optional[str] = Field(
         default=None,
         max_length=MAX_PATTERN_LENGTH,
-        description=(
-            f"{class_identifier}.pattern[str]: a regular expression that the whole of a {FIELD}'s text answer must match."
-        ),
+        description=(f"A regular expression that the whole of a {FIELD}'s text answer must match."),
     )
     minValue: Optional[float] = Field(
         default=None,
-        description=f"{class_identifier}.minValue[float]: the smallest answer to a {FIELD} whose format is number.",
+        description=f"The smallest answer to a {FIELD} whose format is number.",
     )
     maxValue: Optional[float] = Field(
         default=None,
-        description=f"{class_identifier}.maxValue[float]: the largest answer to a {FIELD} whose format is number.",
+        description=f"The largest answer to a {FIELD} whose format is number.",
     )
     timezone: Optional[str] = Field(
         default=None,
         max_length=MAX_TIMEZONE_LENGTH,
         description=(
-            f"{class_identifier}.timezone[str]: the time zone in which a {FIELD} whose format is datetime reads the "
+            f"The time zone in which a {FIELD} whose format is datetime reads the "
             f"person's answer, as an IANA name, e.g. America/Toronto. Defaults to {DEFAULT_TIMEZONE}."
         ),
     )
     future: Optional[bool] = Field(
         default=None,
         description=(
-            f"{class_identifier}.future[bool]: whether a {FIELD} whose format is datetime refuses a time that has "
+            f"Whether a {FIELD} whose format is datetime refuses a time that has "
             "passed, e.g. for a delivery or a pickup. Defaults to false."
         ),
     )
     validator: Optional[SAMInterviewSpecValidator] = Field(
         default=None,
         description=(
-            f"{class_identifier}.validator[object]: the tool that checks a {FIELD}'s answer, e.g. an address against a "
+            f"The tool that checks a {FIELD}'s answer, e.g. an address against a "
             "geocoder. Smarter asks the step again when the tool refuses the answer, or can't be reached."
         ),
     )
@@ -188,14 +182,14 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         default=None,
         max_length=MAX_ROUTE_LENGTH,
         description=(
-            f"{class_identifier}.route[str]: where a triage's {OUTCOME} sends the record, e.g. billing. "
+            f"Where a triage's {OUTCOME} sends the record, e.g. billing. "
             "It is saved with the record, and submit.tool receives it."
         ),
     )
     generate: Optional[SAMInterviewSpecGenerate] = Field(
         default=None,
         description=(
-            f"{class_identifier}.generate[object]: how the LLM fills in a {PAIR}'s or a {MULTIPLE_CHOICE}'s options, or "
+            f"How the LLM fills in a {PAIR}'s or a {MULTIPLE_CHOICE}'s options, or "
             f"a {CONTENT}'s text, when the person reaches the step. The step's own are shown if it fails."
         ),
     )
@@ -204,14 +198,14 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
         min_length=1,
         max_length=MAX_GENERATE_INSTRUCTIONS_LENGTH,
         description=(
-            f"{class_identifier}.instructions[str]: what the LLM is told while it takes an order in a {CART} step, "
+            f"What the LLM is told while it takes an order in a {CART} step, "
             "besides how to use the cart, e.g. to suggest a drink with every pizza."
         ),
     )
     next: list[SAMInterviewSpecRule] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.next[list]: the rules that choose the next step, the first that matches the answer "
+            "The rules that choose the next step, the first that matches the answer "
             "first. Without one that matches, the following step of the list comes next."
         ),
     )

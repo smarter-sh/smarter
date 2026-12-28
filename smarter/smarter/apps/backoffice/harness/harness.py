@@ -103,23 +103,22 @@ class SmarterHarness(FinishPromptMixin):
     """
     The harness that runs every prompt, for every LLM provider.
 
-    A harness is the code around the LLM: it prepares each request, offers the LLM its tools, runs
-    the tool calls it asks for, applies guardrails and budgets, and records and charges the result.
-    It is built from one mixin per step and rule of the prompt's lifecycle, each in
-    :mod:`~smarter.apps.backoffice.harness.base`, and runs the steps in order in
-    :meth:`harness`. Its conversations are in OpenAI's Chat Completions types, Smarter's own format, and its Provider's
-    :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi` sends each
-    request in the Provider's own api (ADR-045).
+    A harness is the code around the LLM: it prepares each request, offers the LLM its tools, runs the tool calls it
+    asks for, applies guardrails and budgets, and records and charges the result. :meth:`harness` runs these steps in
+    order. Each step is a mixin in :mod:`~smarter.apps.backoffice.harness.lifecycle`, and each rule that the steps share
+    is one in :mod:`~smarter.apps.backoffice.harness.base`.
 
-    **Example:**
+    Its conversations are in OpenAI's Chat Completions types, Smarter's own format, and its Provider's
+    :class:`~smarter.apps.backoffice.provider.services.text_completion.apis.base.ProviderApi` sends each request in the
+    Provider's own api (ADR-045).
 
-        .. code-block:: python
+    A harness is normally built by :data:`~smarter.apps.backoffice.harness.providers.smarter_compatible_client`, once
+    for each prompt:
 
-            harness = SmarterHarness(provider=provider, provider_name=provider.name, ...)
-            response = harness.harness(user_profile, prompt, data)
+    .. code-block:: python
 
-    .. seealso::
-        - :class:`SmarterHarnessBase`
+        handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name="openai")
+        response = handler(user_profile, prompt, data, plugins=plugins)
     """
 
     def harness(
@@ -134,79 +133,38 @@ class SmarterHarness(FinishPromptMixin):
         """
         Run one prompt, from the person's message to the LLM's answer, through the Provider's api.
 
-        This method orchestrates the entire prompt completion workflow, including:
+        The module's docstring describes the steps. A prompt that a budget or a guardrail stops, that the cache or the
+        Interview answers, or that the provider rejects, still gets a response, rather than an exception.
 
-        - Validating input and internal state.
-        - Initializing or updating the message thread.
-        - Answering the first message of a conversation from the cache, when its answer is cached,
-          and caching it otherwise. See
-          :mod:`~smarter.apps.backoffice.harness.prompt_cache`.
-        - Selecting and configuring the tools of the LLMClient's plugins, MCPClients and extensions.
-        - Preparing and sending requests to the OpenAI API (or compatible provider).
-        - Handling tool calls and plugin responses.
-        - Managing billing, logging, and signal dispatch.
-        - Returning a formatted HTTP response with the LLM's output and relevant metadata.
+        Only the latest user message of ``data`` is used. The conversation's history is the session's saved thread, or
+        for a new session, the LLMClient's system role and introduction. For example:
 
-        :param user_profile: The LLMClient owner's profile, whose provider, plugins and secrets the
-            prompt runs with. The session's own profile, ``prompt.user_profile``, replaces it.
-        :type user_profile: UserProfile
-        :param prompt: The prompt session instance associated with this request.
-        :type prompt: Prompt
-        :param data: The request payload, typically containing a session key and a list of message dictionaries.
-            Only the latest user message is used: the conversation's history is the session's stored
-            history, or for a new session, the LLMClient's system role and introduction. See
-            :meth:`get_message_thread`.
-        :type data: Union[SmarterDictType, list]
+        .. code-block:: python
 
-            Example::
+            data = {
+                "session_key": "6f3bdd1981e0cac2de5fdc7afc2fb4e565826473a124153220e9f6bf49bca67b",
+                "messages": [
+                    {"role": "system", "content": "You are a helpful assistant."},
+                    {"role": "assistant", "content": "Welcome to Smarter!"},
+                    {"role": "user", "content": "Hello, World!"},
+                ],
+            }
+            response = smarter_harness.harness(user_profile, prompt, data, plugins=plugins)
 
-                {
-                    'session_key': '6f3bdd1981e0cac2de5fdc7afc2fb4e565826473a124153220e9f6bf49bca67b',
-                    'messages': [
-                        {'role': 'system', 'content': "You are a helpful assistant."},
-                        {'role': 'assistant', 'content': "Welcome to Smarter! ..."},
-                        {'role': 'smarter', 'content': "Tool call: smarter_plugin_0002({\"inquiry_type\":\"about\"})"},
-                        {'role': 'user_profile', 'content': 'Hello, World!'}
-                    ]
-                }
-
-        :param plugins: A list of plugin instances to be considered for selection and presentation to the LLM.
-        :type plugins: Optional[list[PluginBase]]
-        :param prompting_user_profile: The profile of the person who prompts from the web console's
-            workbench, who is charged for it and whose budgets it must respect. None for any other
-            prompt, which is charged to the LLMClient's owner. See :attr:`billed_user_profile`.
-        :type prompting_user_profile: Optional[UserProfile]
-        :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged
-            too, and whose budgets it must respect. None for a prompt that no key authenticated.
-        :type smarter_api_key: Optional[SmarterAuthToken]
-
-        :returns: An HTTP response dictionary (or list) containing the LLM's output, tool call results, and metadata.
-        :rtype: SmarterChatCompletionResponseType
-
-        :raises SmarterValueError: If required parameters are missing or invalid.
-        :raises SmarterConfigurationError: If there are configuration issues with the provider or plugins.
-        :raises SmarterIlligalInvocationError: If the method is invoked in an invalid state.
-
-        .. note::
-
-            This method manages both the initial and any required follow-up LLM requests (e.g., for tool calls). It also
-            handles plugin selection logic and ensures that all required signals and billing events are triggered.
-
-        .. seealso::
-
-            :class:`_InternalKeys`
-            :class:`PluginBase`
-            :class:`ChatCompletion`
-            :class:`ChatCompletionMessageToolCall`
-
-        Example usage::
-
-            response = provider.harness(
-                prompt=chat_instance,
-                data=request_data,
-                plugins=[plugin1, plugin2],
-                user_profile=current_user
-            )
+        :param user_profile: The LLMClient owner's profile, whose Provider, plugins and Secrets the prompt runs with.
+            The session's own profile, ``prompt.user_profile``, replaces it.
+        :param prompt: The chat session.
+        :param data: The body of the request, which holds the person's message.
+        :param plugins: The LLMClient's plugins, from which the harness selects those that suit the message, or None.
+        :param prompting_user_profile: The profile of the person who prompts from the web console's workbench, who is
+            charged for the prompt, and whose budgets it must respect. None for any other prompt, which is charged to
+            the LLMClient's owner. See :attr:`billed_user_profile`.
+        :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged too, and whose
+            budgets it must respect. None for a prompt that no key authenticated.
+        :returns: The response, a dictionary with the HTTP status as its ``statusCode``, and the LLM's answer, or the
+            error, as its ``body``.
+        :raises SmarterValueError: If ``prompt`` is not a :class:`~smarter.apps.backoffice.prompt.models.Prompt`, or the
+            prompt ended without a response.
         """
         self.begin_prompt(user_profile, prompt, data, plugins, prompting_user_profile, smarter_api_key)
         # the status and the message of an error, e.g. a 400 from the LLM provider, if any.

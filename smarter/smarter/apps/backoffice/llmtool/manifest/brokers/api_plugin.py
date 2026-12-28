@@ -1,5 +1,13 @@
 # pylint: disable=W0718
-"""Smarter API ApiPlugin Manifest handler."""
+"""
+The broker of the kind ApiPlugin, which applies and describes its manifests.
+
+An API plugin's manifest has an ApiConnection and ``spec.apiData``: the request that its tool sends, and the request's
+parameters. :class:`SAMApiPluginBroker` converts the manifest to and from the plugin's rows in the database, and answers
+the cli's ``apply``, ``describe``, ``delete`` and ``example_manifest`` commands. The commands and conversions that every
+kind of plugin shares are in its base class,
+:class:`~smarter.apps.backoffice.llmtool.manifest.brokers.plugin_base.SAMPluginBaseBroker`.
+"""
 
 from typing import TYPE_CHECKING, Optional, Type
 
@@ -43,37 +51,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SAMApiPluginBroker(SAMPluginBaseBroker):
     """
-    Broker for Smarter API Plugin Manifests.
+    The broker of ApiPlugin manifests.
 
-    This class is responsible for loading, validating, and parsing Smarter API YAML plugin manifests,
-    and for initializing the corresponding Pydantic model. It provides generic services for API plugins,
-    such as instantiation, creation, update, and deletion.
+    The broker reads a manifest from the request, or rebuilds one from the database: the plugin's metadata is in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`, its prompt settings in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginPrompt`, its selector in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginSelector`, and its own data in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginDataApi`.
 
-    **Responsibilities:**
-
-      - Load and validate API plugin manifests.
-      - Parse manifest data into a structured Pydantic model (`SAMApiPlugin`).
-      - Provide access to plugin metadata, status, and specification.
-      - Manage plugin lifecycle operations (create, update, delete, etc.).
-
-    **Example Usage:**
-
-    .. code-block:: python
-
-        broker = SAMApiPluginBroker(manifest=my_manifest)
-        plugin = broker.plugin
-        if plugin.ready:
-            plugin.create()
-            plugin.save()
-
-    **Parameters:**
-
-    :param manifest: Optional; a `SAMApiPlugin` Pydantic model instance representing the plugin manifest.
-    :type manifest: Optional[SAMApiPlugin]
-
-    .. note::
-        If the manifest kind does not match the expected plugin kind, or if required fields are missing,
-        the broker may raise a `SAMPluginBrokerError` or related exception.
+    ``get`` is inherited. ``prompt``, ``deploy``, ``undeploy`` and ``logs`` are refused, because a plugin is used
+    through the LLMClients that list it.
     """
 
     # override the base abstract manifest model with the Plugin model
@@ -87,6 +74,12 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
     _api_data: Optional[ApiData] = None
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker.
+
+        :param args: The base class's positional arguments.
+        :param kwargs: The base class's keyword arguments.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",
@@ -96,26 +89,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         )
 
     def plugin_init(self) -> None:
-        """
-        Initialize the API plugin for this broker.
-
-        This method creates an instance of the `ApiPlugin` class using the current broker's
-        metadata, user profile, manifest, and name. It assigns the created plugin to the
-        broker's internal `_plugin` attribute for future access.
-
-        :return: None
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMApiPluginBroker(manifest=my_manifest)
-            broker.plugin_init()
-            plugin = broker.plugin
-            if plugin.ready:
-                plugin.create()
-                plugin.save()
-        """
+        """Reset the broker's plugin, manifest, and everything built from them, so that they are read again."""
         super().plugin_init()
         self._manifest = None
         self._plugin = None
@@ -129,103 +103,34 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted class name for logging.
-
-        This property provides a human-readable, fully qualified class name, which is especially useful for log messages
-        and debugging output. The format includes the parent class's formatted name, followed by the current class name.
-
-        :return: A string representing the formatted class name, e.g., ``ParentClass.SAMApiPluginBroker()``.
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMApiPluginBroker(manifest=my_manifest)
-            print(broker.formatted_class_name)
-            # Output: ParentClass.SAMApiPluginBroker()
-        """
+        """Return the class name, formatted for the log."""
         class_name = f"{SAMApiPluginBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def ORMModelClass(self) -> Type[PluginDataApi]:
-        """
-        Return the Django ORM model class for the broker.
-
-        :return: The Django ORM model class definition for the broker.
-        :rtype: Type[PluginDataApi]
-        """
+        """Return the Django model of the plugin's data, ``PluginDataApi``."""
         return PluginDataApi
 
     @property
     def SAMModelClass(self) -> Type[SAMApiPlugin]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMApiPlugin]
-        """
+        """Return the Pydantic model of the manifest."""
         return SAMApiPlugin
 
     @property
     def kind(self) -> str:
-        """
-        Returns the manifest kind for this plugin broker.
-
-        This property provides the canonical string identifier for the API plugin manifest type,
-        as defined by the constant ``MANIFEST_KIND``. It is used to distinguish this broker's
-        manifest type from others in the Smarter API system.
-
-        :return: The manifest kind string for API plugins.
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMApiPluginBroker(manifest=my_manifest)
-            print(broker.kind)
-            # Output: "ApiPlugin"  # (or the value of MANIFEST_KIND)
-
-        .. seealso::
-            :data:`MANIFEST_KIND`
-            :attr:`SAMApiPluginBroker.manifest`
-        """
+        """Return the kind of the manifests that this broker handles: ``ApiPlugin``."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMApiPlugin]:
         """
-        Returns the API plugin manifest as a validated Pydantic model instance.
+        Return the manifest, building it on first use.
 
-        This property constructs and caches a `SAMApiPlugin` object using data from the client's manifest data,
-        including API version, kind, metadata, specification, and status. Child models (such as metadata,
-        spec, and status) are automatically initialized by Pydantic.
+        The client's manifest is preferred. Without one, the manifest is built from the plugin's rows in the database.
 
-        If there is manifest data, the manifest is created from it and cached
-        for future access. If the manifest has already been initialized, the cached instance is returned.
-
-        :return: The initialized API plugin manifest as a Pydantic model, or ``None`` if not available.
-        :rtype: Optional[SAMApiPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMApiPluginBroker(manifest=None)
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.apiVersion)
-
-        .. seealso::
-
-            :class:`SAMApiPlugin`
-            :attr:`SAMApiPluginBroker.kind`
-            :class:`SAMPluginCommonMetadata`
-            :class:`SAMApiPluginSpec`
-            :class:`SAMPluginCommonStatus`
+        :returns: The manifest, or None if there is neither.
+        :raises SAMPluginBrokerError: If the plugin's data or specification cannot be built.
         """
 
         if self._manifest:
@@ -274,31 +179,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     @property
     def plugin(self) -> Optional[ApiPlugin]:
-        """
-        Returns the initialized `ApiPlugin` instance for this broker.
-
-        This property creates and caches a `ApiPlugin` object using the current broker's metadata, user profile,
-        manifest, and name. If the plugin has already been initialized, the cached instance is returned.
-
-        :return: The initialized `ApiPlugin` instance, or ``None`` if not available.
-        :rtype: Optional[ApiPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMApiPluginBroker(manifest=my_manifest)
-            plugin = broker.plugin
-            if plugin and plugin.ready:
-                plugin.create()
-                plugin.save()
-
-        .. seealso::
-
-            :class:`ApiPlugin`
-            :attr:`SAMApiPluginBroker.manifest`
-            :attr:`SAMApiPluginBroker.plugin_meta`
-        """
+        """Return the :class:`ApiPlugin`, created on first use from its metadata or its manifest."""
         if self._plugin:
             return self._plugin
         self._plugin = ApiPlugin(
@@ -312,30 +193,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
     @property
     def plugin_data(self) -> Optional[PluginDataApi]:
         """
-        Returns the `PluginDataApi` ORM object associated with this broker.
+        Return the plugin's data, from the cache or the database.
 
-        This property retrieves and caches the `PluginDataApi` instance for the current plugin, which is used
-        to store and manage plugin-specific data in the database. If the object does not exist, a warning is logged
-        and ``None`` is returned.
-
-        :return: The `PluginDataApi` object for this broker, or ``None`` if not available.
-        :rtype: Optional[PluginDataApi]
-
-        :raises: :class:`PluginDataApi.DoesNotExist` if the object is not found in the database.
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMApiPluginBroker(manifest=my_manifest)
-            data = broker.plugin_data
-            if data:
-                print(data.connection)
-
-        .. seealso::
-
-            :class:`PluginDataApi`
-            :attr:`SAMApiPluginBroker.plugin_meta`
+        :returns: The :class:`~smarter.apps.backoffice.llmtool.models.PluginDataApi`, or None if the plugin, or its
+            data, does not exist.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -364,32 +225,13 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def plugin_api_spec_orm2pydantic(self) -> Optional[SAMApiPluginSpec]:
         """
-        Convert the static plugin specification from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's rows into the manifest's ``spec``.
 
-        This method constructs a `SAMPluginStaticSpec` Pydantic model using the prompt, selector,
-        and static data associated with the current `plugin_meta`. It retrieves each component
-        using their respective ORM-to-Pydantic conversion methods.
+        The spec has the plugin's sharing, prompt settings, selector, connection and ``apiData``. A deleted connection
+        is given as ``missing connection``.
 
-        :return: The static plugin specification as a Pydantic model.
-        :rtype: SAMPluginStaticSpec
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMStaticPluginBroker()
-            static_spec = broker.plugin_static_spec_orm2pydantic()
-            print(static_spec.model_dump_json())
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving or converting any component of the plugin specification.
-
-        .. seealso::
-
-            - `SAMPluginStaticSpec`
-            - `SAMPluginCommonSpecPrompt`
-            - `SAMPluginCommonSpecSelector`
-            - `SAMPluginStaticSpecData`
+        :returns: The spec, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the plugin's data cannot be converted.
         """
         if self._api_plugin_spec:
             return self._api_plugin_spec
@@ -423,51 +265,22 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def plugin_data_orm2pydantic(self) -> Optional[ApiData]:
         """
-        Overrides the parent method to map API plugin data from ORM to Pydantic.
+        Convert the plugin's data into the manifest's ``spec.apiData``.
 
-        Converts the plugin data from the Django ORM model format to the Pydantic manifest format.
+        The parameters are stored as the JSON Schema that OpenAI's function calling uses, and the manifest lists them
+        one by one:
 
-        This method constructs a `ApiData` Pydantic model using the data associated with the current
-        `plugin_meta`. It retrieves the data using the ORM-to-Pydantic conversion method.
+        .. code-block:: python
 
-        Parameters:
-            parameters (dict): An OpenAI API-compliant dictionary of parameters to pass to the API call, e.g.::
+            stored = {
+                "type": "object",
+                "required": ["username"],
+                "properties": {"username": {"type": "string", "description": "The username to query."}},
+            }
+            manifest = [Parameter(name="username", type="string", description="The username to query.", required=True)]
 
-                {
-                    'type': 'object',
-                    'required': ['username'],
-                    'properties': {
-                        'unit': {
-                            'enum': ['Celsius', 'Fahrenheit'],
-                            'type': 'string',
-                            'default': 'Celsius',
-                            'description': 'The temperature unit to use.'
-                        },
-                        'username': {
-                            'type': 'string',
-                            'default': 'admin',
-                            'description': 'The username to query.'
-                        }
-                    },
-                    'additionalProperties': False
-                }
-
-        Returns:
-            ApiData: The plugin data as a Pydantic model.
-
-        Example:
-
-            .. code-block:: python
-
-                broker = SAMApiPluginBroker()
-                api_data = broker.plugin_data_orm2pydantic()
-                print(api_data.model_dump_json())
-
-        Raises:
-            SAMPluginBrokerError: If there is an error retrieving or converting the plugin data.
-
-        See Also:
-            - ApiData
+        :returns: The data, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the parameters or the test values don't have the expected form.
         """
         if not self.plugin_meta:
             return None
@@ -510,7 +323,6 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         for test_value in orm_test_values:
-            logger.info("processing test_value: %s", test_value)
             # example:  {'name': 'username', 'value': 'admin'}
             if not isinstance(test_value, dict):
                 raise SAMPluginBrokerError(
@@ -544,7 +356,7 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate any relevant caches when the manifest or plugin data changes."""
+        """Clear the cached copies of the plugin's data and metadata, after either changed."""
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         if self.plugin:
             PluginDataApi.get_cached_object(invalidate=True, plugin=self.plugin)  # type: ignore
@@ -552,38 +364,18 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def example_manifest(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Returns an example API plugin manifest as a JSON response.
+        Return an example ApiPlugin manifest, which the cli's ``manifest`` command prints.
 
-        This method generates a sample manifest for the API plugin using the static
-        ``example_manifest`` method of the `ApiPlugin` class. The response is wrapped in a
-        `SmarterJournaledJsonResponse` for consistency with the Smarter API's journaling and
-        response conventions.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments passed to the example manifest generator.
-        :return: A JSON response containing the example API plugin manifest.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.example_manifest(request)
-            print(response.data)
-
-        .. seealso::
-
-            :meth:`ApiPlugin.example_manifest`
-            :class:`SmarterJournaledJsonResponse`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         data = ApiPlugin.example_manifest(kwargs=kwargs)
@@ -591,49 +383,20 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def describe(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return a JSON response with the manifest data for this API plugin.
+        Return the plugin as a manifest, whose ``status`` says who owns it, and when it was created and changed.
 
-        This method serializes the current API plugin's manifest, metadata, specification, and status
-        into a structured JSON response, suitable for API clients or UI inspection. It validates the
-        manifest by round-tripping the data through the Pydantic model to ensure schema compliance.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments for customization.
-        :return: A `SmarterJournaledJsonResponse` containing the manifest data.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.describe(request)
-            print(response.data)
-
-        :raises SAMPluginBrokerError: If required plugin components are not initialized.
-        :raises SAMBrokerNotReadyError: If the broker is not ready to describe the plugin.
-
-        .. seealso::
-
-            :meth:`SAMApiPluginBroker.manifest`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-            :class:`SAMBrokerNotReadyError`
-            :class:`ApiPlugin`
-            :class:`SmarterJournalCliCommands`
-            :class:`SAMApiPlugin`
-            :class:`SAMKeys`
-            :class:`ApiData`
-            :class:`SAMPluginSpecKeys`
-            :class:`SAMPluginMeta`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        :raises SAMBrokerNotFoundError: If there is no such plugin that the user may read.
+        :raises SAMPluginBrokerError: If the plugin's rows are incomplete.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.describe.__name__)
 
@@ -644,45 +407,24 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def apply(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest: copy manifest data to the Django ORM model and save it to the database.
+        Create or update the plugin from the manifest.
 
-        This method loads and validates the manifest, then applies its data to the corresponding
-        Django ORM model. The plugin is created and, if ready, saved to the database. The response
-        includes the serialized plugin data or an error message if the operation fails.
+        The plugin writes itself as it is constructed from the manifest. The caches are cleared after that.
 
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments for customization.
-        :return: A `SmarterJournaledJsonResponse` indicating success or failure.
-        :rtype: SmarterJournaledJsonResponse
+        A mistake in the manifest is raised, and the cli's view answers it with its own status (issue #1187).
 
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.apply(request)
-            print(response.data)
-
-        :raises SAMPluginBrokerError:
-            If the manifest is not set or is not a valid `SAMApiPlugin`
-        :raises SAMBrokerNotReadyError:
-            If the plugin is not ready
-
-        .. seealso::
-            :meth:`SAMApiPluginBroker.manifest`
-            :class:`SAMApiPlugin`
-            :class:`ApiPlugin`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-            :class:`SAMBrokerNotReadyError`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command, or an error if the plugin is not ready after it is written.
+        :raises SAMBrokerError: If the user doesn't own the plugin.
+        :raises SAMPluginBrokerError: If the broker has no manifest, or the plugin cannot be initialized.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.apply.__name__)
 
@@ -724,59 +466,39 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def prompt(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Prompt with the API plugin (not implemented).
+        Refuse the ``prompt`` command: a plugin is used through the LLMClients that list it.
 
-        This is not implemented for API plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="prompt() not implemented", thing=self.kind, command=command)
 
     def delete(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the API plugin.
+        Delete the plugin, unless a resource uses it, e.g. an LLMClient.
 
-        This method deletes the API plugin associated with this broker. It verifies that the plugin
-        is of the correct type and is ready before attempting deletion. If successful, it returns a
-        JSON response indicating success; otherwise, it raises appropriate errors.
-
-        :raises: SAMPluginBrokerError: If the plugin or plugin metadata is not properly initialized.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating success or failure of the deletion.
-        :rtype: SmarterJournaledJsonResponse
-
-        .. seealso::
-
-            :class:`ApiPlugin`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-            :class:`SmarterJournalCliCommands`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerError: If the user is not authenticated or doesn't own the plugin, or a resource uses it.
+        :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.delete.__name__)
         if not self.user:
@@ -804,73 +526,57 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
 
     def deploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deploy the API plugin (not implemented).
+        Refuse the ``deploy`` command: a plugin has nothing to deploy.
 
-        This is not implemented for API plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError("deploy() not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Undeploy the API plugin (not implemented).
+        Refuse the ``undeploy`` command: a plugin has nothing to undeploy.
 
-        This is not implemented for API plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError("undeploy() not implemented", thing=self.kind, command=command)
 
     def logs(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve logs for the API plugin (not implemented).
+        Refuse the ``logs`` command: a plugin has no logs of its own.
 
-        This is not implemented for API plugins.
-
-        :raises: SAMBrokerNotImplementedError: Always raised to indicate that this method is not implemented.
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments (unused).
-        :return: A `SmarterJournaledJsonResponse` indicating that the method is not implemented.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.logs.__name__)
         raise SAMBrokerNotImplementedError("logs() not implemented", thing=self.kind, command=command)

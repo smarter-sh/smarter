@@ -43,9 +43,16 @@ from smarter.common.exceptions import SmarterValueError
 from .document import SKILL_FILENAME
 
 GITHUB_HOSTS = ("github.com", "www.github.com")
+"""The hosts of GitHub's website, whose urls name a repository, a ref and a path."""
+
 GITHUB_RAW_HOST = "raw.githubusercontent.com"
+"""The host from which GitHub serves the content of a repository's files."""
+
 GITHUB_DEFAULT_REF = "HEAD"
+"""The ref of a url that names none: the repository's default branch."""
+
 MAX_SOURCE_URL_LENGTH = 2048
+"""The most characters of a skill's url."""
 
 
 class SkillSourceError(SmarterValueError):
@@ -78,23 +85,38 @@ class SkillSourceLocation:
 
     @property
     def is_github(self) -> bool:
-        """True if the skill is hosted in a GitHub repository."""
+        """Return True if the skill is hosted in a GitHub repository."""
         return self.owner is not None
 
     @property
     def skill_directory_name(self) -> Optional[str]:
-        """The name of the skill root directory, which the specification requires to match the skill's name."""
+        """Return the name of the skill root directory, which the specification requires to match the skill's name."""
         if self.is_github:
             return posixpath.basename(self.path) if self.path else self.repo
         parent = posixpath.dirname(urlparse(self.skill_url).path.rstrip("/"))
         return posixpath.basename(parent) or None
 
     def resource_url(self, path: str) -> str:
-        """Return the download URL of a bundled file, given its normalized path relative to the skill root."""
+        """
+        Return the download URL of a bundled file, given its normalized path relative to the skill root.
+
+        :param path: The file's path.
+        :returns: The url.
+        """
         return self.base_url + quote(path)
 
 
 def _github_location(url: str, owner: str, repo: str, ref: str, path: str) -> SkillSourceLocation:
+    """
+    Return the location of a skill in a GitHub repository.
+
+    :param url: The url, as written in the manifest.
+    :param owner: The repository's owner.
+    :param repo: The repository's name.
+    :param ref: The branch, tag or commit.
+    :param path: The path of the skill's directory, or of its SKILL.md.
+    :returns: The location.
+    """
     path = path.strip("/")
     if path.split("/")[-1] == SKILL_FILENAME:
         path = posixpath.dirname(path)
@@ -118,7 +140,7 @@ def _github_url_location(url: str, segments: list[str]) -> SkillSourceLocation:
     :param url: The skill source url.
     :param segments: The non-empty segments of the url's path, e.g.
         ``["anthropics", "skills", "tree", "main", "skills", "pdf"]``.
-    :return: The resolved location.
+    :returns: The resolved location.
     :raises SkillSourceError: If the url does not refer to a repository, a skill directory
         (``/tree/<ref>/<path>``) or a SKILL.md file (``/blob/<ref>/<path>/SKILL.md``).
     """
@@ -147,7 +169,7 @@ def _github_raw_url_location(url: str, segments: list[str]) -> SkillSourceLocati
 
     :param url: The skill source url.
     :param segments: The non-empty segments of the url's path: owner, repo, ref, then the file's path.
-    :return: The resolved location.
+    :returns: The resolved location.
     :raises SkillSourceError: If the url does not refer to a SKILL.md file
         (``/<owner>/<repo>/<ref>/<path>/SKILL.md``).
     """
@@ -167,7 +189,7 @@ def parse_source_url(url: str) -> SkillSourceLocation:
     Resolve a skill source URL to the location of its SKILL.md file and bundled files.
 
     :param url: A GitHub URL of a skill directory or SKILL.md file, or an https URL of a SKILL.md file.
-    :return: The resolved location.
+    :returns: The resolved location.
     :raises SkillSourceError: If the URL is not a supported https URL.
 
     **Example:**

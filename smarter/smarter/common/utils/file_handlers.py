@@ -1,30 +1,9 @@
 """
-Smarter.common.utils.file_handlers
-==================================
+Read YAML and CSV files into Python data structures.
 
-Utility functions for the Smarter framework for reading YAML and CSV files.
-
-This module provides helper functions to read YAML and CSV files in a safe and convenient way,
-returning their contents as Python data structures. It is intended for use throughout the Smarter
-framework wherever configuration or data files need to be loaded.
-
-Functions
----------
-- get_readonly_yaml_file(file_path): Reads a YAML file and returns its contents as a dictionary.
-- get_readonly_csv_file(file_path): Reads a CSV file and returns its contents as a list of dictionaries.
-
-Raises
-------
-Exceptions may be raised if files do not exist, are unreadable, or contain invalid data.
-
-Example
--------
-.. code-block:: python
-
-    from smarter.common.utils import get_readonly_yaml_file, get_readonly_csv_file
-
-    config = get_readonly_yaml_file('/path/to/config.yaml')
-    data = get_readonly_csv_file('/path/to/data.csv')
+The functions load a complete file into memory, so they are intended for small files, such as a kubeconfig, or the
+manifests and test data of the unit tests. To parse a manifest that a user sends, use
+:mod:`smarter.lib.manifest.parsing`, which reports errors in a form that a user can act on.
 """
 
 import csv
@@ -39,28 +18,15 @@ logger = logging.getSmarterLogger(__name__)
 
 def get_readonly_yaml_file(file_path: str) -> SmarterDictType:
     """
-    Reads a YAML file from the specified path and returns its contents as a Python dictionary.
+    Read a YAML file.
 
-    :param file_path: The path to the YAML file to be read. This should be a string representing a valid file system path.
-    :type file_path: str
+    The file is parsed with PyYAML's safe loader, which creates only basic Python types. A file from an untrusted source
+    therefore can't execute code.
 
-    :return: The contents of the YAML file, parsed into a Python dictionary. If the file is empty or contains no valid YAML, ``None`` may be returned.
-    :rtype: dict
-
-    .. note::
-        This function opens the file in read-only mode with UTF-8 encoding and uses ``yaml.safe_load`` for parsing. Only standard YAML types are supported.
-
-    .. warning::
-        If the file does not exist, is not readable, or contains invalid YAML, an exception will be raised. Always validate the file path and contents before use.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import get_readonly_yaml_file
-
-        config = get_readonly_yaml_file('/path/to/config.yaml')
-        print(config)  # {'key': 'value', ...}
+    :param file_path: The path of the file.
+    :returns: The content, usually a dictionary. It is a list if the document is one, and None if the file is empty.
+    :raises OSError: If the file doesn't exist or can't be read.
+    :raises yaml.YAMLError: If the file isn't valid YAML.
     """
     logger.debug("called")
     with open(file_path, encoding="utf-8") as file:
@@ -69,29 +35,14 @@ def get_readonly_yaml_file(file_path: str) -> SmarterDictType:
 
 def get_readonly_csv_file(file_path):
     """
-    Reads a CSV file from the specified path and returns its contents as a list of dictionaries.
+    Read a CSV file that has column headers in its first row.
 
-    :param file_path: The path to the CSV file to be read. This should be a string representing a valid file system path.
-    :type file_path: str
+    For example, a file with the lines ``name,city`` and ``Jane,Vancouver`` results in
+    ``[{"name": "Jane", "city": "Vancouver"}]``.
 
-    :return: A list of dictionaries, where each dictionary represents a row in the CSV file. The keys of each dictionary correspond to the column headers in the CSV.
-    :rtype: list[dict]
-
-    .. note::
-        The file is opened in read-only mode with UTF-8 encoding. The function uses ``csv.DictReader`` to parse the file, which means the first row must contain the column headers.
-
-    .. warning::
-        If the file does not exist, is not readable, or is not a valid CSV, an exception will be raised. Always validate the file path and ensure the CSV is properly formatted.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import get_readonly_csv_file
-
-        rows = get_readonly_csv_file('/path/to/data.csv')
-        for row in rows:
-            print(row)  # {'column1': 'value1', 'column2': 'value2', ...}
+    :param file_path: The path of the file.
+    :returns: A dictionary for each row, keyed by column header. All values are strings.
+    :raises OSError: If the file doesn't exist or can't be read.
     """
     with open(file_path, encoding="utf-8") as file:
         reader = csv.DictReader(file)

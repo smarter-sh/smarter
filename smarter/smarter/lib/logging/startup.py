@@ -1,24 +1,25 @@
 """
-The log format of every Smarter process, and the logging that a process has before Django configures it.
+The log format of every Smarter process, and the logging configuration that applies before Django's.
 
-``smarter_settings`` start, and log, before Django's ``LOGGING`` is applied. Without a handler, Python prints
-those records with its last-resort handler: the message alone, no timestamp and no level, and nothing below
-WARNING. :func:`configure_startup_logging` gives the root logger the handler and the format that ``LOGGING``
-gives it, so the first lines of a pod's log look like the rest. ``LOGGING`` replaces that handler when Django
-applies it, so no record is logged twice.
+``smarter_settings`` is loaded, and logs messages, before Django applies its ``LOGGING`` setting. Without a handler,
+Python passes these records to its handler of last resort, which prints the message without a timestamp or level, and
+omits records below WARNING. :func:`configure_startup_logging` adds a handler with the format of ``LOGGING`` to the root
+logger. Django replaces the handler when it applies ``LOGGING``, so no record is emitted twice.
 """
 
 import logging
 import sys
 
+from .formatters import SmarterFormatter
+
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
-"""The format of every log record, ``LOGGING``'s ``standard`` formatter."""
+"""The format of log records, which ``LOGGING`` uses in its ``standard`` formatter."""
 
 LOG_DATE_FORMAT = "[%Y-%m-%d %H:%M:%S]"
-"""The format of a record's timestamp."""
+"""The format of the timestamp of a log record."""
 
 STARTUP_LOG_LEVEL = logging.INFO
-"""The level of the logging before Django's, which can't read ``smarter_settings.log_level`` before it exists."""
+"""The log level that applies before Django configures logging, when ``smarter_settings.log_level`` isn't available yet."""
 
 QUIET_LOGGERS = (
     "boto3",
@@ -34,26 +35,23 @@ QUIET_LOGGERS = (
     "PIL",
     "redis",
 )
-"""Third-party loggers that log only WARNING and above, before Django and in ``LOGGING``: their INFO is noise.
-
-e.g. botocore's ``Found credentials in shared credentials file``, which Smarter's own AWS line says better.
-"""
+"""Third-party loggers whose level is set to WARNING, both at startup and in ``LOGGING``."""
 
 
 def configure_startup_logging() -> bool:
     """
-    Give the root logger a handler with Smarter's format, and quiet :data:`QUIET_LOGGERS`, if nothing has configured it yet.
+    Add a handler with Smarter's log format to the root logger, if it has no handler.
 
-    It does nothing when the root logger has a handler, e.g. once Django's ``LOGGING`` is applied, or in the unit
-    tests, so it never replaces a real configuration.
+    The level of the root logger is set to :data:`STARTUP_LOG_LEVEL`, and that of the :data:`QUIET_LOGGERS` to WARNING.
+    If the root logger already has a handler, e.g. because Django has applied ``LOGGING``, nothing is changed.
 
-    :returns: True if it added the handler.
+    :returns: True if the handler was added.
     """
     root = logging.getLogger()
     if root.handlers:
         return False
     handler = logging.StreamHandler(sys.stderr)
-    formatter = logging.Formatter(LOG_FORMAT, LOG_DATE_FORMAT)
+    formatter = SmarterFormatter(LOG_FORMAT, LOG_DATE_FORMAT)
     handler.setFormatter(formatter)
     root.addHandler(handler)
     root.setLevel(STARTUP_LOG_LEVEL)

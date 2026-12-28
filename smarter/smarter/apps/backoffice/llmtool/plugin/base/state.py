@@ -1,4 +1,9 @@
-"""A plugin's state, and what each kind of plugin must define."""
+"""
+The attributes that a plugin holds, and what each kind of plugin must define.
+
+It is the first of the classes that :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase` is made of: each of
+the others adds one part, e.g. its selection or its tool.
+"""
 
 from abc import ABC, abstractmethod
 from functools import cached_property
@@ -42,7 +47,8 @@ class PluginState(ABC, AccountMixin):
     """
     The attributes that a plugin holds, and the abstract properties that each kind of plugin implements.
 
-    Every other class of this package inherits from it.
+    Every other class of this package inherits from it. The rows and serializers are None until a property first reads
+    them.
     """
 
     SAMPluginType: Type[SAMPluginCommon] = SAMPluginCommon
@@ -79,25 +85,9 @@ class PluginState(ABC, AccountMixin):
 
     def reinitialize_plugin(self):
         """
-        Reset all plugin-related properties to ``None``.
+        Drop the rows and the serializers that the plugin holds.
 
-        This method is used to clear the internal state of the plugin instance, including all cached
-        references to Django ORM models, serializers, and other plugin-specific objects. It is typically
-        called during initialization or when reloading a plugin to ensure that no stale data remains.
-
-        The following attributes are reset:
-
-            - ``_plugin_meta``: The plugin metadata model instance.
-            - ``_plugin_selector``: The plugin selector model instance.
-            - ``_plugin_prompt``: The plugin prompt model instance.
-            - ``_plugin_selector_history``: The queryset for selector history.
-            - ``_plugin_data``: The plugin data model instance.
-            - ``_plugin_prompt_serializer``: The serializer for the plugin prompt.
-            - ``_plugin_selector_serializer``: The serializer for the plugin selector.
-            - ``_plugin_meta_serializer``: The serializer for the plugin metadata.
-
-        This ensures that subsequent operations on the plugin will re-fetch or re-create these objects
-        as needed, avoiding issues with outdated or invalid references.
+        The next use of each reads it again. The manifest is kept.
         """
         self._plugin_meta = None
         self._plugin_selector = None
@@ -112,30 +102,11 @@ class PluginState(ABC, AccountMixin):
     @abstractmethod
     def plugin_data_class(self) -> type[PluginDataBase]:
         """
-        Return the Django ORM base class for plugin data.
+        Return the Django model of the plugin's data.
 
-        This abstract property must be implemented by all subclasses.
-        It should return the Django model class that represents the plugin's data structure.
-        This model is used for storing and retrieving plugin-specific data from the database.
-
-        Subclasses should ensure that the returned class inherits from ``PluginDataBase`` and
-        defines all necessary fields for the plugin's operation.
-
-        :return: The Django ORM model class for plugin data.
-        :rtype: type[PluginDataBase]
-
-        :raises NotImplementedError: If not implemented in a subclass.
-
-        Example::
-
-            from smarter.apps.backoffice.llmtool.models import PluginDataBase
-
-            class MyPluginData(PluginDataBase):
-                # Define fields specific to MyPluginData
-                pass
-
-            foo = MyPlugin()
-            assert foo.plugin_data_class == MyPluginData
+        :returns: A subclass of :class:`~smarter.apps.backoffice.llmtool.models.PluginDataBase`, e.g.
+            ``PluginDataStatic``.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError()
 
@@ -143,16 +114,10 @@ class PluginState(ABC, AccountMixin):
     @abstractmethod
     def plugin_data(self) -> Optional[PluginDataBase]:
         """
-        Return the plugin data as a Django ORM instance.
+        Return the row of the plugin's data.
 
-        This abstract property must be implemented by all subclasses of ``PluginBase``.
-        It should return an instance of the Django model that represents the plugin's data.
-        This instance is used for accessing and manipulating plugin-specific data stored in the database.
-
-        :return: The Django ORM model instance for plugin data, or ``None`` if unavailable.
-        :rtype: Optional[PluginDataBase]
-
-        :raises NotImplementedError: If not implemented in a subclass.
+        :returns: The row, an instance of :attr:`plugin_data_class`, or None if the plugin does not exist yet.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError()
 
@@ -160,12 +125,10 @@ class PluginState(ABC, AccountMixin):
     @abstractmethod
     def plugin_data_serializer(self) -> serializers.ModelSerializer:
         """
-        Return the plugin data serializer for the plugin data Django ORM.
+        Return the serializer of the plugin's data.
 
-        :return: The serializer instance for the plugin data.
-        :rtype: serializers.ModelSerializer
-
-        :raises NotImplementedError: If not implemented in a subclass.
+        :returns: The serializer, whose ``data`` is that part of the manifest's ``spec``.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError()
 
@@ -173,12 +136,10 @@ class PluginState(ABC, AccountMixin):
     @abstractmethod
     def plugin_data_serializer_class(self) -> type[serializers.ModelSerializer]:
         """
-        Return the plugin data serializer class for the plugin data Django ORM.
+        Return the class of the serializer of the plugin's data.
 
-        :return: The serializer class for the plugin data.
-        :rtype: type[serializers.ModelSerializer]
-
-        :raises NotImplementedError: If not implemented in a subclass.
+        :returns: The serializer's class.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError()
 
@@ -186,50 +147,38 @@ class PluginState(ABC, AccountMixin):
     @abstractmethod
     def plugin_data_django_model(self) -> Optional[SmarterDictType]:
         """
-        Return the plugin data definition as a json object.
+        Return the values of the row of the plugin's data, from its manifest.
 
-        :return: The plugin data definition as a dictionary, or ``None`` if the manifest is not available.
-        :rtype: Optional[SmarterDictType]
-        :raises NotImplementedError: If not implemented in a subclass.
+        :returns: The values, or None if the plugin has no manifest.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError()
 
     @cached_property
     def formatted_pluginbase_class_name(self) -> str:
         """
-        Return the formatted class name for logging.
+        Return the name of the plugin's class, colored for error messages.
 
-        It depends only on the class, so it is formatted once.
-
-        :return: The formatted class name.
-        :rtype: str
+        :returns: The name.
         """
         return SmarterFormattedText.text(self.__class__.__name__)
 
     @property
     def params(self) -> Optional[SmarterDictType]:
         """
-        Return the plugin parameters.
+        Return the arguments with which the plugin's data is read.
 
-        :return: The plugin parameters.
-        :rtype: Optional[SmarterDictType]
-
-        :Example:
-            ```python
-            foo = MyPlugin()
-            print(foo.params)
-            {"key": "value"}
-            ```
+        :returns: The arguments, or None if none were set.
         """
         return self._params
 
     @params.setter
     def params(self, value: SmarterDictType):
         """
-        Set the plugin parameters.
+        Set the arguments with which the plugin's data is read.
 
-        :param value: The plugin parameters to set.
-        :type value: dict
+        :param value: The arguments, by name.
+        :raises SmarterValueError: If they are not a dict.
         """
         if not isinstance(value, dict):
             raise SmarterValueError("Plugin parameters must be a dictionary.")
@@ -238,34 +187,20 @@ class PluginState(ABC, AccountMixin):
     @property
     def api_version(self) -> str:
         """
-        Return the api version of the plugin.
+        Return the api version of the plugin's manifest.
 
-        :return: The api version of the plugin.
-        :rtype: str
-
-        :raises SAMValidationError: If the api version is not valid.
-
-        .. seealso::
-
-            - `smarter.common.api.SmarterApiVersions`
-            - `SMARTER_API_MANIFEST_COMPATIBILITY`
+        :returns: The api version, e.g. ``smarter.sh/v1``.
         """
         return self._api_version
 
     @api_version.setter
     def api_version(self, value: str):
         """
-        Set the api version of the plugin.
+        Set the api version of the plugin's manifest.
 
-        :param value: The api version to set.
-        :type value: str
-
-        :raises SAMValidationError: If the api version is not valid.
-
-        .. seealso::
-
-            - `smarter.common.api.SmarterApiVersions`
-            - `SMARTER_API_MANIFEST_COMPATIBILITY`
+        :param value: One of
+            :data:`~smarter.apps.backoffice.llmtool.plugin.base.common.SMARTER_API_MANIFEST_COMPATIBILITY`.
+        :raises SAMValidationError: If it is any other.
         """
         if value not in SMARTER_API_MANIFEST_COMPATIBILITY:
             raise SAMValidationError(
@@ -276,22 +211,9 @@ class PluginState(ABC, AccountMixin):
     @property
     def kind(self) -> str:
         """
-        Return the kind of the plugin.
+        Return the kind of the plugin's manifest.
 
-        :return: The kind of the plugin.
-        :rtype: str
-
-        .. seealso::
-
-            - `smarter.apps.backoffice.llmtool.manifest.models.static_plugin.const.MANIFEST_KIND`
-
-        :Example:
-
-            ```python
-            foo = MyPlugin()
-            print(foo.kind)
-            "SqlPlugin"
-            ```
+        :returns: ``StaticPlugin``, unless the subclass says otherwise.
         """
         return MANIFEST_KIND
 
@@ -302,8 +224,7 @@ class PluginState(ABC, AccountMixin):
 
         The keys are smarter-types' table of plugins, :meth:`smarter_types.SAMKinds.plugins`.
 
-        :return: The key, e.g. ``data`` for a static plugin, or ``fileLibraryData`` for a FileLibraryPlugin.
-        :rtype: str
+        :returns: The key, e.g. ``data`` for a static plugin, or ``fileLibraryData`` for a FileLibraryPlugin.
         """
         sam_plugin = SAMKinds.plugin(self.kind)
         return sam_plugin.data_key
@@ -313,7 +234,6 @@ class PluginState(ABC, AccountMixin):
         """
         Return the Pydandic model of the plugin.
 
-        :return: The Pydantic model of the plugin, or ``None`` if unavailable.
-        :rtype: Optional[SAMPluginCommon]
+        :returns: The Pydantic model of the plugin, or ``None`` if unavailable.
         """
         raise NotImplementedError

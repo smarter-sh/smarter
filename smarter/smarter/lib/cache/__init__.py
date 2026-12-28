@@ -1,9 +1,17 @@
 """
-Smarter's configuration of the cache-results package.
+The integration of the cache-results package, which caches the results of functions in Redis.
 
-Smarter caches with the cache-results package (https://docs.cache-results.smarter.sh/):
-``from cache_results import cache_results, lazy_cache``. The package depends
-only on Django. The hooks in :mod:`smarter.lib.cache.hooks`, named by the
-``CACHE_RESULTS`` setting in ``smarter/settings/base/cache.py``, connect it to the
-parts of Smarter that it can't depend on.
+Smarter caches through the PyPI package `cache-results <https://docs.cache-results.smarter.sh/>`__:
+
+.. code-block:: python
+
+    from cache_results import cache_results, lazy_cache
+
+The package depends only on Django. This subpackage contains what Smarter adds to it:
+
+- :mod:`~smarter.lib.cache.hooks`: the functions named by the ``CACHE_RESULTS`` setting, for logging and cache keys.
+- :mod:`~smarter.lib.cache.client`: the Redis client, which fails fast while Redis is unreachable.
+- :mod:`~smarter.lib.cache.exceptions`: the exceptions that indicate that the cache is unavailable.
+- :mod:`~smarter.lib.cache.tool_results`: the cache of the results of LLM tool calls.
+- :mod:`~smarter.lib.cache.broadcast`: messages between processes, over Redis Pub/Sub.
 """

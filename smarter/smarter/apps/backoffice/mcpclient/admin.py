@@ -1,12 +1,9 @@
 # pylint: disable=W0212
 """
-Admin configuration for the mcpclient app.
+The Django admin of MCPClients and of the pinned definitions of their servers' tools.
 
-.. note::
-
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+Both models are registered with Smarter's restricted admin site, where users see only the rows that they may administer.
+See :mod:`smarter.apps.core.account.admin.site`.
 """
 
 from smarter.apps.core.account.admin.site import (
@@ -26,12 +23,11 @@ logger = logging.getSmarterLogger(__name__)
 
 class MCPClientAdmin(SmarterCustomerModelAdmin):
     """
-    MCPClient model admin.
+    The admin of :class:`~smarter.apps.backoffice.mcpclient.models.MCPClient`.
 
-    This is a primary Smarter resource, that descends directly from
-    MetaDataWithOwnershipModel. Visibility of MCPClients is determined by ownership
-    and role. MCPClients are configured with manifests, so the connection status
-    fields, which Smarter records when it connects to the MCP server, are read only.
+    This is a primary Smarter resource, that descends directly from MetaDataWithOwnershipModel. Visibility of MCPClients
+    is determined by ownership and role. MCPClients are configured with manifests, so the connection status fields,
+    which Smarter records when it connects to the MCP server, are read only.
     """
 
     model = MCPClient
@@ -65,7 +61,12 @@ class MCPClientAdmin(SmarterCustomerModelAdmin):
     ordering = ["-updated_at"]
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the MCPClients that the user may administer.
+
+        :param request: The admin request.
+        :returns: The MCPClients, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -75,11 +76,10 @@ class MCPClientAdmin(SmarterCustomerModelAdmin):
 
 class MCPToolPinAdmin(SmarterCustomerModelAdmin):
     """
-    MCPToolPin model admin: the pinned definitions of MCP servers' tools, read only.
+    The read-only admin of :class:`~smarter.apps.backoffice.mcpclient.models.MCPToolPin`.
 
-    Smarter records them when it reads a server's catalog, and an MCPClient's owner approves or
-    rejects them with the MCPClient api, which journals the decision. Visibility follows the
-    MCPClient's ownership.
+    Smarter records them when it reads a server's catalog, and an MCPClient's owner approves or rejects them with the
+    MCPClient api, which journals the decision. Visibility follows the MCPClient's ownership.
     """
 
     model = MCPToolPin
@@ -102,15 +102,32 @@ class MCPToolPinAdmin(SmarterCustomerModelAdmin):
     ordering = ["-created_at"]
 
     def has_add_permission(self, request, obj=None):
-        """Pins are recorded by Smarter, never added by hand."""
+        """
+        Return False: Smarter records pins when it reads a server's catalog, and nobody adds one by hand.
+
+        :param request: The admin request.
+        :param obj: The pin, which Django passes for some checks.
+        :returns: False.
+        """
         return False
 
     def has_change_permission(self, request, obj=None):
-        """Pins are decided with the MCPClient api, which journals the decision."""
+        """
+        Return False: a pin is decided with the MCPClient api, which journals the decision.
+
+        :param request: The admin request.
+        :param obj: The pin that is shown, if any.
+        :returns: False.
+        """
         return False
 
     def get_queryset(self, request):
-        """Visibility is determined by the MCPClient's ownership and role."""
+        """
+        Return the pins of the MCPClients that the user may administer.
+
+        :param request: The admin request.
+        :returns: The pins, or none if the user can't be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):

@@ -1,5 +1,5 @@
 """
-Celery tasks of the facts that an LLMClient remembers about its visitors, which its ``spec.config.memory`` turns on.
+Celery tasks that save and delete the facts that an LLMClient remembers about its visitors.
 
 - :func:`save_visitor_memory` saves a fact that the LLM's remember tool gave it, and deletes the visitor's oldest facts
   beyond the LLMClient's ``maxMemories``.

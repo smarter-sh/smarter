@@ -1,4 +1,4 @@
-"""Smarter API FileStore Manifest Constants."""
+"""Constants of the FileStore manifest."""
 
 from smarter_types import SAMKinds
 

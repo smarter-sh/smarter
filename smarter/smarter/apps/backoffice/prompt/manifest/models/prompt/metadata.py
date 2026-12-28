@@ -1,4 +1,4 @@
-"""Smarter API Prompt - Prompt.metadata."""
+"""The ``metadata`` section of a Prompt manifest."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,6 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMPromptMetadata(AbstractSAMMetadataBase):
-    """Smarter API Prompt Manifest - Metadata class."""
+    """The ``metadata`` of a Prompt, which identifies one chat session."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

@@ -38,6 +38,8 @@ from .exceptions import SmarterExtensionArchiveError, SmarterExtensionManifestEr
 from .manifest import ExtensionManifest
 
 PYPROJECT = "pyproject.toml"
+"""The file with the extension's manifest, at the root of its archive."""
+
 MAX_ARCHIVE_BYTES = 10 * 1024 * 1024
 """The largest archive, compressed, that can be installed."""
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
@@ -46,9 +48,17 @@ MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 Protects against zip bombs.
 """
 MAX_FILES = 2000
+"""The most files that an archive can have."""
+
 STATIC_DIRECTORY = "static"
+"""The package's directory of static files."""
+
 DOCS_DIRECTORY = "docs"
+"""The package's directory of documentation."""
+
 MANIFESTS_DIRECTORY = "manifests"
+"""The package's directory of SAM manifests, which are applied when the extension is installed."""
+
 EXCLUDED_DIRECTORIES = {
     "__pycache__",
     ".git",
@@ -59,8 +69,14 @@ EXCLUDED_DIRECTORIES = {
     ".mypy_cache",
     ".pytest_cache",
 }
+"""The directories that are left out of an archive when it is built."""
+
 EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
+"""The suffixes of the files that are left out of an archive when it is built."""
+
 OPTIONAL_ROOT_FILES = ("README.md", "README.rst", "LICENSE", "LICENSE.md", "LICENSE.txt", "CHANGELOG.md")
+"""The files at the source directory's root that are included in the archive, if they exist."""
+
 ZIP_TIMESTAMP = (2000, 1, 1, 0, 0, 0)
 """The timestamp of every file in a built archive, so that building the same source twice gives the same sha256."""
 
@@ -99,6 +115,7 @@ class ExtensionArchive:
         """
         Return the archive's files by their path relative to the archive's root.
 
+        :returns: Each file's entry in the zip file.
         :raises SmarterExtensionArchiveError: If any path is unsafe, or the archive is too large.
         """
         infos = [info for info in self._zip.infolist() if not info.is_dir()]
@@ -160,12 +177,12 @@ class ExtensionArchive:
 
     @cached_property
     def sha256(self) -> str:
-        """The hex sha256 of the archive's bytes."""
+        """Return the hex sha256 of the archive's bytes."""
         return hashlib.sha256(self.data).hexdigest()
 
     @property
     def names(self) -> list[str]:
-        """The paths of the archive's files, relative to its root, sorted."""
+        """Return the paths of the archive's files, relative to its root, sorted."""
         return sorted(self._members)
 
     def read(self, path: str) -> bytes:
@@ -173,12 +190,18 @@ class ExtensionArchive:
         Return the contents of one of the archive's files.
 
         :param path: The file's path, relative to the archive's root.
+        :returns: The file's bytes.
         :raises KeyError: If there is no such file.
         """
         return self._zip.read(self._members[path])
 
     def read_text(self, path: str) -> Optional[str]:
-        """Return a text file's contents, or None if there is no such file or it is not UTF-8."""
+        """
+        Return a text file's contents, or None if there is no such file or it is not UTF-8.
+
+        :param path: The file's path, relative to the archive's root.
+        :returns: The text.
+        """
         try:
             return self.read(path).decode("utf-8")
         except (KeyError, UnicodeDecodeError):
@@ -186,7 +209,7 @@ class ExtensionArchive:
 
     @cached_property
     def manifest(self) -> ExtensionManifest:
-        """The archive's parsed ``pyproject.toml``."""
+        """Return the archive's parsed ``pyproject.toml``."""
         text = self.read_text(PYPROJECT)
         if text is None:
             raise SmarterExtensionManifestError(f"{PYPROJECT} is not UTF-8 text")
@@ -195,7 +218,7 @@ class ExtensionArchive:
     @cached_property
     def docstring(self) -> str:
         """
-        The module docstring of the extension's package: its documentation, in reStructuredText.
+        Return the module docstring of the extension's package: its documentation, in reStructuredText.
 
         It is read by parsing ``__init__.py``, without importing it.
         """
@@ -212,6 +235,7 @@ class ExtensionArchive:
         Return the paths, relative to ``<package>/<directory>/``, of the files in one of the package's directories.
 
         :param directory: e.g. ``static`` or ``docs``.
+        :returns: The paths, sorted.
         """
         prefix = f"{self.manifest.smarter.package}/{directory}/"
         return [name[len(prefix) :] for name in self.names if name.startswith(prefix)]

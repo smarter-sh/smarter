@@ -733,7 +733,6 @@ class TestSmarterHarnessUnits(SmarterTestBase):
             "api_key": "sk-test",
             "model": "gpt-test",
             "openai_messages": [],
-            "url": "https://api.example.com/v1/",
             "provider_name": "test",
             "temperature": 0.5,
             "max_completion_tokens": 100,
@@ -748,6 +747,23 @@ class TestSmarterHarnessUnits(SmarterTestBase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.client.prep_first_request()
+
+    def test_the_configuration_note_shows_where_requests_are_sent(self):
+        """The note about the prompt's settings names the url of the Provider's own api."""
+        urls = {
+            "openai-chat-completions": "https://api.example.com/v1/chat/completions",
+            "anthropic-messages": "https://api.example.com/v1/messages",
+        }
+        for api, url in urls.items():
+            with self.subTest(api=api):
+                provider = MagicMock(api=api, pk=None)
+                with (
+                    patch.object(SmarterHarness, "provider", new_callable=PropertyMock, return_value=provider),
+                    patch.object(self.client, "append_note") as append_note,
+                ):
+                    self.prep_first_request([])
+                note = append_note.call_args_list[0].args[0]
+                self.assertIn(f"url={url} ", note)
 
     def test_tools_are_presented(self):
         """Each tool is presented with its inputs, and incomplete tool definitions are tolerated."""

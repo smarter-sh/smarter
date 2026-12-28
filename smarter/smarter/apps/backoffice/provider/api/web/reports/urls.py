@@ -4,7 +4,8 @@ URL configuration for a Provider's reports in the web console's api.
 These are mounted at ``/api/web/provider/reports/``, from :mod:`smarter.apps.backoffice.provider.api.web.urls`, and a
 Provider's Reports tab calls them:
 
-- ``usage/<provider id>/``: the Provider's usage report. See :mod:`smarter.apps.backoffice.provider.api.web.reports.usage`.
+- ``usage/<provider id>/``: the Provider's usage report. See
+  :mod:`smarter.apps.backoffice.provider.api.web.reports.usage`.
 
 The Reports page's Model costs reports call the others, which cover every Provider:
 

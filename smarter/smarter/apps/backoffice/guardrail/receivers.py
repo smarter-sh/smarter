@@ -1,11 +1,13 @@
 """
-Django Signal Receivers for guardrail.
+Logs what guardrails do, and clears the web console's cached list when a Guardrail changes.
+
+Each signal of :mod:`smarter.apps.backoffice.guardrail.signals` has a receiver here that logs it. The log entries name
+the guardrail, the stage and the outcome, but not what the guardrail matched, because it may be personal data.
 
 .. note::
 
-    **Experimental.** The Guardrail was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+    **Experimental.** The Guardrail was designed and coded by Claude Code (Anthropic's Claude Opus 5.5), with Lawrence
+    McDaniel as co-author. It is experimental, and will be documented.
 """
 
 # pylint: disable=W0613,C0115
@@ -72,9 +74,16 @@ def guardrail_deleted(sender, instance: Guardrail, **kwargs):
 
 @receiver(guardrail_triggered, dispatch_uid="guardrail_triggered")
 def handle_guardrail_triggered(sender, guardrail: Guardrail, stage: str, disposition: str, **kwargs):
-    """Log a triggered guardrail.
+    """
+    Log a triggered guardrail.
 
     What it matched is not logged, because it may be personal data.
+
+    :param sender: The class that sent the signal.
+    :param guardrail: The Guardrail.
+    :param stage: The stage it ran on, e.g. ``input``.
+    :param disposition: What it did.
+    :param kwargs: The other signal arguments.
     """
     logger.info(
         "%s %s: %s",
@@ -105,9 +114,16 @@ def handle_guardrail_blocked(sender, guardrail: Guardrail, stage: str, message: 
 
 @receiver(guardrail_escalated, dispatch_uid="guardrail_escalated")
 def handle_guardrail_escalated(sender, guardrail: Guardrail, stage: str, event=None, **kwargs):
-    """Log an escalation to human review.
+    """
+    Log an escalation to human review, as a warning.
 
-    Its event awaits review in the Smarter admin.
+    The event awaits review in the Smarter admin.
+
+    :param sender: The class that sent the signal.
+    :param guardrail: The Guardrail.
+    :param stage: The stage it ran on, e.g. ``input``.
+    :param event: The recorded event, or None.
+    :param kwargs: The other signal arguments.
     """
     logger.warning(
         "%s escalated the %s to human review, severity %s, event %s",

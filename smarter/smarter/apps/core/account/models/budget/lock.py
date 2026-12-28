@@ -63,6 +63,11 @@ class ResourceLock(TimestampedModel):
     reason = models.TextField(blank=True, default="", help_text="Which limit was reached.")
 
     def __str__(self) -> str:
+        """
+        Return the locked resource and the reason for the lock.
+
+        :returns: The text, in the format ``<record locator>: <reason>``.
+        """
         return f"{self.resource_locator}: {self.reason}"
 
     @property

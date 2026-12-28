@@ -1,4 +1,19 @@
-"""Django admin configuration of the visitor app: the visitors, their profiles and the dossiers of what they voted on."""
+"""
+The Django admin pages of the visitor app, on which an account's staff inspect what their LLMClients learned.
+
+They answer questions such as "why does this visitor get watercolor images?" or "was this image ever analyzed?":
+
+- :class:`VisitorAdmin` lists the visitors.
+- :class:`VisitorPreferenceAdmin` lists the rows of their profiles.
+- :class:`ContentDossierAdmin` lists the labels of the content that they voted on.
+
+None of these models has an owner of its own, so each page overrides ``get_queryset()`` to show only the rows of the
+LLMClients that the user has ownership permission for. See
+:class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin`.
+
+:class:`~smarter.apps.backoffice.visitor.models.VisitorMemory` has no page: its rows are facts that a person told the
+LLM about themselves, which is personal data.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
@@ -11,7 +26,15 @@ from .models import ContentDossier, Visitor, VisitorPreference
 
 
 class VisitorAdmin(SmarterCustomerModelAdmin):
-    """Visitor model admin: the visitors whose tastes an LLMClient profiles, by their hashes, never their ids."""
+    """
+    The admin page of the :class:`~smarter.apps.backoffice.visitor.models.Visitor` rows of an account's LLMClients.
+
+    The list identifies a visitor by ``key``, a keyed hash, so it never shows who the person is. It can be searched by
+    the LLMClient's name, filtered by whether the visitor is a signed-in user of the embedding application, and browsed
+    by the date of their last visit.
+
+    Deleting a row deletes the visitor's preferences and memories with it.
+    """
 
     model = Visitor
     search_fields = ("llmclient__name",)
@@ -36,7 +59,15 @@ class VisitorAdmin(SmarterCustomerModelAdmin):
 
 
 class VisitorPreferenceAdmin(SmarterCustomerModelAdmin):
-    """VisitorPreference model admin: the rows of the visitors' profiles."""
+    """
+    The admin page of the visitors' profiles: how often they liked and disliked each trait.
+
+    A visitor's rows are their profile. The list can be searched by trait and by value, e.g. ``watercolor``, and
+    filtered by trait.
+
+    An edit lasts only until the visitor's next vote, when the worker counts the whole profile again and replaces its
+    rows.
+    """
 
     model = VisitorPreference
     search_fields = ("trait", "value")
@@ -60,7 +91,13 @@ class VisitorPreferenceAdmin(SmarterCustomerModelAdmin):
 
 
 class ContentDossierAdmin(SmarterCustomerModelAdmin):
-    """ContentDossier model admin: what Smarter learned about the content that visitors voted on."""
+    """
+    The admin page of the content dossiers: the labels of the content that visitors voted on.
+
+    The list can be searched by an image's url and by the LLMClient's name, and filtered by the kind of content. A
+    dossier whose ``analyzed_at`` is empty is still waiting for its analysis, and one with a date and no traits was
+    analyzed without a result, e.g. because the LLM call failed.
+    """
 
     model = ContentDossier
     search_fields = ("url", "llmclient__name")

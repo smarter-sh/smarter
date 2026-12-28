@@ -16,7 +16,12 @@ from .models import RepositoryApply, RepositoryApplyManifest
 
 
 class RepositoryApplyManifestInline(admin.TabularInline):
-    """The manifests of a batch apply, read-only, in the order in which they were applied."""
+    """
+    The manifests of a batch apply, on the batch apply's admin page.
+
+    They are read-only, and in the order in which they were applied. Each row shows what became of its manifest, and why
+    if it failed or was skipped.
+    """
 
     model = RepositoryApplyManifest
     extra = 0

@@ -76,7 +76,13 @@ A message that contains at least one of them is treated as such a rejection.
 
 
 class AttachmentsMixin(ProviderState):
-    """A harness mixin that adds attached files to the user's message, and image data to the LLM's requests."""
+    """
+    Adds attached files to the user's message, and image data to the requests that are sent to the LLM.
+
+    The harness calls :meth:`requested_attachments` before it builds the thread, and :meth:`with_attached_images`
+    immediately before each request. An image is stored in the thread as a link and never as data, so that the saved
+    conversation remains small.
+    """
 
     attachments: Sequence[PromptMedia] = ()
     """The files attached to the current prompt's message."""

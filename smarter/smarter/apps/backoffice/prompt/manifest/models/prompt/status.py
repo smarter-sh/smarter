@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Prompt.status."""
+"""The read-only ``status`` section of a Prompt manifest."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,6 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMPromptStatus(AbstractSAMStatusBase):
-    """Smarter API Prompt Manifest - Status class."""
+    """When a chat session was started, and when it last changed."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

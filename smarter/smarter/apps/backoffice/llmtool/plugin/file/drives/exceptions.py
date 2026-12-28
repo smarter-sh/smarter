@@ -20,16 +20,20 @@ class SmarterCloudDriveError(SmarterException):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter FileLibraryPlugin cloud drive error"
 
 
 class SmarterCloudDriveOAuthError(SmarterCloudDriveError, SmarterOAuthError):
-    """A plugin of a drive that signs in with OAuth isn't authorized, or its authorization can't start, complete or be refreshed."""
+    """
+    Raised when a plugin's OAuth authorization of a cloud drive is missing, or fails.
+
+    It can fail when it starts, completes or is refreshed.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter FileLibraryPlugin OAuth error"
 
 
@@ -42,7 +46,7 @@ class SmarterCloudDriveFileTooLargeError(SmarterCloudDriveError):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter FileLibraryPlugin file too large"
 
 

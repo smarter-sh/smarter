@@ -1,4 +1,9 @@
-"""Reverse names for the Terminal page."""
+"""
+Provides the url name of the Terminal page, in :class:`DashboardTerminalReverseNames`.
+
+Other code reverses the page's url with it, e.g. the sidebar's links in
+:mod:`smarter.apps.backoffice.console.context_processors`.
+"""
 
 from smarter.common.utils import to_snake_case
 

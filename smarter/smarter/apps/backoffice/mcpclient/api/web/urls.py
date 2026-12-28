@@ -1,13 +1,12 @@
 """
-URL configuration for the MCPClient app's endpoints in the web console's api.
+The urls of the mcpclient app's part of the web console's api, mounted at ``/api/web/mcpclient/``.
 
-These are mounted at ``/api/web/mcpclient/``, and the MCPClient list page's React app calls
-them. See :mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.backoffice.mcpclient.views.listview.api`.
-An MCPClient's usage reports are under ``reports/``: :mod:`smarter.apps.backoffice.mcpclient.api.web.reports.urls`.
+- ``listview/``, ``listview/owned/`` and ``listview/shared/``: the MCPClients that the user may read.
+- ``clone/<id>/<new name>/``, ``rename/<id>/<new name>/`` and ``delete/<id>/``: the actions on one of them.
+- ``reports/``: the usage reports. See :mod:`smarter.apps.backoffice.mcpclient.api.web.reports.urls`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The views are in :mod:`smarter.apps.backoffice.mcpclient.views.listview.api`. The single-page console calls these
+endpoints with the browser's Django session and CSRF token. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -31,10 +30,8 @@ app_name = namespace
 
 class MCPClientApiWebReverseNames:
     """
-    Reverse view names for the MCPClient app's endpoints in the web console's api.
+    The url names of the mcpclient app's part of the web console's api, for ``reverse()``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

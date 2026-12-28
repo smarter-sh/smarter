@@ -1,4 +1,10 @@
-"""An ImageSearchPlugin's manifest and database rows: its PluginDataImageSearch, serializers and api key."""
+"""
+An ImageSearchPlugin's manifest and rows.
+
+The manifest is a
+:class:`~smarter.apps.backoffice.llmtool.manifest.models.image_search_plugin.model.SAMImageSearchPlugin`, and the
+plugin's data a :class:`~smarter.apps.backoffice.llmtool.models.PluginDataImageSearch`.
+"""
 
 from typing import Optional, Type
 
@@ -32,7 +38,11 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class ImageSearchPluginRecords(PluginBase):
-    """An ImageSearchPlugin's manifest and database rows: its PluginDataImageSearch, serializers and api key."""
+    """
+    The part of an ImageSearchPlugin that reads its manifest, and reads and writes its rows.
+
+    It also reads the Brave Search api key, from a Secret that the plugin's user may use.
+    """
 
     SAMPluginType = SAMImageSearchPlugin
     _manifest: Optional[SAMImageSearchPlugin] = None
@@ -48,8 +58,7 @@ class ImageSearchPluginRecords(PluginBase):
         If the manifest has not been set but the plugin is in a ready state, it is
         reconstructed from the Django ORM data, using :meth:`to_json`.
 
-        :return: The manifest, or ``None`` if unavailable.
-        :rtype: Optional[SAMImageSearchPlugin]
+        :returns: The manifest, or ``None`` if unavailable.
         """
         if not self._manifest and self.ready:
             manifest_json = self.to_json()
@@ -62,8 +71,7 @@ class ImageSearchPluginRecords(PluginBase):
         """
         Return the plugin data as a Django ORM instance.
 
-        :return: The image search configuration, or ``None`` if unavailable.
-        :rtype: Optional[PluginDataImageSearch]
+        :returns: The image search configuration, or ``None`` if unavailable.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -108,7 +116,7 @@ class ImageSearchPluginRecords(PluginBase):
         """
         Transform the Pydantic manifest into a Django ORM-compatible dictionary.
 
-        :return: A dictionary of :class:`PluginDataImageSearch` fields, or ``None`` if the manifest is not available.
+        :returns: A dictionary of :class:`PluginDataImageSearch` fields, or ``None`` if the manifest is not available.
         """
         if not self._manifest:
             return None
@@ -148,7 +156,7 @@ class ImageSearchPluginRecords(PluginBase):
         :meth:`smarter.apps.core.secret.models.SecretQuerySet.with_use_permission_for`. If it is
         unavailable, a warning explains how to create it.
 
-        :return: The api key, or None if there is no such Secret that the user may use.
+        :returns: The api key, or None if there is no such Secret that the user may use.
         """
         plugin_data: PluginDataImageSearch = self.plugin_data  # type: ignore[assignment]
         name = plugin_data.api_key_secret_name
@@ -170,7 +178,7 @@ class ImageSearchPluginRecords(PluginBase):
 
         :param plugin_request: The tool call's request lifecycle signals, if any, which send
             ``authentication_failed`` if there is no key.
-        :return: The api key.
+        :returns: The api key.
         :raises SmarterImageSearchRequestError: If the plugin has no api key.
         """
         api_key = self.api_key()

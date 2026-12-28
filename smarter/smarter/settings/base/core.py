@@ -1,4 +1,12 @@
-"""Core Django settings: the project's paths, secret key, debug mode, hosts, url confs and entry points."""
+"""
+Core Django settings: paths, secret key, debug mode, hosts and url configurations.
+
+The other modules in this package import :data:`BASE_DIR` and :data:`PROJECT_ROOT` from here, so this module is imported
+first.
+
+One installation serves several kinds of hosts, i.e. the web console, the api, and each deployed LLMClient. django-hosts
+selects the url configuration for the host of a request. See :data:`ROOT_HOSTCONF`.
+"""
 
 import os
 import secrets
@@ -20,40 +28,45 @@ logger.debug("Smarter version: %s", smarter_version)
 
 
 APPEND_SLASH = True
+"""
+Redirect a request whose url matches no pattern to the same url with a trailing slash, if that one matches.
+
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#append-slash
+"""
+
 ALLOWED_HOSTS = SmarterAllowedHosts(smarter_settings.allowed_hosts)
 """
-A list of strings representing the host/domain names that this Django site can serve.
+The host names that the platform serves.
 
-``smarter_settings.allowed_hosts``, plus every host under a verified custom domain, e.g. a Proxy's
-``openai.llm.example.com``. See :class:`smarter.apps.core.customdomain.allowed_hosts.SmarterAllowedHosts`.
+They are ``smarter_settings.allowed_hosts``, and every host under a verified custom domain, e.g. a Proxy's
+``openai.llm.example.com``. See :class:`~smarter.apps.core.customdomain.allowed_hosts.SmarterAllowedHosts`. The hosts of
+deployed LLMClients aren't in the list.
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` accepts those.
 
-Smarter implements its own middleware to validate host names.
-See smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware.
-
-See:
-
-    - https://docs.djangoproject.com/en/stable/ref/settings/#allowed-hosts
-    - smarter_settings.allowed_hosts
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#allowed-hosts
 """
 
 LOCAL_HOSTS = const.LOCAL_HOSTS
 """
-Supplemental list of local host/domain names that this Django site can serve.
+The hosts of the local environment, from :data:`smarter.common.conf.const.LOCAL_HOSTS`.
 
-This is specicific to Smarter and not officially part of Django settings.
-
-See: smarter.common.conf.const.LOCAL_HOSTS
+It is a setting of Smarter, not of Django. :mod:`smarter.settings.local` creates ``CSRF_TRUSTED_ORIGINS`` from it.
 """
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-# This file is smarter/settings/base/core.py, below the project's root: parents[3].
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-"""The project's root: the directory that holds manage.py, ``/home/smarter_user/smarter`` in the containers."""
+"""
+The directory that contains ``manage.py``, which is ``/home/smarter_user/smarter`` in the containers.
+
+This file is ``smarter/settings/base/core.py`` in that directory, so the root is the fourth of its parent directories,
+``parents[3]``.
+"""
 
 BASE_DIR = Path(os.path.join(PROJECT_ROOT, "smarter")).resolve()
+"""
+The directory of the ``smarter`` Python package, which contains ``apps``, ``templates``, ``static`` and ``locale``.
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+Create other paths from it, e.g. ``BASE_DIR / "templates"``.
+"""
 
 SECRET_KEY = (
     smarter_settings.django_secret_key.get_secret_value()
@@ -64,21 +77,15 @@ SECRET_KEY = (
     else None
 )
 """
-The secret key for this Django installation.
+The key with which Django signs sessions, password reset links and other data, from ``DJANGO_SECRET_KEY``.
 
-This is retrieved and validated
-from smarter_settings. If not set, a random key is generated and logged as a warning in the
-local environment. In every other environment, Smarter refuses to start without it. See
-``smarter_settings.require_django_secret_key()``.
+In the local environment, a random key is generated if none is set, and signed data becomes invalid when the server
+restarts. In every other environment, Smarter doesn't start without a key. Placeholders are never used as the key,
+because they are published in this repository. See ``smarter_settings.require_django_secret_key()``.
 
-For production deployments the chain of custody should be:
+It is a credential and must not be logged.
 
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SECRET_KEY.
-
-See:
-
-    - https://docs.djangoproject.com/en/6.0/ref/settings/#secret-key
-    - smarter_settings.django_secret_key
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#secret-key
 """
 
 smarter_settings.require_django_secret_key()
@@ -96,48 +103,53 @@ logger.debug("BASE_DIR: %s", BASE_DIR)
 
 DEBUG = smarter_settings.debug_mode
 """
-A boolean that turns on/off debug mode for Django.
+Whether Django runs in debug mode, from ``smarter_settings.debug_mode``.
 
-This is retrieved
-from smarter_settings.debug_mode.
+In debug mode, Django's error pages contain the traceback and local variables. It must be False on a platform that
+others can reach.
 
-See:
-
-    - https://docs.djangoproject.com/en/6.0/ref/settings/#debug
-    - smarter_settings.debug_mode
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#debug
 """
 
 ROOT_HOSTCONF = "smarter.hosts"
 """
-The root host configuration module for django-hosts.
+The module that maps host names to url configurations, for django-hosts.
 
-Smarter hosts multiple subdomains
-for platform, API, and llmclient apps. These are defined in smarter.hosts.
-
-See: https://django-hosts.readthedocs.io/en/latest/
+See :mod:`smarter.hosts` and https://django-hosts.readthedocs.io/en/latest/.
 """
 
 ROOT_URLCONF = "smarter.urls.console"
 """
-The root URL configuration module for Smarter.
+The url configuration of the web console.
 
-This points to smarter.urls.console,
-which defines the URL patterns for the Smarter web platform console.
+It applies unless django-hosts selects another one for the host of the request, e.g. :mod:`smarter.urls.api`.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#root-urlconf
 """
 
 TEST_RUNNER = "smarter.tests.runner.SmarterTestRunner"
-"""Skips the tests tagged infrastructure, which use real Kubernetes and AWS, unless they are asked for."""
+"""
+The test runner, which skips the tests that use real Kubernetes and AWS resources unless they are requested.
+
+These tests have the tag ``infrastructure``. The runner can also execute one shard of the test suite. See
+:class:`smarter.tests.runner.SmarterTestRunner`.
+"""
 
 
 DEFAULT_HOST = smarter_settings.platform_subdomain
 """
-The default host name for django-hosts.
+The name of the host pattern in :mod:`smarter.hosts` that applies if no pattern matches the request's host.
 
-This is set to the Smarter platform subdomain.
+It is that of the web console, ``smarter_settings.platform_subdomain``.
 
 See: https://django-hosts.readthedocs.io/en/latest/
 """
 
 WSGI_APPLICATION = "smarter.wsgi.application"
+"""
+The WSGI application, which Django's ``runserver`` command uses.
+
+The platform itself doesn't use it. uvicorn runs the ASGI application in :mod:`smarter.asgi`, locally and when deployed.
+
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#wsgi-application
+"""

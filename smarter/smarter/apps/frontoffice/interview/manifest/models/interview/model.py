@@ -1,11 +1,10 @@
-"""Smarter API Interview Manifest."""
+"""The manifest of an Interview."""
 
 from typing import ClassVar, Optional
 
 from pydantic import Field
 
 from smarter.apps.core.manifest.models import AbstractSAMBase
-from smarter.lib.manifest.enum import SAMKeys
 
 from .const import (
     MANIFEST_KIND,
@@ -18,19 +17,19 @@ MODULE_IDENTIFIER = MANIFEST_KIND
 
 
 class SAMInterview(AbstractSAMBase):
-    """Smarter API Manifest - Interview."""
+    """The manifest of an Interview: a structured conversation, such as a form, a quiz, an order or a poll."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     metadata: SAMInterviewMetadata = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.METADATA.value}[obj]: Required, the {MANIFEST_KIND} metadata.",
+        description=f"The name, description, version, tags and annotations of the {MANIFEST_KIND}.",
     )
     spec: SAMInterviewSpec = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.SPEC.value}[obj]: Required, the {MANIFEST_KIND} specification.",
+        description=f"The settings of the {MANIFEST_KIND}.",
     )
     status: Optional[SAMInterviewStatus] = Field(
         default=None,
-        description=f"{class_identifier}.{SAMKeys.STATUS.value}[obj]: Optional, Read-only. Stateful status information about the {MANIFEST_KIND}.",
+        description=f"What Smarter reports about the {MANIFEST_KIND}. Read only: it is ignored when a manifest is applied.",
     )

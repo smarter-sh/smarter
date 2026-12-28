@@ -74,7 +74,9 @@ class PluginToolkit(AccountMixin):
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is a plugin's: its name starts with the platform's plugin prefix, e.g. ``smarter_plugin``.
+        Return whether a function is a plugin's.
+
+        The name of a plugin's function starts with the platform's plugin prefix, e.g. ``smarter_plugin``.
 
         :param function_name: The function that the LLM called.
         :returns: True for a plugin's function.
@@ -167,8 +169,8 @@ class PluginToolkit(AccountMixin):
         """
         Return whether a plugin's response may be cached: a plugin's remote calls are, unless it sends anything but GET.
 
-        A plugin whose answers belong to one chat session (``answer_is_cacheable``), e.g. a FileLibraryPlugin, is not. Neither is an
-        SqlPlugin's on a database that an app can change (``PluginDataSql.cacheable``).
+        A plugin whose answers belong to one chat session (``answer_is_cacheable``), e.g. a FileLibraryPlugin, is not.
+        Neither is an SqlPlugin's on a database that an app can change (``PluginDataSql.cacheable``).
 
         :param function_name: The function that the LLM called.
         :param result: The call's result, which names the plugin.

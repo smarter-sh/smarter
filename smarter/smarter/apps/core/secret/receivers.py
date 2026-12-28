@@ -26,6 +26,7 @@ sent each time a Secret is loaded, are logged at DEBUG.
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.forms.models import model_to_dict
+from smarter_types import SAMKinds
 
 from smarter.apps.core.account.models import UserProfile
 from smarter.lib import json, logging
@@ -283,15 +284,5 @@ def secret_updated_receiver(sender, secret: SecretTransformer, user_profile: Use
 
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
-connect_listview_cache(
-    "Secret",
-    "secret.Secret",
-    "connection.ConnectionBase",
-    "llmhost.LLMHost",
-    "llmtool.PluginDataWebsearch",
-    "mcpclient.MCPClient",
-    "provider.Provider",
-    "proxy.Proxy",
-    "vectorsearch.Vectorsearch",
-    "vectorstore.VectorstoreMeta",
-)
+# An app whose resources refer to a Secret connects its own models, because the list shows whether a Secret is in use.
+connect_listview_cache(SAMKinds.SECRET.value, "secret.Secret")

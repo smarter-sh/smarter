@@ -1,5 +1,5 @@
 """
-What every provider billing reader shares: the usage that it reads, its errors, and how it recognizes the platform's key.
+What the readers of the vendors' billing share: their result, their error, and helpers for dates and keys.
 
 A reader calls a provider's own organization usage and cost api with an admin API key, and returns a
 :class:`BilledUsage`. See :mod:`smarter.apps.backoffice.provider.billing.openai_costs` and
@@ -46,7 +46,12 @@ class ProviderBillingError(Exception):
 
 
 class BilledUsage(BaseModel):
-    """What a provider billed over a range of days, as one of its billing readers read it."""
+    """
+    What a provider billed over a range of days, as one of the billing readers returns it.
+
+    ``billed_cost`` is the total, in USD. The lists break it down by day, by line item and by project, and ``api_keys``
+    holds the tokens that each API key used. ``fetched_at`` is when the provider was asked, since the result is cached.
+    """
 
     fetched_at: datetime = Field(default_factory=lambda: datetime.now(dt_timezone.utc))
     billed_cost: Decimal = Decimal("0")
@@ -57,7 +62,13 @@ class BilledUsage(BaseModel):
 
 
 class CostTally:
-    """Adds up a provider's cost results by day, line item and project, then makes a :class:`BilledUsage` of them."""
+    """
+    Adds up a provider's costs by day, line item and project, for a :class:`BilledUsage`.
+
+    A reader calls :meth:`add` for each result of the provider's cost api, then reads ``total``, :meth:`days`,
+    :meth:`line_items` and :meth:`projects`. Costs are added as ``Decimal``, so that no cent is lost to rounding, and
+    converted to ``float`` only when they are read.
+    """
 
     def __init__(self) -> None:
         self.total = Decimal("0")
@@ -80,7 +91,11 @@ class CostTally:
         self.by_project[project_id] += amount
 
     def days(self) -> list[ProviderBilledDay]:
-        """The cost of each day, oldest first."""
+        """
+        Return the cost of each day, the oldest first.
+
+        :returns: One row for each day that has a cost.
+        """
         retval: list[ProviderBilledDay] = []
         for day in sorted(self.by_day):
             cost = float(self.by_day[day])
@@ -88,14 +103,22 @@ class CostTally:
         return retval
 
     def line_items(self) -> list[ProviderBilledLineItem]:
-        """The cost of each line item, costliest first."""
+        """
+        Return the cost of each line item, the most expensive first.
+
+        :returns: One row for each line item.
+        """
         retval: list[ProviderBilledLineItem] = []
         for name, amount in sorted(self.by_line_item.items(), key=lambda item: -item[1]):
             retval.append(ProviderBilledLineItem(name=name, cost=float(amount)))
         return retval
 
     def projects(self) -> list[ProviderBilledProject]:
-        """The cost of each project, costliest first."""
+        """
+        Return the cost of each project, the most expensive first.
+
+        :returns: One row for each project or workspace.
+        """
         retval: list[ProviderBilledProject] = []
         for project_id, amount in sorted(self.by_project.items(), key=lambda item: -item[1]):
             retval.append(ProviderBilledProject(project_id=project_id, cost=float(amount)))
@@ -103,13 +126,23 @@ class CostTally:
 
 
 def range_start(start: date) -> datetime:
-    """The first moment of a range's first day, in UTC."""
+    """
+    Return the first moment of a range of days, in UTC.
+
+    :param start: The range's first day.
+    :returns: Midnight at the start of that day.
+    """
     retval = datetime.combine(start, time.min, tzinfo=dt_timezone.utc)
     return retval
 
 
 def range_end(end: date) -> datetime:
-    """The first moment of the day after a range's last day, in UTC: the range's exclusive end."""
+    """
+    Return the end of a range of days, in UTC, which the range itself doesn't include.
+
+    :param end: The range's last day.
+    :returns: Midnight at the start of the following day.
+    """
     after_last_day = end + timedelta(days=1)
     retval = datetime.combine(after_last_day, time.min, tzinfo=dt_timezone.utc)
     return retval
@@ -138,7 +171,12 @@ def key_matches_hint(key: Optional[str], hint: str) -> bool:
 
 
 def sorted_by_tokens(api_keys: list[ProviderBilledApiKey]) -> list[ProviderBilledApiKey]:
-    """The keys, the most tokens first."""
+    """
+    Return API keys sorted by the tokens that they used, input and output together, the most first.
+
+    :param api_keys: The API keys.
+    :returns: A new, sorted list.
+    """
     retval = sorted(api_keys, key=lambda api_key: -(api_key.input_tokens + api_key.output_tokens))
     return retval
 

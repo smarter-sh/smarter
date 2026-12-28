@@ -94,9 +94,16 @@ MAXIMUM_SPEECH_LENGTH = 4_000
 """The longest text that the LLM may have read aloud."""
 
 CREATED = "created"
+"""The status of a file that was made."""
+
 REFUSED = "refused"
+"""The status of a request that a limit or a Guardrail refused."""
+
 INVALID = "invalid"
+"""The status of a request whose arguments are not valid."""
+
 FAILED = "failed"
+"""The status of a request that the Provider, or the storage, failed to carry out."""
 
 LIMIT_TEXT = (
     "Nothing was made: this conversation has made the most images and recordings that the LLMClient allows. Tell "
@@ -317,7 +324,9 @@ class MediaToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of this toolkit's.
+
+        See :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
 
         :param function_name: The function that the LLM called.
         :returns: True for the media tools that this prompt offers.

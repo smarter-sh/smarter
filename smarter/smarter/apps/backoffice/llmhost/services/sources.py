@@ -1,10 +1,9 @@
 """
-Model sources: where an LLMHost's weights come from.
+The model sources, i.e. where an LLMHost's weights come from.
 
-A source resolves ``spec.model`` into a :class:`ResolvedModel`: how the engine refers to the
-weights, and the init containers, if any, that copy them to the model volume first. Engines
-then turn the resolved model into their own arguments, so that any engine can load any
-source that it supports, and a new source does not change the engines.
+A source resolves ``spec.model`` into a :class:`ResolvedModel`: how the engine refers to the weights, and the init
+containers, if any, that copy them to the model volume first. Engines then turn the resolved model into their own
+arguments, so that any engine can load any source that it supports, and a new source does not change the engines.
 """
 
 import posixpath
@@ -25,7 +24,10 @@ from smarter.lib.typing import SmarterDictType
 from .exceptions import LLMHostConfigurationError
 
 MODELS_VOLUME = "models"
+"""The name of the model volume in the pod."""
+
 LOCAL_MODELS_PATH = posixpath.join(MODELS_MOUNT_PATH, "local")
+"""The folder of the model volume to which init containers copy weights."""
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,7 @@ class ResolvedModel:
 
     @property
     def path(self) -> str:
-        """The local path of the weights, including the file, if any."""
+        """Return the local path of the weights, including the file, if any."""
         return posixpath.join(self.reference, self.file) if self.file else self.reference
 
 
@@ -138,7 +140,7 @@ class UrlSource(ModelSource):
 
     def resolve(self, model: SAMLLMHostModel, slug: str) -> ResolvedModel:
         """
-        Resolve the model to a file on the model volume, which an init container downloads with curl, unless it is there.
+        Resolve the model to a file on the volume, which an init container downloads, unless it is there.
 
         :param model: The spec's model block.
         :param slug: A DNS-safe name of the LLMHost, for local paths.
@@ -188,6 +190,7 @@ class PvcSource(ModelSource):
 SOURCES: dict[str, ModelSource] = {
     source.name: source for source in (HuggingFaceSource(), OllamaSource(), S3Source(), UrlSource(), PvcSource())
 }
+"""The one instance of each model source, by its name in the manifest."""
 
 
 def resolve_model(model: SAMLLMHostModel, slug: str) -> ResolvedModel:

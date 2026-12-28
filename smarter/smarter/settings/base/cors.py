@@ -1,21 +1,27 @@
-"""Cross-Origin Resource Sharing (CORS) settings, for django-cors-headers and SmarterCorsMiddleware."""
+"""
+Cross-Origin Resource Sharing (CORS) settings: which other origins may call the platform from a browser.
+
+A browser lets the JavaScript of a page read a response from another origin only if the response permits it with
+``Access-Control-*`` headers. Smarter needs this because a deployed LLMClient's chat, which can be embedded in any web
+page, and the web console call the platform from different hosts.
+
+django-cors-headers reads these settings, through :class:`smarter.lib.django.middleware.cors.SmarterCorsMiddleware`. The
+values here are those of the local environment. The module of each other environment adds the environment's hosts.
+
+CORS doesn't protect the platform from requests of other programs. Authentication does.
+
+See: https://github.com/adamchainz/django-cors-headers and
+:doc:`/smarter-framework/developer-reference/react-integration`
+"""
 
 from corsheaders.defaults import default_headers
 
 CORS_ALLOW_ALL_ORIGINS = False
 """
-A boolean that determines whether to allow all origins to make cross-site HTTP requests.
+Permit only the origins in :data:`CORS_ALLOWED_ORIGINS` and :data:`CORS_ALLOWED_ORIGIN_REGEXES`.
 
-Smarter defaults this to False and uses CORS_ALLOWED_ORIGIN_REGEXES to restrict allowed origins.
-See smarter.lib.django.middleware.cors.SmarterCorsMiddleware.
-
-This affects the Access-Control-Allow-Origin header in responses to cross-site requests. It
-affects the behavior for smarter-prompt React frontend applications making requests to the Smarter API.
-
-Modifications to this will require comensurate changes to the CORS headers sent by
-a Smarter Prompt host (e.g. AWS CloudFront distribution) to avoid CORS errors in browsers.
-
-See `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+True would let any web page read responses that depend on the user's session, because :data:`CORS_ALLOW_CREDENTIALS` is
+True.
 """
 
 CORS_ALLOW_HEADERS = list(default_headers) + [
@@ -25,12 +31,11 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
     "origin",
 ]
 """
-A list of non-standard HTTP headers that are allowed in cross-site HTTP requests.
+The request headers that a page of another origin may send.
 
-Smarter
-Prompt frontends pass the Smarter API key in the 'x-api-key' header.
-
-See `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+They are the defaults of django-cors-headers, some additional standard headers, and the custom headers of the web
+console and Smarter Chat, which are appended below. A browser refuses to send a request with any other custom header.
+When a client begins to send a new header, add it here.
 """
 
 # The web console's custom headers. See smarter-sh/smarter-console's packages/smarter-common/src/lib/django.tsx
@@ -48,11 +53,10 @@ CORS_ALLOW_HEADERS += [
 
 CORS_ALLOW_CREDENTIALS = True
 """
-A boolean that determines whether to allow cookies to be included in cross-site HTTP requests.
+Permit requests from the allowed origins to include cookies, e.g. the session cookie.
 
-Smarter defaults this to True to allow session cookies to be sent by smarter-prompt React frontends.
-
-See `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+It applies only to allowed origins. The ``SameSite`` attribute of a cookie additionally restricts when the browser sends
+it.
 """
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https?://[\w-]+\.(\d+-\d+-\d+)\.api\.localhost:\d+$",
@@ -60,20 +64,16 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https?://[\w-]\.api\.localhost:\d+$",
 ]
 """
-A list of regular expressions representing the origins that are allowed to make cross-site HTTP requests.
+Regular expressions for the origins that may send cross-origin requests.
 
-Smarter uses this setting to restrict allowed origins for CORS requests from smarter-prompt React frontends.
-
-See `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+Expressions are necessary because each deployed LLMClient has a host of its own. The first one matches
+``<name>.<account number>.api.localhost:<port>``. The values are those of the local environment, and every other
+environment replaces them.
 """
 
 CORS_ALLOWED_ORIGINS: list[str] = []
 """
-A list of origins that are allowed to make cross-site HTTP requests.
+The origins that may send cross-origin requests, e.g. ``https://platform.example.com``.
 
-This is initialized here as an empty list
-because base_aws.py and other environment-specific settings files will append to this list based on derived
-settings values in smarter_settings.
-
-See `React Integration <https://docs.smarter.sh/smarter-framework/developer-reference/react-integration.html>`__
+The list is empty here. The module of each environment adds the hosts of the console, the api and the CDN.
 """

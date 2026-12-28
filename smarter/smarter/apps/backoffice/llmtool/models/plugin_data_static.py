@@ -1,4 +1,9 @@
-"""PluginDataStatic model for storing static plugin data configuration."""
+"""
+Provides :class:`PluginDataStatic`, the fixed data of a StaticPlugin.
+
+Its manifest's broker writes it, and the plugin's class, in :mod:`smarter.apps.backoffice.llmtool.plugin`, reads it when
+the LLM calls the plugin's tool.
+"""
 
 from typing import Any, Optional, Self, Union
 
@@ -24,28 +29,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class PluginDataStatic(PluginDataBase):
     """
-    Stores the configuration and static data set for a Smarter plugin which is based on static data.
+    The data that a StaticPlugin's tool returns to the LLM.
 
-    This model is used for plugins that return static (predefined) data to the LLM.
-    The ``static_data`` field holds the JSON data that will be returned when the plugin is invoked.
-    This enables plugins to provide consistent, deterministic responses without external dependencies.
-
-    ``PluginDataStatic`` provides methods for:
-      - Returning sanitized static data, either as a dictionary or a list, with optional truncation for large datasets.
-      - Extracting and caching all keys present in the static data, supporting both flat and nested structures.
-      - Ensuring that the static data conforms to the expected structure and is compatible with the plugin's parameter schema.
-
-    This model is a concrete subclass of :class:`PluginDataBase`, and is referenced by :class:`PluginMeta`
-    to provide the data payload for static-type plugins. It is also used in conjunction with
-    :class:`PluginSelector` and :class:`PluginPrompt` to enable full plugin lifecycle management.
-
-    Typical use cases include plugins that serve reference data, lookup tables, or any information
-    that does not require dynamic computation or remote queries.
-
-    See also:
-
-    - :class:`PluginDataBase`
-    - :class:`PluginMeta`
+    ``static_data`` is JSON: an object, or a list of objects. The LLM asks for one of its keys,
+    :attr:`return_data_keys`, and gets that part of it. A list is cut to
+    ``smarter_settings.app_llmtool_plugin_max_data_results`` items.
     """
 
     # pylint: disable=C0115
@@ -62,20 +50,14 @@ class PluginDataStatic(PluginDataBase):
 
     def sanitized_return_data(self, params: Optional[SmarterDictType] = None) -> Optional[Union[SmarterDictType, list]]:
         """
-        Return the static data for this plugin, either as a dictionary or a list.
+        Return the plugin's data for the LLM, as a dict.
 
-        This method returns the value of ``self.static_data`` in a sanitized form:
+        A list of objects is cut to ``smarter_settings.app_llmtool_plugin_max_data_results`` items, and converted with
+        :func:`~smarter.common.utils.list_of_dicts_to_dict`.
 
-        - If ``static_data`` is a dictionary, it is returned as-is.
-        - If ``static_data`` is a list, it is truncated to ``smarter_settings.app_llmtool_plugin_max_data_results`` items (if necessary)
-          and converted to a dictionary using :func:`list_of_dicts_to_dict`.
-        - If ``static_data`` is neither a dictionary nor a list, a :class:`SmarterValueError` is raised.
-
-        :param params: Optional parameters for future extensibility (currently unused).
-        :type params: Optional[dict]
-        :return: The sanitized static data as a dictionary or list.
-        :rtype: Optional[Union[dict, list]]
-        :raises SmarterValueError: If ``static_data`` is not a dict or list.
+        :param params: Unused.
+        :returns: The data.
+        :raises SmarterValueError: If ``static_data`` is neither a dict nor a list.
         """
         retval: Union[SmarterDictType, list, None] = None
         if isinstance(self.static_data, dict):
@@ -98,29 +80,19 @@ class PluginDataStatic(PluginDataBase):
     @property
     def return_data_keys(self) -> Optional[list[str]]:
         """
-        Return all keys present in the ``static_data`` attribute.
+        Return the keys of the data, nested ones included.
 
-        This property extracts and returns a list of all keys found in the ``static_data`` field, supporting both dictionary and list formats:
-
-        - If ``static_data`` is a dictionary, all nested keys are recursively collected and returned as a flat list.
-        - If ``static_data`` is a list of dictionaries, the keys are extracted from each dictionary and returned as a list, truncated to ``smarter_settings.app_llmtool_plugin_max_data_results`` items if necessary.
-        - If ``static_data`` is neither a dictionary nor a list, a :class:`SmarterValueError` is raised.
-
-        :return: A list of all keys in the static data, or None if not applicable.
-        :rtype: Optional[list[str]]
-        :raises SmarterValueError: If ``static_data`` is not a dict or list.
-
-        **Example:**
+        A list of objects gives one name for each object. At most
+        ``smarter_settings.app_llmtool_plugin_max_data_results`` are returned.
 
         .. code-block:: python
 
-            # If static_data is a dict:
-            static_data = {"a": 1, "b": {"c": 2}}
-            return_data_keys  # ['a', 'b', 'c']
+            # static_data = {"a": 1, "b": {"c": 2}}
+            plugin_data.return_data_keys
+            # ['a', 'b', 'c']
 
-            # If static_data is a list of dicts:
-            static_data = [{"name": "Alice"}, {"name": "Bob"}]
-            return_data_keys  # ['Alice', 'Bob']
+        :returns: The keys, or None if there are none.
+        :raises SmarterValueError: If ``static_data`` is neither a dict nor a list.
         """
 
         retval: Optional[list[Any]] = []
@@ -144,14 +116,12 @@ class PluginDataStatic(PluginDataBase):
 
     def data(self, params: Optional[SmarterDictType] = None) -> Optional[SmarterDictType]:
         """
-        Return the static data as a dictionary.
+        Return the data that is stored as JSON text, as a dict.
 
-        This method attempts to parse and return the ``static_data`` field as a dictionary.
+        ``static_data`` that is already a dict is not text, so None is returned, and an error is logged.
 
-        :param params: Optional parameters for future extensibility (currently unused).
-        :type params: Optional[dict]
-        :return: The static data as a dictionary, or None if parsing fails.
-        :rtype: Optional[dict]
+        :param params: Unused.
+        :returns: The data, or None if it is not the JSON text of an object.
         """
         try:
             data = json.loads(self.static_data)
@@ -166,14 +136,12 @@ class PluginDataStatic(PluginDataBase):
     @classmethod
     def get_cached_data_by_plugin(cls, plugin: PluginMeta, invalidate: bool = False) -> Union["PluginDataStatic", None]:
         """
-        Return a single instance of PluginDataStatic by plugin.
+        Return the PluginDataStatic of a plugin, from the cache if it is there.
 
-        This method caches the results to improve performance.
-
-        :param plugin: The plugin whose data should be retrieved.
-        :type plugin: PluginMeta
-        :return: A PluginDataStatic instance if found, otherwise None.
-        :rtype: Union[PluginDataStatic, None]
+        :param plugin: The plugin's metadata.
+        :param invalidate: Clear the cached copy, and read it again.
+        :returns: The PluginDataStatic.
+        :raises PluginDataStatic.DoesNotExist: If the plugin has none.
         """
 
         # mypy types cls.objects inside a nested function as an unbound Self, so
@@ -212,27 +180,15 @@ class PluginDataStatic(PluginDataBase):
         **kwargs,
     ) -> Optional[Self]:
         """
-        Retrieve a model instance by primary key, using caching to optimize performance.
+        Return a ``PluginDataStatic``, by its id or its plugin, from the cache if it is there.
 
-        This method is selectively overridden in models that inherit from MetaDataModel to provide class-specific
-        function parameters.
-
-        Example usage:
-
-        .. code-block:: python
-
-            # Retrieve by primary key
-            instance = MyModel.get_cached_object(pk=1)
-
-        :param invalidate: If True, invalidate the cache for this query before retrieving the object.
-        :type invalidate: bool
-        :param pk: The primary key of the model instance to retrieve.
-        :type pk: int
-        :param plugin: The PluginMeta instance associated with the data to retrieve.
-        :type plugin: PluginMeta
-
-        :returns: The model instance if found, otherwise None.
-        :rtype: Optional[PluginDataStatic]
+        :param args: Passed on to the base class.
+        :param invalidate: Clear the cached copy, and read it again.
+        :param pk: The row's id.
+        :param plugin: The plugin's metadata.
+        :param kwargs: Passed on to the base class.
+        :returns: The row.
+        :raises PluginDataStatic.DoesNotExist: If there is no such row.
         """
         # pylint: disable=W0621
         logger.debug(

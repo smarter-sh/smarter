@@ -2,8 +2,8 @@
 Record a request for approval, and tell its approvers.
 
 The harness doesn't write the request's row while the prompt runs: it queues a :class:`ToolCallApprovalRequest`
-(:func:`~smarter.apps.backoffice.llmtool.tasks.queue.queue_record_tool_call_approval`), and a Celery worker saves it with
-:func:`record_request`, then emails each approver a link to the web console's Approvals page
+(:func:`~smarter.apps.backoffice.llmtool.tasks.queue.queue_record_tool_call_approval`), and a Celery worker saves it
+with :func:`record_request`, then emails each approver a link to the web console's Approvals page
 (:func:`notify_approvers`), where they decide. A request that is recorded already, e.g. by a retry, is left as it is.
 """
 

@@ -1,4 +1,8 @@
-"""An SqlPlugin's example manifest."""
+"""
+A SqlPlugin's example manifest.
+
+``smarter manifest`` prints it, and the api contract publishes it.
+"""
 
 from datetime import datetime
 from typing import Optional
@@ -42,30 +46,19 @@ from .records import SqlPluginRecords
 
 
 class SqlPluginExample(SqlPluginRecords):
-    """An SqlPlugin's example manifest."""
+    """
+    The part of a SqlPlugin that has its example manifest.
+
+    It is built from the manifest's Pydantic models, so it is always valid.
+    """
 
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Use Pydantic models to generate an example manifest for SqlPlugin.
+        Return an example manifest of a SqlPlugin, as JSON-compatible data.
 
-        This class method creates a sample manifest dictionary for the SqlPlugin,
-        illustrating the required structure and fields. The example manifest includes
-        metadata, specification, and SQL query details, demonstrating how to configure
-        the plugin for use within the Smarter platform.
-
-        :param kwargs: Optional dictionary of additional fields to include in the manifest.
-        :returns: A dictionary representing the example manifest for the SqlPlugin.
-        :rtype: dict
-
-        See Also:
-
-        - :py:class:`smarter.lib.manifest.enum.SAMKeys`
-        - :py:class:`smarter.lib.manifest.enum.SAMMetadataKeys`
-        - :py:class:`smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.model.SAMSqlPlugin`
-        - :py:class:`smarter.apps.backoffice.llmtool.manifest.models.common.plugin.enum.SAMPluginClasses`
-        - :py:class:`smarter.apps.backoffice.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonSpecSelectorKeyDirectiveValues`
-        - :py:class:`smarter.apps.backoffice.llmtool.manifest.models.common.plugin.enum.SAMPluginCommonSpecPromptKeys`
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         # build out the sub-models first
         metadata = SAMPluginCommonMetadata(

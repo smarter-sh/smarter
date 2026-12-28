@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.status."""
+"""The read-only ``status`` section of an LLMClient manifest."""
 
 import os
 from typing import ClassVar, Optional
@@ -16,51 +16,57 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMLLMClientStatus(AbstractSAMStatusBase):
-    """Smarter API LLMClient Manifest - Status class."""
+    """The owner of an LLMClient, whether it is deployed, and the URLs at which it answers."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     deployed: bool = Field(
-        description=f"{class_identifier}.deployed: Whether this {MANIFEST_KIND} is currently deployed. Read only.",
+        description="Whether the LLMClient is deployed. Read only.",
     )
     defaultHost: str = Field(
-        description=f"{class_identifier}.defaultHost: The default host URL for this {MANIFEST_KIND}. Read only.",
+        description="The hostname of the LLMClient on the platform's own domain. Read only.",
     )
     defaultUrl: str = Field(
-        description=f"{class_identifier}.defaultUrl: The default URL for this {MANIFEST_KIND}. Read only.",
+        description="The URL at which the LLMClient answers on the platform's own domain once it is deployed. Read only.",
     )
     customUrl: Optional[str] = Field(
-        description=f"{class_identifier}.customUrl: The custom URL for this {MANIFEST_KIND}. Read only.",
+        description="The URL at which the LLMClient answers on its custom domain, if it has a verified one. Read only.",
     )
     sandboxHost: str = Field(
-        description=f"{class_identifier}.sandboxHost: The sandbox host URL for this {MANIFEST_KIND}. Read only.",
+        description="The hostname of the web console, where the LLMClient can be tested before it is deployed. Read only.",
     )
     sandboxUrl: str = Field(
-        description=f"{class_identifier}.sandboxUrl: The sandbox URL for this {MANIFEST_KIND}. Read only.",
+        description="The URL of the LLMClient's test page in the web console. Read only.",
     )
     hostname: str = Field(
-        description=f"{class_identifier}.hostname: The hostname for this {MANIFEST_KIND}. Read only.",
+        description=(
+            "The hostname in use: that of the custom domain or defaultHost when the LLMClient is deployed, and "
+            "otherwise sandboxHost. Read only."
+        ),
     )
     url: str = Field(
-        description=f"{class_identifier}.url: The URL for this {MANIFEST_KIND}. Read only.",
+        description=(
+            "The URL in use: customUrl or defaultUrl when the LLMClient is deployed, and otherwise sandboxUrl. "
+            "Read only."
+        ),
     )
     urlLLMClient: str = Field(
-        description=f"{class_identifier}.urlLLMClient: The llmclient URL for this {MANIFEST_KIND}. Read only.",
+        description="The URL of the API to which the chat sends prompts. Read only.",
     )
     urlChatapp: str = Field(
-        description=f"{class_identifier}.urlChatapp: The chatapp URL for this {MANIFEST_KIND}. Read only.",
+        description="Deprecated. The URL of the LLMClient's chat page in the web console. Read only.",
     )
     urlChatConfig: str = Field(
-        description=f"{class_identifier}.urlChatConfig: The prompt config URL for this {MANIFEST_KIND}. Read only.",
+        description="The URL of the API from which the chat reads its configuration. Read only.",
     )
     dnsVerificationStatus: str = Field(
-        description=f"{class_identifier}.dnsVerificationStatus: The DNS verification status for this {MANIFEST_KIND}. Read only.",
+        description="Whether the DNS records of the LLMClient's hostname have been verified. Read only.",
     )

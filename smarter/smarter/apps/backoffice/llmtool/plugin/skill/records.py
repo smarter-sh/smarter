@@ -1,4 +1,9 @@
-"""A SkillPlugin's manifest and database rows: its PluginDataSkill, serializers and retrieved skill."""
+"""
+A SkillPlugin's manifest and rows.
+
+The manifest is a :class:`~smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.model.SAMSkillPlugin`, and the
+plugin's data a :class:`~smarter.apps.backoffice.llmtool.models.PluginDataSkill`.
+"""
 
 import time
 from typing import Optional, Type
@@ -37,7 +42,11 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class SkillPluginRecords(PluginBase):
-    """A SkillPlugin's manifest and database rows: its PluginDataSkill, serializers and retrieved skill."""
+    """
+    The part of a SkillPlugin that reads its manifest, and reads and writes its rows.
+
+    It also retrieves a remote skill, when its manifest is applied, and stores what it retrieved.
+    """
 
     SAMPluginType = SAMSkillPlugin
     _manifest: Optional[SAMSkillPlugin] = None
@@ -55,8 +64,7 @@ class SkillPluginRecords(PluginBase):
         reconstructed from the Django ORM data, using :meth:`to_json`. A remotely sourced
         skill is reconstructed with its ``source``, as the manifest author wrote it.
 
-        :return: The manifest, or ``None`` if unavailable.
-        :rtype: Optional[SAMSkillPlugin]
+        :returns: The manifest, or ``None`` if unavailable.
         """
         if not self._manifest and self.ready:
             # if we don't have a manifest but we do have Django ORM data then
@@ -77,8 +85,7 @@ class SkillPluginRecords(PluginBase):
           exist in the database, it is created from the manifest.
         - Otherwise, ``None`` is returned.
 
-        :return: The skill data, or ``None`` if unavailable.
-        :rtype: Optional[PluginDataSkill]
+        :returns: The skill data, or ``None`` if unavailable.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -120,8 +127,7 @@ class SkillPluginRecords(PluginBase):
         """
         Return the Django ORM class used for skill plugin data.
 
-        :return: The Django ORM class for skill plugin data.
-        :rtype: Type[PluginDataSkill]
+        :returns: The Django ORM class for skill plugin data.
         """
         return PluginDataSkill
 
@@ -130,8 +136,7 @@ class SkillPluginRecords(PluginBase):
         """
         Return the serializer instance for the plugin's skill data.
 
-        :return: The serializer instance for the plugin's skill data.
-        :rtype: PluginSkillSerializer
+        :returns: The serializer instance for the plugin's skill data.
         """
         if not self._plugin_data_serializer:
             self._plugin_data_serializer = PluginSkillSerializer(self.plugin_data)
@@ -142,8 +147,7 @@ class SkillPluginRecords(PluginBase):
         """
         Return the plugin data serializer class.
 
-        :return: The serializer class for skill plugin data.
-        :rtype: Type[PluginSkillSerializer]
+        :returns: The serializer class for skill plugin data.
         """
         return PluginSkillSerializer
 
@@ -155,8 +159,7 @@ class SkillPluginRecords(PluginBase):
         The skill is retrieved once per plugin instance, when it is first needed, which is when
         the manifest is applied. Tool calls use the stored snapshot, and never retrieve it.
 
-        :return: The retrieved skill, or ``None`` if the manifest does not refer to a remote skill.
-        :rtype: Optional[RetrievedSkill]
+        :returns: The retrieved skill, or ``None`` if the manifest does not refer to a remote skill.
         :raises SmarterSkillPluginError: If the skill cannot be retrieved, or is invalid.
 
         Sends ``skill_plugin_retrieval_started``, and then ``skill_plugin_retrieved`` or
@@ -203,8 +206,7 @@ class SkillPluginRecords(PluginBase):
         The tool description presented to the LLM is the skill's ``description``, which, per
         the specification, describes what the skill does and when to use it.
 
-        :return: A dictionary of :class:`PluginDataSkill` fields, or ``None`` if the manifest is not available.
-        :rtype: Optional[SmarterDictType]
+        :returns: A dictionary of :class:`PluginDataSkill` fields, or ``None`` if the manifest is not available.
         :raises SmarterSkillPluginError: If a remote skill cannot be retrieved, or is invalid.
         """
         if not self._manifest:
@@ -241,9 +243,7 @@ class SkillPluginRecords(PluginBase):
         sourced skill, otherwise the verbatim ``skill`` and its ``resources``.
 
         :param version: The API version to use for serialization. Only "v1" is supported.
-        :type version: str
         :returns: A dictionary representing the plugin in JSON format, or ``None`` if the plugin is not ready.
-        :rtype: Optional[SmarterDictType]
         :raises SmarterPluginError: If the data is not a valid JSON object, or an unsupported version is specified.
         """
         if not self.ready:

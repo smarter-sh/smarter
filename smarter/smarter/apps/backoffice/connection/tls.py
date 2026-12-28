@@ -42,11 +42,17 @@ class SqlConnectionTlsError(SmarterValueError):
 
 def is_pem(value: Optional[str]) -> bool:
     """
-    Whether a certificate, key or CA is PEM content, or empty.
+    Return whether a certificate, key or CA is PEM content, or empty.
+
+    .. code-block:: python
+
+        is_pem("-----BEGIN CERTIFICATE-----...")  # True
+        is_pem(None)  # True
+        is_pem("/etc/ssl/ca.pem")  # False
 
     :param value: The field's value.
-    :returns: True for None, an empty string, or a value that starts with a PEM block; False for anything else, e.g.
-        a file path.
+    :returns: True for None, an empty string, or a value that starts with a PEM block. False for anything else, e.g. a
+        file path.
     """
     if value is None:
         return True
@@ -58,7 +64,7 @@ def is_pem(value: Optional[str]) -> bool:
 
 def pem_error(field: str) -> str:
     """
-    The message for a field whose value isn't PEM content.
+    Return the error message for a field whose value isn't PEM content.
 
     :param field: The field's name, as the manifest spells it, e.g. ``sslCert``.
     :returns: The message.
@@ -84,10 +90,10 @@ def write_private_file(folder: str, name: str, content: str) -> str:
 
 def _has_content(value: Optional[str]) -> bool:
     """
-    Whether a TLS setting holds anything but whitespace.
+    Return whether a TLS setting contains anything but whitespace.
 
     :param value: The setting, or None.
-    :returns: True if it holds content.
+    :returns: True if it contains anything else.
     """
     if value is None:
         return False
@@ -96,7 +102,7 @@ def _has_content(value: Optional[str]) -> bool:
 
 def _verifying_context(ca: Optional[str]) -> ssl.SSLContext:
     """
-    A TLS context that verifies the server against ``ca``, else against the system's CAs.
+    Return a TLS context that verifies the server against ``ca``, or against the system's CAs if there is none.
 
     :param ca: The CA certificate, PEM, or None.
     :returns: The context.
@@ -112,13 +118,14 @@ def _verifying_context(ca: Optional[str]) -> ssl.SSLContext:
 
 def _load_client_certificate(context: ssl.SSLContext, cert: str, key: Optional[str]) -> None:
     """
-    Load a client certificate and its key into ``context``, from files in a private temporary directory, which is.
+    Load a client certificate and its key into a TLS context.
 
-    removed as soon as they are read.
+    Python's :mod:`ssl` can load them only from files. They are written to a private temporary directory, which is
+    removed as soon as they have been read.
 
     :param context: The context to load them into.
     :param cert: The client certificate, PEM.
-    :param key: The client certificate's key, PEM, or None (when it is in ``cert``).
+    :param key: The client certificate's key, PEM, or None if it is in ``cert``.
     :raises SqlConnectionTlsError: If they aren't a valid certificate and its key.
     """
     with tempfile.TemporaryDirectory(prefix="smarter-sql-tls-") as folder:
@@ -160,7 +167,9 @@ def ssl_context(ca: Optional[str], cert: Optional[str], key: Optional[str]) -> s
 
 def driver_options(engine: Optional[str], options: SmarterDictType) -> SmarterDictType:
     """
-    The driver's options for a connection's options, with its TLS settings in the form that the driver reads.
+    Return a connection's options in the form that its database driver reads.
+
+    Only the TLS settings of MySQL are converted. The options of other engines are returned as they are.
 
     :param engine: The Django database backend, e.g. ``django.db.backends.mysql``.
     :param options: The connection's options, whose ``ssl``, if any, holds PEM content: ``ca``, ``cert`` and ``key``.

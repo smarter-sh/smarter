@@ -51,11 +51,10 @@ class ModelWarningsMixin(SmarterHarnessBase):
 
     def llmclient_settings(self) -> tuple[Optional[float], Optional[str]]:
         """
-        The temperature and reasoning effort that the prompt's LLMClient sets in its manifest, if any.
+        Return the temperature and reasoning effort that the prompt's LLMClient sets in its manifest, if any.
 
-        :returns: ``(defaultTemperature, defaultReasoningEffort)``, each None when the LLMClient
-            leaves it to the defaults, or when there is no LLMClient.
-        :rtype: tuple[Optional[float], Optional[str]]
+        :returns: ``(defaultTemperature, defaultReasoningEffort)``, each None when the LLMClient leaves it to the
+            defaults, or when there is no LLMClient.
         """
         prompt = getattr(self, "prompt", None)
         llmclient = getattr(prompt, "llmclient", None)
@@ -74,8 +73,6 @@ class ModelWarningsMixin(SmarterHarnessBase):
         Warn, in sandbox mode, about the LLMClient's settings that an accepted request left out or changed.
 
         :param sent_kwargs: The request that the model accepted.
-        :returns: None
-        :rtype: None
         """
         temperature, reasoning_effort = self.llmclient_settings()
         sent_effort = sent_kwargs.get(_InternalKeys.REASONING_EFFORT_KEY)
@@ -101,15 +98,14 @@ class ModelWarningsMixin(SmarterHarnessBase):
 
     def temperature_was_used(self, temperature: float) -> bool:
         """
-        Whether a request without temperature still ran at the LLMClient's defaultTemperature.
+        Return whether a request without temperature still ran at the LLMClient's defaultTemperature.
 
-        A model that accepts only its default temperature runs at that default when the request omits
-        temperature. If the LLMClient asked for the default, nothing was ignored. A model that rejects
-        every temperature, e.g. a search model, didn't use it.
+        A model that accepts only its default temperature runs at that default when the request omits temperature. If
+        the LLMClient asked for the default, nothing was ignored. A model that rejects every temperature, e.g. a search
+        model, didn't use it.
 
         :param temperature: The LLMClient's temperature.
         :returns: True if the model's default temperature is the LLMClient's.
-        :rtype: bool
         """
         if str(self.model) in TEMPERATURE_REJECTED_MODELS:
             return False
@@ -124,8 +120,6 @@ class ModelWarningsMixin(SmarterHarnessBase):
         in plain text.
 
         :param offered_tools: The tools that the request left out.
-        :returns: None
-        :rtype: None
         """
         tool_names = []
         for tool in offered_tools:
@@ -146,14 +140,10 @@ class ModelWarningsMixin(SmarterHarnessBase):
 
     def append_message_temperature_unsupported(self, temperature: float, sent_effort: Optional[str]) -> None:
         """
-        Append a smarter message that says the model ignored the LLMClient's defaultTemperature, which it doesn't.
-
-        accept.
+        Append a smarter message that says that the model ignored the LLMClient's defaultTemperature.
 
         :param temperature: The LLMClient's temperature.
         :param sent_effort: The reasoning_effort of the accepted request, if any.
-        :returns: None
-        :rtype: None
         """
         if sent_effort is not None and sent_effort != REASONING_EFFORT_NONE:
             content = (
@@ -182,8 +172,6 @@ class ModelWarningsMixin(SmarterHarnessBase):
         Append a smarter message that says the model doesn't support the LLMClient's defaultReasoningEffort.
 
         :param reasoning_effort: The LLMClient's reasoning effort.
-        :returns: None
-        :rtype: None
         """
         supported = SUPPORTED_REASONING_EFFORTS.get(str(self.model))
         if not supported:
@@ -205,13 +193,9 @@ class ModelWarningsMixin(SmarterHarnessBase):
 
     def append_message_reasoning_effort_for_tools(self, reasoning_effort: str) -> None:
         """
-        Append a smarter message that says the requests that offer tools reasoned at 'none', not at the LLMClient's.
-
-        effort.
+        Append a smarter message that says that the requests that offered tools ran without reasoning.
 
         :param reasoning_effort: The LLMClient's reasoning effort.
-        :returns: None
-        :rtype: None
         """
         content = (
             f"Warning: model {self.model} uses function tools only at reasoning effort {REASONING_EFFORT_NONE}, "
@@ -231,8 +215,6 @@ class ModelWarningsMixin(SmarterHarnessBase):
         don't repeat it.
 
         :param content: The warning.
-        :returns: None
-        :rtype: None
         """
         warnings = getattr(self, "model_warnings", None)
         if warnings is None:

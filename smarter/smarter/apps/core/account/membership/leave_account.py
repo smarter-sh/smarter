@@ -31,7 +31,6 @@ The journal and the charges don't refer to a profile, so they are kept.
 from dataclasses import dataclass
 from typing import Iterable
 
-from django.apps import apps
 from django.db import models, transaction
 
 from smarter.apps.core.account.models import (
@@ -41,6 +40,7 @@ from smarter.apps.core.account.models import (
 )
 from smarter.apps.core.account.reports.users import owned_resource_models
 from smarter.apps.core.account.signals import account_left
+from smarter.apps.core.platform import services
 from smarter.apps.core.platform.sam import registry
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import logging
@@ -54,6 +54,9 @@ KINDS_WITH_INFRASTRUCTURE = (
     SAMKinds.VECTORSTORE.value,
 )
 """The kinds whose brokers destroy cloud infrastructure, in a Celery task, before they delete the resource."""
+
+CHAT_SESSIONS_NAME = "Prompts"
+"""The name under which :func:`owned_in_account` counts the user's chat sessions."""
 
 
 @dataclass(frozen=True)
@@ -81,15 +84,15 @@ def owned_in_account(user_profile: UserProfile) -> list[OwnedCount]:
     :returns: The number of resources, API keys and chat sessions, sorted by name. A model of which the user owns
         nothing is left out.
     """
-    # the prompt app imports the account app, so its model is looked up by name.
-    prompt_model = apps.get_model("prompt", "Prompt")
-    owned_models: list[type[models.Model]] = [*owned_resource_models(), prompt_model]
     counts = []
-    for model in owned_models:
+    for model in owned_resource_models():
         count = model._default_manager.filter(user_profile=user_profile).count()
         if count:
             name = str(model._meta.verbose_name_plural)
             counts.append(OwnedCount(name=name, count=count))
+    session_count = services.chat_session_count(user_profile)
+    if session_count:
+        counts.append(OwnedCount(name=CHAT_SESSIONS_NAME, count=session_count))
     counts.sort(key=lambda owned: owned.name.lower())
     return counts
 
@@ -183,14 +186,14 @@ def leave_account(user_profile: UserProfile) -> None:
     :param user_profile: The user's profile in the account.
     :raises django.db.models.ProtectedError: If a resource that is kept refers to one of theirs.
     """
-    # the vectorsearch app imports the account app, so its model is looked up by name.
-    vectorsearch_model = apps.get_model("vectorsearch", "Vectorsearch")
+    # the vectorsearch app imports the account app, so its model comes from the registry.
+    vectorsearch_model = registry.get_model(SAMKinds.VECTORSEARCH.value)
 
     user_id = user_profile.user_id  # type: ignore[attr-defined]
     account_id = user_profile.account_id  # type: ignore[attr-defined]
     with transaction.atomic():
         # a Vectorsearch protects its Secret, even when both are deleted together, so it goes first.
-        vectorsearch_model.objects.filter(user_profile=user_profile).delete()
+        vectorsearch_model._default_manager.filter(user_profile=user_profile).delete()
         remove_contact(user_profile)
         user_profile.delete()
     account_left.send(sender=UserProfile, user_id=user_id, account_id=account_id)

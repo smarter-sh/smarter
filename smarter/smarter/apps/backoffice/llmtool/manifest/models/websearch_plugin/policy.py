@@ -32,7 +32,14 @@ from smarter.common.exceptions import SmarterValueError
 from .const import MAX_DOMAINS
 
 LABEL = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
+"""
+Matches one label of a domain name, e.g. ``example`` of ``example.com``.
+
+It has 1 to 63 letters, digits and hyphens, with no hyphen at either end.
+"""
+
 DOMAIN_PATTERN = re.compile(rf"^(?=.{{1,253}}$){LABEL}(\.{LABEL})*$")
+"""Matches a domain name of at most 253 characters: labels, separated by periods."""
 
 
 class WebsearchPolicyError(SmarterValueError):
@@ -48,7 +55,7 @@ def normalize_domain(domain: str) -> str:
     ASCII (punycode) form.
 
     :param domain: A domain name, e.g. ``*.Example.COM.``
-    :return: The normalized domain name, e.g. ``example.com``.
+    :returns: The normalized domain name, e.g. ``example.com``.
     :raises WebsearchPolicyError: If the value is not a domain name, e.g. a URL or an IP address with a port.
     """
     if not isinstance(domain, str):
@@ -72,6 +79,8 @@ def normalize_domains(domains: Optional[Iterable[str]]) -> tuple[str, ...]:
     """
     Normalize a list of domain names, removing duplicates while preserving order.
 
+    :param domains: The domain names, or None.
+    :returns: The normalized names.
     :raises WebsearchPolicyError: If a domain is invalid, or there are too many.
     """
     normalized: list[str] = []
@@ -97,7 +106,12 @@ def host_matches(host: str, domain: str) -> bool:
 
 
 def url_host(url: str) -> Optional[str]:
-    """Return the lower case host of a URL, or None if it has none."""
+    """
+    Return the lower case host of a URL, or None if it has none.
+
+    :param url: The URL.
+    :returns: The host, or None.
+    """
     try:
         host = urlparse(url).hostname
     except ValueError:
@@ -131,7 +145,12 @@ class DomainPolicy:
         return cls(allowed=normalize_domains(allowed), blocked=normalize_domains(blocked))
 
     def permits_host(self, host: Optional[str]) -> bool:
-        """Return True if the policy permits a host."""
+        """
+        Return True if the policy permits a host.
+
+        :param host: The host, or None.
+        :returns: True if it is not blocked, and is allowed, or every host is.
+        """
         if not host:
             return False
         if any(host_matches(host, domain) for domain in self.blocked):
@@ -139,7 +158,12 @@ class DomainPolicy:
         return not self.allowed or any(host_matches(host, domain) for domain in self.allowed)
 
     def permits_url(self, url: str) -> bool:
-        """Return True if the policy permits the host of a URL."""
+        """
+        Return True if the policy permits the host of a URL.
+
+        :param url: The URL.
+        :returns: True if its host is permitted. A URL without a host is not.
+        """
         return self.permits_host(url_host(url))
 
     def narrow(
@@ -154,7 +178,7 @@ class DomainPolicy:
 
         :param allowed: Domains to restrict the tool call to.
         :param blocked: Domains to exclude from the tool call.
-        :return: The narrowed policy.
+        :returns: The narrowed policy.
         :raises WebsearchPolicyError: If a requested allowed domain is outside this policy's
             allowed domains, or is blocked by it.
         """
@@ -169,7 +193,11 @@ class DomainPolicy:
         )
 
     def describe(self) -> str:
-        """Describe the policy in a sentence, for the LLM, or return an empty string if it is unrestricted."""
+        """
+        Describe the policy in a sentence, for the LLM, or return an empty string if it is unrestricted.
+
+        :returns: The sentence, or an empty string.
+        """
         parts = []
         if self.allowed:
             parts.append(f"restricted to {', '.join(self.allowed)}")

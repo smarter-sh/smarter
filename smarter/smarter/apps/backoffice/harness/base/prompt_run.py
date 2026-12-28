@@ -1,9 +1,8 @@
 """
-The prompt that a provider runs, and who it runs for.
+The state of the prompt that a harness runs: its session, who prompts and pays, and its Provider.
 
-:class:`PromptRunState` is the root of
-:class:`~smarter.apps.backoffice.harness.base.SmarterHarnessBase`. It
-holds what a provider needs to know about the prompt that it is running, besides the request itself:
+:class:`PromptRunState` is the root of :class:`~smarter.apps.backoffice.harness.base.SmarterHarnessBase`. It holds what
+a harness needs to know about the prompt that it is running, besides the request itself:
 
 - the chat session (:class:`~smarter.apps.backoffice.prompt.models.Prompt`) and its saved thread;
 - who prompts, who pays, and the Smarter API key that authenticated the prompt;
@@ -36,7 +35,12 @@ from smarter.lib.django import waffle
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the harness's base modules log: while the ``PROMPT_LOGGING`` waffle switch is on.
+
+    :param level: The level of the log entry, unused.
+    :returns: True if the switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
@@ -45,9 +49,9 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class PromptRunState(AccountMixin):
     """
-    The prompt that a provider runs: its chat session, its saved thread, who prompts and pays, and its Provider.
+    The prompt that a harness runs: its chat session, its saved thread, who prompts and pays, and its Provider.
 
-    A provider is usually created before its prompt, and given the prompt with each request. Setting :attr:`prompt`
+    A harness is usually created before its prompt, and given the prompt when it runs. Setting :attr:`prompt`
     forgets the previous prompt's saved thread.
     """
 
@@ -95,7 +99,7 @@ class PromptRunState(AccountMixin):
     @property
     def ready(self) -> bool:
         """
-        Whether the provider can run its prompt: its user is known, and it has a prompt.
+        Return whether the harness can run its prompt: its user is known, and it has a prompt.
 
         :returns: True once both are set.
         """
@@ -113,7 +117,7 @@ class PromptRunState(AccountMixin):
     @property
     def prompt(self) -> Optional[Prompt]:
         """
-        The chat session that the provider runs.
+        Return the chat session that the harness runs.
 
         :returns: The session, or None before the provider is given one.
         """
@@ -122,7 +126,7 @@ class PromptRunState(AccountMixin):
     @prompt.setter
     def prompt(self, value: Optional[Prompt]) -> None:
         """
-        Set the chat session that the provider runs, and forget the previous session's saved thread.
+        Set the chat session that the harness runs, and forget the previous session's saved thread.
 
         :param value: The session, or None.
         :raises SmarterValueError: If the value is neither a Prompt nor None.
@@ -136,7 +140,7 @@ class PromptRunState(AccountMixin):
     @property
     def prompting_user_profile(self) -> Optional[UserProfile]:
         """
-        The profile of the person who prompts from the web console's workbench.
+        Return the profile of the person who prompts from the web console's workbench.
 
         It is not :attr:`user_profile`, the LLMClient's owner, whose provider, plugins and secrets
         the prompt runs with. It is None for every other prompt, e.g. to a deployed LLMClient,
@@ -161,9 +165,9 @@ class PromptRunState(AccountMixin):
     @property
     def smarter_api_key(self) -> Optional[SmarterAuthToken]:
         """
-        The Smarter API key that authenticated the prompt, which is charged for it too, and whose budgets it must.
+        Return the Smarter API key that authenticated the prompt, if one did.
 
-        respect.
+        The key is charged for the prompt too, and the prompt must respect its budgets.
 
         :returns: The key, or None for a prompt that no key authenticated, e.g. from the workbench, or to a
             deployed LLMClient's own host.
@@ -185,7 +189,7 @@ class PromptRunState(AccountMixin):
     @property
     def billed_user_profile(self) -> Optional[UserProfile]:
         """
-        The profile that a prompt's completion is charged to, and whose budgets it must respect.
+        Return the profile that a prompt's completion is charged to, and whose budgets it must respect.
 
         The LLMClient's owner, :attr:`user_profile`, pays for its prompts once it is deployed,
         except in the web console's workbench, where the person who is prompting pays:
@@ -200,7 +204,7 @@ class PromptRunState(AccountMixin):
     @property
     def saved_thread(self) -> Optional[list[SmarterThreadMessage]]:
         """
-        The session's thread, as it was saved: from Redis, or else from its PromptMessage rows.
+        Return the session's thread as it was saved: from Redis, or else from its PromptMessage rows.
 
         See :func:`smarter.apps.backoffice.prompt.thread.load_thread`. It is loaded once per prompt, and is what
         :meth:`save_thread_changes` compares the thread with.
@@ -233,7 +237,7 @@ class PromptRunState(AccountMixin):
     @property
     def provider_name(self) -> Optional[str]:
         """
-        The name of the Provider that answers the prompt.
+        Return the name of the Provider that answers the prompt.
 
         :returns: The name, or None if the Provider isn't known.
         """
@@ -244,7 +248,9 @@ class PromptRunState(AccountMixin):
     @property
     def provider(self) -> Optional[Provider]:
         """
-        The Provider that answers the prompt: the one it was given, or else the user's active Provider of its name.
+        Return the Provider that answers the prompt.
+
+        It is the one that the harness was given, or else the active Provider of its name that the user may read.
 
         :returns: The Provider, or None if there is none.
         """

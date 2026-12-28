@@ -12,3 +12,4 @@ for every Smarter platform and SDK. The manifest's Pydantic models
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.PROVIDER.value
+"""The ``kind`` of a Provider manifest: ``Provider``."""

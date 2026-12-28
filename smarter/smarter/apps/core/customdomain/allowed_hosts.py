@@ -71,6 +71,13 @@ class SmarterAllowedHosts(list):
     """
 
     def __iter__(self) -> Iterator[str]:
+        """
+        Yield the configured hosts, followed by the patterns of the verified custom domains.
+
+        The domains are determined at every iteration, so that a newly verified domain is accepted without a restart.
+
+        :returns: An iterator of host patterns, in the syntax of Django's ``ALLOWED_HOSTS``.
+        """
         yield from super().__iter__()
         yield from verified_custom_domain_patterns()
 

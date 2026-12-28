@@ -1,187 +1,28 @@
 # pylint: disable=W0613
 """
-Smarter API command-line interface 'resources' view.
+The cli api's ``resources`` command, ``/api/v1/cli/resources/``: list the kinds of resource that the platform has.
 
-Generates a list of dicts describing every resource
-in SAMKinds. A kind's ``Deployable`` is its broker's
-:attr:`~smarter.apps.core.manifest.broker.abstract_broker_class.state.BrokerState.deployable`.
+``smarter resources`` prints the list. The response has one entry for each kind, in this form:
 
-Example:
+.. code-block:: json
 
-retval = {
-    "data": [
+    {
+      "data": [
         {
-            "Singular": "Plugin",
-            "Plural": "Plugins",
-            "APIKind": "Plugin",
-            "Display": "Plugin",
-            "DisplayPlural": "Plugins",
-            "Deployable": False,
-        },
-        {
-            "Singular": "ApiPlugin",
-            "Plural": "ApiPlugins",
-            "APIKind": "ApiPlugin",
-            "Display": "ApiPlugin",
-            "DisplayPlural": "ApiPlugins",
-            "Deployable": False,
-        },
-        {
-            "Singular": "SkillPlugin",
-            "Plural": "SkillPlugins",
-            "APIKind": "SkillPlugin",
-            "Display": "SkillPlugin",
-            "DisplayPlural": "SkillPlugins",
-            "Deployable": False,
-        },
-        {
-            "Singular": "SqlPlugin",
-            "Plural": "SqlPlugins",
-            "APIKind": "SqlPlugin",
-            "Display": "SqlPlugin",
-            "DisplayPlural": "SqlPlugins",
-            "Deployable": False,
-        },
-        {
-            "Singular": "ApiConnection",
-            "Plural": "ApiConnections",
-            "APIKind": "ApiConnection",
-            "Display": "ApiConnection",
-            "DisplayPlural": "ApiConnections",
-            "Deployable": False,
-        },
-        {
-            "Singular": "SqlConnection",
-            "Plural": "SqlConnections",
-            "APIKind": "SqlConnection",
-            "Display": "SqlConnection",
-            "DisplayPlural": "SqlConnections",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Account",
-            "Plural": "Accounts",
-            "APIKind": "Account",
-            "Display": "Account",
-            "DisplayPlural": "Accounts",
-            "Deployable": False,
-        },
-        {
-            "Singular": "SmarterAuthToken",
-            "Plural": "SmarterAuthTokens",
-            "APIKind": "SmarterAuthToken",
-            "Display": "SmarterAuthToken",
-            "DisplayPlural": "SmarterAuthTokens",
-            "Deployable": False,
-        },
-        {
-            "Singular": "User",
-            "Plural": "Users",
-            "APIKind": "User",
-            "Display": "User",
-            "DisplayPlural": "Users",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Secret",
-            "Plural": "Secrets",
-            "APIKind": "Secret",
-            "Display": "Secret",
-            "DisplayPlural": "Secrets",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Guardrail",
-            "Plural": "Guardrails",
-            "APIKind": "Guardrail",
-            "Display": "Guardrail",
-            "DisplayPlural": "Guardrails",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Prompt",
-            "Plural": "Prompts",
-            "APIKind": "Prompt",
-            "Display": "Prompt",
-            "DisplayPlural": "Prompts",
-            "Deployable": True,
-        },
-        {
-            "Singular": "LLMClient",
-            "Plural": "LLMClients",
-            "APIKind": "LLMClient",
-            "Display": "LLMClient",
-            "DisplayPlural": "LLMClients",
-            "Deployable": False,
-        },
-        {
-            "Singular": "LLMHost",
-            "Plural": "LLMHosts",
-            "APIKind": "LLMHost",
-            "Display": "LLMHost",
-            "DisplayPlural": "LLMHosts",
-            "Deployable": False,
-        },
-        {
-            "Singular": "LLMHostCompute",
-            "Plural": "LLMHostComputes",
-            "APIKind": "LLMHostCompute",
-            "Display": "LLMHost Compute",
-            "DisplayPlural": "LLMHost Compute",
-            "Deployable": False,
-        },
-        {
-            "Singular": "MCPClient",
-            "Plural": "MCPClients",
-            "APIKind": "MCPClient",
-            "Display": "MCPClient",
-            "DisplayPlural": "MCPClients",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Orchestrator",
-            "Plural": "Orchestrators",
-            "APIKind": "Orchestrator",
-            "Display": "Orchestrator",
-            "DisplayPlural": "Orchestrators",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Provider",
-            "Plural": "Providers",
-            "APIKind": "Provider",
-            "Display": "Provider",
-            "DisplayPlural": "Providers",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Proxy",
-            "Plural": "Proxies",
-            "APIKind": "Proxy",
-            "Display": "Proxy",
-            "DisplayPlural": "Proxies",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Vectorsearch",
-            "Plural": "Vectorsearches",
-            "APIKind": "Vectorsearch",
-            "Display": "Vectorsearch",
-            "DisplayPlural": "Vectorsearches",
-            "Deployable": False,
-        },
-        {
-            "Singular": "Vectorstore",
-            "Plural": "Vectorstores",
-            "APIKind": "Vectorstore",
-            "Display": "Vectorstore",
-            "DisplayPlural": "Vectorstores",
-            "Deployable": False,
-        },
-    ],
-    "api": "smarter.sh/v1",
-    "metadata": {"command": "resources", "thing": "None"},
-}
+          "Singular": "LLMClient",
+          "Plural": "LLMClients",
+          "APIKind": "LLMClient",
+          "Display": "LLMClient",
+          "DisplayPlural": "LLMClients",
+          "Deployable": true
+        }
+      ],
+      "api": "smarter.sh/v1",
+      "metadata": {"command": "resources", "thing": "None"}
+    }
+
+``Deployable`` is the :attr:`~smarter.apps.core.manifest.broker.abstract_broker_class.state.BrokerState.deployable` of
+the kind's broker: whether it has the ``deploy`` and ``undeploy`` commands.
 """
 
 from http import HTTPStatus
@@ -200,7 +41,12 @@ from smarter.lib.typing import SmarterDictType
 
 
 class ApiV1CliResourcesApiView(CliBaseApiView):
-    """Smarter API command-line interface 'resources' view."""
+    """
+    Return the kinds of resource that the platform has, with their names and whether they can be deployed.
+
+    The list is computed from :class:`~smarter.apps.core.platform.sam.kinds.SAMKinds` and each kind's broker, so it is
+    the same for every user, and needs no database query.
+    """
 
     def dictionaryize(self, sam_kind: str, deployable: bool = False) -> SmarterDictType:
         """

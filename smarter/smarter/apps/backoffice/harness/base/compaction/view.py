@@ -148,7 +148,7 @@ def compaction_record_of(message: SmarterThreadMessage) -> Optional[CompactionRe
 
 def latest_compaction(thread: Sequence[SmarterThreadMessage]) -> Optional[tuple[int, CompactionRecord]]:
     """
-    Return the newest compaction of a conversation, and where its note is.
+    Return the newest compaction of a conversation, and the place of its note.
 
     :param thread: The conversation's messages.
     :returns: The note's place in the thread, and its record; or None for a conversation that was never compacted.

@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.profile.
+The ``spec.config.profile`` section of an LLMClient manifest.
 
 A profile of each visitor's tastes, learned from their likes and dislikes, which the LLMClient uses to choose what it
 shows them next. Smarter profiles only the visitors whose page says that they agreed to it, keeps each profile for
@@ -31,7 +31,7 @@ MAXIMUM_RANKED_TOOLS = 20
 
 class SAMLLMClientSpecConfigProfile(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.profile.
+    What an LLMClient learns about each person's preferences, and for how long it keeps it.
 
     Example::
 
@@ -47,7 +47,7 @@ class SAMLLMClientSpecConfigProfile(AbstractSAMSpecBase):
     enabled: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.enabled[bool]. Optional. Builds a profile of each visitor's tastes from their likes "
+            "Builds a profile of each visitor's tastes from their likes "
             "and dislikes, and uses it to choose what the LLMClient shows them next. Smarter profiles a visitor only "
             "when the page that embeds the chat says that they agreed to it. Needs spec.config.feedback's buttons or "
             "swipe. False by default. Example: true."
@@ -58,7 +58,7 @@ class SAMLLMClientSpecConfigProfile(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_RETENTION_DAYS,
         description=(
-            f"{class_identifier}.retentionDays[int]. Optional. How many days after a visitor's last visit Smarter "
+            "How many days after a visitor's last visit Smarter "
             f"keeps their profile. {DEFAULT_RETENTION_DAYS} by default, at most {MAXIMUM_RETENTION_DAYS}. Example: 30."
         ),
     )
@@ -66,7 +66,7 @@ class SAMLLMClientSpecConfigProfile(AbstractSAMSpecBase):
         default_factory=list,
         max_length=MAXIMUM_RANKED_TOOLS,
         description=(
-            f"{class_identifier}.rankedTools[list]. Optional. The names of tools whose parameters the profile ranks, "
+            "The names of tools whose parameters the profile ranks, "
             "in addition to the tools that only read, e.g. an MCP tool that creates an image. The LLM is told which "
             "values a visitor liked, and chooses for itself. Example: ['generate_image']."
         ),

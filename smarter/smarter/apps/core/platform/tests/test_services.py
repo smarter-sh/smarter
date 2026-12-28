@@ -1,5 +1,6 @@
 """Test :mod:`smarter.apps.core.platform.services`, the registry of the functions that apps provide to the core apps."""
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.core.platform import services
@@ -71,6 +72,21 @@ class TestAccessors(SmarterTestBase):
     The mock is patched where the function is defined, not in :mod:`smarter.apps.core.platform.services`. That works
     because a service looks its function up on every call.
     """
+
+    def test_chat_session_count(self):
+        """The Prompt app counts a user's chat sessions."""
+        user_profile = MagicMock()
+        with patch("smarter.apps.backoffice.prompt.chat_sessions.chat_session_count", return_value=3) as count:
+            self.assertEqual(services.chat_session_count(user_profile), 3)
+        count.assert_called_once_with(user_profile)
+
+    def test_delete_journaled_charges(self):
+        """The Account app deletes the charges of journaled requests."""
+        cutoff = datetime(2000, 1, 15, tzinfo=timezone.utc)
+        path = "smarter.apps.core.account.billing.retention.delete_journaled_charges"
+        with patch(path, return_value=5) as delete:
+            self.assertEqual(services.delete_journaled_charges(cutoff), 5)
+        delete.assert_called_once_with(cutoff)
 
     def test_resource_detail_url(self):
         with patch(f"{DASHBOARD_CONSOLE_PAGES}.resource_detail_url", return_value="/detail/") as function:

@@ -1,7 +1,5 @@
 """
-The steps of a prompt's lifecycle, which :meth:`~smarter.apps.backoffice.harness.harness.SmarterHarness.harness` runs in.
-
-order.
+The steps of a prompt's lifecycle, in the order in which the harness runs them.
 
 Each step is a mixin of its own, and each builds on the one before it, so that a step can call the steps that come
 before it:

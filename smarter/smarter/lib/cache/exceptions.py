@@ -1,20 +1,20 @@
 """
-The errors that mean the cache, Redis, can't be read or written.
+The exceptions that indicate that the cache is unavailable.
 
-:data:`cache_results.lazy_cache` mirrors Django's cache api, so it passes the backend's exceptions straight through.
-A caller on a request's path that can do without the cache catches :data:`CACHE_EXCEPTIONS`, logs one warning line
-without a traceback, and degrades, e.g. a read becomes a miss and a rate limit lets the request through, rather than
-answering 500 while Redis is down (issues #941, #1052, #1091).
+:data:`cache_results.lazy_cache` has the same API as Django's cache, and propagates the exceptions of its backend. Code
+that handles a request, and can work without the cache, should catch :data:`CACHE_EXCEPTIONS`, log a single warning
+without a traceback, and continue. For example, it treats a failed read as a cache miss, and a failed rate limit check
+as permission to proceed. Otherwise, every request would fail with a 500 response during a Redis outage.
 
-This module imports only django-redis and redis, so that modules which :mod:`smarter.lib.logging` imports while it
-initializes, e.g. :mod:`smarter.lib.django.waffle.is_active`, can import it.
+The module imports only django-redis and redis, so that the modules that :mod:`smarter.lib.logging` depends on, such as
+:mod:`smarter.lib.django.waffle.is_active`, can import it without a circular import.
 """
 
 from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import RedisError
 
 CACHE_EXCEPTIONS: tuple[type[BaseException], ...] = (ConnectionInterrupted, RedisError)
-"""The errors of the cache, Redis, e.g. while it restarts or refuses a connection."""
+"""The exceptions that a cache operation raises when Redis is unavailable, or returns an error."""
 
 
 __all__ = ["CACHE_EXCEPTIONS"]

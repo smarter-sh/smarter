@@ -1,4 +1,9 @@
-"""The Brave Image Search API: how many images to ask it for, and how to read its response and its errors."""
+"""
+Reads the responses and the errors of the Brave Image Search API.
+
+:func:`parse_brave_images` turns a response into :class:`ImageResult` objects, and :func:`describe_brave_error` turns a
+failed request into a message without the api key.
+"""
 
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -42,7 +47,12 @@ class ImageResult:
 
 
 def as_dimension(value: Any) -> Optional[int]:
-    """Return an image width or height reported by the API as a positive int, or None."""
+    """
+    Return an image width or height reported by the API as a positive int, or None.
+
+    :param value: The value in the response.
+    :returns: The dimension, or None if it is not a positive number.
+    """
     if isinstance(value, bool):
         return None
     try:
@@ -56,8 +66,9 @@ def parse_brave_images(data: Any) -> list[ImageResult]:
     """
     Parse a Brave Image Search API response.
 
-    :param data: The response, e.g. ``{"results": [{"url": "https://page", "properties": {"url": "https://image.png"}}]}``.
-    :return: The images, in Brave's order. Results without an original image url are skipped.
+    :param data: The response, e.g.
+        ``{"results": [{"url": "https://page", "properties": {"url": "https://image.png"}}]}``.
+    :returns: The images, in Brave's order. Results without an original image url are skipped.
     """
     results = data.get("results") if isinstance(data, dict) else None
     retval: list[ImageResult] = []
@@ -83,7 +94,12 @@ def parse_brave_images(data: Any) -> list[ImageResult]:
 
 
 def describe_brave_error(error: SafeHttpError) -> str:
-    """Describe a failed Brave Image Search API request, without disclosing the api key."""
+    """
+    Describe a failed Brave Image Search API request, without disclosing the api key.
+
+    :param error: The failed request's error.
+    :returns: The message.
+    """
     if error.status_code in (401, 403):
         return "the Brave Search API rejected the api key, or the api key's plan does not include image search."
     if error.status_code == 422:

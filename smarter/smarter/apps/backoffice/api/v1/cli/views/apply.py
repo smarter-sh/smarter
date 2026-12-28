@@ -1,8 +1,8 @@
 # pylint: disable=W0613
 """
-Smarter API command-line interface 'apply' view.
+The cli api's ``apply`` command, ``/api/v1/cli/apply/``: create or update the resource that a manifest declares.
 
-/api/v1/cli/apply/
+It is what ``smarter apply -f my-manifest.yaml`` calls.
 """
 
 from http import HTTPStatus
@@ -24,35 +24,43 @@ logger = logging.getSmarterLogger(
 
 
 class APIV1CLIViewManifestNotFoundError(APIV1CLIViewBadRequestError):
-    """Custom error for when a manifest is not found."""
+    """The request has no manifest.
+
+    It is answered with a 400.
+    """
 
 
 class APIV1CLIViewManifestMalFormedError(APIV1CLIViewBadRequestError):
-    """Custom error for when a manifest is malformed."""
+    """The request's body is not a manifest: it is not valid YAML, or not an object.
+
+    It is answered with a 400.
+    """
 
 
 class ApiV1CliApplyApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'apply' command in the Smarter command-line interface (CLI).
+    Create or update the resource that the manifest in the request's body declares.
 
-    The 'apply' command is a Smarter Brokered and Journaled operation that is used with all Smarter resources. It expects a YAML manifest in smarter.sh/v1 format.
-
-    The client making the HTTP request to this endpoint is expected to be the Smarter CLI, which is written in Golang and available on Windows, macOS, and Linux.
-
-    The response from this endpoint is a JSON object.
-
-    This class is a child of the Django Rest Framework View.
+    The manifest is YAML or JSON. Its ``kind`` chooses the broker, which validates it, checks the user's permissions,
+    and saves the resource. The response is JSON, and is journaled.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliApplyApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
 
     def raise_for_unparseable_manifest(self, request: ASGIRequest) -> None:
-        """Raise a malformed manifest error if the request body is text that is not a YAML or JSON object."""
+        """
+        Raise an error that says what is wrong with the request's body, if it isn't a manifest.
+
+        It does nothing if the body is empty, or can't be read as text.
+
+        :param request: The request.
+        :raises APIV1CLIViewManifestMalFormedError: If the body is not valid YAML, or is not a YAML or JSON object.
+        """
         try:
             body = request.body.decode("utf-8")
         # pylint: disable=broad-except
@@ -70,7 +78,17 @@ class ApiV1CliApplyApiView(CliBaseApiView):
             )
 
     def post(self, request: ASGIRequest, *args, **kwargs):
-        """Handles POST requests to apply a Smarter manifest."""
+        """
+        Apply the manifest in the request's body.
+
+        :param request: The request.
+        :param args: The url's positional arguments, which are given to the broker.
+        :param kwargs: The url's named arguments, which are given to the broker.
+        :returns: The broker's journaled JSON response, with its confidential message, if it has one, added.
+        :raises APIV1CLIViewManifestNotFoundError: If the request has no manifest.
+        :raises APIV1CLIViewManifestMalFormedError: If the request's body is not a manifest.
+        :raises APIV1CLIViewError: If the broker could not be created.
+        """
 
         logger.debug(
             "called with request=%s, args=%s, kwargs=%s",

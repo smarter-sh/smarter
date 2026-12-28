@@ -1,7 +1,9 @@
 """
-A test mixin for the /api/v1/<resources>/ REST api that the vectorsearch and orchestrator apps repeat: a list view, a detail view by hashed id or by id, and the resource's default api view.
+A test mixin for the REST api of a resource, ``/api/v1/<resources>/``.
 
-A subclass names the app's model, reverse names and url parameter, and creates the resource::
+It tests the list view, the detail views, by hashed id and by id, and the default api view of the resource:
+
+.. code-block:: python
 
     class TestVectorsearchApi(ResourceApiTestMixin, ApiV1TestBase):
         model = Vectorsearch
@@ -12,8 +14,8 @@ A subclass names the app's model, reverse names and url parameter, and creates t
         default_api_by_hashed_id = "default_vectorsearch_api_view_by_hashed_id"
         id_kwarg = "vectorsearch_id"
 
-The requests authenticate with a session of the account's admin, who is a superuser.
-``test_list_with_api_key`` authenticates with the api key of ``ApiV1TestBase`` instead.
+The requests are authenticated with a session of the admin user, who is a superuser, except in
+``test_list_with_api_key``, which uses the API key of ``ApiV1TestBase``.
 """
 
 from collections.abc import Callable
@@ -31,7 +33,11 @@ from .error_responses import assert_reports_errors, raising
 
 
 class ResourceApiTestMixin:
-    """Test the list, detail and default api views of a resource's /api/v1/ endpoints."""
+    """
+    Test the list, detail and default api views of a resource.
+
+    Subclasses define the class attributes and implement :meth:`create_resource`.
+    """
 
     model: type[models.Model]
     reverse_names: ReverseNamesClass
@@ -42,21 +48,27 @@ class ResourceApiTestMixin:
     id_kwarg: str
     resource_name_prefix = "test_resource_api"
 
-    #: unittest.TestCase.addCleanup(), which the test class that uses this mixin provides. Declared for type checkers.
     addCleanup: Callable[..., None]
+    """
+    Declared for type checkers.
+
+    The method is that of :class:`unittest.TestCase`.
+    """
 
     @classmethod
     def create_resource(cls, name: str) -> models.Model:
         """
-        Create and return the resource under test; subclasses implement it.
+        Create the resource to test.
 
-        :param name: The resource's name.
+        Subclasses must implement this method.
+
+        :param name: The name of the resource.
         :returns: The saved resource.
         """
         raise NotImplementedError
 
     def setUp(self) -> None:
-        """Log an api client in as the admin user, and create the resource, which is deleted after the test."""
+        """Create the resource, and an api client that is logged in as the admin user."""
         super().setUp()  # type: ignore[misc]
         self.api_client = APIClient()
         self.api_client.force_login(self.admin_user)  # type: ignore[attr-defined]
@@ -67,11 +79,11 @@ class ResourceApiTestMixin:
 
     def url(self, name: str, **kwargs) -> str:
         """
-        Reverse a url name of the app's namespace.
+        Return the url for a url name in the namespace of the app.
 
         :param name: The url name.
-        :param kwargs: The url's keyword arguments.
-        :returns: The url path.
+        :param kwargs: The keyword arguments of the url.
+        :returns: The url.
         """
         url_kwargs = None
         if kwargs:
@@ -81,9 +93,9 @@ class ResourceApiTestMixin:
 
     def detail_urls(self) -> dict[str, str]:
         """
-        Return the resource's detail urls, by hashed id and by id, keyed by a label.
+        Return the urls of the resource's detail views.
 
-        :returns: A dict of ``by hashed id`` and ``by id`` to the url path.
+        :returns: The urls, with the keys ``by hashed id`` and ``by id``.
         """
         return {
             "by hashed id": self.url(self.view_by_hashed_id, hashed_id=self.resource.hashed_id),  # type: ignore[attr-defined]

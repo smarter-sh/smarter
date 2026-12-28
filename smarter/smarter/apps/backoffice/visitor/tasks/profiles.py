@@ -1,8 +1,9 @@
 """
-Celery tasks of the visitors' profiles, which an LLMClient's ``spec.config.profile`` turns on.
+Celery tasks that count the visitors' profiles, and delete those whose retention period has ended.
 
-- :func:`count_visitor_profile` counts a visitor's profile again after each of their votes, analyzing the content
-  that they voted on as it needs to. :func:`~smarter.apps.backoffice.visitor.tasks.queue.queue_count_visitor_profile` queues it.
+- :func:`count_visitor_profile` counts a visitor's profile again after each of their votes, analyzing the content that
+  they voted on as it needs to. :func:`~smarter.apps.backoffice.visitor.tasks.queue.queue_count_visitor_profile` queues
+  it.
 - :func:`purge_visitor_profiles` deletes the visitors, and their profiles, whose last visit is older than their
   LLMClient's ``retentionDays``. Celery Beat runs it daily.
 
@@ -28,7 +29,7 @@ logger = logging.getSmarterLogger(
 )
 def count_visitor_profile(visitor_id: int) -> int:
     """
-    Count a visitor's profile again, from their latest votes: see :func:`smarter.apps.backoffice.visitor.profiles.count_profile`.
+    Count a visitor's profile again, from their latest votes.
 
     :param visitor_id: The visitor's id.
     :returns: How many traits' values the profile has, or 0 for a visitor who was forgotten in the meantime.

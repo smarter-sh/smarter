@@ -1,4 +1,13 @@
-"""File storage settings: media on AWS S3 or the local file system, AWS credentials, and static files."""
+"""
+File storage settings: where media files and static files are stored, and the urls from which they are served.
+
+Media files are those that the platform or its users create, e.g. the profile images of users. They are in the
+environment's S3 bucket if AWS is configured, and otherwise on the local disk.
+
+Static files are the JavaScript, CSS and images of the web console. ``manage.py collectstatic`` copies them from
+:data:`STATICFILES_DIRS` and the apps to :data:`STATIC_ROOT`, from which the web server itself serves them. If
+``SMARTER_PLATFORM_STATIC_FILES_ON_CDN`` is on, it uploads them to the bucket instead, and the CDN serves them.
+"""
 
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
@@ -9,10 +18,6 @@ from .core import BASE_DIR, PROJECT_ROOT
 logger = logging.getSmarterLogger(__name__)
 
 
-# -------------------------------
-# Django storages settings for AWS S3
-# -------------------------------
-# See https://django-storages.readthedocs.io/en/latest/backends/amazon
 if smarter_settings.aws_is_configured:
     STORAGES: dict[str, SmarterDictType] = {
         "default": {
@@ -42,6 +47,17 @@ if smarter_settings.aws_is_configured:
             },
         }
     }
+    """
+    The storages of media files (``default``) and static files (``staticfiles``).
+
+    Media files are in the environment's S3 bucket if AWS is configured. They are public and served by the CDN, whose
+    domain is in ``custom_domain``. Without AWS, they are in a directory of the container.
+
+    The web server serves the static files, compressed. If ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN`` is on, the entry
+    ``staticfiles`` is replaced below, so that ``collectstatic`` uploads them to the bucket.
+
+    See: https://docs.djangoproject.com/en/6.0/ref/settings/#storages
+    """
 else:
     STORAGES = {
         "default": {
@@ -55,14 +71,6 @@ STORAGES["staticfiles"] = {
     "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
     "OPTIONS": {},
 }
-"""
-The Django storages configuration for Smarter.
-
-Uses AWS S3 if AWS is configured,
-otherwise uses local filesystem storage.
-
-See: https://docs.djangoproject.com/en/6.0/ref/settings/#std:setting-STORAGES
-"""
 
 AWS_ACCESS_KEY_ID = (
     smarter_settings.aws_access_key_id.get_secret_value()
@@ -73,16 +81,10 @@ AWS_ACCESS_KEY_ID = (
     else None
 )
 """
-Supplemental setting for configuring AWS support.
+The AWS access key id, from ``smarter_settings.aws_access_key_id``.
 
-The AWS access key ID
-is retrieved and validated in smarter_settings.
-
-For production deployments the chain of custody should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django AWS_ACCESS_KEY_ID.
-
-See: smarter_settings.aws_access_key_id
+The ``AWS_*`` settings are the defaults of django-storages. The options in :data:`STORAGES` take precedence over them.
+Code that calls AWS uses the infrastructure services instead. See :mod:`smarter.apps.core.infrastructure`.
 """
 
 AWS_SECRET_ACCESS_KEY = (
@@ -94,81 +96,49 @@ AWS_SECRET_ACCESS_KEY = (
     else None
 )
 """
-Supplemental setting for configuring AWS support.
+The AWS secret access key, from ``smarter_settings.aws_secret_access_key``.
 
-The AWS secret access key
-is retrieved and validated in smarter_settings.
-
-For production deployments the chain of custody should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django AWS_SECRET_ACCESS_KEY.
-
-See: smarter_settings.aws_secret_access_key
+It is a credential and must not be logged. See :data:`AWS_ACCESS_KEY_ID`.
 """
 
 AWS_STORAGE_BUCKET_NAME = smarter_settings.aws_s3_bucket_name
 """
-Supplemental setting for configuring AWS S3 storage support.
+The name of the environment's S3 bucket, from ``smarter_settings.aws_s3_bucket_name``.
 
-The S3 bucket name
-is derived in smarter_settings.
-
-See:
-
-    - smarter_settings.aws_s3_bucket_name
+See :data:`AWS_ACCESS_KEY_ID`.
 """
 
 AWS_S3_REGION_NAME = smarter_settings.aws_region
 """
-Supplemental setting for configuring AWS support.
+The AWS region of the bucket, from ``smarter_settings.aws_region``.
 
-The AWS region is
-retrieved and validated in smarter_settings.
-
-See:
-
-    - smarter_settings.aws_region
+See :data:`AWS_ACCESS_KEY_ID`.
 """
 
-AWS_QUERYSTRING_AUTH = False  # disable querystring auth for public files
+AWS_QUERYSTRING_AUTH = False
 """
-Supplemental setting for configuring AWS S3 storage support.
+Omit the signature from the urls of files, because the files in the bucket are public.
 
-Disables
-querystring authentication for public files in favor of public-read ACL
-that is configured in the Smarter Terraform scripts.
+A signed url would expire. Never store confidential files with this storage.
 
-See:
-
-- https://django-storages.readthedocs.io/en/latest/backends/amazon/#querystring-auth
-- https://github.com/smarter-sh/smarter-infrastructure
+See: https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html
 """
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
 STATIC_URL = "/static/"
 """
-The URL prefix for static files in Smarter.
+The url of the static files.
 
-Default is '/static/'. This values needs to
-be consistent with the STATICFILES_DIRS and STATIC_ROOT settings, and also
-needs to consider how the Dockerfile file system is structured for serving static files.
+If ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN`` is on and AWS is configured, it is replaced below with that of the CDN, e.g.
+``https://cdn.platform.example.com/static/``. ``manage.py initialize_platform`` uploads the files on each deployment.
+The pages, the cookies and the api remain on the platform's own host. See :mod:`smarter.lib.django.static_storage` and
+:doc:`ADR-035 </adr/035-single-page-app>`.
 
-Do not change this value unless you know what you are doing.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#static-url
-- https://github.com/smarter-sh/smarter/blob/main/Dockerfile
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#static-url
 """
 
 STATIC_ROOT = PROJECT_ROOT / "staticfiles"
 """
-The absolute file system path to the directory where static files will be collected.
-
-This is set to the 'staticfiles' directory in the project root. This directory
-is used by the 'collectstatic' management command to gather all static files
-from the various Django apps and store them in a single location for serving.
+The directory to which ``manage.py collectstatic`` copies the static files, and from which the web server serves them.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#static-root
 """
@@ -185,22 +155,17 @@ if smarter_settings.platform_static_files_on_cdn:
         logger.warning(
             "SMARTER_PLATFORM_STATIC_FILES_ON_CDN is on, but AWS is not configured: the server serves the static files.",
         )
-"""
-While ``SMARTER_PLATFORM_STATIC_FILES_ON_CDN`` is on, the static files are on the environment's S3 bucket, under ``static/``,
-and ``STATIC_URL`` is its CDN's, e.g. ``https://cdn.platform.example.com/static/``.
-``initialize_platform`` uploads them on each deployment. Pages, cookies and the api stay on the platform's
-own host. See :mod:`smarter.lib.django.static_storage` and :doc:`ADR-035 </adr/035-single-page-app>`.
-"""
 
 STATICFILES_DIRS = [BASE_DIR / "static"]
 """
-A list of directories where Django will also look for static files, in addition.
-
-to each app's 'static' subdirectory. This is set to the 'static' directory
-in the BASE_DIR. This allows for global static files that are not tied to
-a specific app.
+The directories with static files that belong to no app, in addition to the ``static`` folder of each app.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#staticfiles-dirs
 """
 
-WHITENOISE_MAX_AGE = 31536000  # 1 year in seconds
+WHITENOISE_MAX_AGE = 31536000
+"""
+The time, in seconds, for which browsers cache a static file that the web server serves (one year).
+
+See: https://whitenoise.readthedocs.io/en/stable/django.html#WHITENOISE_MAX_AGE
+"""

@@ -34,7 +34,12 @@ from .state import (
 
 
 class MessageNotes(ProviderState):
-    """Appends the LLM's messages to the thread, and Smarter's own notes and errors, which only people see."""
+    """
+    Adds messages to a session's thread while a prompt runs, and saves each one at once.
+
+    :meth:`append_message` adds a message of the conversation. The other methods add a note or an error of Smarter's,
+    which Smarter Chat displays, and which is never sent to an LLM.
+    """
 
     def append_message(self, message: SmarterThreadMessage) -> None:
         """
@@ -44,9 +49,6 @@ class MessageNotes(ProviderState):
         with any earlier message that a step changed: see :meth:`save_thread_changes`.
 
         :param message: The message: an OpenAI message, e.g. a tool's result, or a note or error of Smarter's own.
-        :type message: SmarterThreadMessage
-        :returns: None
-        :rtype: None
         """
         if isinstance(self.messages, list):
             new_message = identified(message)
@@ -58,12 +60,8 @@ class MessageNotes(ProviderState):
         Append a note about what Smarter did, which Smarter Chat displays, and which is never sent to an LLM.
 
         :param content: The note.
-        :type content: str
         :param source: What wrote it, e.g. ``interview``, which Smarter Chat displays in a style of its own. None for
             the platform's own notes.
-        :type source: Optional[SmarterNoteSource]
-        :returns: None
-        :rtype: None
         """
         self.append_message(note_message(content, source=source))
 
@@ -72,20 +70,14 @@ class MessageNotes(ProviderState):
         Append an error, which Smarter Chat displays, and which is never sent to an LLM.
 
         :param content: The error.
-        :type content: str
-        :returns: None
-        :rtype: None
         """
         self.append_message(note_message(content, role=OpenAIMessageKeys.SMARTER_ERROR_KEY))
 
     def append_message_plugin_selected(self, plugin: str) -> None:
         """
-        Append a message indicating that a plugin was selected.
+        Append a note that says that Smarter selected a plugin for the prompt.
 
-        :param plugin: The name of the selected plugin.
-        :type plugin: str
-        :returns: None
-        :rtype: None
+        :param plugin: The plugin's name.
         """
         content = f"Smarter selected this plugin: {plugin}"
         self.append_note(content)
@@ -94,16 +86,11 @@ class MessageNotes(ProviderState):
         self, tool_call: ChatCompletionMessageToolCallUnion, tool_name: Optional[str] = None
     ) -> None:
         """
-        Append a message indicating that a tool was called.
+        Append a note that shows a tool call: the tool's name and arguments, and the call as JSON.
 
-        :param tool_call: The tool call object containing function name and arguments.
-        :type tool_call: ChatCompletionMessageToolCallUnion
-        :param tool_name: The tool's name as users know it, e.g. a plugin's name rather than its symbolic
-            function name, ``smarter_plugin_0000000016``. Defaults to the function name. The tool call's
-            json, below the message, keeps the function name that the LLM called.
-        :type tool_name: Optional[str]
-        :returns: None
-        :rtype: None
+        :param tool_call: The LLM's tool call.
+        :param tool_name: The tool's name as users know it, e.g. a plugin's name rather than its function name,
+            ``smarter_plugin_0000000016``. It defaults to the function name. The JSON always shows the function name.
         """
         tool_call_to_json = tool_call.model_dump()
         name = tool_name or tool_call.function.name  # type: ignore
@@ -113,12 +100,9 @@ class MessageNotes(ProviderState):
 
     def append_error_response(self, error_message: str) -> None:
         """
-        Append a message indicating that an error occurred.
+        Append an error that says what the LLM's provider answered.
 
-        :param error_message: The error message to append.
-        :type error_message: str
-        :returns: None
-        :rtype: None
+        :param error_message: The provider's error message.
         """
         content = f"LLM responded with the following error: {error_message}"
         self.append_error(content)

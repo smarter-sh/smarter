@@ -6,6 +6,7 @@ from typing import Optional
 
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.signals import (
@@ -248,3 +249,5 @@ connect_listview_cache(
     "customdomain.CustomDomain",
     "proxy.ProxyGuardrails",
 )
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "proxy.Proxy")

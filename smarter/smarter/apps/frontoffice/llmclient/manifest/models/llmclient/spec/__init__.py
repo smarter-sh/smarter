@@ -1,4 +1,4 @@
-"""Smarter API Manifest - LLMClient.spec."""
+"""The ``spec`` section of an LLMClient manifest."""
 
 from typing import ClassVar, List, Optional
 
@@ -22,27 +22,27 @@ OPENAI_PROVIDER = "openai"
 
 
 class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API LLMClient Manifest LLMClient.spec."""
+    """The ``spec`` of an LLMClient manifest: its settings, and the tools and guardrails that it uses."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMLLMClientSpecConfig = Field(
-        ..., description=f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."
+        ..., description="The LLMClient's prompt, look, authentication and optional features."
     )
     plugins: Optional[List[str]] = Field(
         None,
-        description=f"{class_identifier}.plugins[list]. Optional. The names of existing plugins (Plugin, ApiPlugin, "
+        description="The names of existing plugins (Plugin, ApiPlugin, "
         f"SqlPlugin, WebsearchPlugin, ImageSearchPlugin, SkillPlugin) whose tools the {MANIFEST_KIND} offers the LLM. "
         "Example: ['image_search']. Each must be a plugin that you own, or that is shared with you. Plugins are a proprietary extensibility model for tool calling and are not the same as OpenAI plugins. See https://docs.smarter.sh/smarter-resources/smarter-llmtool.html for more information.",
     )
     extensions: Optional[List[str]] = Field(
         None,
-        description=f"{class_identifier}.extensions[list]. Optional. The slugs of the Extensions whose tools the {MANIFEST_KIND} offers the LLM. Example: ['weather', 'calculator']. Extensions are Python packages that a platform administrator installs; each must be installed, enabled and available to your account. See https://docs.smarter.sh/ for more information.",
+        description=f"The slugs of the Extensions whose tools the {MANIFEST_KIND} offers the LLM. Example: ['weather', 'calculator']. Extensions are Python packages that a platform administrator installs; each must be installed, enabled and available to your account. See https://docs.smarter.sh/ for more information.",
     )
     guardrails: Optional[List[str]] = Field(
         None,
         description=(
-            f"{class_identifier}.guardrails[list]. Optional. The names of the Guardrails that protect the "
+            "The names of the Guardrails that protect the "
             f"{MANIFEST_KIND}'s prompts. Example: ['pii_redaction_input', 'prompt_injection_keyword_input']. Each "
             "must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. "
             "Input guardrails run on the user's message before it is sent to the LLM, and output guardrails on the "
@@ -51,12 +51,12 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
     )
     mcpClients: Optional[List[str]] = Field(
         None,
-        description=f"{class_identifier}.mcpClients[list]. Optional. The names of the MCPClients whose MCP servers' tools the {MANIFEST_KIND} offers the LLM. Example: ['deepwiki']. Each must be an MCPClient that you own, or that is shared with you. Experimental.",
+        description=f"The names of the MCPClients whose MCP servers' tools the {MANIFEST_KIND} offers the LLM. Example: ['deepwiki']. Each must be an MCPClient that you own, or that is shared with you. Experimental.",
     )
     vectorsearches: Optional[List[str]] = Field(
         None,
         description=(
-            f"{class_identifier}.vectorsearches[list]. Optional. The names of the Vectorsearches that the "
+            "The names of the Vectorsearches that the "
             f"{MANIFEST_KIND} offers the LLM, each as a tool that searches the documents of its Vectorstore. "
             "Example: ['stackademy_handbook']. Each must be a Vectorsearch that you own, or that is shared with you. "
             "The LLM calls one with a search query of its own, and answers from the passages that it returns."
@@ -64,7 +64,7 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
     )
     apiKey: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.apiKey[str]. Optional. The name of the API key that this llmclient uses for authentication. Example: 'my_api_key'. API keys are only necessary for llmclients that are not public facing. This is the name of the API key that is used to authenticate the llmclient with the Smarter API. API keys are issued by an administrator of the Smarter installation and are used to authenticate the llmclient with the Smarter API.",
+        description="The name of the API key that this llmclient uses for authentication. Example: 'my_api_key'. API keys are only necessary for llmclients that are not public facing. This is the name of the API key that is used to authenticate the llmclient with the Smarter API. API keys are issued by an administrator of the Smarter installation and are used to authenticate the llmclient with the Smarter API.",
     )
 
     @model_validator(mode="after")

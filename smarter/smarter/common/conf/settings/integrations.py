@@ -1,5 +1,22 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings of third-party services that the platform integrates with."""
+"""
+Configure the external services that the platform connects to.
+
+Each service is optional. If its credentials aren't set, the feature that depends on it is unavailable, and the rest of
+the platform is unaffected:
+
+- **Google and GitHub**, ``subsystem_social_auth_*``: Users sign in with an existing account instead of a password.
+- **GitHub**, ``github_token``: SkillPlugins load skills from repositories, and staff submit bug reports.
+- **Slack**, ``subsystem_slack_*``: LLMClients post messages, Kubernetes jobs report their results, and the dashboard
+  shows the latest activity.
+- **Account Manager**, ``account_manager_api_key``: A multitenant platform verifies the subscriptions of its users.
+
+The keys of LLM providers, such as OpenAI, are in :mod:`smarter.common.conf.settings.llm`. The settings here belong to
+the platform. A credential of an account, e.g. for its own database, is a Secret resource instead.
+
+All credentials have the type :class:`pydantic.SecretStr`, whose value isn't visible in the log. ``HeldBy`` states which
+kinds of pod need a credential, and the others don't receive it. See :mod:`smarter.common.conf.credentials`.
+"""
 
 import warnings
 from typing import Annotated, List, Optional
@@ -19,7 +36,23 @@ from smarter.common.exceptions import SmarterConfigurationError
 
 
 class IntegrationSettings(BaseModel):
-    """The credentials of third-party services: Account Manager, GitHub, Slack, Stripe and social login."""
+    """
+    Declare the credentials and options of the external services that the platform connects to.
+
+    :class:`~smarter.common.conf.settings.Settings` inherits this class, so all fields are available from
+    ``smarter_settings``. An optional credential that isn't set is None:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        token = smarter_settings.github_token
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token.get_secret_value()}"
+
+    The social login credentials, which have the default ``SET-ME-PLEASE``, are the exception. Use
+    :func:`~smarter.common.conf.env.is_missing_value` to determine whether one is set.
+    """
 
     account_manager_api_key: Annotated[Optional[SecretStr], HeldBy(SmarterKubernetesPodKinds.API)] = Field(
         None,
@@ -28,30 +61,31 @@ class IntegrationSettings(BaseModel):
         title="Account Manager API Key",
     )
     """
-    The platform's key for Account Manager's subscription status api.
+    The api key with which the platform authenticates itself to Account Manager.
 
-    A multitenant platform asks Account Manager, when a user signs in, whether the user has an
-    active subscription (see :py:mod:`smarter.apps.core.account.auth.multitenant`). The key
-    identifies the platform to Account Manager, which issues one per platform with its
-    ``create_platform_api_key`` management command. It is sent only to Account Manager, as
-    ``Authorization: Platform <key>``.
+    Account Manager is a separate application that manages the subscriptions of a multitenant platform. When a user
+    signs in, the platform requests the status of the user's subscription from it, and sends this key in the header
+    ``Authorization: Platform <key>``. See :py:mod:`smarter.apps.core.account.auth.multitenant`.
 
-    Without a key, the platform asks without one, which Account Manager answers until its
-    ``require_platform_key`` waffle switch is on.
+    To create a key, run the management command ``create_platform_api_key`` in Account Manager. Account Manager accepts
+    requests without a key unless its Waffle switch ``require_platform_key`` is on. A platform that isn't multitenant
+    doesn't need this setting.
+
+    Environment variable: ``SMARTER_ACCOUNT_MANAGER_API_KEY``
 
     :type: Optional[SecretStr]
-    :default: None if it is not set.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("account_manager_api_key")
     def validate_account_manager_api_key(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `account_manager_api_key` field.
+        """
+        Convert an empty value or a placeholder of :attr:`account_manager_api_key` to None.
 
-        Args:
-            v (Optional[SecretStr]): The key to validate.
-        Returns:
-            Optional[SecretStr]: The validated key, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The key, or None.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "account_manager_api_key")
@@ -72,37 +106,35 @@ class IntegrationSettings(BaseModel):
         title="GitHub Token",
     )
     """
-    The platform's GitHub token, from ``GITHUB_TOKEN``.
+    The GitHub access token of the platform, which it sends only to ``api.github.com``.
 
-    ``GITHUB_TOKEN`` is the name that GitHub Actions and most tools use. It is used for two things:
+    It has two purposes:
 
-    - **SkillPlugin skills.** A SkillPlugin whose skill is in a GitHub repository lists the skill's
-      files with the GitHub git trees api. Without a token those requests are anonymous, and GitHub
-      limits them to 60 per hour per client IP address, which hosts that share an address, such as
-      GitHub Actions runners, reach quickly. Any token raises the limit, with no scopes: in GitHub
-      Actions, the workflow's own ``GITHUB_TOKEN`` will do. See
+    - **SkillPlugins.** The platform lists the files of a skill in a GitHub repository with the git trees api. GitHub
+      limits unauthenticated requests to 60 per hour per IP address. Any token raises the limit, and needs no scope. See
       :py:func:`smarter.apps.backoffice.llmtool.plugin.skill.sources.github.list_github_skill_files`.
-    - **Bug reports.** The MCPServer's staff-only tool ``create_bug_report`` opens a GitHub issue in a
-      repository of The Smarter Project with it, when Smarter Sysadmin has diagnosed a bug and the
-      staff member agrees to report it. For that, it must be a classic personal access token,
-      ``ghp_...``, with the ``public_repo`` scope, and the issue is written as its owner. See
+    - **Bug reports.** The tool ``create_bug_report`` of the MCPServer, which only staff can call, creates an issue in a
+      repository of The Smarter Project. It requires a classic personal access token, ``ghp_...``, with the scope
+      ``public_repo``, whose owner is the author of the issue. See
       :py:func:`smarter.apps.backoffice.mcpserver.services.github.bug_reports.create_bug_report`.
 
-    The token is sent only to ``api.github.com``, and is never logged.
+    It is unrelated to signing in with GitHub, which uses :attr:`subsystem_social_auth_github_key`.
+
+    Environment variable: ``GITHUB_TOKEN``, without the prefix ``SMARTER_``
 
     :type: Optional[SecretStr]
-    :default: None if it is not set.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("github_token")
     def validate_github_token(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `github_token` field.
+        """
+        Convert an empty value or a placeholder of :attr:`github_token` to None.
 
-        Args:
-            v (Optional[SecretStr]): The GitHub token to validate.
-        Returns:
-            Optional[SecretStr]: The validated GitHub token, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The token, or None.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "github_token")
@@ -120,25 +152,27 @@ class IntegrationSettings(BaseModel):
         title="Google OAuth2 Key",
     )
     """
-    The OAuth2 key for Google social authentication.
+    The client id of the platform's OAuth application at Google, with which users sign in with their Google account.
 
-    Masked by pydantic SecretStr.
-    This setting provides the OAuth2 client ID used for Google social authentication.
-    It is required for enabling users to log in using their Google accounts.
+    Create an OAuth client of the type "Web application" in the `Google Cloud console
+    <https://console.cloud.google.com/auth/clients>`__. It provides this id and the secret,
+    :attr:`subsystem_social_auth_google_oauth2_secret`. Both must be set.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GOOGLE_OAUTH2_KEY``
 
     :type: SecretStr
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a valid OAuth2 client ID.
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_social_auth_google_oauth2_key")
     def validate_subsystem_social_auth_google_oauth2_key(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `social_auth_google_oauth2_key` field.
+        """
+        Verify the type of :attr:`subsystem_social_auth_google_oauth2_key`.
 
-        Args:
-            v (Optional[SecretStr]): The Google OAuth2 key value to validate.
-        Returns:
-            SecretStr: The validated Google OAuth2 key.
+        :param v: The value.
+        :returns: The client id, or the placeholder if there is no value.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_google_oauth2_key"):
             return field_default(cls, "subsystem_social_auth_google_oauth2_key")
@@ -154,26 +188,26 @@ class IntegrationSettings(BaseModel):
         title="Google OAuth2 Secret",
     )
     """
-    The OAuth2 secret for Google social authentication.
+    The client secret of the platform's OAuth application at Google.
 
-    Masked by pydantic SecretStr.
-    This setting provides the OAuth2 client secret used for Google social authentication.
-    It is required for enabling users to log in using their Google accounts.
+    It proves to Google that a sign-in request comes from the platform. It belongs to the client id in
+    :attr:`subsystem_social_auth_google_oauth2_key`.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET``
 
     :type: SecretStr
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a valid OAuth2 client secret
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_social_auth_google_oauth2_secret")
     def validate_subsystem_social_auth_google_oauth2_secret(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `social_auth_google_oauth2_secret` field.
+        """
+        Verify the type of :attr:`subsystem_social_auth_google_oauth2_secret`.
 
-        Args:
-            v (Optional[SecretStr]): The Google OAuth2 secret value to validate.
-
-        Returns:
-            SecretStr: The validated Google OAuth2 secret.
+        :param v: The value.
+        :returns: The client secret, or the placeholder if there is no value.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_google_oauth2_secret") is not None:
             return field_default(cls, "subsystem_social_auth_google_oauth2_secret")
@@ -189,25 +223,26 @@ class IntegrationSettings(BaseModel):
         title="GitHub OAuth2 Key",
     )
     """
-    The OAuth2 key for GitHub social authentication.
+    The client id of the platform's OAuth application at GitHub, with which users sign in with their GitHub account.
 
-    Masked by pydantic SecretStr.
-    This setting provides the OAuth2 client ID used for GitHub social authentication.
-    It is required for enabling users to log in using their GitHub accounts.
+    Create an OAuth app in the `developer settings <https://github.com/settings/developers>`__ of GitHub. It provides
+    this id and the secret, :attr:`subsystem_social_auth_github_secret`. Both must be set.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GITHUB_KEY``
 
     :type: SecretStr
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a valid OAuth2 client ID
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_social_auth_github_key")
     def validate_subsystem_social_auth_github_key(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `social_auth_github_key` field.
+        """
+        Verify the type of :attr:`subsystem_social_auth_github_key`.
 
-        Args:
-            v (Optional[SecretStr]): The GitHub OAuth2 key value to validate.
-        Returns:
-            SecretStr: The validated GitHub OAuth2 key.
+        :param v: The value.
+        :returns: The client id, or the placeholder if there is no value.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_github_key") is not None:
             return field_default(cls, "subsystem_social_auth_github_key")
@@ -224,25 +259,26 @@ class IntegrationSettings(BaseModel):
         title="GitHub OAuth2 Secret",
     )
     """
-    The OAuth2 secret for GitHub social authentication.
+    The client secret of the platform's OAuth application at GitHub.
 
-    Masked by pydantic SecretStr.
-    This setting provides the OAuth2 client secret used for GitHub social authentication.
-    It is required for enabling users to log in using their GitHub accounts.
+    It proves to GitHub that a sign-in request comes from the platform. It belongs to the client id in
+    :attr:`subsystem_social_auth_github_key`.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GITHUB_SECRET``
 
     :type: SecretStr
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a valid OAuth2 client secret
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_social_auth_github_secret")
     def validate_subsystem_social_auth_github_secret(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `social_auth_github_secret` field.
+        """
+        Verify the type of :attr:`subsystem_social_auth_github_secret`.
 
-        Args:
-            v (Optional[SecretStr]): The GitHub OAuth2 secret value to validate.
-        Returns:
-            SecretStr: The validated GitHub OAuth2 secret.
+        :param v: The value.
+        :returns: The client secret, or the placeholder if there is no value.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_github_secret") is not None:
             return field_default(cls, "subsystem_social_auth_github_secret")
@@ -258,27 +294,26 @@ class IntegrationSettings(BaseModel):
         title="LinkedIn OAuth2 Key",
     )
     """
-    .. deprecated:: 0.13.35.
+    The OAuth client id with which users sign in with LinkedIn.
 
-        This setting is deprecated and will be removed in a future release. LinkedIn social authentication is no longer supported or recommended for new deployments.
+    .. deprecated:: 0.13.35
+        Signing in with LinkedIn is no longer supported.
 
-    The OAuth2 key for LinkedIn social authentication. Masked by pydantic SecretStr.
-    This setting provides the OAuth2 client ID used for LinkedIn social authentication.
-    It was required for enabling users to log in using their LinkedIn accounts.
+    Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY``
 
     :type: SecretStr
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a valid OAuth2 client ID
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_social_auth_linkedin_oauth2_key")
     def validate_subsystem_social_auth_linkedin_oauth2_key(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `social_auth_linkedin_oauth2_key` field.
+        """
+        Verify the type of :attr:`subsystem_social_auth_linkedin_oauth2_key`.
 
-        Args:
-            v (Optional[SecretStr]): The LinkedIn OAuth2 key value to validate.
-        Returns:
-            SecretStr: The validated LinkedIn OAuth2 key.
+        :param v: The value.
+        :returns: The client id, or the placeholder if there is no value.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_linkedin_oauth2_key") is not None:
             return field_default(cls, "subsystem_social_auth_linkedin_oauth2_key")
@@ -293,28 +328,26 @@ class IntegrationSettings(BaseModel):
         title="LinkedIn OAuth2 Secret",
     )
     """
-    .. deprecated:: 0.13.35.
+    The OAuth client secret with which users sign in with LinkedIn.
 
-        This setting is deprecated and will be removed in a future release. LinkedIn social authentication is no longer supported or recommended for new deployments.
+    .. deprecated:: 0.13.35
+        Signing in with LinkedIn is no longer supported.
 
-    The OAuth2 secret for LinkedIn social authentication. Masked by pydantic SecretStr.
-    This setting provides the OAuth2 client secret used for LinkedIn social authentication.
-    It was required for enabling users to log in using their LinkedIn accounts.
+    Environment variable: ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET``
 
     :type: SecretStr
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a valid OAuth2 client secret
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_social_auth_linkedin_oauth2_secret")
     def validate_subsystem_social_auth_linkedin_oauth2_secret(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `social_auth_linkedin_oauth2_secret` field.
+        """
+        Verify the type of :attr:`subsystem_social_auth_linkedin_oauth2_secret`.
 
-        Args:
-            v (Optional[SecretStr]): The LinkedIn OAuth2 secret value to validate.
-
-        Returns:
-            SecretStr: The validated LinkedIn OAuth2 secret.
+        :param v: The value.
+        :returns: The client secret, or the placeholder if there is no value.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if str(v) in THE_EMPTY_SET and field_default(cls, "subsystem_social_auth_linkedin_oauth2_secret") is not None:
             return field_default(cls, "subsystem_social_auth_linkedin_oauth2_secret")
@@ -339,38 +372,36 @@ class IntegrationSettings(BaseModel):
         title="Slack Bot Token",
     )
     """
-    A Slack app's bot token, ``xoxb-...``, for the platform's Slack service.
+    The bot token of a Slack app, ``xoxb-...``, which the platform sends only to ``slack.com``.
 
-    The Helm chart's init Job and nightly database backup post their outcome, and their log, to a
-    Slack channel with it, when the chart's ``databaseInit.notifySlackChannel`` or
-    ``databaseScheduledBackup.notifySlackChannel`` names one. The bot needs the scopes
-    ``chat:write`` and ``files:write``, and must be a member of the channel. The optional Slack
-    bot, the Helm chart's ``slack-bot`` subchart, reads the same token from a Secret of its own,
-    ``<appName>-env-slack-bot``, which holds only its two tokens.
+    It has three purposes, and the bot must be a member of each channel:
 
-    The worker posts the messages that an LLMClient's LLM writes to one of :attr:`subsystem_slack_action_channels`
-    with it, which needs only ``chat:write``.
+    - The init Job and the backup Job of the Helm chart post their result and log to the channel in
+      ``databaseInit.notifySlackChannel`` or ``databaseScheduledBackup.notifySlackChannel``. This requires the scopes
+      ``chat:write`` and ``files:write``.
+    - The worker posts the messages of LLMClients to the :attr:`subsystem_slack_action_channels`. This requires the
+      scope ``chat:write``.
+    - The worker reads the latest messages of the :attr:`subsystem_slack_activity_channel`, and caches them for the
+      dashboard. This requires the scopes ``channels:history`` and ``channels:read``.
 
-    The worker reads the newest messages of :attr:`subsystem_slack_activity_channel` with it too,
-    for the dashboard's Latest Runtime Activity widget, which needs the scopes ``channels:history`` and
-    ``channels:read`` as well. The app never holds it: it reads the messages that the worker cached.
-
-    The token is sent only to ``slack.com``. See
+    The ``slack-bot`` subchart reads the same token from its own Kubernetes Secret, ``<appName>-env-slack-bot``. See
     :py:class:`smarter.apps.core.infrastructure.services.slack.SlackWebApiService`.
 
+    Environment variable: ``SMARTER_SUBSYSTEM_SLACK_BOT_TOKEN``
+
     :type: Optional[SecretStr]
-    :default: None if it is not set.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_slack_bot_token")
     def validate_subsystem_slack_bot_token(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `slack_bot_token` field.
+        """
+        Convert an empty value or a placeholder of :attr:`subsystem_slack_bot_token` to None.
 
-        Args:
-            v (Optional[SecretStr]): The Slack bot token to validate.
-        Returns:
-            Optional[SecretStr]: The validated Slack bot token, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The token, or None.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "subsystem_slack_bot_token")
@@ -391,30 +422,30 @@ class IntegrationSettings(BaseModel):
         title="Slack Activity Channel",
     )
     """
-    The Slack channel whose newest messages the dashboard's Latest Runtime Activity widget shows: ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL``.
+    The Slack channel whose latest messages the dashboard's Latest Runtime Activity widget displays.
 
-    A name, e.g. ``smarter``, with or without its ``#``, or a channel id, e.g. ``C0123456789``. Every
-    few minutes, the worker reads the channel's newest messages with :attr:`subsystem_slack_bot_token`,
-    and caches them for the dashboard. See :mod:`smarter.apps.backoffice.console.dashboard.community.slack`. The bot must be
-    a member of the channel, with the scopes ``channels:history``, and ``channels:read`` to find a
-    channel by its name.
+    The value is the name of a channel, e.g. ``smarter``, or its id, e.g. ``C0123456789``. If it isn't set, the
+    dashboard doesn't display the widget. The worker reads the messages every few minutes with
+    :attr:`subsystem_slack_bot_token`. The deploy action sets this variable to its ``slack-notify-channel``. See
+    :mod:`smarter.apps.backoffice.console.dashboard.community.slack`.
 
-    The deploy action sets it to its ``slack-notify-channel``, the channel that the init Job and the
-    nightly backup post to.
+    Environment variable: ``SMARTER_SUBSYSTEM_SLACK_ACTIVITY_CHANNEL``
 
     :type: Optional[str]
-    :default: None if it is not set, and the widget is hidden.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("subsystem_slack_activity_channel")
     def validate_subsystem_slack_activity_channel(cls, v: Optional[str]) -> Optional[str]:
-        """Validates the `slack_activity_channel` field.
+        """
+        Remove a leading ``#`` from :attr:`subsystem_slack_activity_channel`.
 
-        Args:
-            v (Optional[str]): The channel's name or id.
-        Returns:
-            Optional[str]: The channel's name, without its ``#``, or its id, or None if it is missing or a placeholder.
+        Slack's api expects the name without it.
+
+        :param v: The value.
+        :returns: The name or id of the channel, or None if the value is empty or a placeholder.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "subsystem_slack_activity_channel")
@@ -437,27 +468,31 @@ class IntegrationSettings(BaseModel):
         title="Slack Action Channels",
     )
     """
-    The Slack channels that an LLMClient's ``spec.config.actions.slack.channel`` may name: ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``.
+    The Slack channels to which LLMClients can post, separated by commas, e.g. ``registrar, front-desk``.
 
-    A comma-separated list of channel names, with or without their ``#``, e.g. ``registrar, front-desk``. The bot
-    token is the platform's, so the operator decides here which channels the LLMs of every account may post to: a
-    manifest that names another channel is refused when it is applied, and a channel that is later removed from the
-    list stops receiving posts. The worker posts with :attr:`subsystem_slack_bot_token`, whose bot must be a member of
-    each channel. See :mod:`smarter.apps.backoffice.llmtool.actions`.
+    The channel in ``spec.config.actions.slack.channel`` of an LLMClient's manifest must be one of these, or the
+    manifest is rejected. An LLMClient can no longer post to a channel that is removed from the list. The bot of
+    :attr:`subsystem_slack_bot_token` belongs to the platform, so the operator determines the channels that are
+    available to the accounts. See :mod:`smarter.apps.backoffice.llmtool.actions`.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``
 
     :type: List[str]
-    :default: ``[]``, and no LLMClient posts to Slack.
-    :raises SmarterConfigurationError: If the value is not a list of strings.
+    :default: An empty list, which prevents all LLMClients from posting to Slack
+    :raises SmarterConfigurationError: If the value isn't a list of strings.
     """
 
     @before_field_validator("subsystem_slack_action_channels")
     def validate_subsystem_slack_action_channels(cls, v: Optional[List[str]]) -> List[str]:
-        """Validates the `slack_action_channels` field.
+        """
+        Split :attr:`subsystem_slack_action_channels` into a list, and normalize the names.
 
-        Args:
-            v (Optional[List[str]]): The channels' names, as a list or a comma-separated string.
-        Returns:
-            List[str]: The names, without their ``#``, in lower case, as Slack writes them.
+        A leading ``#`` is removed, and the names are converted to lower case, so that ``#Registrar`` in the
+        configuration permits ``registrar`` in a manifest.
+
+        :param v: A list, or a comma-separated string.
+        :returns: The names of the channels.
+        :raises SmarterConfigurationError: If the value isn't a list of strings.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "subsystem_slack_action_channels")
@@ -480,26 +515,27 @@ class IntegrationSettings(BaseModel):
         title="Slack App Token",
     )
     """
-    The Slack bot's app-level token, ``xapp-...``, with which it connects to Slack in Socket Mode.
+    The app-level token of the Slack bot, ``xapp-...``, for Slack's Socket Mode.
 
-    Set it with ``SMARTER_SUBSYSTEM_SLACK_APP_TOKEN``. Only the optional Slack bot, the Helm chart's
-    ``slack-bot`` subchart, uses it, from its own Secret, ``<appName>-env-slack-bot``. No kind of Smarter pod
-    holds it (``HeldBy()``): it is a setting so that the credentials map (:mod:`smarter.common.conf.credentials`)
-    keeps it out of every pod's environment.
+    Only the ``slack-bot`` subchart of the Helm chart uses it, from its own Kubernetes Secret,
+    ``<appName>-env-slack-bot``. The setting exists so that :mod:`smarter.common.conf.credentials` excludes the token
+    from the environment of every Smarter pod.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_SLACK_APP_TOKEN``
 
     :type: Optional[SecretStr]
-    :default: None if it is not set.
+    :default: None
     :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("subsystem_slack_app_token")
     def validate_subsystem_slack_app_token(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
-        """Validates the `slack_app_token` field.
+        """
+        Convert an empty value or a placeholder of :attr:`subsystem_slack_app_token` to None.
 
-        Args:
-            v (Optional[SecretStr]): The Slack app token to validate.
-        Returns:
-            Optional[SecretStr]: The validated Slack app token, or None if it is missing or a placeholder.
+        :param v: The value.
+        :returns: The token, or None.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v in THE_EMPTY_SET:
             v = field_default(cls, "subsystem_slack_app_token")
@@ -516,27 +552,26 @@ class IntegrationSettings(BaseModel):
         title="Stripe Live Secret Key",
     )
     """
-    .. deprecated:: 0.13.0.
+    The secret key of Stripe's live mode.
 
-        This setting is deprecated and will be removed in a future release. Please use the new payment processing configuration settings.
+    .. deprecated:: 0.13.0
+        The platform doesn't use this setting.
 
-    The secret key for Stripe live environment.
-    This setting provides the secret key used to authenticate with Stripe's live environment.
-    It is used for processing real transactions and payments.
+    Environment variable: ``SMARTER_STRIPE_LIVE_SECRET_KEY``
 
-    :type: Optional[str]
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a string.
+    :type: Optional[SecretStr]
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("stripe_live_secret_key")
     def validate_stripe_live_secret_key(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `stripe_live_secret_key` field.
+        """
+        Verify the type of :attr:`stripe_live_secret_key`.
 
-        Args:
-            v (Optional[SecretStr]): The Stripe live secret key to validate.
-        Returns:
-            SecretStr: The validated Stripe live secret key.
+        :param v: The value.
+        :returns: The value. If it is None, a deprecation warning is issued, and the placeholder is returned.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v is None:
             warnings.warn(
@@ -557,27 +592,26 @@ class IntegrationSettings(BaseModel):
         title="Stripe Test Secret Key",
     )
     """
-    .. deprecated:: 0.13.0.
+    The secret key of Stripe's test mode.
 
-        This setting is deprecated and will be removed in a future release. Please use the new payment processing configuration settings.
+    .. deprecated:: 0.13.0
+        The platform doesn't use this setting.
 
-    The secret key for Stripe test environment.
-    This setting provides the secret key used to authenticate with Stripe's test environment.
-    It is used for processing test transactions and payments.
+    Environment variable: ``SMARTER_STRIPE_TEST_SECRET_KEY``
 
-    :type: Optional[str]
-    :default: not set, the ``SET-ME-PLEASE`` placeholder
-    :raises SmarterConfigurationError: If the value is not a string.
+    :type: Optional[SecretStr]
+    :default: The placeholder ``SET-ME-PLEASE``
+    :raises SmarterConfigurationError: If the value is not a SecretStr.
     """
 
     @before_field_validator("stripe_test_secret_key")
     def validate_stripe_test_secret_key(cls, v: Optional[SecretStr]) -> SecretStr:
-        """Validates the `stripe_test_secret_key` field.
+        """
+        Verify the type of :attr:`stripe_test_secret_key`.
 
-        Args:
-            v (Optional[SecretStr]): The Stripe test secret key to validate.
-        Returns:
-            SecretStr: The validated Stripe test secret key.
+        :param v: The value.
+        :returns: The value. If it is None, a deprecation warning is issued, and the placeholder is returned.
+        :raises SmarterConfigurationError: If the value is not a SecretStr.
         """
         if v is None:
             warnings.warn(

@@ -1,25 +1,25 @@
 """
 Pydantic models of the Smarter cli api contract, and of the OpenAPI document that publishes it.
 
-The cli api (``/api/v1/cli/``) is the api of the ``smarter`` cli and of the SDKs: it applies, gets,
-describes and deletes the resources that SAM manifests declare. Its requests and responses are
-described by:
+The cli api (``/api/v1/cli/``) is the api of the ``smarter`` cli and of the SDKs: it applies, gets, describes and
+deletes the resources that SAM manifests declare. Its requests and responses are described by:
 
-- the SAM models, one per kind, e.g. :class:`smarter.apps.backoffice.guardrail.manifest.models.guardrail.model.SAMGuardrail`,
-  for the manifests that it accepts and returns,
-- the Smarter Journal api contract (:mod:`smarter.apps.core.journal.contract.models`), for the envelope
-  of every response, and for its errors,
-- the Smarter Chat api contract (:mod:`smarter.apps.backoffice.prompt.contract.models`), for the chat
-  configuration and the chat completion that the cli's prompt commands return,
-- the models in this module, for the ``data`` of the commands whose data is not a manifest. The
-  views build their responses from them.
+- the SAM models, one per kind, e.g.
+  :class:`smarter.apps.backoffice.guardrail.manifest.models.guardrail.model.SAMGuardrail`, for the manifests that it
+  accepts and returns,
+- the Smarter Journal api contract (:mod:`smarter.apps.core.journal.contract.models`), for the envelope of every
+  response, and for its errors,
+- the Smarter Chat api contract (:mod:`smarter.apps.backoffice.prompt.contract.models`), for the chat configuration and
+  the chat completion that the cli's prompt commands return,
+- the models in this module, for the ``data`` of the commands whose data is not a manifest. The views build their
+  responses from them.
 
-:mod:`smarter.apps.backoffice.api.v1.contract.openapi` assembles them into an OpenAPI document, which is
-modeled here too (``OpenApi...``), so that it is built from models rather than from nested dicts.
-A schema inside the document is JSON Schema, which is arbitrary JSON, so it is a ``JsonValue``.
+:mod:`smarter.apps.backoffice.api.v1.contract.openapi` assembles them into an OpenAPI document, which is modeled here
+too (``OpenApi...``), so that it is built from models rather than from nested dicts. A schema inside the document is
+JSON Schema, which is arbitrary JSON, so it is a ``JsonValue``.
 
-The response models allow extra fields: adding a field is backward compatible. Removing or renaming
-one that is declared here is not.
+The response models allow extra fields: adding a field is backward compatible. Removing or renaming one that is declared
+here is not.
 """
 
 from typing import Literal, Optional, Union
@@ -353,7 +353,14 @@ class OpenApiModel(BaseModel):
 
     @model_serializer(mode="wrap")
     def _drop_none(self, handler: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
-        """The model's fields, without those that are None."""
+        """
+        Return the model's fields, without those that are None.
+
+        Pydantic calls it whenever it dumps the model. A None inside a schema, e.g. ``"default": null``, is kept.
+
+        :param handler: Pydantic's own serializer of the model.
+        :returns: The fields that have a value, by their OpenAPI names.
+        """
         return {key: value for key, value in handler(self).items() if value is not None}
 
 

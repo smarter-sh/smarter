@@ -23,16 +23,13 @@ from .const import OPENAPI_PATH
 @functools.cache
 def committed_openapi_document(path: str) -> SmarterDictType:
     """
-    The committed OpenAPI document, parsed.
+    Return the committed OpenAPI document, parsed.
 
-    The file is about 1 MB, and it doesn't change while the process runs: it is part of the
-    image. So it is read and parsed once per process, not on each request. Callers must not
-    change the document that it returns.
+    The file is about 1 MB, and it doesn't change while the process runs: it is part of the image. So it is read and
+    parsed once per process, not on each request. Callers must not change the document that it returns.
 
     :param path: The document's file, :data:`~smarter.apps.backoffice.api.v1.contract.const.OPENAPI_PATH`.
-    :type path: str
     :returns: The document.
-    :rtype: SmarterDictType
     """
     with open(path, encoding="utf-8") as file:
         document = json.load(file)
@@ -41,16 +38,14 @@ def committed_openapi_document(path: str) -> SmarterDictType:
 
 def openapi_document(request: HttpRequest) -> SmarterDictType:
     """
-    The committed OpenAPI document, whose first server is the platform that serves it.
+    Return the committed OpenAPI document, whose first server is the platform that serves it.
 
-    The committed document's servers are the default platform's and a local one. This platform's
-    own ``/api/v1``, relative to the document's url, is added before them, so that a viewer's
-    requests, e.g. Scalar's "Test Request", go to the platform that the reader is on.
+    The committed document's servers are the default platform's and a local one. This platform's own ``/api/v1``,
+    relative to the document's url, is added before them, so that a viewer's requests, e.g. Scalar's "Test Request", go
+    to the platform that the reader is on.
 
     :param request: The request for the document.
-    :type request: HttpRequest
     :returns: The document.
-    :rtype: SmarterDictType
     """
     committed = committed_openapi_document(OPENAPI_PATH)
     # a shallow copy: only "servers" is replaced, so the cached document is never changed.

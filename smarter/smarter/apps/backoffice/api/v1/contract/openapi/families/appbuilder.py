@@ -3,8 +3,8 @@ The OpenAPI documentation of App Builder's routes.
 
 - ``/api/v1/app-builder/``: the user's projects (ADR-057). The models are those of
   :mod:`smarter.apps.frontoffice.appbuilder.api.v1.contract`.
-- ``/api/v1/cli/app/``: the routes that ``smarter app connect`` calls (ADR-052). The command connects a folder on the user's
-  computer to a project. The models are those of :mod:`smarter.apps.frontoffice.appbuilder.folder.contract`.
+- ``/api/v1/cli/app/``: the routes that ``smarter app connect`` calls (ADR-052). The command connects a folder on the
+  user's computer to a project. The models are those of :mod:`smarter.apps.frontoffice.appbuilder.folder.contract`.
 """
 
 from smarter.apps.backoffice.api.v1.contract.models import (

@@ -9,16 +9,29 @@ from typing import Optional, Protocol
 
 
 class PromptLLMClient(Protocol):
-    """The part of a prompt's :class:`~smarter.apps.frontoffice.llmclient.models.LLMClient` that the harness reads."""
+    """
+    The attributes and methods of a prompt's LLMClient that the harness's type checkers must know.
+
+    :class:`~smarter.apps.frontoffice.llmclient.models.LLMClient` satisfies it without inheriting from it, as any object
+    with the same attributes does.
+    """
 
     @property
     def default_system_role(self) -> Optional[str]:
-        """The instructions that the LLM follows."""
+        """
+        Return the instructions that the LLM follows.
+
+        :returns: The LLMClient's system role, or None if it sets none.
+        """
         ...
 
     @property
     def default_system_role_enhanced(self) -> str:
-        """The instructions that the LLM follows, after the date and time."""
+        """
+        Return the instructions that the LLM follows, after the date and time.
+
+        :returns: The system role that a new session's thread starts with.
+        """
         ...
 
     def tools_receive_end_user(self) -> bool:

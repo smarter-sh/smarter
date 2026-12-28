@@ -3,10 +3,10 @@ The fixed lists of labels that describe content: the boundary between what the a
 
 The analyst is an LLM, and it reads content that anybody could have written: a web page, a search result, text drawn in
 an image. A profile is read back into the LLMClient's prompts. If a label could be any word the analyst chose, an
-instruction planted in the content could travel through a profile into another person's prompt. So every label and
-every value comes from this module's lists, and :func:`labels_from` keeps exactly those from the analyst's reply and
-drops everything else: unknown labels, values outside a label's list, values that aren't strings, and replies that
-aren't JSON objects. A label that the analyst can't fill is simply missing.
+instruction planted in the content could travel through a profile into another person's prompt. So every label and every
+value that the analyst gives comes from this module's lists, and :func:`labels_from` keeps exactly those from the
+analyst's reply and drops everything else: unknown labels, values outside a label's list, values that aren't strings,
+and replies that aren't JSON objects. A label that the analyst can't fill is simply missing.
 
 - :data:`TEXT_LABELS`: tone, voice, length, format, topic and reading level of an answer's prose.
 - :data:`IMAGE_LABELS`: subject, style, mood and quality of an image.

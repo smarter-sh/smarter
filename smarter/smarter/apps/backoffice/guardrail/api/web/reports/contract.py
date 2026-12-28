@@ -12,7 +12,8 @@ The web console's Reports page reports on guardrails from these:
 
 They count findings, not prompts: a guardrail that finds two things in one prompt records two events. Nothing is
 recorded of a prompt that passes, so there is no rate of prompts that triggered. Its api,
-:mod:`smarter.apps.backoffice.guardrail.api.web.reports.views`, builds every response from these models. The JSON is camelCase.
+:mod:`smarter.apps.backoffice.guardrail.api.web.reports.views`, builds every response from these models. The JSON is
+camelCase.
 
 ``manage.py export_guardrail_reports_schema`` writes the models' JSON Schema to ``guardrail-reports.schema.json``,
 beside this module, from which the web console generates its TypeScript types (``make guardrail-reports-contract``). A
@@ -42,6 +43,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "guardrail-reports.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("guardrail-reports.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 DEFAULT_PAGE_SIZE = 50
 """How many events a page has, unless its query says otherwise."""
@@ -282,7 +284,11 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -297,7 +303,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``guardrail-reports.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``guardrail-reports.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

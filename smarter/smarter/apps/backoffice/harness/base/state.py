@@ -130,26 +130,21 @@ class ProviderState(PromptRunState):
         **kwargs,
     ):
         """
-        Initialize the SmarterHarnessBase with the given parameters.
+        Set the Provider's settings, and give every other attribute its initial value.
 
-        :param provider: The Provider row of the LLM provider.
-        :type provider: Provider
-        :param provider_name: The name of the LLM provider, e.g. "openai" or "google".
-        :type provider_name: str
-        :param base_url: The base URL for the LLM provider's API.
-        :type base_url: str
-        :param api_key: The API key for authenticating with the LLM provider.
-        :type api_key: str
-        :param default_model: The default model to use for prompt completions.
-        :type default_model: str
-        :param default_system_role: The default system role to use in the message thread.
-        :type default_system_role: str
-        :param default_temperature: The default temperature to use for prompt completions.
-        :type default_temperature: float
-        :param default_max_tokens: The default maximum number of tokens for prompt completions.
-        :type default_max_tokens: int
-        :param valid_chat_completion_models: A list of valid prompt completion models for the provider_name.
-        :type valid_chat_completion_models: list[str]
+        It sends the ``llm_provider_initialized`` signal. The prompt itself is usually given later, to
+        :meth:`~smarter.apps.backoffice.harness.harness.SmarterHarness.harness`.
+
+        :param provider: The Provider that answers the prompt.
+        :param provider_name: The Provider's name, e.g. ``openai``.
+        :param base_url: The root url of the provider's api.
+        :param api_key: The provider's API key.
+        :param default_model: The model of a prompt whose LLMClient sets none.
+        :param default_system_role: The system role of a prompt whose LLMClient sets none.
+        :param default_temperature: The temperature of a prompt whose LLMClient sets none.
+        :param default_max_tokens: The most completion tokens of a prompt whose LLMClient sets no limit.
+        :param valid_chat_completion_models: The models that the default model must be one of, or None to accept any.
+        :param kwargs: Passed on to :class:`~.prompt_run.PromptRunState`.
         """
         super().__init__(
             provider=provider,
@@ -222,39 +217,27 @@ class ProviderState(PromptRunState):
     @property
     def messages(self) -> Optional[list[SmarterThreadMessage]]:
         """
-        Get the list of messages in the prompt.
+        Return the session's message thread, including Smarter's own notes and errors.
 
-        This property
-        returns the internal _messages attribute.
-
-        :returns: The list of messages.
-        :rtype: Optional[list[SmarterThreadMessage]]
+        :returns: The messages, oldest first.
         """
         return self._messages
 
     @messages.setter
     def messages(self, value: list[SmarterThreadMessage]) -> None:
         """
-        Set the list of messages in the prompt.
+        Replace the session's message thread.
 
-        This property
-        sets the internal _messages attribute.
-
-        :param value: The list of messages to set.
-        :type value: list[SmarterThreadMessage]
-
-        :returns: None
-        :rtype: None
+        :param value: The messages, oldest first.
         """
         self._messages = value
 
     @cached_property
     def formatted_class_name(self) -> str:
         """
-        Returns the class name in a formatted string along with the name of this mixin.
+        Return the name that the harness's error messages start with.
 
-        :returns: The formatted class name.
-        :rtype: str
+        :returns: The package's dotted name, the class's, and the id of the instance.
         """
         # __package__ is the dotted name of the package that this module is in, i.e. harness.base.
         return f"{SmarterFormattedText.text(str(__package__))}.SmarterHarnessBase[{id(self)}]"

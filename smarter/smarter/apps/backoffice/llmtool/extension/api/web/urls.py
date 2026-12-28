@@ -44,8 +44,8 @@ class ExtensionApiWebReverseNames:
     """
     Reverse view names for the Extensions pages' endpoints in the web console's api.
 
-    Example
-    -------
+    For example:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

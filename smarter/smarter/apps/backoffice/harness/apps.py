@@ -15,9 +15,15 @@ from .const import namespace, presentation_app_name
 
 
 class HarnessConfig(SmarterAppConfig):
-    """Django app configuration of the Harness app.
+    """
+    Django's configuration of the Harness app.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    - ``name``: the app's module. Its last part, ``harness``, is also the app's label.
+    - ``verbose_name``: the app's title, the platform's brand and then "Harness", translated when it is shown.
+    - ``ready_modules``: the app's signal receivers, which write each step of a prompt to the log, and its signals.
+      Django imports them at startup, which connects the receivers.
+
+    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig` for the behavior that it inherits.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"

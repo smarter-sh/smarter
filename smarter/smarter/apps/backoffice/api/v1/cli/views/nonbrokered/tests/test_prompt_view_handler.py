@@ -24,6 +24,9 @@ from smarter.lib import json
 
 MODULE = "smarter.apps.backoffice.api.v1.cli.views.nonbrokered.prompt"
 SESSION_KEY = "9913baee675fb6618519c478bd4805c4ff9eeaab710e4f127ba67bb1eb442126"
+PROMPT = "My phone number is 555-0100."
+SYSTEM_ROLE = "You are a very private assistant."
+REPLY = "I will remember that phone number."
 
 
 class TestPromptViewHandler(TestAccountMixin):
@@ -105,6 +108,43 @@ class TestPromptViewHandler(TestAccountMixin):
         config = self.config(content=json.dumps({"data": {"session_key": SESSION_KEY}}))
         response = self.handle(config, chat_response=chat_response)
         self.assertEqual(response.status_code, HTTPStatus.OK)
+
+    def test_the_conversation_is_never_logged(self):
+        """Neither the user's prompt, the system role nor the LLM's reply is written to the log, at any level."""
+        config = self.config(
+            content=json.dumps({"data": {"session_key": SESSION_KEY, "default_system_role": SYSTEM_ROLE}})
+        )
+        reply = JsonResponse({"data": {"body": json.dumps({"answer": REPLY})}})
+        view = self.view(data={"prompt": PROMPT})
+        with (
+            patch(f"{MODULE}.logger") as logger,
+            patch(f"{MODULE}.PromptConfigView.as_view", return_value=MagicMock(return_value=config)),
+            patch(f"{MODULE}.DefaultLLMClientApiView.as_view", return_value=MagicMock(return_value=reply)) as chat_view,
+            patch(f"{MODULE}.waffle.switch_is_active", return_value=True),
+            patch.object(ApiV1CliPromptApiView, "chat_request_factory", return_value=self.request) as request_factory,
+        ):
+            response = view.handler(self.request, "test")
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        chat_view.assert_called_once()
+        # the prompt did reach the LLMClient, so its absence from the log means something.
+        self.assertIn(PROMPT, str(request_factory.call_args))
+        logged = str(logger.mock_calls)
+        self.assertIn("found a prompt of", logged)
+        for text in (PROMPT, SYSTEM_ROLE, REPLY, SESSION_KEY):
+            self.assertNotIn(text, logged)
+
+    def test_errors_do_not_quote_the_conversation(self):
+        """An error names the keys that it found, never their values: exceptions are logged."""
+        with self.assertRaises(APIV1CLIChatViewError) as missing_prompt:
+            _ = self.view(data={"messages": [PROMPT]}).prompt
+        self.assertIn("messages", str(missing_prompt.exception))
+        self.assertNotIn(PROMPT, str(missing_prompt.exception))
+        for chat_response, data in (({"reply": REPLY}, None), ({}, {"reply": REPLY})):
+            with self.subTest(chat_response=chat_response, data=data):
+                with self.assertRaises(APIV1CLIChatViewError) as missing_body:
+                    ApiV1CliPromptApiView._get_response_body(chat_response, data)
+                self.assertIn("reply", str(missing_body.exception))
+                self.assertNotIn(REPLY, str(missing_body.exception))
 
     def initial(self, **properties):
         view = self.view(**properties)

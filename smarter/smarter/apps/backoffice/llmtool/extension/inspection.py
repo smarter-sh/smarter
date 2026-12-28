@@ -3,9 +3,9 @@ What an Extension's tools are, found without importing its code into the app.
 
 An Extension is a third party's Python code, and importing it runs it. The app holds the platform's credentials, so it
 never imports an Extension that isn't Official. Instead, :func:`inspect_extension` sends an
-:class:`ExtensionInspectionCall` through the tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`) to the Extension worker,
-which has no database and none of the platform's credentials (ADR-038). The worker imports the code in a process that
-is discarded afterwards, and returns each tool's name, description, parameters and cache time.
+:class:`ExtensionInspectionCall` through the tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`) to the
+Extension worker, which has no database and none of the platform's credentials (ADR-038). The worker imports the code in
+a process that is discarded afterwards, and returns each tool's name, description, parameters and cache time.
 
 The answer comes from the Extension's own code, so :class:`ExtensionToolSpec` and :func:`parse_tool_specs` check it. It
 is saved with the installed version (:attr:`~smarter.apps.backoffice.llmtool.models.ExtensionVersion.tool_specs`), and
@@ -92,6 +92,7 @@ class ExtensionToolSpec(BaseModel):
 
 
 TOOL_SPECS: TypeAdapter[list[ExtensionToolSpec]] = TypeAdapter(list[ExtensionToolSpec])
+"""Validates, and serializes, the list of an extension's tools."""
 
 
 class ExtensionInspectionCall(ToolCall):

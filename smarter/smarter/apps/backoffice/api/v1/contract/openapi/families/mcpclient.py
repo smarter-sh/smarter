@@ -1,4 +1,14 @@
-"""The MCPClients' REST reads, their reconnection, the call of a tool, and their pinned tool definitions, under ``/api/v1/mcpclients/``."""
+"""
+Describes the operations under ``/api/v1/mcpclients/`` for the OpenAPI document.
+
+An MCPClient connects Smarter to a remote MCP server, whose tools it offers to the LLM. Its operations are:
+
+- the reads of the MCPClients that the user may read;
+- ``{id}/tools/`` and ``{id}/tools/{tool_name}/``: the server's tools, and the call of one;
+- ``{id}/refresh/``: a new connection to the server;
+- ``{id}/pins/`` and ``{id}/pins/{pin_id}/{decision}/``: the pinned definitions of its tools, and the owner's approval
+  or rejection of one.
+"""
 
 from smarter_types import SAMKinds
 
@@ -42,10 +52,9 @@ MCPCLIENTS = ApiFamily(
 
 def mcpclient_paths() -> dict[str, OpenApiPathItem]:
     """
-    The MCPClients' REST reads, their reconnection, and the call of a tool, relative to the server's ``/api/v1``.
+    Return the operations of the MCPClients, their servers' tools and their pinned definitions.
 
     :returns: The paths, e.g. ``{"/mcpclients/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = MCPCLIENTS
     resource = family.resource

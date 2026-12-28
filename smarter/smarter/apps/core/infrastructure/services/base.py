@@ -145,9 +145,19 @@ class InfrastructureService(ABC, SmarterHelperMixin):
         self._connected: Optional[bool] = None
 
     def __str__(self) -> str:
+        """
+        Return the names of the provider and the service.
+
+        :returns: The text, in the format ``<provider>.<service>``.
+        """
         return f"{self.provider_name}.{self.service_name}"
 
     def __repr__(self) -> str:
+        """
+        Return a representation for debugging, with the class, the provider and the service.
+
+        :returns: The representation.
+        """
         return f"<{self.__class__.__name__} provider={self.provider_name} service={self.service_name}>"
 
     @property

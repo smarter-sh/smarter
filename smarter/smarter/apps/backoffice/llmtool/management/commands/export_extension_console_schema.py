@@ -1,4 +1,9 @@
-"""Write the JSON Schema of the web console's Extensions api contract."""
+"""
+``manage.py export_extension_console_schema``: write the JSON Schema of the web console's Extensions api.
+
+Run it with ``make extension-contract`` after changing :mod:`smarter.apps.backoffice.llmtool.extension.contract`, and
+commit the file. The web console generates its TypeScript types from it, and a test fails while it is out of date.
+"""
 
 from smarter.apps.backoffice.llmtool.extension.contract import (
     SCHEMA_PATH,
@@ -8,7 +13,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_extension_console_schema command."""
+    """Write the JSON Schema, and print its path."""
 
     help = (
         "Write the JSON Schema of the web console's Extensions api, from which @smarter/extension-console "

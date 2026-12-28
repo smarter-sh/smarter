@@ -1,15 +1,15 @@
 """
 Pydantic models of the Guardrails' REST api requests and responses (``/api/v1/guardrails/``).
 
-The REST api's views build their responses from these models, and the Smarter api's OpenAPI
-document (:mod:`smarter.apps.backoffice.api.v1.contract.openapi`) publishes their JSON Schemas.
+The REST api's views build their responses from these models, and the Smarter api's OpenAPI document
+(:mod:`smarter.apps.backoffice.api.v1.contract.openapi`) publishes their JSON Schemas.
 
-:class:`GuardrailApiGuardrail` is a Guardrail, as :class:`smarter.apps.backoffice.guardrail.serializers.GuardrailSerializer`
-returned it before the api was modeled, and :class:`GuardrailApiEvent` an event, as
-:class:`~smarter.apps.backoffice.guardrail.serializers.GuardrailEventSerializer` returned it. Clients already
-read them, so their shapes are kept: a Guardrail's keys are camelCase, and an event's snake_case.
-One value changed: a Guardrail's ``canDelete`` is computed for the requesting user. The serializer
-was called without a request, so it was always false.
+:class:`GuardrailApiGuardrail` is a Guardrail, as
+:class:`smarter.apps.backoffice.guardrail.serializers.GuardrailSerializer` returned it before the api was modeled, and
+:class:`GuardrailApiEvent` an event, as :class:`~smarter.apps.backoffice.guardrail.serializers.GuardrailEventSerializer`
+returned it. Clients already read them, so their shapes are kept: a Guardrail's keys are camelCase, and an event's
+snake_case. One value changed: a Guardrail's ``canDelete`` is computed for the requesting user. The serializer was
+called without a request, so it was always false.
 
 The models forbid extra fields: the api returns exactly what they declare.
 """
@@ -132,14 +132,11 @@ class GuardrailApiGuardrail(AccountApiModel):
     @classmethod
     def from_model(cls, guardrail: "Guardrail", user: object = None) -> "GuardrailApiGuardrail":
         """
-        The contract's model of a Guardrail.
+        Return the contract's model of a Guardrail.
 
         :param guardrail: The row, whose ``user_profile`` should be fetched with it.
-        :type guardrail: smarter.apps.backoffice.guardrail.models.Guardrail
         :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: GuardrailApiGuardrail
         """
         # pylint: disable=import-outside-toplevel
         from django.urls import reverse
@@ -232,12 +229,10 @@ class GuardrailApiEvent(GuardrailApiSnakeModel):
     @classmethod
     def from_model(cls, event: "GuardrailEvent") -> "GuardrailApiEvent":
         """
-        The contract's model of a Guardrail's event.
+        Return the contract's model of a Guardrail's event.
 
         :param event: The row, whose ``llmclient`` and ``proxy`` should be fetched with it.
-        :type event: smarter.apps.backoffice.guardrail.models.GuardrailEvent
         :returns: The model.
-        :rtype: GuardrailApiEvent
         """
         return cls(
             id=event.pk,

@@ -33,7 +33,10 @@ DESCRIPTION = (
 """The description of the tool that is sent to the LLM."""
 
 OPENED = "opened"
+"""The status of an attachment that was opened."""
+
 INVALID = "invalid"
+"""The status of a call whose arguments are not valid."""
 
 SHOWN_TEXT = "The next message shows it."
 """The message that the tool returns when it opens images.

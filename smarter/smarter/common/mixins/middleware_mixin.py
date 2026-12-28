@@ -1,4 +1,21 @@
-"""SmarterMiddlewareMixin: A mixin for middleware classes with helper functions."""
+"""
+Provide the base class of Smarter's middleware, and determine the address of a client.
+
+**Middleware.** Django runs under a synchronous server in some environments and under an asynchronous one in others.
+:class:`SmarterMiddlewareMixin` handles the difference, so that a subclass supports both.
+
+**Client addresses.** Smarter runs behind proxies, so the address that Django reports for a request, ``REMOTE_ADDR``, is
+that of the nearest proxy. The address of the client is in the ``X-Forwarded-For`` header, but a client can also send
+this header itself, with a false address. The functions in this module evaluate it accordingly, and differ in their
+purpose:
+
+- :func:`client_ip` identifies a client for rate limits and for blocking abuse. It considers several headers, and
+  returns only a public address.
+- :func:`trusted_client_ip` is for access control, i.e. comparing the address with the networks that an API key permits.
+  It considers only what the platform's own proxies report.
+
+Never use :func:`client_ip` for access control, because a client can influence its result.
+"""
 
 import ipaddress
 import re
@@ -18,31 +35,57 @@ from .helper_mixin import SmarterHelperMixin
 from .logger import logger
 
 MOCK_REGEX = re.compile(r"<MagicMock|<Mock|mock\\.MagicMock|mock\\.Mock", re.IGNORECASE)
+"""
+Matches the string representation of a ``unittest.mock`` object.
+
+Some unit tests provide such an object as the address of a request.
+"""
 
 CLIENT_IP_META_KEYS = ("HTTP_X_FORWARDED_FOR", "HTTP_X_REAL_IP", "HTTP_CF_CONNECTING_IP", "REMOTE_ADDR")
-"""The ``request.META`` keys that :meth:`SmarterMiddlewareMixin.get_client_ip` reads, and logs when it finds no ip."""
+"""
+The entries of ``request.META`` that can contain the address of the client.
+
+If the address can't be determined, only these are logged, because ``request.META`` also contains credentials.
+"""
 
 
 class SmarterMiddlewareMixin(SmarterHelperMixin):
     """
-    A mixin for middleware classes with helper functions.
+    Base class for middleware that supports synchronous and asynchronous servers.
 
-    The initialization
-    is a blatant copy of Django 6x cors middleware. This this is our base
-    case for working with ASGI and sync middlewares.
+    A subclass overrides ``__call__()``, and calls the implementation of this class to pass the request on:
 
-    This mixin provides utilities for extracting client IP addresses,
-    checking authentication indicators, and other middleware-related helpers.
-    Inherits from :class:`SmarterHelperMixin`.
+    .. code-block:: python
 
-    Adds a `smarter_process_id` attribute to the request which is helpful for
-    caching and logging to correlate logs across the same request flow, especially
-    in async contexts where thread-local storage is not reliable.
+        class TeapotMiddleware(SmarterMiddlewareMixin):
+            def __call__(self, request):
+                if request.path == "/teapot/":
+                    return HttpResponse(status=418)
+                return super().__call__(request)
+
+    If the server is asynchronous, ``get_response`` is a coroutine function, and ``__call__()`` returns a coroutine, as
+    Django requires. A subclass that inspects the response must therefore await it if :attr:`async_mode` is True.
+
+    The class also provides methods that determine the client's address, :meth:`get_client_ip` and
+    :meth:`trusted_client_ip`, and the methods of :class:`~smarter.common.mixins.helper_mixin.SmarterHelperMixin`.
+
+    :param get_response: The next middleware, or the view. Django provides it.
     """
 
     smarter_process_id: int
+    """A number that identifies this middleware object.
+
+    See :meth:`set_smarter_process_id`.
+    """
 
     def __init__(self, get_response, *args, **kwargs):
+        """
+        Store the next middleware, and determine whether it is asynchronous.
+
+        :param get_response: The next middleware, or the view.
+        :param args: Positional arguments for the next base class.
+        :param kwargs: Keyword arguments for the next base class.
+        """
         super().__init__(*args, **kwargs)
         self.async_mode = iscoroutinefunction(get_response)
 
@@ -56,6 +99,12 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         self.smarter_process_id = id(self)
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
+        """
+        Pass a request on to the next middleware, and return the response.
+
+        :param request: The request.
+        :returns: The response, or a coroutine that returns it if the server is asynchronous.
+        """
         if self.async_mode:
             return self.__acall__(request)
 
@@ -66,7 +115,14 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         return response
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
+        """
+        Pass a request on to the next middleware on an asynchronous server.
 
+        :meth:`__call__` calls it.
+
+        :param request: The request.
+        :returns: The response.
+        """
         self.set_smarter_process_id(request)
         result = self.get_response(request)
         assert not isinstance(result, HttpResponseBase)
@@ -75,13 +131,12 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
     def set_smarter_process_id(self, request) -> None:
         """
-        Set smarter_process_id on request if not already set.
+        Set ``request.smarter_process_id`` to the id of the first middleware that handles the request.
 
-        This has to consider
-        the pipeline of middlewares. Each middleware class sets its own unique
-        smarter_process_id, but if a previous middleware has already set the request
-        object's smarter_process_id then we should not overwrite it. This allows all middlewares
-        in the pipeline to share the same process ID for logging and caching purposes.
+        The value is that of the middleware object, not of the request, so all requests that a process handles have the
+        same one. It can't be used to distinguish requests.
+
+        :param request: The request. An existing value is preserved.
         """
         smarter_process_id = getattr(request, "smarter_process_id", None)
         if not smarter_process_id:
@@ -89,25 +144,28 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
     def get_client_ip(self, request) -> Optional[str]:
         """
-        Get client IP address from request.
+        Return the public address of the client, for rate limits and for blocking abuse.
 
-        This method attempts to determine the original client IP address,
-        accounting for proxies, load balancers, and CDNs. It checks common
-        headers set by proxies and falls back to ``REMOTE_ADDR``.
+        The following sources are considered in this order, and the first public address is returned:
 
-        Notes
-        -----
-        - On Kubernetes the path is client → (a CDN) → AWS Network Load Balancer → Traefik →
-          Django. The load balancer passes the client's address to Traefik with proxy protocol,
-          and Traefik writes ``X-Forwarded-For``, which :meth:`forwarded_client_ip` reads.
-        - Django sees ``REMOTE_ADDR`` as Traefik's address, not the client's.
-        - If using Cloudflare, it adds the ``CF-Connecting-IP`` header.
-        - A public address is personal data: the log names the header it came from, never the address.
+        1. ``X-Forwarded-For``, which :meth:`forwarded_client_ip` evaluates
+        2. ``X-Real-IP``, which Traefik and Nginx set
+        3. ``CF-Connecting-IP``, which Cloudflare sets
+        4. ``REMOTE_ADDR``, the address of the direct peer
 
-        :param request: The Django request object.
-        :type request: HttpRequest
-        :return: The detected client IP address, or None if not found.
-        :rtype: Optional[str]
+        On Kubernetes, a request passes through an optional CDN, the AWS Network Load Balancer and Traefik. The load
+        balancer reports the client's address to Traefik with the proxy protocol, and Traefik adds it to
+        ``X-Forwarded-For``. ``REMOTE_ADDR`` is the address of Traefik.
+
+        .. warning::
+
+            A client can set ``X-Real-IP`` and ``CF-Connecting-IP`` itself. Use :meth:`trusted_client_ip` for access
+            control.
+
+        :param request: The request.
+        :returns: The address, or None if no source has a public one, as in local development. Outside of local
+            development, this is logged as a warning. The log doesn't contain public addresses otherwise, because they
+            are personal data.
         """
 
         forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
@@ -152,19 +210,24 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
     def forwarded_client_ip(self, forwarded_for: str) -> str:
         """
-        Return the client's address from an ``X-Forwarded-For`` header, as Traefik passes it on.
+        Extract the address of the client from an ``X-Forwarded-For`` header.
 
-        Traefik discards the header from senders it doesn't trust, and appends the address that
-        connected to it, so only the entries that a trusted proxy wrote can be believed, counted
-        from the right. The leftmost entry is whatever the client wrote, whenever a proxy is in
-        front. Private addresses at the right end are the platform's own hops, and are skipped.
-        :attr:`~smarter.common.conf.SmarterSettings.platform_trusted_proxy_depth` says how many
-        public proxies, e.g. CloudFront, come before them: the client's address is that many
-        entries further left.
+        Each proxy appends the address from which it received the request, so the header reads from the client on the
+        left to the nearest proxy on the right. A client that sends the header itself controls the entries on the left.
+        Only the entries that the platform's own proxies appended, on the right, are reliable. The method therefore
+        evaluates the header from the right:
 
-        :param forwarded_for: The header's value, e.g. ``"203.0.113.9, 198.51.100.7"``.
-        :returns: The client's address. When the header has no more entries than there are proxies,
-            the request didn't come through them, and its first entry is the client's.
+        1. Private addresses are skipped, because they belong to proxies within the platform's network.
+        2. As many further entries are skipped as there are public proxies in front of the platform, such as CloudFront.
+           The setting :attr:`~smarter.common.conf.Settings.platform_trusted_proxy_depth` contains their number.
+        3. The next entry is the address of the client.
+
+        For example, if the header is ``198.51.100.1, 203.0.113.9, 10.0.0.5`` and there are no public proxies, the
+        client's address is ``203.0.113.9``. The first entry could be false.
+
+        :param forwarded_for: The value of the header.
+        :returns: The address of the client. If the header has too few entries, the request didn't pass through all
+            proxies, and the first entry is returned.
         """
         entries = []
         for entry in forwarded_for.split(","):
@@ -180,15 +243,15 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
     def trusted_client_ip(self, request: HttpRequest) -> Optional[str]:
         """
-        Return the request's client address from what the platform's own proxies wrote, for an address allowlist.
+        Return the address of the client, for access control.
 
-        Unlike :meth:`get_client_ip`, which serves the rate limits, it reads no header that a client can set
-        itself (``X-Real-IP``, ``CF-Connecting-IP``), and it keeps private addresses, so that an allowlist may name
-        a VPN's or an office's private range: the ``X-Forwarded-For`` entry that :meth:`forwarded_client_ip`
-        chooses at the trusted proxies' depth, or else ``REMOTE_ADDR``, the address that connected.
+        In contrast to :meth:`get_client_ip`, the headers ``X-Real-IP`` and ``CF-Connecting-IP`` are ignored, because a
+        client can set them itself. Private addresses are returned, so that access can be restricted to the network of a
+        VPN or an office.
 
         :param request: The request.
-        :returns: The address, or None if the request has neither.
+        :returns: The address from ``X-Forwarded-For``, or ``REMOTE_ADDR`` if the request doesn't have this header. None
+            if it has neither, in which case access must be denied.
         """
         forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
         if forwarded_for:
@@ -200,7 +263,13 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
         return remote_addr
 
     def _is_private_ip(self, ip):
-        """Check if IP is in private/internal ranges."""
+        """
+        Return whether an address isn't that of a client on the internet.
+
+        :param ip: The address.
+        :returns: True if the address is private, loopback or link-local. Also True if it is malformed, which is logged
+            as a warning, so that it is never used as the address of a client.
+        """
         try:
             ip_obj = ipaddress.ip_address(ip)
             return ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local
@@ -220,16 +289,14 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
     def has_auth_indicators(self, request):
         """
-        Check if request has authentication indicators (cookies, headers, etc.).
+        Return whether a request appears to come from a user who is signed in, or from an api client.
 
-        This method inspects the request for common authentication signals,
-        such as session cookies, CSRF tokens, authorization headers, API keys,
-        or Django's built-in authentication.
+        It is a quick check for the presence of credentials. It doesn't verify them, so it must not be used to grant
+        access.
 
-        :param request: The Django request object.
-        :type request: HttpRequest
-        :return: True if authentication indicators are present, False otherwise.
-        :rtype: bool
+        :param request: The request.
+        :returns: True if the request has a session or CSRF cookie, an ``Authorization`` or ``X-API-Key`` header, or an
+            authenticated user.
         """
 
         # Check for Django session cookie
@@ -257,23 +324,29 @@ class SmarterMiddlewareMixin(SmarterHelperMixin):
 
 class ClientAddress(SmarterMiddlewareMixin):
     """
-    Finds a request's client address, as the platform's middleware does, outside of a middleware.
+    Provides the address methods of :class:`SmarterMiddlewareMixin` to code that isn't middleware.
 
-    :class:`SmarterMiddlewareMixin` knows which headers carry the client's address behind the platform's
-    proxies. It is a middleware, so its constructor needs a ``get_response`` callable, which is never called here.
+    Authentication classes and rate limits need the address of a client, but aren't part of the middleware chain. They
+    call :func:`client_ip` or :func:`trusted_client_ip`, which use a shared object of this class.
     """
 
     def __init__(self):
-        """Create the helper, with a ``get_response`` that is never called."""
+        """Initialize the base class with a ``get_response`` function that is never called."""
         super().__init__(get_response=lambda request: None)
 
 
 _client_address: Optional[ClientAddress] = None
-"""The one :class:`ClientAddress` of the process, created on first use."""
+"""The shared object that :func:`client_address` returns, or None before its first call."""
 
 
 def client_address() -> ClientAddress:
-    """Return the process's one :class:`ClientAddress`, creating it on the first call."""
+    """
+    Return the shared :class:`ClientAddress` object.
+
+    It is created on the first call, and not when this module is imported.
+
+    :returns: The object.
+    """
     global _client_address  # pylint: disable=global-statement
     if _client_address is None:
         _client_address = ClientAddress()
@@ -282,10 +355,13 @@ def client_address() -> ClientAddress:
 
 def client_ip(request: HttpRequest) -> Optional[str]:
     """
-    Return the public IP address of a request's client, for the rate limits: :meth:`SmarterMiddlewareMixin.get_client_ip`.
+    Return the public address of the client of a request, for rate limits.
+
+    A client can influence the result. Use :func:`trusted_client_ip` for access control.
 
     :param request: The request.
-    :returns: The address, or None if it cannot be determined.
+    :returns: The address, or None if the request has no public address. See
+        :meth:`SmarterMiddlewareMixin.get_client_ip`.
     """
     address = client_address().get_client_ip(request)
     return address
@@ -293,10 +369,18 @@ def client_ip(request: HttpRequest) -> Optional[str]:
 
 def trusted_client_ip(request: HttpRequest) -> Optional[str]:
     """
-    Return a request's client address for an address allowlist: :meth:`SmarterMiddlewareMixin.trusted_client_ip`.
+    Return the address of the client of a request, for access control.
+
+    The networks that an API key permits, and those of the MCPServer's operations endpoint, are compared with this
+    address:
+
+    .. code-block:: python
+
+        allowed = address_in_networks(trusted_client_ip(request), networks)
 
     :param request: The request.
-    :returns: The address, or None if the request has none.
+    :returns: The address, which can be a private one, or None if the request has none. See
+        :meth:`SmarterMiddlewareMixin.trusted_client_ip`.
     """
     address = client_address().trusted_client_ip(request)
     return address

@@ -1,13 +1,10 @@
 # pylint: disable=W0613
 """
-Smarter.apps.backoffice.console.dashboard.views.charges
-=======================================================
+The api of the dashboard's Token Usage chart: the tokens that the user's LLM requests used, over a recent period.
 
-API view for the dashboard's Token Usage chart: the tokens that a user's LLM requests used, over
-a recent window of time, one point per hour, day or month. The series is built by
-:mod:`smarter.apps.core.account.billing.token_usage`, which the REST api's ``GET /api/v1/accounts/usage/`` shares.
-
-- :class:`ChargesView`: the authenticated POST endpoint, ``{"periodicity": "24_hours"}``.
+:class:`ChargesView` answers a ``POST`` whose body names the period, e.g. ``{"periodicity": "24_hours"}``, with one
+point per hour, day or month. :mod:`smarter.apps.core.account.billing.token_usage` builds the points, which the REST
+api's ``GET /api/v1/accounts/usage/`` returns too.
 """
 
 from http import HTTPStatus
@@ -27,12 +24,10 @@ logger = logging.getSmarterLogger(__name__)
 
 def requested_periodicity(request: HttpRequest) -> str:
     """
-    The periodicity in the request's JSON body, ``{"periodicity": "24_hours"}``, or the default.
+    Return the periodicity in the request's JSON body, ``{"periodicity": "24_hours"}``, or the default.
 
     :param request: The incoming HTTP POST request.
-    :type request: django.http.HttpRequest
     :returns: The requested periodicity, or :attr:`TokenUsageWindow.DEFAULT` if the body has none.
-    :rtype: str
     """
     try:
         body = json.loads(request.body or b"{}")
@@ -52,7 +47,7 @@ class ChargesView(SmarterAuthenticatedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this view."""
+        """Return the view's class name, as log and error messages show it."""
         class_name = f"{__name__}.{ChargesView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -61,9 +56,7 @@ class ChargesView(SmarterAuthenticatedWebView):
         Handle POST requests to return the user's token usage over a window of time.
 
         :param request: The incoming HTTP POST request, whose JSON body may name a periodicity.
-        :type request: django.http.HttpRequest
         :returns: The window's points, or a 400 with the error if the periodicity is unknown.
-        :rtype: django.http.JsonResponse
         """
         user = get_resolved_user(request.user)
         user_profile = UserProfile.get_cached_object(user=user)  # type: ignore

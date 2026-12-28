@@ -50,23 +50,23 @@ class SAMBudgetStatusResource(SmarterBasePydanticModel):
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".resources"
 
-    recordLocator: str = Field(description=f"{class_identifier}.recordLocator: the resource's record locator.")
-    isActive: bool = Field(description=f"{class_identifier}.isActive: whether the budget is enforced on it.")
-    startDate: datetime.datetime = Field(description=f"{class_identifier}.startDate: when the budget was attached.")
+    recordLocator: str = Field(description="The record locator of the resource, e.g. llmclient-rc2x.")
+    isActive: bool = Field(description="Whether the budget is enforced on the resource.")
+    startDate: datetime.datetime = Field(description="When the budget was attached to the resource.")
     expiresAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.expiresAt: when the budget's duration ends."
+        default=None, description="When the budget stops applying to the resource."
     )
-    periodicActual: Decimal = Field(description=f"{class_identifier}.periodicActual: spending this billing period.")
+    periodicActual: Decimal = Field(description="What the resource has spent in the current billing period.")
     periodicPercent: Optional[float] = Field(
-        default=None, description=f"{class_identifier}.periodicPercent: periodicActual, as a percentage of the limit."
+        default=None, description="periodicActual as a percentage of periodicLimit."
     )
-    absoluteActual: Decimal = Field(description=f"{class_identifier}.absoluteActual: spending since startDate.")
+    absoluteActual: Decimal = Field(description="What the resource has spent since startDate.")
     absolutePercent: Optional[float] = Field(
-        default=None, description=f"{class_identifier}.absolutePercent: absoluteActual, as a percentage of the limit."
+        default=None, description="absoluteActual as a percentage of absoluteLimit."
     )
-    isLocked: bool = Field(description=f"{class_identifier}.isLocked: whether the budget refuses further charges.")
+    isLocked: bool = Field(description="Whether the budget blocks further charges by the resource.")
     lockReason: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.lockReason: which limit was reached."
+        default=None, description="The limit that was reached, if the resource is blocked."
     )
 
 
@@ -83,5 +83,5 @@ class SAMBudgetStatus(AbstractSAMStatusBase):
 
     resources: list[SAMBudgetStatusResource] = Field(
         default_factory=list,
-        description=f"{class_identifier}.resources: the budget versus the actual spending of each resource. Read only.",
+        description="The budget versus the actual spending of each resource. Read only.",
     )

@@ -1,16 +1,15 @@
 """
-An ASGI application that answers the liveness probe, ``/healthz/``, before Django does.
+ASGI middleware that responds to the liveness probe, ``/healthz/``, before the request reaches Django.
 
-Kubernetes restarts a pod whose liveness probe fails. When ``/healthz/`` was a Django view, its
-answer depended on the whole middleware stack, which reads the session from Redis and the user
-from the database. A pod under load, or one whose Redis or database stalled, then failed its
-liveness probe and was restarted, which moved its load onto the other pods. Liveness should only
-say whether the server process is alive and its event loop is running, which this application
-answers without a thread, a query or a cache lookup. Whether the pod can serve requests is the
-readiness probe's question, ``/readiness/``, which still goes through Django, so a pod that can't
-is taken out of the service rather than restarted.
+Kubernetes restarts a pod whose liveness probe fails. The probe should therefore verify only that the server process is
+running and its event loop is responsive. A Django view would also depend on the middleware stack, which reads the
+session from Redis and the user from the database. If either were slow, Kubernetes would restart healthy pods, and
+transfer their load to the others.
 
-See ``helm/charts/smarter/templates/deployment-api.yaml``.
+The readiness probe, ``/readiness/``, verifies that the pod can serve requests. It is a Django view. Kubernetes stops
+routing traffic to a pod whose readiness probe fails, but doesn't restart it.
+
+The probes are configured in ``helm/charts/smarter/templates/deployment-api.yaml``.
 """
 
 from asgiref.typing import (
@@ -23,14 +22,15 @@ from asgiref.typing import (
 )
 
 HEALTHZ_PATHS = frozenset({"/healthz", "/healthz/"})
-"""The liveness probe's paths."""
+"""The paths of the liveness probe."""
 
 
 class HealthzASGIMiddleware:
     """
-    Answer ``GET`` and ``HEAD`` requests for ``/healthz/`` with ``200 OK``, and pass every other request to the app.
+    Respond to health checks with ``200 OK``, without running Django.
 
-    Example:
+    ``GET`` and ``HEAD`` requests for ``/healthz/`` are answered here. All other requests are forwarded to the
+    application.
 
     .. code-block:: python
 
@@ -39,18 +39,18 @@ class HealthzASGIMiddleware:
 
     def __init__(self, app: ASGI3Application):
         """
-        Wrap an ASGI application.
+        Initialize the middleware.
 
-        :param app: The ASGI application to wrap, e.g. Django's.
+        :param app: The ASGI application to wrap.
         """
         self.app = app
 
     async def __call__(self, scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable) -> None:
         """
-        Handle one ASGI connection.
+        Handle an ASGI connection.
 
-        :param scope: The connection's scope.
-        :param receive: The callable that receives the connection's events.
+        :param scope: The connection scope.
+        :param receive: The callable that receives events from the client.
         :param send: The callable that sends events to the client.
         """
         if scope["type"] == "http" and scope["path"] in HEALTHZ_PATHS and scope["method"] in ("GET", "HEAD"):

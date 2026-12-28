@@ -1,25 +1,16 @@
 """
-=================================
-Prompt Provider Handler Protocols
-=================================
+The signature of a prompt's handler: the function that takes a person's message and returns the LLM's answer.
 
-This module defines protocols for prompt provider handler functions, ensuring a
-consistent interface across all implementations.
+The code that starts a prompt, e.g. the chat api's view, doesn't create a harness itself. It asks
+:data:`~smarter.apps.backoffice.harness.providers.smarter_compatible_client` for a handler of the LLMClient's Provider,
+and calls it. This module defines what the two sides agree on:
 
-Overview
---------
-These protocols use :class:`typing.Protocol` to specify the expected function
-signatures for prompt provider handlers. This approach enforces structural typing,
-allowing maximum flexibility in implementation while guaranteeing that all
-handlers conform to the required interface.
+- :class:`SmarterChatHarnessProtocol`: the handler's parameters.
+- :data:`SmarterChatCompletionResponseType`: what it returns.
 
-Key Points:
-
-- All handler functions must have the same signature as defined by the protocols
-   in this module.
-- :class:`typing.Protocol` is used to define these structural types, without
-   enforcing a specific class hierarchy.
-- This ensures interoperability and consistency across different prompt provider integrations.
+The protocol is a :class:`typing.Protocol`, so any function with the same signature satisfies it, without inheriting
+from anything. A type checker verifies the match, and nothing checks it at run time. A test can therefore replace the
+handler with a plain function.
 """
 
 from typing import (
@@ -53,42 +44,27 @@ SmarterChatCompletionResponseType = Union[
     SmarterJournaledJsonResponse,
 ]
 """
-SmarterChatCompletionResponseType is a type alias that defines the expected.
+What a prompt's handler may return: a dictionary, or one of Smarter's HTTP responses.
 
-return type for Smarter prompt provider handler functions. It can be either a
-dictionary (representing a successful response) or one of several specific
-error response types, including HTTP 403 Forbidden, HTTP 404 Not Found,
-HTTP 400 Bad Request, or journaled JSON error/response types. This allows
-for consistent handling of both successful and error responses across all
-prompt provider handlers that implement the SmarterChatHarnessProtocol.
+The harness always returns a dictionary, for a success and for a failure, with the HTTP status in its ``statusCode``.
+See :func:`~smarter.apps.backoffice.harness.utils.http_response_factory`. The type also allows an HTTP response, for a
+handler that builds one itself.
 """
 
 
 class SmarterChatHarnessProtocol(Protocol):
     """
-    A fixed Protocol for all Smarter prompt provider handler functions.
+    The signature of a prompt's handler, which runs one prompt of a chat session and returns the response.
 
-    Ensures that handler function call signature conforms to
-    this exact standard.
+    :meth:`~smarter.apps.backoffice.harness.providers.OpenAICompatibleClientFactory.get_smarter_harness` returns such a
+    function:
 
-    :param user_profile: The user profile making the request.
-    :type user_profile: UserProfile
-    :param prompt: The prompt object.
-    :type prompt: Prompt
-    :param data: The Smarter prompt API request data.
-    :type data: Union[SmarterDictType, list]
-    :param plugins: Optional list of plugins to use.
-    :type plugins: Optional[List[PluginBase]]
-    :param prompting_user_profile: The profile of the person who prompts from the web console's
-        workbench, who is charged for it. None for any other prompt, which is charged to the
-        LLMClient's owner.
-    :type prompting_user_profile: Optional[UserProfile]
-    :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged too,
-        and whose budgets it must respect. None for a prompt that no key authenticated.
-    :type smarter_api_key: Optional[SmarterAuthToken]
+    .. code-block:: python
 
-    :returns: The response data.
-    :rtype: Union[SmarterDictType, list]
+        handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name="openai")
+        response = handler(user_profile, prompt, data, plugins=plugins)
+
+    See :meth:`__call__` for the parameters.
     """
 
     def __call__(
@@ -99,7 +75,21 @@ class SmarterChatHarnessProtocol(Protocol):
         plugins: Optional[List[PluginBase]] = None,
         prompting_user_profile: Optional[UserProfile] = None,
         smarter_api_key: Optional[SmarterAuthToken] = None,
-    ) -> SmarterChatCompletionResponseType: ...
+    ) -> SmarterChatCompletionResponseType:
+        """
+        Run a prompt, and return its response.
+
+        :param user_profile: The LLMClient owner's profile, whose Provider and Secrets the prompt uses.
+        :param prompt: The chat session.
+        :param data: The body of the request, which holds the person's message.
+        :param plugins: The LLMClient's plugins, from which the harness selects those that suit the message, or None.
+        :param prompting_user_profile: The profile of the person who prompts from the web console's workbench, who is
+            charged for the prompt. None for any other prompt, which is charged to the LLMClient's owner.
+        :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged too, and whose
+            budgets it must respect. None for a prompt that no key authenticated.
+        :returns: The response: the LLM's answer, or the error, with its HTTP status.
+        """
+        ...
 
 
 __all__ = [

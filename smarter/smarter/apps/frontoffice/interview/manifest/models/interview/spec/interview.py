@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Interview.spec: the mode, its sections and the steps, and how the steps connect."""
+"""The ``spec`` section of an Interview manifest: the mode, its sections, and how the steps connect."""
 
 from typing import ClassVar, Literal, Optional
 
@@ -41,7 +41,7 @@ from .step import SAMInterviewSpecStep
 
 
 class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Interview Manifest Interview.spec."""
+    """The ``spec`` of an Interview manifest: the mode, the steps, and the rules of that mode."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -49,38 +49,35 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
 
     mode: Literal[tuple(SAMInterviewMode.all())] = Field(  # type: ignore[valid-type]
         ...,
-        description=f"{class_identifier}.mode[str]: what the {MANIFEST_KIND} is for. One of: {SAMInterviewMode.all()}.",
+        description=f"What the {MANIFEST_KIND} is for. One of: {SAMInterviewMode.all()}.",
     )
     start: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.start[str]: the name of the first step. Defaults to the first one of steps.",
+        description="The name of the first step. Defaults to the first one of steps.",
     )
     quiz: Optional[SAMInterviewSpecQuiz] = Field(
         default=None,
-        description=f"{class_identifier}.quiz[object]: the rules of a quiz. Only for mode: quiz.",
+        description="The passing score, attempts and time limit of a quiz. Only with mode: quiz.",
     )
     order: Optional[SAMInterviewSpecOrder] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.order[object]: the currency of an order, or the Catalog that its cart sells from. "
-            "Only for mode: order."
-        ),
+        description=("The currency of an order, or the Catalog that its cart sells from. " "Only for mode: order."),
     )
     poll: Optional[SAMInterviewSpecPoll] = Field(
         default=None,
-        description=f"{class_identifier}.poll[object]: when a poll shows its totals. Only for mode: poll.",
+        description="Who sees the totals of a poll, and whether votes are anonymous. Only with mode: poll.",
     )
     submit: Optional[SAMInterviewSpecSubmit] = Field(
         default=None,
         description=(
-            f"{class_identifier}.submit[object]: the tool that receives the record when the person finishes. "
+            "The tool that receives the record when the person finishes. "
             f"Only for modes {', '.join(SUBMITTING_MODES)}. Without it, the record is only saved."
         ),
     )
     quote: Optional[SAMInterviewSpecQuote] = Field(
         default=None,
         description=(
-            f"{class_identifier}.quote[object]: the tool that prices an order's fees and taxes before the person "
+            "The tool that prices an order's fees and taxes before the person "
             "confirms it. Only for mode: order. Without it, the person confirms the order's total."
         ),
     )
@@ -88,7 +85,7 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
         ...,
         min_length=1,
         max_length=MAX_STEPS,
-        description=f"{class_identifier}.steps[list]: what the {MANIFEST_KIND} shows and asks. At most {MAX_STEPS}.",
+        description=f"What the {MANIFEST_KIND} shows and asks. At most {MAX_STEPS}.",
     )
 
     @property

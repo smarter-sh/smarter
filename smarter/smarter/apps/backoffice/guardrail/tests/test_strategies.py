@@ -223,6 +223,21 @@ class TestGuardrailStrategies(SmarterTestBase):
             with self.subTest(reply=reply), self.assertRaises(GuardrailProviderError):
                 parse_verdict(reply)
 
+    def test_parse_verdict_error_does_not_quote_the_reply(self):
+        """Test that the error, which is logged, never repeats the judge's reply, which may quote the user."""
+        secret = "ada@example.com"
+        replies = (
+            f"I can't judge {secret}",
+            f'["{secret}"]',
+            f'{{"triggered": true, "confidence": "{secret}"}}',
+        )
+        for reply in replies:
+            with self.subTest(reply=reply):
+                with self.assertRaises(GuardrailProviderError) as raised:
+                    parse_verdict(reply)
+                self.assertNotIn(secret, str(raised.exception))
+                self.assertIn(f"{len(reply)} characters", str(raised.exception))
+
     # -------------------------------------------------------------------------
     # registry
     # -------------------------------------------------------------------------

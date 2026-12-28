@@ -1,5 +1,7 @@
 """
-The usage reports of this app's resources: :mod:`.usage` defines what they count, for.
+The usage reports of MCPClients.
 
-:mod:`smarter.apps.core.account.reports.engine.usage`.
+:mod:`~smarter.apps.backoffice.mcpclient.reports.usage` defines what the reports count. The report engine,
+:mod:`smarter.apps.core.account.reports.engine.usage`, builds them, and
+:mod:`smarter.apps.backoffice.mcpclient.api.web.reports` serves them to the web console.
 """

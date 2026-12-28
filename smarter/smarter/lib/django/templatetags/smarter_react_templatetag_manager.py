@@ -1,32 +1,11 @@
 """
-Vite-generated React manifest.json loader and asset collector base class for Django templatetags.
+Loads the Vite manifest of a React app, and determines the assets that a Django template must include.
 
-This module provides a reusable base class and supporting types for
-managing Vite-generated React manifest.json files and collecting
-frontend assets for React apps in Django projects. It is designed
-to be instantiated as a singleton representing a specific React app,
-enabling Django templates to include the correctly-sequenced JavaScript
-and CSS assets built by Vite for each app.
+Each React app that is rendered by a Django template has one instance of :class:`SmarterReactTemplateTagManager`, whose
+:attr:`~SmarterReactTemplateTagManager.reactapp_build_assets` attribute is returned by the app's template tag. The
+manifest is validated with :class:`~smarter.lib.django.templatetags.smarter_react_contract.ViteManifest`.
 
-**Key Features**
-
-- Loads and caches the manifest.json for each React app from the static files directory,
-  validated against the Pydantic model :class:`~smarter.lib.django.templatetags.smarter_react_contract.ViteManifest`.
-- Recursively collects CSS and JS dependencies for the entry point, including all imports.
-- Returns the JS and CSS assets for the entry point as a
-  :class:`~smarter.lib.django.templatetags.smarter_react_contract.ReactAppAssets`, for use in Django template tags.
-- Designed as a base class to be instantiated for each React app; singletons are used to register template tags per app.
-
-**Main Classes and Functions**
-
-- :class:`SmarterReactTemplateTagManager`: Base class for managing Vite-generated React manifest loading and asset
-  collection for a React app.
-- :attr:`SmarterReactTemplateTagManager.reactapp_build_assets`: The JS and CSS assets for the configured entry point.
-- :mod:`smarter.lib.django.templatetags.smarter_react_contract`: the Pydantic models of the manifest and of the assets.
-
-**Usage Example**
-
-In a Django template, use the registered template tag for your app to get asset paths::
+**Usage in a template**::
 
     {% load react_llmclient_deployment %}
     {% llmclient_deployment_react_assets as assets %}
@@ -34,9 +13,7 @@ In a Django template, use the registered template tag for your app to get asset 
         <link class="smarter" rel="stylesheet" href="{% static 'react/@smarter/llmclient-deployment/' %}{{ css_file }}">
     {% endfor %}
 
-**Example React manifest.json**
-
-A typical React manifest.json looks like this::
+**Example of a manifest.json file**::
 
     {
         "_rolldown-runtime.js": {
@@ -94,20 +71,13 @@ register = template.Library()
 
 class SmarterReactTemplateTagManager(SmarterHelperMixin):
     """
-    Base class of the per-React-app singletons that read a Vite manifest.json, and list the app's JS and CSS assets in order.
+    Loads the Vite manifest of a React app and provides its assets.
 
-    This class is intended to be instantiated once per React app, providing a
-    long-lived singleton that manages loading and caching the React manifest.json
-    and collecting all required JS and CSS assets for the app's entry point.
+    Create one instance per app, at module level. The manifest and the assets are cached for the lifetime of the
+    instance, so the server must be restarted after a new build is installed.
 
-    After instantiation, the only public attribute used is reactapp_build_assets,
-    which returns ordered lists of the JS and CSS assets for the configured
-    entry point. Its value is cached for the effective lifetime
-    of the object instance (until server reboot).
-
-    This design ensures that asset collection is efficient and consistent, and that
-    Django templates can reliably include the dependency-ordered asset files for each
-    React app.
+    :param app_name: The name of the React app.
+    :param templatetag_name: The name of the template tag that returns the assets.
     """
 
     app_name: str
@@ -116,11 +86,11 @@ class SmarterReactTemplateTagManager(SmarterHelperMixin):
 
     def __init__(self, app_name: str, templatetag_name: str):
         """
-        Initialize the SmarterReactTemplateTagManager.
+        Initialize the instance, and load the manifest.
 
-        :param app_name: The name of the app to manage template tags for.
-        :param templatetag_name: The name of the template tag to register.
-        :raises SmarterValueError: If the app's manifest.json has no entry point.
+        :param app_name: The name of the React app.
+        :param templatetag_name: The name of the template tag that returns the assets.
+        :raises SmarterValueError: If the manifest has no entry point.
         """
         super().__init__()
         self.app_name = app_name
@@ -136,20 +106,18 @@ class SmarterReactTemplateTagManager(SmarterHelperMixin):
     @property
     def manifest_path(self) -> str:
         """
-        The path of the app's Vite-generated manifest.json in the static files directory.
+        The path of the app's ``manifest.json`` file in the static files directory.
 
-        :returns: The manifest.json's path.
+        :returns: The path.
         """
         return os.path.join(settings.STATIC_ROOT, f"react/{self.app_name}/manifest.json")
 
     @cached_property
     def manifest(self) -> Optional[ViteManifest]:
         """
-        Load, validate and cache the app's manifest.json.
+        The validated manifest of the app.
 
-        A manifest.json that is missing, isn't JSON, or doesn't match
-        :class:`~smarter.lib.django.templatetags.smarter_react_contract.ViteManifest`
-        is logged, and is cached as None, until the server restarts.
+        If the file is missing or invalid, an error is logged and the value is None until the server restarts.
 
         :returns: The manifest, or None if it couldn't be loaded.
         """
@@ -181,27 +149,9 @@ class SmarterReactTemplateTagManager(SmarterHelperMixin):
 
     def find_entry_key(self) -> Optional[str]:
         """
-        Locate the key of the manifest's entry point, the chunk with ``"isEntry": true``.
+        Return the key of the manifest's entry point.
 
-        Example entry:
-
-        .. code-block:: json
-
-                "index.html": {
-                    "file": "assets/index.js",
-                    "name": "index",
-                    "src": "index.html",
-                    "isEntry": true,
-                    "imports": [
-                        "_rolldown-runtime.js",
-                        "_xterm.js"
-                    ],
-                    "css": [
-                        "assets/index-DvLY75bJ.css"
-                    ]
-                }
-
-        :returns: The entry point's key, or None if there is no manifest.
+        :returns: The key, or None if the manifest couldn't be loaded.
         :raises SmarterValueError: If the manifest has no entry point.
         """
         if not self.manifest:
@@ -214,27 +164,11 @@ class SmarterReactTemplateTagManager(SmarterHelperMixin):
     @cached_property
     def reactapp_build_assets(self) -> ReactAppAssets:
         """
-        The JS and CSS files of the app's entry point, including all of its imports, in load order.
+        The JavaScript and CSS files of the entry point and all of its imports, in the order in which they must be.
 
-        The entry point's own files come first, followed by those of its
-        imports, depth first. The result is cached for the lifetime of the
-        manager.
+        included.
 
-        Example output::
-
-            {
-                "js": [
-                    "assets/index-CZK_Bxxh.js",
-                    "assets/rolldown-runtime-B3igc2qu.js",
-                    "assets/xterm-D5XSfLrr.js"
-                ],
-                "css": [
-                    "assets/index-58MXwt-L.css",
-                    "assets/xterm-kHJ-D0s7.css"
-                ]
-            }
-
-        :returns: The entry point's JS and CSS files. Both lists are empty if there is no manifest.
+        :returns: The assets. Both lists are empty if the manifest couldn't be loaded.
         """
         if not self.manifest or not self.entry_key:
             logger.error(

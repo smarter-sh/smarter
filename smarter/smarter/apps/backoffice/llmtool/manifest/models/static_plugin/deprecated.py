@@ -1,10 +1,15 @@
-"""The manifest of the deprecated kind ``Plugin``, the former name of the kind ``StaticPlugin``."""
+"""
+Provides the Pydantic model of the deprecated kind ``Plugin``, the former name of the kind ``StaticPlugin``.
+
+The two kinds have the same manifest but for ``kind``, and create the same plugin. New manifests use ``StaticPlugin``.
+"""
 
 from smarter_types import SAMKinds
 
 from .model import SAMStaticPlugin
 
 DEPRECATED_MANIFEST_KIND = SAMKinds.STATIC_PLUGIN.value
+"""The deprecated manifest's ``kind``: ``Plugin``."""
 
 
 class SAMPlugin(SAMStaticPlugin):

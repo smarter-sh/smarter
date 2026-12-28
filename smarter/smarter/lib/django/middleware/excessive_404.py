@@ -1,154 +1,32 @@
 """
-Middleware that throttles unauthenticated clients that generate excessive HTTP 404 responses.
+Middleware that temporarily blocks anonymous clients that cause an excessive number of 404 responses.
 
-This middleware detects repeated invalid URL requests from unauthenticated
-clients and temporarily blocks abusive request patterns commonly associated
-with automated scanners, vulnerability probes, and broken crawlers.
+Vulnerability scanners and misconfigured crawlers typically request many URLs that don't exist.
+:class:`SmarterBlockExcessive404Middleware` counts the ``404`` responses for each client IP address. When the counter
+reaches :attr:`~SmarterBlockExcessive404Middleware.THROTTLE_LIMIT`, further ``404`` responses to that client are
+replaced with ``403 Forbidden``. Each counted request extends the expiration of the counter by
+:attr:`~SmarterBlockExcessive404Middleware.THROTTLE_TIMEOUT` seconds.
 
-Key Features
-============
+Authenticated requests, health checks and lookups of JSON Schemas aren't counted. Several users can share one public IP
+address, and are then counted together.
 
-- ASGI and WSGI compatible
-- Supports sync and async middleware execution
-- Per-IP throttling of repeated 404 responses
-- Temporary automatic client blocking
-- Low-noise sampled logging
-- Feature-flag enablement via Django Waffle
-- Exemption for authenticated users
+**Unknown hosts.** Requests for hosts that Smarter doesn't serve are rejected by
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` before they reach this
+middleware. That middleware calls :meth:`~SmarterBlockExcessive404Middleware.throttle_rejected_request`, which uses a
+separate counter, so that these requests don't affect other users with the same IP address.
 
-Threat Mitigation
-=================
-
-This middleware helps mitigate several classes of abusive traffic:
-
-- automated vulnerability scanners
-- brute-force endpoint discovery
-- malicious URL enumeration
-- broken or misconfigured crawlers
-- excessive invalid resource probing
-
-Behavior
-========
-
-For each response, the middleware:
-
-#. Detects HTTP 404 responses
-#. Exempts authenticated users
-#. Resolves the client IP address
-#. Tracks repeated 404 activity in cache storage
-#. Logs sampled probe activity
-#. Temporarily blocks abusive clients after threshold exhaustion
-
-When a client exceeds the configured threshold, the middleware returns
-``HTTP 403 Forbidden`` responses for the duration of the throttle window.
-
-Throttle Configuration
-======================
-
-The middleware uses the following default limits:
-
-- ``THROTTLE_LIMIT`` = 25 requests
-- ``THROTTLE_TIMEOUT`` = 600 seconds
-- ``LOG_SAMPLE_RATE`` = every 10th event
-
-These values may be overridden at the class level if needed.
-
-Caching
-========
-
-Throttle counters are stored using the application's configured cache
-backend.
-
-Each client is tracked independently using cache keys in the format:
+**Cache keys.** The counters are stored in the cache with the following keys:
 
 .. code-block:: text
 
    excessive_404_throttle:<client_ip>
    rejected_host_throttle:<client_ip>
 
-The second counts the requests for a host that Smarter doesn't serve, which
-:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`
-rejects before this middleware runs: see
-:meth:`SmarterBlockExcessive404Middleware.throttle_rejected_request`. The two
-are separate, so that a scanner of unknown hosts never blocks the ordinary
-requests of the users who share its address.
+**Logging.** Log messages contain the path of the request and the value of the counter, but not the IP address, which is
+personal data. Only every tenth counted request is logged (:attr:`~SmarterBlockExcessive404Middleware.LOG_SAMPLE_RATE`).
 
-Authenticated Requests
-======================
-
-Authenticated requests are intentionally excluded from throttling to
-avoid disrupting legitimate application usage or administrative activity.
-
-Async Compatibility
-===================
-
-The middleware supports both synchronous and asynchronous Django
-execution models.
-
-Async deployments use ``async_process_response()``, while synchronous
-deployments use ``process_response()``.
-
-The middleware automatically detects coroutine-based request handlers
-during initialization.
-
-Feature Flags
-=============
-
-Middleware activation is controlled using Django Waffle:
-
-- ``ENABLE_MIDDLEWARE_EXCESSIVE_404``
-
-When disabled, the middleware becomes a transparent pass-through.
-
-Logging
-========
-
-The middleware emits structured logs for:
-
-- middleware initialization
-- client throttling events
-- sampled 404 probe activity
-- client IP resolution failures
-
-To reduce log noise during large scanning events, 404 activity is logged
-using configurable sampling intervals.
-
-A client's IP address is personal data: the messages name the request's path
-and the client's count of 404s, never its address.
-
-Classes
-========
-
-.. autosummary::
-   :toctree: generated/
-
-   SmarterBlockExcessive404Middleware
-
-Dependencies
-============
-
-- Django
-- Django Waffle
-- asgiref
-- application cache backend
-
-Warnings
-========
-
-This middleware uses IP-based throttling and may affect multiple users
-sharing the same public IP address.
-
-Care should be taken when deploying behind proxies or load balancers to
-ensure accurate client IP extraction.
-
-Notes
-=====
-
-The middleware depends on helper functionality provided by
-:class:`smarter.common.mixins.SmarterMiddlewareMixin`.
-
-Blocking state is temporary and automatically expires after the throttle
-timeout period.
+The middleware is enabled by the ``ENABLE_MIDDLEWARE_EXCESSIVE_404`` waffle switch, and supports both sync and async
+mode.
 """
 
 from __future__ import annotations
@@ -183,20 +61,22 @@ else:
 
 class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
     """
-    Middleware that throttles unauthenticated clients producing excessive 404s.
+    Block anonymous clients for a limited time if they request many URLs that don't exist.
 
-    This mitigates:
-
-    - automated scanners
-    - brute-force URL probing
-    - broken crawlers
-    - vulnerability enumeration attempts
+    A client that reaches :attr:`THROTTLE_LIMIT` receives ``403 Forbidden`` instead of ``404 Not Found``, until it
+    hasn't caused another one for :attr:`THROTTLE_TIMEOUT` seconds. Valid requests of the client are still processed,
+    because several users can share one IP address. See :mod:`smarter.lib.django.middleware.excessive_404` for the
+    requests that aren't counted.
     """
 
     THROTTLE_LIMIT = 25
+    """The number of ``404`` responses after which a client is blocked."""
+
     THROTTLE_TIMEOUT = 600
+    """The time, in seconds, after the most recent counted request until the counter of a client expires."""
 
     LOG_SAMPLE_RATE = 10
+    """The number of counted requests per log message, which prevents a scanner from filling the log."""
 
     # JSON schema lookups, which editors (e.g. smarter-vscode-yaml) send in
     # bursts for every manifest kind they encounter, including obsolete ones.
@@ -204,14 +84,19 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         "/api/v1/cli/schema/",
         "/api/v1/cli/json-schema/",
     )
+    """
+    The beginnings of the paths whose ``404`` responses aren't counted, i.e. those of the JSON Schemas.
+
+    Editors such as VS Code request the schema of every kind of manifest that they encounter, including obsolete ones,
+    so an ordinary user can cause many ``404`` responses at once.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Count a sync response's 404, or hand the request to :meth:`__acall__` in async mode.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        :param request: The incoming request.
-        :returns: The response, or a ``403`` when the client has exceeded the throttle limit (a
-            coroutine in async mode).
+        :param request: The HTTP request.
+        :returns: The response, ``403`` if the client is blocked, or a coroutine in async mode.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -223,10 +108,10 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Count an async response's 404, unless ``ENABLE_MIDDLEWARE_EXCESSIVE_404`` is off.
+        Process a request in async mode.
 
-        :param request: The incoming request.
-        :returns: The response, or a ``403`` when the client has exceeded the throttle limit.
+        :param request: The HTTP request.
+        :returns: The response, or ``403`` if the client is blocked. Requests aren't counted if the switch is inactive.
         """
         if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return await super().__acall__(request)
@@ -236,35 +121,30 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
     @cached_property
     def formatted_class_name(self) -> str:
-        """Return the formatted class name for logging.
-
-        It names the instance, not a request.
-        """
+        """The formatted name of the class for log messages, including the id of the instance."""
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     async def async_process_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
         """
-        Async entry point for ASGI deployments: count anonymous 404s per client ip, and block excessive ones.
+        Count a 404 response in async mode.
 
-        Unlike :meth:`process_response`, it does not check the ``ENABLE_MIDDLEWARE_EXCESSIVE_404`` switch.
+        The caller must verify that the ``ENABLE_MIDDLEWARE_EXCESSIVE_404`` switch is active.
 
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, or a 403 response when the client has exceeded the throttle limit.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The response, or ``403`` if the client is blocked.
         """
 
         return self._process_response(request, response)
 
     def process_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
         """
-        Sync entry point: count anonymous 404s per client ip, and block excessive ones.
+        Count a 404 response in sync mode, if the ``ENABLE_MIDDLEWARE_EXCESSIVE_404`` switch is active.
 
-        It does nothing unless the ``ENABLE_MIDDLEWARE_EXCESSIVE_404`` waffle switch is active.
-
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, or a 403 response when the client has exceeded the throttle limit.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The response, or ``403`` if the client is blocked.
         """
 
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
@@ -274,15 +154,13 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
     def _process_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
         """
-        Count an anonymous client's 404, and block the client once it reaches ``THROTTLE_LIMIT``.
+        Count a 404 response, or replace it if the client has reached the limit.
 
-        This is the implementation that the sync and async entry points share. Responses other
-        than 404, ignored paths, authenticated requests and requests without a client ip are left
-        alone. Side effect: the client's counter in the cache is incremented.
+        Other responses, exempt paths, authenticated requests and requests without a client IP address are ignored.
 
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, or a ``403`` when the client has exceeded the throttle limit.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The response, or ``403`` if the client is blocked.
         """
 
         if response.status_code != HTTPStatus.NOT_FOUND:
@@ -307,15 +185,16 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
     def throttle_rejected_request(self, request: HttpRequest) -> HttpResponseForbidden | None:
         """
-        Count a request for a host that Smarter doesn't serve, and answer it with a ``403`` after ``THROTTLE_LIMIT``.
+        Count a request for a host that Smarter doesn't serve.
 
-        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` comes before this middleware,
-        and rejects such a request with a 400, whatever its path. A real user almost never sends one, so every one
-        counts (issue #1311), in a counter of its own: only the client's requests for hosts that Smarter doesn't
-        serve are blocked, never the ordinary requests of the users who share its address (issue #1280).
+        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`, which precedes this
+        middleware, rejects such requests with ``400``, and calls this method. All of them are counted, regardless of
+        the path, since they are rarely sent by legitimate clients. The counter is separate from that of the 404
+        responses. Reaching its limit blocks only requests for unknown hosts, and not those of other users with the same
+        IP address.
 
-        :param request: The request that the caller rejected.
-        :returns: The ``403`` if the client has exceeded the throttle limit, otherwise None.
+        :param request: The rejected request.
+        :returns: A ``403`` response if the client is blocked, otherwise None.
         """
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_EXCESSIVE_404):
             return None
@@ -332,11 +211,13 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
     def count_or_block(self, request: HttpRequest, throttle_key: str) -> HttpResponseForbidden | None:
         """
-        Add one to a client's counter, or block the request once the counter has reached ``THROTTLE_LIMIT``.
+        Increment a counter, or return an error response if it has reached ``THROTTLE_LIMIT``.
 
-        :param request: The request.
-        :param throttle_key: The cache key of the client's counter.
-        :returns: The ``403`` if the client has exceeded the throttle limit, otherwise None.
+        If the cache is unavailable, a warning is logged, and the request is neither counted nor blocked.
+
+        :param request: The HTTP request.
+        :param throttle_key: The cache key of the counter.
+        :returns: A ``403`` response if the limit has been reached, otherwise None.
         """
         try:
             blocked_count = cache.get(throttle_key, 0)
@@ -371,19 +252,19 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
 
     def is_ignored_path(self, path: str) -> bool:
         """
-        Determine whether 404s on this path should never count toward the throttle.
+        Return whether 404 responses for a path aren't counted.
 
-        :param path: The request path.
-        :returns: True for amnesty urls and JSON schema lookups.
+        :param path: The path of the request.
+        :returns: True for paths that are exempt from middleware, and for lookups of JSON Schemas.
         """
         return self.deserves_amnesty(path) or path.startswith(self.IGNORED_PATH_PREFIXES)
 
     @classmethod
     def get_throttle_key(cls, client_ip: str) -> str:
         """
-        Return the cache key of a client's 404 counter.
+        Return the cache key of the counter of 404 responses for a client.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         :returns: The cache key.
         """
         return f"excessive_404_throttle:{client_ip}"
@@ -391,20 +272,20 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
     @classmethod
     def get_rejected_host_key(cls, client_ip: str) -> str:
         """
-        Return the cache key of a client's counter of requests for hosts that Smarter doesn't serve.
+        Return the cache key of the counter of requests for unknown hosts from a client.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         :returns: The cache key.
         """
         return f"rejected_host_throttle:{client_ip}"
 
     def increment_throttle(self, throttle_key: str) -> None:
         """
-        Add one to a client's counter in the cache, and reset its ``THROTTLE_TIMEOUT``.
+        Increment a counter, and reset its expiration to ``THROTTLE_TIMEOUT``.
 
-        While the cache can't be written, e.g. during a Redis outage, the 404 isn't counted.
+        If the cache is unavailable, a warning is logged.
 
-        :param throttle_key: The cache key of the client's counter, from :meth:`get_throttle_key`.
+        :param throttle_key: The cache key of the counter.
         """
 
         try:
@@ -434,10 +315,10 @@ class SmarterBlockExcessive404Middleware(SmarterMiddlewareMixin):
         blocked_count: int,
     ) -> None:
         """
-        Log a 404 probe at DEBUG, sampled every ``LOG_SAMPLE_RATE`` counts to reduce spam during bot scans.
+        Log a counted request at DEBUG level, once per ``LOG_SAMPLE_RATE`` requests.
 
-        :param request: The request.
-        :param blocked_count: The client's 404 count before this one.
+        :param request: The HTTP request.
+        :param blocked_count: The value of the counter before this request.
         """
 
         if blocked_count % self.LOG_SAMPLE_RATE != 0:

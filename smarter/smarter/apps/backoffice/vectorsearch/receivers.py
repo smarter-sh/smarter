@@ -4,6 +4,7 @@
 
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.lib import logging
 from smarter.lib.django.listview_cache import connect_listview_cache
@@ -58,3 +59,5 @@ def vectorsearch_deleted(sender, instance: Vectorsearch, **kwargs):
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Vectorsearch", "vectorsearch.Vectorsearch", "llmclient.LLMClientVectorsearches")
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "vectorsearch.Vectorsearch")

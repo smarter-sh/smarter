@@ -542,7 +542,7 @@ Add ``initialize_anthropic()`` (or ``initialize_claude()``):
            defaults=dict(
                base_url="https://api.anthropic.com/v1/",
                api_key=secret,
-               connectivity_test_path="chat/completions",
+               connectivity_test_path="models",
                status=ProviderStatus.VERIFIED,
                is_active=True,
            ),

@@ -5,9 +5,9 @@ A tool call to a SqlPlugin, ApiPlugin, ImageSearchPlugin, FileLibraryPlugin or S
 :mod:`smarter.apps.backoffice.llmtool.signals`, in this order:
 
 1. ``<family>_request_started``, when the tool call begins.
-2. ``<family>_authenticated`` or ``<family>_authentication_failed``, when the plugin's remote
-   service accepts or rejects its credentials. Families without credentials have neither, and
-   a response served from the cache sends neither, since nothing was authenticated.
+2. ``<family>_authenticated`` or ``<family>_authentication_failed``, when the plugin's remote service accepts or rejects
+   its credentials. Families without credentials have neither, and a response served from the cache sends neither, since
+   nothing was authenticated.
 3. ``<family>_responded``, with the response, or ``<family>_failed``, with the error.
 4. ``<family>_request_completed``, always, with whether the request succeeded and how long it took.
 
@@ -76,7 +76,8 @@ class PluginRequestSignals:
     :ivar responded: Sent with the response.
     :ivar failed: Sent with the error, if the tool call fails.
     :ivar completed: Sent when the tool call ends, successfully or not.
-    :ivar authenticated: Sent when the remote service accepts the plugin's credentials. None if the family has no credentials.
+    :ivar authenticated: Sent when the remote service accepts the plugin's credentials. None if the family has no
+        credentials.
     :ivar authentication_failed: Sent when the remote service rejects them. None if the family has no credentials.
     """
 
@@ -171,6 +172,11 @@ class PluginRequest:
         self.start_time: Optional[float] = None
 
     def __enter__(self) -> "PluginRequest":
+        """
+        Start the request: send ``started``, and note the time.
+
+        :returns: The request.
+        """
         self.start_time = time.monotonic()
         self.signals.started.send(sender=self.sender, plugin=self.plugin, function_args=self.function_args)
         return self
@@ -181,6 +187,14 @@ class PluginRequest:
         exc_value: Optional[BaseException],
         traceback: Optional[TracebackType],
     ) -> Literal[False]:
+        """
+        End the request: send ``failed`` for an exception that escaped, and then ``completed``.
+
+        :param exc_type: The exception's class, or None.
+        :param exc_value: The exception, or None.
+        :param traceback: The exception's traceback, or None.
+        :returns: False, so that an exception is raised again.
+        """
         if exc_value is not None and not self.has_failed:
             self.failed(error=str(exc_value))
         self.signals.completed.send(
@@ -193,7 +207,7 @@ class PluginRequest:
 
     @property
     def duration(self) -> float:
-        """The seconds since the request started."""
+        """Return the seconds since the request started."""
         return time.monotonic() - self.start_time if self.start_time is not None else 0.0
 
     def authenticated(self, **kwargs) -> None:

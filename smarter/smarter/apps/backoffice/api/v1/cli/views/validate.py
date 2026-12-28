@@ -1,4 +1,8 @@
-"""Smarter API command-line interface 'validate' view."""
+"""
+The cli api's ``validate`` command, ``/api/v1/cli/validate/``: check a manifest without saving it.
+
+The web console's manifest editor calls it as the user edits a manifest, to show its errors.
+"""
 
 from http import HTTPStatus
 
@@ -12,23 +16,29 @@ from .base import CliBaseApiView
 
 class ApiV1CliValidateApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'validate' command in the Smarter command-line interface (CLI).
+    Validate the manifest in the request's body against the Pydantic model of its kind.
 
-    The 'validate' command validates a manifest in the smarter.sh/v1 format against the Pydantic
-    model of its kind, without saving it. It is the same validation that the 'apply' command does
-    first, so it reports the errors that 'apply' would refuse the manifest for.
+    It is the validation that ``apply`` does first, so it reports the errors for which ``apply`` would refuse the
+    manifest. The response's data says whether the manifest is ``valid``, and lists its ``errors``. An invalid manifest
+    is a successful validation, so the status is 200 either way:
 
-    The response is a JSON object whose data has ``valid``, and ``errors``: a list of errors,
-    each with a ``loc``, the path of the invalid value in the manifest, e.g.
-    ``["spec", "config", "stage"]``, a ``message`` and a ``type``. An invalid manifest is a
-    successful validation, so the response's status is 200 either way.
+    .. code-block:: json
 
-    The web console's manifest editor uses it to show a manifest's errors as the user edits it.
+        {
+          "valid": false,
+          "errors": [
+            {
+              "loc": ["spec", "config", "stage"],
+              "message": "Field required",
+              "type": "missing"
+            }
+          ]
+        }
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliValidateApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"

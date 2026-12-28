@@ -1,4 +1,8 @@
-"""Whether a plugin is complete, valid, and ready to use."""
+"""
+Whether a plugin is complete, valid, and ready to use.
+
+A plugin that isn't ready, e.g. one whose data is missing, is not offered to the LLM.
+"""
 
 from functools import cached_property
 
@@ -22,30 +26,28 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class PluginReadiness(PluginSelectorRecord, PluginPromptRecord):
     """
-    Validates a plugin's manifest and rows.
+    The part of a plugin that validates its manifest and its rows.
 
     A plugin's truth value is whether it is ready.
     """
 
     def __bool__(self) -> bool:
-        """
-        Returns True if the plugin instance is considered valid.
-
-        :return: True if the plugin instance is valid, False otherwise.
-        :rtype: bool
-        """
+        """Return whether the plugin is ready."""
         return self.ready
 
     @cached_property
     # pylint: disable=too-many-return-statements
     def ready(self) -> bool:
         """
-        Return whether the plugin is ready.
+        Return whether the plugin's manifest and rows are complete and valid.
 
-        :return: True if the plugin is ready, False otherwise.
-        :rtype: bool
+        A plugin that is in the database needs its PluginMeta, selector, prompt settings and data, and sends the signal
+        ``plugin_ready`` once they pass. One that isn't there yet needs only a valid manifest. They are checked once for
+        each plugin object, which keeps the result.
 
-        :raises SmarterPluginError: If the UserProfile is not set or if any of the plugin components are not of the expected type.
+        :returns: True if the plugin is ready.
+        :raises SmarterPluginError: If the plugin has no data.
+        :raises SmarterValueError: If a row is not valid.
         """
 
         if not self.user_profile:
@@ -110,10 +112,11 @@ class PluginReadiness(PluginSelectorRecord, PluginPromptRecord):
 
     def refresh(self):
         """
-        Refresh the plugin.
+        Drop the rows that the plugin holds, and read its PluginMeta from the database again.
 
-        :return: True if the plugin is ready after refresh, False otherwise.
-        :rtype: bool
+        The rows are not validated again: :attr:`ready` keeps its result.
+
+        :returns: True if the plugin is ready and in the database, or False, and nothing is read.
         """
         if self.ready and self.id is not None:
             self.id = self.id

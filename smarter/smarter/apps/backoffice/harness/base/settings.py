@@ -27,50 +27,42 @@ from .state import (
 
 
 class ProviderSettings(ProviderState):
-    """Reads the provider's url, API key, models, and default model, system role, temperature and maximum tokens."""
+    """
+    The settings that the harness reads from its Provider, as read-only properties.
+
+    They are where to send requests (:attr:`base_url`, :attr:`api_key` and :attr:`provider_api`), and the values that a
+    prompt uses when its LLMClient sets none, e.g. :attr:`default_model`.
+    """
 
     @property
     def base_url(self) -> Optional[str]:
         """
-        Get the base URL of the LLM provider.
+        Return the root url of the provider's api, e.g. ``https://api.openai.com/v1/``.
 
-        This property
-        returns the internal _base_url attribute.
-
-        :returns: The base URL of the LLM provider.
-        :rtype: Optional[str]
+        :returns: The url, or None if the harness was created without one.
         """
         return self._base_url
 
     @property
     def url(self) -> Optional[str]:
         """
-        Get the full URL for prompt completions.
+        Return the url that the prompt's requests are sent to, which the note about the prompt's settings shows.
 
-        This property
-        constructs the URL by appending the prompt completions
-        endpoint to the base URL.
+        It depends on the api that the Provider speaks, e.g. ``https://api.openai.com/v1/chat/completions``, or
+        ``https://api.anthropic.com/v1/messages``.
 
-        :examples:
-
-            If the base URL is "https://api.some-llm-company.com", the full URL will be
-            "https://api.some-llm-company.com/v1/prompt/completions".
-
-        :returns: The full URL for prompt completions.
-        :rtype: Optional[str]
+        :returns: The url, or None if the harness has no base url.
         """
-        return self._base_url + "prompt/completions" if self._base_url else None
+        return self.provider_api.request_url
 
     @property
     def api_key(self) -> Optional[str]:
         """
-        Get the API key of the LLM provider.
+        Return the API key of the provider, unmasked.
 
-        This property
-        returns the unmasked internal _api_key attribute.
+        Never log it.
 
-        :returns: The unmasked API key of the LLM provider.
-        :rtype: Optional[str]
+        :returns: The key, or None if the Provider's Secret has none.
         """
         return self._api_key
 
@@ -93,13 +85,9 @@ class ProviderSettings(ProviderState):
     @property
     def default_model(self) -> Optional[str]:
         """
-        Get the default model of the LLM provider.
+        Return the model of a prompt whose LLMClient sets none.
 
-        This property
-        returns the internal _default_model attribute.
-
-        :returns: The default model of the LLM provider.
-        :rtype: Optional[str]
+        :returns: The model that the harness was given, or else its Provider's default.
         """
         if self._default_model:
             return self._default_model
@@ -110,55 +98,36 @@ class ProviderSettings(ProviderState):
     @property
     def default_system_role(self) -> Optional[str]:
         """
-        Get the default system role of the LLM provider.
+        Return the system role of a prompt whose LLMClient sets none.
 
-        This property
-        returns the internal _default_system_role attribute.
-
-        :returns: The default system role of the LLM provider.
-        :rtype: Optional[str]
+        :returns: The system role. It is the platform's default unless the harness was given another.
         """
         return self._default_system_role
 
     @property
     def default_temperature(self) -> Optional[float]:
         """
-        Get the default temperature of the LLM provider.
+        Return the temperature of a prompt whose LLMClient sets none.
 
-        This property
-        returns the internal _default_temperature attribute.
-
-        :returns: The default temperature of the LLM provider.
-        :rtype: Optional[float]
+        :returns: The temperature. It is the platform's default unless the harness was given another.
         """
         return self._default_temperature
 
     @property
     def default_max_tokens(self) -> Optional[int]:
         """
-        Get the default max completion tokens of the LLM provider.
+        Return the most completion tokens of a prompt whose LLMClient sets no limit.
 
-        This property
-        returns the internal _default_max_completion_tokens attribute.
-
-        :returns: The default max completion tokens of the LLM provider.
-        :rtype: Optional[int]
+        :returns: The number of tokens. It is the platform's default unless the harness was given another.
         """
         return self._default_max_completion_tokens
 
     @property
     def valid_chat_completion_models(self) -> Optional[list[str]]:
         """
-        Get the list of valid prompt completion models for the LLM provider.
+        Return the models that the default model must be one of.
 
-        This property
-        returns the internal _valid_chat_completion_models attribute.
-
-        A valid prompt completion model is one that is supported by the LLM provider's
-        API for prompt completions.
-
-        :returns: The list of valid prompt completion models.
-        :rtype: Optional[list[str]]
+        :returns: The names of the models, or None to accept any.
         """
         return self._valid_chat_completion_models
 

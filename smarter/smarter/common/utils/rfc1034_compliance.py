@@ -1,26 +1,13 @@
 """
-Smarter.common.utils.rfc1034_compliance
-========================================
+Convert the names of resources to host names.
 
-Helpers for generating and converting RFC 1034-compliant strings.
+The name of a resource becomes part of a domain, e.g. an LLMClient that is named ``my_llmclient`` is served at
+``my-llmclient.<account number>.api.example.com``. Each part of a domain, a DNS label, can contain only letters, digits
+and hyphens, and at most 63 characters, as `RFC 1034 <https://datatracker.ietf.org/doc/html/rfc1034#section-3.5>`__
+specifies. The names of resources are in snake case, and underscores aren't valid in a label.
 
-This module provides utility functions for working with DNS-safe names and resource identifiers
-that comply with RFC 1034. It includes:
-
-- ``rfc1034_compliant_str``: Converts arbitrary strings to RFC 1034-compliant DNS labels.
-- ``rfc1034_compliant_to_snake``: Converts RFC 1034-compliant names to Pythonic ``snake_case``.
-
-**Example usage:**
-
-.. code-block:: python
-
-    from smarter.common.utils import rfc1034_compliant_str, rfc1034_compliant_to_snake
-
-    label = rfc1034_compliant_str("My_LLMClient_2025")
-    print(label)  # Output: my-llmclient-2025
-
-    snake = rfc1034_compliant_to_snake(label)
-    print(snake)  # Output: my_llmclient_2025
+:func:`rfc1034_compliant_str` creates the label from a name, and :func:`rfc1034_compliant_to_snake` restores the name
+from the label of an incoming request.
 """
 
 import re
@@ -32,49 +19,30 @@ from smarter.lib import logging
 logger = logging.getSmarterLogger(__name__)
 
 LRU_MAXSIZE = 128  # Default max size for LRU caches in this module
+"""The number of names for which each function caches the result."""
 
 
 @lru_cache(maxsize=LRU_MAXSIZE)
 def rfc1034_compliant_str(val) -> str:
     """
-    Generates a RFC 1034-compliant name string suitable for use as a DNS label or resource identifier.
+    Convert a name to a DNS label.
 
-    :param val: The input string to convert to RFC 1034-compliant format.
-    :type val: str
-
-    :return: A string that is:
-        - lower case
-        - contains only alphanumeric characters and hyphens
-        - starts and ends with an alphanumeric character
-        - has a maximum length of 63 characters
-    :rtype: str
-
-    :raises SmarterValueError: If the input is not a string or is empty after conversion.
-
-    .. note::
-        - Underscores in the input are replaced with hyphens.
-        - Invalid characters (anything other than a-z, 0-9, or '-') are removed.
-        - Leading and trailing hyphens are stripped.
-        - The result is truncated to 63 characters if necessary.
-
-    .. warning::
-        This function is intended for generating DNS-safe names. It does not guarantee uniqueness or suitability for all RFC 1034 use cases.
-
-    **Example usage:**
+    The name is converted to lower case, and underscores become hyphens. All other characters that aren't valid in a
+    label are removed, as are hyphens at the beginning and end. The result is truncated to 63 characters.
 
     .. code-block:: python
 
-        from smarter.common.utils import rfc1034_compliant_str
+        rfc1034_compliant_str("My_LLMClient_2025")  # "my-llmclient-2025"
+        rfc1034_compliant_str("My@Bot!_Name")       # "mybot-name"
 
-        # Basic usage
-        print(rfc1034_compliant_str("My_LLMClient_2025"))  # Output: my-llmclient-2025
+    .. caution::
 
-        # With special characters
-        print(rfc1034_compliant_str("My@Bot!_Name"))  # Output: my-bot-name
+        Different names can result in the same label, e.g. ``my_bot`` and ``My-Bot``. The caller must ensure that the
+        resulting host name is unique.
 
-        # With long input
-        long_name = "ThisIsAReallyLongLLMClientNameThatShouldBeTruncatedToSixtyThreeCharacters_Extra"
-        print(rfc1034_compliant_str(long_name))  # Output: thisisareallylongllmclientnamethatshouldbetruncatedtosixtythreecharacters
+    :param val: The name.
+    :returns: The label.
+    :raises SmarterValueError: If the value isn't a string, or has no characters that are valid in a label.
     """
     if not isinstance(val, str):
         raise SmarterValueError(f"Could not generate RFC 1034 compliant name from {type(val)}")
@@ -94,49 +62,18 @@ def rfc1034_compliant_str(val) -> str:
 @lru_cache(maxsize=LRU_MAXSIZE)
 def rfc1034_compliant_to_snake(val) -> str:
     """
-    Converts a RFC 1034-compliant name (typically used for DNS labels or resource identifiers) to a more human-readable ``snake_case`` name.
+    Convert a DNS label to a name in snake case.
 
-    This function is useful for translating machine-friendly names (which use hyphens as word separators) into Pythonic identifiers (which use underscores).
-
-    :param val: The RFC 1034-compliant name to convert. This should be a string containing only lowercase letters, numbers, and hyphens.
-    :type val: str
-
-    :return: The converted name in ``snake_case`` format, with hyphens replaced by underscores.
-    :rtype: str
-
-    :raises SmarterValueError: If the input is not a string.
-
-    .. note::
-        - Only hyphens are replaced; other characters are preserved.
-        - The function does not validate that the input is strictly RFC 1034-compliant. It assumes the input is already sanitized.
-
-    .. warning::
-        This function does not handle conversion of other non-alphanumeric characters. If the input contains characters other than hyphens, underscores, letters, or numbers, they will remain unchanged.
-
-    **Example usage:**
+    It is the inverse of :func:`rfc1034_compliant_str` for a name that consists of lower case letters, digits and
+    underscores, which is the format of resource names in a manifest.
 
     .. code-block:: python
 
-        from smarter.common.utils import rfc1034_compliant_to_snake
+        rfc1034_compliant_to_snake("my-llmclient-2025")  # "my_llmclient_2025"
 
-        # Basic conversion
-        print(rfc1034_compliant_to_snake("my-llmclient-2025"))
-        # Output: my_llmclient_2025
-
-        # Input with no hyphens
-        print(rfc1034_compliant_to_snake("simplelabel"))
-        # Output: simplelabel
-
-        # Input with multiple hyphens
-        print(rfc1034_compliant_to_snake("this-is-a-test-label"))
-        # Output: this_is_a_test_label
-
-        # Input with invalid type
-        try:
-            rfc1034_compliant_to_snake(12345)
-        except SmarterValueError as e:
-            print(e)
-        # Output: Could not convert RFC 1034 compliant name from <class 'int'>
+    :param val: The label.
+    :returns: The name, in which the hyphens are replaced by underscores.
+    :raises SmarterValueError: If the value isn't a string.
     """
     logger.debug("called")
     if not isinstance(val, str):

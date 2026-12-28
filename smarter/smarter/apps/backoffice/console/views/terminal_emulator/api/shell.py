@@ -48,10 +48,11 @@ ExitCallback = Callable[[Optional[int]], Awaitable[None]]
 
 def session_pids(sid: int) -> list[int]:
     """
-    The processes of a session: the shell, and everything it started that is still running.
+    Return the processes of a session: the shell, and everything it started that is still running.
 
-    A process that started a session of its own, e.g. with ``setsid`` or as a daemon, is not
-    included, nor is a zombie, which has exited, and only waits to be reaped. Reads ``/proc``, so returns an empty list where there is none, e.g. on macOS.
+    A process that started a session of its own, e.g. with ``setsid`` or as a daemon, is not included, nor is a zombie,
+    which has exited, and only waits to be reaped. Reads ``/proc``, so returns an empty list where there is none, e.g.
+    on macOS.
 
     :param sid: The session id, which is the shell's process id.
     :returns: The process ids.
@@ -106,18 +107,18 @@ class TerminalShell(SmarterHelperMixin):
 
     @property
     def pid(self) -> Optional[int]:
-        """The shell's process id, once it has started."""
+        """Return the shell's process id, once it has started."""
         return self.process.pid if self.process else None
 
     @property
     def running(self) -> bool:
-        """Whether the shell has started, and has not exited."""
+        """Return whether the shell has started, and has not exited."""
         return self.process is not None and self.process.poll() is None
 
     @staticmethod
     def environment() -> dict[str, str]:
         """
-        The shell's environment: the server's, for a color terminal.
+        Return the shell's environment: the server's, for a color terminal.
 
         :returns: The environment variables.
         """
@@ -130,7 +131,7 @@ class TerminalShell(SmarterHelperMixin):
 
     def argv(self) -> list[str]:
         """
-        The command line that starts the shell: under ``setsid --ctty`` where there is one.
+        Return the command line that starts the shell: under ``setsid --ctty`` where there is one.
 
         :returns: The command line.
         """
@@ -207,6 +208,11 @@ class TerminalShell(SmarterHelperMixin):
         self._flush()
 
     def _flush(self) -> None:
+        """
+        Write the pending input to the terminal, as much as it takes now.
+
+        If some is left, the event loop calls this again when the terminal can take more.
+        """
         if self.fd is None:
             return
         try:
@@ -226,18 +232,30 @@ class TerminalShell(SmarterHelperMixin):
             self._loop.remove_writer(self.fd)
 
     def _resume_reading(self) -> None:
+        """Let the event loop call :meth:`_read` whenever the shell writes output."""
         if self.fd is not None and not self._reading:
             assert self._loop is not None
             self._loop.add_reader(self.fd, self._read)
             self._reading = True
 
     def _pause_reading(self) -> None:
+        """
+        Stop reading the shell's output, until :meth:`_resume_reading`.
+
+        The terminal's buffer then fills, and the shell's programs wait to write.
+        """
         if self.fd is not None and self._reading:
             assert self._loop is not None
             self._loop.remove_reader(self.fd)
             self._reading = False
 
     def _read(self) -> None:
+        """
+        Read the output that the shell wrote, and queue it for :meth:`_send_output`.
+
+        It queues None when the output ends. It pauses reading once :data:`.const.TERMINAL_MAX_QUEUED_READS` reads wait
+        to be sent.
+        """
         assert self.fd is not None
         try:
             data = os.read(self.fd, TERMINAL_READ_SIZE)
@@ -271,6 +289,7 @@ class TerminalShell(SmarterHelperMixin):
         await self._finish()
 
     async def _finish(self) -> None:
+        """Wait for the shell's exit status, close its terminal, and call ``on_exit``."""
         assert self.process is not None and self._loop is not None
         code = await self._loop.run_in_executor(None, self.process.wait)
         if self.fd is not None:
@@ -281,7 +300,11 @@ class TerminalShell(SmarterHelperMixin):
         await self.on_exit(code)
 
     def _signal(self, sig: int) -> None:
-        """Send a signal to every process of the shell's session."""
+        """
+        Send a signal to every process of the shell's session.
+
+        :param sig: The signal, e.g. ``signal.SIGHUP``.
+        """
         if self.pid is None:
             return
         pids = set(session_pids(self.pid))
@@ -296,12 +319,11 @@ class TerminalShell(SmarterHelperMixin):
 
     async def terminate(self) -> None:
         """
-        End the shell: hang it up, as when a terminal is closed, then, after.
+        End the shell, and every process of its session.
 
-        :data:`.const.TERMINAL_TERMINATE_GRACE` seconds, kill what is left of its session.
-
-        The shell's exit then ends its output, and ``on_exit`` is called. Does nothing if the shell
-        is not running.
+        It hangs the shell up, as when a terminal window is closed, waits at most
+        :data:`.const.TERMINAL_TERMINATE_GRACE` seconds for it to exit, then kills what is left of its session. The
+        shell's exit ends its output, and ``on_exit`` is called. It does nothing if the shell is not running.
         """
         if not self.running:
             return

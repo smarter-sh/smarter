@@ -1,4 +1,25 @@
-"""Check whether a Waffle switch is active, with caching and database readiness checks."""
+"""
+Read the state of waffle switches, quickly and without ever raising an exception.
+
+A waffle switch enables or disables a feature of the running platform without a deployment. :func:`switch_is_active` is
+called many times in each request, by loggers and middleware, so an error or a delay in it would affect the entire
+platform. It therefore differs from the function of the same name in django-waffle:
+
+- The state is cached in the process for :data:`SWITCH_CACHE_SECONDS`, in addition to waffle's cache in Redis.
+- If Redis is unavailable, the switch is read from the database.
+- If the database is unavailable as well, or isn't initialized yet, the switch is considered inactive.
+- A switch that doesn't exist in the database is created with its default state from
+  :mod:`smarter.lib.django.waffle.switches`.
+
+.. code-block:: python
+
+    from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
+
+    if switch_is_active(SmarterWaffleSwitches.API_LOGGING):
+        ...
+
+In async code, use ``async_switch_is_active()``, because Django doesn't permit database queries there.
+"""
 
 # The standard library's logging, not smarter.lib.logging: smarter.lib.logging imports this module
 # while it is still initializing, so it can't give this module a logger.
@@ -43,51 +64,51 @@ except ImportError:
 
 SWITCH_CACHE_SECONDS = 5
 """
-How long a process remembers a switch's state.
+The period for which a process caches the state of a switch, in seconds.
 
-Every log call of a switched logger checks a switch, often dozens of times per request, and
-waffle's own cache is Redis, so each check was a network round trip. A process now remembers
-each switch for this many seconds. Saving or deleting a switch clears what this process
-remembers at once; other processes see the change within this many seconds.
+A switched logger checks its switch in every log call, often dozens of times per request. Waffle's own cache is in
+Redis, so that each check would require a network request. Saving or deleting a switch clears the in-process cache of
+the current process immediately. Other processes detect the change when their entries expire.
 """
 
 _switch_cache: dict[str, tuple[bool, float]] = {}
-"""Each switch's state, and the :func:`time.monotonic` time until which it is current."""
+"""The cached state of each switch, and the :func:`time.monotonic` time at which it expires."""
 
 
 DB_EXCEPTIONS: tuple[type[BaseException], ...] = (OperationalError, ProgrammingError)
-"""The database errors that mean a switch can't be read yet, including the drivers' own, when installed."""
+"""The database errors that prevent a switch from being read, including those of the installed database drivers."""
 for _driver_error in (MySQLdbOperationalError, MariaDBOperationalError, MariaDBProgrammingError):
     if _driver_error is not None:
         DB_EXCEPTIONS += (_driver_error,)
 
 DB_CONNECTION_EXCEPTIONS: tuple[type[BaseException], ...] = (OperationalError,)
 """
-The database errors that mean the database can't be reached, e.g. while its pod restarts.
+The database errors that indicate that the server is unavailable, e.g. while its pod restarts.
 
-They are an outage to report, not a bug to debug, so :func:`switch_is_active` logs them as one
-warning line, without a traceback (issue #951). The other :data:`DB_EXCEPTIONS`, e.g. a missing
-``waffle_switch`` table, are logged as errors.
+:func:`switch_is_active` logs them as a warning without a stack trace. The other :data:`DB_EXCEPTIONS`, e.g. for a
+missing ``waffle_switch`` table, are logged as errors.
 """
 for _driver_error in (MySQLdbOperationalError, MariaDBOperationalError):
     if _driver_error is not None:
         DB_CONNECTION_EXCEPTIONS += (_driver_error,)
 
 SWITCH_NOT_READY_EXCEPTIONS: tuple[type[BaseException], ...] = (*DB_EXCEPTIONS, AppRegistryNotReady)
-"""The :data:`DB_EXCEPTIONS`, and Django's app registry not being ready yet: a switch can't be read, so it is off."""
+"""
+The exceptions for which a switch is considered inactive.
+
+They consist of :data:`DB_EXCEPTIONS` and the exception that Django raises if the app registry isn't ready.
+"""
 
 
 def switch_from_database(switch_name: str) -> bool:
     """
-    Read a switch's state from the database, without waffle's cache.
+    Return the state of a switch from the database, without using waffle's cache.
 
-    :func:`switch_is_active` calls it when the cache, Redis, can't be read, e.g. while its pod
-    restarts on another node. Every request checks switches, in middleware and in switched loggers,
-    so without it each request, the readiness probe's included, would fail with a 500 until Redis
-    is back (issue #941).
+    :func:`switch_is_active` uses it while Redis is unavailable. Middleware and loggers check switches in every request,
+    so all requests, including the readiness probe, would otherwise fail during a Redis outage.
 
     :param switch_name: The name of the switch.
-    :returns: Whether the switch is active, or its Smarter default if it isn't in the database.
+    :returns: True if the switch is active. If it isn't in the database, its default state is returned.
     """
     switch = get_waffle_switch_model().objects.filter(name=switch_name).first()
     if switch is None:
@@ -98,12 +119,12 @@ def switch_from_database(switch_name: str) -> bool:
 
 def cached_switch_state(switch_name: str) -> Optional[bool]:
     """
-    Return the state that this process remembers for a switch, if it is still current.
+    Return the state of a switch from the in-process cache.
 
-    It never touches the database or Redis, so it is safe to call from async code.
+    This function doesn't access Redis or the database, and can therefore be called from async code.
 
     :param switch_name: The name of the switch.
-    :returns: The switch's state, or None if it isn't remembered or has expired.
+    :returns: The state, or None if it isn't cached or has expired.
     """
     if not isinstance(switch_name, str):
         return None
@@ -118,10 +139,13 @@ def cached_switch_state(switch_name: str) -> Optional[bool]:
 
 def clear_switch_cache(*args, **kwargs) -> None:
     """
-    Forget every switch's remembered state, so that the next check reads it again.
+    Clear the in-process cache.
 
-    It receives the ``post_save`` and ``post_delete`` signals of waffle's Switch model, e.g. from
-    the Django admin or ``waffle.testutils.override_switch``, and takes their arguments.
+    This function is a receiver of the ``post_save`` and ``post_delete`` signals of waffle's ``Switch`` model, which are
+    sent when a switch is changed in the admin or with ``waffle.testutils.override_switch``.
+
+    :param args: Ignored.
+    :param kwargs: The arguments of the signal, which are ignored.
     """
     _switch_cache.clear()
 
@@ -132,15 +156,16 @@ post_delete.connect(clear_switch_cache, sender="waffle.Switch", dispatch_uid="sm
 
 def create_missing_switch(switch_name: str) -> "AbstractBaseSwitch":
     """
-    Create a switch that is missing from the database, with its Smarter default and comment.
+    Create a switch that isn't in the database, with its default state and comment.
 
-    django-waffle creates missing switches with its global ``WAFFLE_SWITCH_DEFAULT``, which is
-    inactive. A switch that is checked before ``manage.py initialize_waffle`` runs, e.g. by
-    middleware while ``make init`` migrates the database, would then stay inactive even when its
-    default is active, because ``initialize_waffle`` only creates switches that do not exist.
+    django-waffle itself creates missing switches with the global ``WAFFLE_SWITCH_DEFAULT`` setting, i.e. as inactive.
+    If a switch were checked before ``manage.py initialize_waffle`` runs, e.g. by middleware during the initial
+    migration, it would remain inactive regardless of its default, since ``initialize_waffle`` creates only switches
+    that don't exist.
 
     :param switch_name: The name of a switch in :class:`SmarterWaffleSwitches`.
-    :returns: The switch, a :class:`waffle.models.Switch` unless ``WAFFLE_SWITCH_MODEL`` names another model.
+    :returns: The switch, which is an instance of the model in the ``WAFFLE_SWITCH_MODEL`` setting, by default
+        :class:`waffle.models.Switch`.
     """
     defaults = smarter_waffle_switches.switches[switch_name]  # type: ignore[index]
     switch, created = get_waffle_switch_model().objects.get_or_create(
@@ -158,15 +183,14 @@ def create_missing_switch(switch_name: str) -> "AbstractBaseSwitch":
 
 def switches_can_be_read(switch_name: str) -> bool:
     """
-    Return whether this process can read a switch from the database now.
+    Return whether the current process can read switches from the database.
 
-    It can't in a pod that doesn't connect to the platform's database
-    (``smarter_settings.connects_to_platform_database``): the tool worker, which has no database, where a
-    query would only wait for the connection to time out, and the backup Job and the bastion, which have no
-    credentials for it, where each query would be one more login that the database server refuses (issue
-    #1169). Nor before the app registry is ready, or while the database isn't.
+    This isn't possible before the app registry and the database are ready, or in a pod that doesn't connect to the
+    platform's database (``smarter_settings.connects_to_platform_database``). The tool workers have no access to a
+    database, and a query would block until the connection times out. The backup Job and the bastion have no credentials
+    for the platform's database, and each query would cause a failed login.
 
-    :param switch_name: The switch, for the log.
+    :param switch_name: The name of the switch, for log messages.
     :returns: True if the switch can be read.
     """
     # imported here: smarter.common.conf imports the logger, which imports this module.
@@ -195,13 +219,12 @@ def switches_can_be_read(switch_name: str) -> bool:
 
 def _read_switch_state(switch_name: str) -> bool:
     """
-    Read a switch's state through waffle, for :func:`switch_is_active`.
+    Return the state of a switch from waffle, or from the database if the cache is unavailable.
 
-    Creates the switch with its Smarter default when it is missing (see :func:`create_missing_switch`).
-    When the cache can't be read, reads the switch from the database instead (see :func:`switch_from_database`).
+    A missing switch is created (:func:`create_missing_switch`).
 
     :param switch_name: The name of a switch in :class:`SmarterWaffleSwitches`.
-    :returns: Whether the switch is active.
+    :returns: True if the switch is active.
     """
     try:
         switch = get_waffle_switch_model().get(switch_name)
@@ -217,13 +240,10 @@ def _read_switch_state(switch_name: str) -> bool:
 
 def switch_is_active(switch_name: str) -> bool:
     """
-    Check if a Waffle switch is active, with caching and database readiness checks.
+    Return whether a waffle switch is active.
 
-    .. important::
-
-        This is the preferred method for checking Waffle switches in the Smarter codebase.
-        It includes caching to optimize performance and handles database readiness to prevent errors.
-        Each process remembers a switch's state for :data:`SWITCH_CACHE_SECONDS`.
+    Use this function, rather than waffle's own, throughout the codebase. It caches the state for
+    :data:`SWITCH_CACHE_SECONDS`, and handles an unavailable cache or database.
 
     **Example**
 
@@ -234,10 +254,9 @@ def switch_is_active(switch_name: str) -> bool:
         if switch_is_active(SmarterWaffleSwitches.API_LOGGING):
             print("API logging is enabled.")
 
-    :param switch_name: The name of the Waffle switch to check.
-    :returns: True if the switch is active, False otherwise, including when the app registry or
-        the database isn't ready, or the name isn't a :class:`SmarterWaffleSwitches` switch. When
-        the cache can't be read, the switch is read from the database (see :func:`switch_from_database`).
+    :param switch_name: The name of a switch in :class:`SmarterWaffleSwitches`.
+    :returns: True if the switch is active. False if it is inactive or unknown, or if the app registry or the database
+        isn't ready.
     """
     # The remembered state comes first: this runs on every log call of a switched logger.
     # A state is only remembered after the apps and the database were ready.
@@ -268,18 +287,14 @@ def switch_is_active(switch_name: str) -> bool:
 
 async def async_switch_is_active(switch_name: str) -> bool:
     """
-    Async-safe wrapper around :func:`switch_is_active`.
+    Asynchronous version of :func:`switch_is_active`.
 
-    Django's ORM-backed Waffle lookup is synchronous. Under ASGI callers should
-    await this helper instead of calling :func:`switch_is_active` directly.
-    ``thread_sensitive=True`` keeps the work on Django's thread-sensitive sync
-    executor so connection-local state remains safe.
+    Under ASGI, use this function in async code, since the database can't be accessed from the event loop. A cached
+    state is returned immediately. Otherwise, the switch is read in Django's thread-sensitive executor, which is a
+    single thread shared by all requests.
 
-    A state that this process remembers is returned at once, without the hop to that
-    executor, which is a single thread shared by every request.
-
-    :param switch_name: The name of the Waffle switch to check.
-    :returns: True if the switch is active, False otherwise.
+    :param switch_name: The name of a switch in :class:`SmarterWaffleSwitches`.
+    :returns: True if the switch is active.
     """
     cached = cached_switch_state(switch_name)
     if cached is not None:

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Plugin.metadata."""
+"""The ``metadata`` section of an LLMClient manifest."""
 
 import os
 from typing import ClassVar
@@ -15,6 +15,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMLLMClientMetadata(AbstractSAMMetadataBase):
-    """Smarter API LLMClient Manifest - Metadata class."""
+    """The ``metadata`` of an LLMClient.
+
+    Its ``name`` is part of the URL at which the LLMClient is deployed.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

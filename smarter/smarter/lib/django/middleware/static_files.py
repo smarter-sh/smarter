@@ -1,10 +1,9 @@
 """
-Middleware that serves static files with WhiteNoise, and streams every file response under ASGI.
+Middleware that serves static files with WhiteNoise, and streams all file responses under ASGI.
 
-WhiteNoise, ``django.views.static.serve`` and Django's :class:`~django.http.FileResponse` read files with
-synchronous iterators. Under ASGI, Django reads such an iterator whole, into memory, before it sends
-anything, and prints a warning to stderr. :class:`SmarterWhiteNoiseMiddleware` gives these responses an
-asynchronous iterator instead.
+WhiteNoise, ``django.views.static.serve`` and :class:`~django.http.FileResponse` read files with synchronous iterators.
+Under ASGI, Django reads such an iterator into memory completely before it sends the response, and issues a warning.
+:class:`SmarterWhiteNoiseMiddleware` replaces it with an asynchronous iterator.
 """
 
 from typing import Iterator, cast
@@ -17,24 +16,25 @@ from whitenoise.middleware import WhiteNoiseMiddleware
 from smarter.lib.django.http.streaming import stream_asynchronously
 
 FILE_CHUNK_SIZE = 64 * 1024
-"""Bytes read from a file at a time.
+"""
+The number of bytes that are read from a file at a time.
 
-Each read is a trip to the request's thread, so it is larger than Django's 4096. It is also the most that
-Django's ASGI handler sends in one message.
+Each read requires a switch to the request's thread, so the value is larger than Django's default of 4096. It equals the
+maximum size of a message from Django's ASGI handler.
 """
 
 
 class SmarterWhiteNoiseMiddleware(WhiteNoiseMiddleware):
     """
-    WhiteNoise's middleware, with file responses that are streamed under ASGI rather than read whole.
+    WhiteNoise's middleware, extended to stream file responses under ASGI.
 
-    It applies to the static files that WhiteNoise serves, and to every
-    :class:`~django.http.FileResponse` of the views and middleware below it, e.g. ``/site.webmanifest``
-    and ``/favicon.png``. Under WSGI, responses are unchanged.
+    It applies to the static files that WhiteNoise serves, and to every :class:`~django.http.FileResponse` from the
+    views and the middleware after it, e.g. for ``/site.webmanifest`` and ``/favicon.png``. Under WSGI, responses aren't
+    modified.
 
     **Example**
 
-    Add it to the Django project's middleware settings, in place of WhiteNoise's own::
+    Add it to the ``MIDDLEWARE`` setting, in place of WhiteNoise's own class::
 
         MIDDLEWARE = [
             ...
@@ -45,9 +45,9 @@ class SmarterWhiteNoiseMiddleware(WhiteNoiseMiddleware):
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Serve a static file, or call the next handler, and make a file response's content asynchronous.
+        Serve a static file or call the next middleware, and make the content of a file response asynchronous.
 
-        :param request: The incoming request.
+        :param request: The HTTP request.
         :returns: The response.
         """
         response = super().__call__(request)

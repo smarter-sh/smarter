@@ -108,6 +108,29 @@ class TestConnectListviewCache(TestAccountMixin):
         lookup_keys = [lookup_key for lookup_key, *_ in post_save.receivers]
         self.assertTrue(any(key[0] == dispatch_uid for key in lookup_keys), dispatch_uid)
 
+    def test_dependent_apps_are_connected(self):
+        """Each app whose resources a core app's list shows connects its own models to that list."""
+        connected_models = {
+            "Secret": [
+                "connection.ConnectionBase",
+                "llmhost.LLMHost",
+                "llmtool.PluginDataWebsearch",
+                "mcpclient.MCPClient",
+                "provider.Provider",
+                "proxy.Proxy",
+                "secret.Secret",
+                "vectorsearch.Vectorsearch",
+                "vectorstore.VectorstoreMeta",
+            ],
+            "SmarterAuthToken": ["drf.SmarterAuthToken", "drf.SmarterAuthTokenTag", "llmclient.LLMClientAPIKey"],
+            "CustomDomain": ["customdomain.CustomDomain", "customdomain.CustomDomainDNS", "llmclient.LLMClient"],
+        }
+        dispatch_uids = {lookup_key[0] for lookup_key, *_ in post_save.receivers}
+        for kind, labels in connected_models.items():
+            for label in labels:
+                with self.subTest(kind=kind, model=label):
+                    self.assertIn(f"smarter.lib.django.listview_cache.{kind}.{label}.post_save", dispatch_uids)
+
     def test_m2m_changed_invalidates_after_the_change(self):
         """``m2m_changed`` invalidates the list on its ``post_`` actions, not its ``pre_`` ones, also for a subclass."""
         generation = listview_cache_generation(TEST_KIND, None)

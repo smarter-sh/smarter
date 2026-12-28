@@ -3,6 +3,7 @@
 
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.lib import logging
 from smarter.lib.django.listview_cache import connect_listview_cache
@@ -115,3 +116,5 @@ connect_listview_cache(
     "vectorstore.VectorstoreSnapshot",
     "vectorsearch.Vectorsearch",
 )
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "vectorstore.VectorstoreMeta")

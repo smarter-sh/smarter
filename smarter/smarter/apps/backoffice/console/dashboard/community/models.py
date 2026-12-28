@@ -22,12 +22,20 @@ class CommunityApiModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """
+        Return the model as the api returns it.
+
+        :returns: The fields that JSON can hold, with camelCase names.
+        """
         return self.model_dump(mode="json")
 
 
 class BlogPost(CommunityApiModel):
-    """A post of the blog."""
+    """
+    A post of the project's blog, as the Latest Blog Posts and Latest Releases widgets list it.
+
+    The title and the excerpt are plain text, so the widgets never render the blog's HTML.
+    """
 
     title: str = Field(description="The post's title, as plain text.")
     url: str = Field(description="The post's permalink.")
@@ -43,7 +51,11 @@ class BlogPostsResponse(CommunityApiModel):
 
 
 class SlackActivityMessage(CommunityApiModel):
-    """A message of the Slack channel."""
+    """
+    A message of the project's Slack channel, as the Latest Runtime Activity widget lists it.
+
+    It doesn't name its sender: every user of the platform sees the widget.
+    """
 
     text: str = Field(description="The message's first line, as plain text, without Slack's markup.")
     posted_at: str = Field(description="When it was posted, in ISO 8601, UTC, e.g. 2026-12-01T15:04:05Z.")
@@ -51,7 +63,11 @@ class SlackActivityMessage(CommunityApiModel):
 
 
 class SlackActivityResponse(CommunityApiModel):
-    """The response of ``POST /api/web/console/slack-activity/``."""
+    """
+    The response of ``POST /api/web/console/slack-activity/``.
+
+    The messages are those that the worker last read from Slack. The request itself never calls Slack.
+    """
 
     messages: list[SlackActivityMessage] = Field(
         description="The newest first. Empty when no channel is configured, or the worker hasn't read it yet."

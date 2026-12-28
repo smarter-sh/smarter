@@ -1,4 +1,8 @@
-"""A plugin's PluginPrompt: its system role, model and settings."""
+"""
+A plugin's PluginPrompt: its LLM, its system prompt and its settings.
+
+They are ``spec.prompt`` of the plugin's manifest.
+"""
 
 from typing import Optional
 
@@ -14,17 +18,20 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class PluginPromptRecord(PluginMetaRecord):
-    """A plugin's ``PluginPrompt`` row and its serializer."""
+    """
+    The part of a plugin that reads its ``PluginPrompt`` row.
+
+    A plugin that has a manifest, but no such row, creates the row from the manifest.
+    """
 
     @property
     def plugin_prompt(self) -> Optional[PluginPrompt]:
         """
-        Return the plugin prompt.
+        Return the plugin's PluginPrompt.
 
-        :return: The plugin prompt.
-        :rtype: PluginPrompt
+        It is read from the cache or the database. A missing row is created from the manifest, if the plugin has one.
 
-        :raises SmarterPluginError: If the PluginPrompt does not exist.
+        :returns: The row, or None if there is neither a row nor a manifest.
         """
         if self._plugin_prompt:
             return self._plugin_prompt
@@ -52,10 +59,9 @@ class PluginPromptRecord(PluginMetaRecord):
     @property
     def plugin_prompt_serializer(self) -> Optional[PluginPromptSerializer]:
         """
-        Return the plugin prompt serializer.
+        Return the serializer of the PluginPrompt, created on first use.
 
-        :return: The plugin prompt serializer.
-        :rtype: Optional[PluginPromptSerializer]
+        :returns: The serializer, whose ``data`` is the manifest's ``spec.prompt``.
         """
         if not self._plugin_prompt_serializer:
 
@@ -65,10 +71,9 @@ class PluginPromptRecord(PluginMetaRecord):
     @property
     def plugin_prompt_django_model(self) -> Optional[SmarterDictType]:
         """
-        Return the plugin prompt definition as a json object that can be used to load the Django ORM model.
+        Return the values of the plugin's PluginPrompt row, from its manifest.
 
-        :return: The plugin prompt definition as a dictionary.
-        :rtype: Optional[SmarterDictType]
+        :returns: The values, or None if the plugin has no manifest.
         """
         if not self._plugin_prompt_django_model:
             if self._manifest:

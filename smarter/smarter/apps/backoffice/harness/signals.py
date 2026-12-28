@@ -34,9 +34,10 @@ prompt_started = Signal()
 """
 Signal sent when the harness starts a prompt, before it checks anything.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    data (Union[dict, list]): The request's payload, which holds the person's message, so it is private to them.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``data`` (Union[dict, list]): The request's payload, which holds the person's message, so it is private to them.
 
 Example::
 
@@ -47,26 +48,29 @@ prompt_prepared = Signal()
 """
 Signal sent when a prompt is ready for the LLM: its budgets and input Guardrails allow it, and its tools are chosen.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    model (str): The model that is asked.
-    function_names (list[str]): The functions of the tools that the first request offers.
-    is_resumed (bool): Whether the prompt continues one that paused.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``model`` (str): The model that is asked.
+- ``function_names`` (list[str]): The functions of the tools that the first request offers.
+- ``is_resumed`` (bool): Whether the prompt continues one that paused.
 
 Example::
 
-    prompt_prepared.send( sender=self.prepare_tools, prompt=self.prompt, model="gpt-6-luna",
-        function_names=["get_weather"], is_resumed=False )
+    prompt_prepared.send(
+        sender=self.prepare_tools, prompt=self.prompt, model="gpt-6-luna", function_names=["get_weather"], is_resumed=False
+    )
 """
 
 prompt_answered_locally = Signal()
 """
 Signal sent when Smarter writes the prompt's answer, rather than the LLM.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    answered_by (str): What answered: :data:`ANSWERED_BY_CACHE`, :data:`ANSWERED_BY_INTERVIEW`,
-        :data:`ANSWERED_BY_GUARDRAIL`, :data:`ANSWERED_BY_BUDGET` or :data:`ANSWERED_BY_APPROVAL`.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``answered_by`` (str): What answered: :data:`ANSWERED_BY_CACHE`, :data:`ANSWERED_BY_INTERVIEW`,
+  :data:`ANSWERED_BY_GUARDRAIL`, :data:`ANSWERED_BY_BUDGET` or :data:`ANSWERED_BY_APPROVAL`.
 
 Example::
 
@@ -92,10 +96,11 @@ prompt_paused = Signal()
 """
 Signal sent when a prompt ends its request while something waits for a person, so the LLM has not answered yet.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    waits_for (str): What it waits for: :data:`WAITS_FOR_USER`, :data:`WAITS_FOR_ANSWER`, or ``WAITS_FOR_APPROVER``
-        (``approver``) for an approver, who must allow or deny a tool call.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``waits_for`` (str): What it waits for: :data:`WAITS_FOR_USER`, :data:`WAITS_FOR_ANSWER`, or ``WAITS_FOR_APPROVER``
+  (``approver``) for an approver, who must allow or deny a tool call.
 
 Example::
 
@@ -114,9 +119,10 @@ Signal sent when a prompt continues one that paused for a tool call, before the 
 
 The answer to a question of the LLM's is an ordinary message, so it starts a prompt of its own and doesn't send this.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    decision (str): The person's or the approver's decision: ``allow`` or ``deny``.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``decision`` (str): The person's or the approver's decision: ``allow`` or ``deny``.
 
 Example::
 
@@ -129,16 +135,17 @@ Signal sent when a prompt fails, with the provider's error or Smarter's.
 
 :data:`prompt_finished` follows it.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    iteration (int): The number of the request that failed, as in :data:`chat_request`.
-    exception (Exception): What was raised.
-    client_error (bool): Whether the request is at fault, e.g. the provider answered with a 4xx.
-    request_meta_data (Optional[dict]): The request's settings, and the person's message.
-    first_iteration (Optional[dict]): The first request and its response.
-    second_iteration (Optional[dict]): The last tool round's request and its response.
-    messages (Optional[list]): The conversation's messages.
-    stack_trace (str): The exception's stack trace.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``iteration`` (int): The number of the request that failed, as in :data:`chat_request`.
+- ``exception`` (Exception): What was raised.
+- ``client_error`` (bool): Whether the request is at fault, e.g. the provider answered with a 4xx.
+- ``request_meta_data`` (Optional[dict]): The request's settings, and the person's message.
+- ``first_iteration`` (Optional[dict]): The first request and its response.
+- ``second_iteration`` (Optional[dict]): The last tool round's request and its response.
+- ``messages`` (Optional[list]): The conversation's messages.
+- ``stack_trace`` (str): The exception's stack trace.
 
 Example::
 
@@ -153,11 +160,12 @@ Signal sent when the harness has finished a prompt, whether it was answered, pau
 
 It is always the last one.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    request (Optional[dict]): The prompt's first request to the LLM, or None if none was sent.
-    response (Optional[dict]): The response that the client gets.
-    messages (Optional[list]): The conversation's messages, which are private to its person.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``request`` (Optional[dict]): The prompt's first request to the LLM, or None if none was sent.
+- ``response`` (Optional[dict]): The response that the client gets.
+- ``messages`` (Optional[list]): The conversation's messages, which are private to its person.
 
 Example::
 
@@ -185,10 +193,11 @@ chat_request = Signal()
 """
 Signal sent for each request of a prompt to the LLM: the first, and one for each round of tool results.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    iteration (int): The request's number in the prompt: 1 for the first.
-    data (dict): The request's body, which holds the conversation.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``iteration`` (int): The request's number in the prompt: 1 for the first.
+- ``data`` (dict): The request's body, which holds the conversation.
 
 Example::
 
@@ -201,12 +210,13 @@ Signal sent for each response of a prompt, once it is recorded and charged.
 
 Smarter's own answers are included.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    iteration (int): The number of the request that it answers, as in :data:`chat_request`.
-    request (dict): The request's body.
-    response (dict): The response's body.
-    messages (Optional[list]): The conversation's messages.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``iteration`` (int): The number of the request that it answers, as in :data:`chat_request`.
+- ``request`` (dict): The request's body.
+- ``response`` (dict): The response's body.
+- ``messages`` (Optional[list]): The conversation's messages.
 
 Example::
 
@@ -217,17 +227,18 @@ Example::
 
 llm_request_retried = Signal()
 """
-Signal sent when a Provider's model rejects a prompt's request, and the harness sends it again, changed to what the.
+Signal sent when a model rejects a prompt's request, and the harness changes the request and sends it again.
 
-rejection taught it. See :mod:`smarter.apps.backoffice.harness.base.completions`.
+See :mod:`smarter.apps.backoffice.harness.base.completions`.
 
-Arguments:
-    provider_name (Optional[str]): The Provider's name.
-    model (str): The model that rejected the request.
-    parameter (str): What it rejected: ``temperature``, ``reasoning_effort`` or ``tools``.
-    retry (str): How the request is sent again: :data:`RETRY_DEFAULT_TEMPERATURE`, :data:`RETRY_SUPPORTED_EFFORT`,
-        :data:`RETRY_NO_REASONING`, :data:`RETRY_WITHOUT_TOOLS`, :data:`RETRY_WITHOUT_QUESTIONS` or
-        :data:`RETRY_WITHOUT_IMAGES`.
+**Arguments**
+
+- ``provider_name`` (Optional[str]): The Provider's name.
+- ``model`` (str): The model that rejected the request.
+- ``parameter`` (str): What it rejected: ``temperature``, ``reasoning_effort`` or ``tools``.
+- ``retry`` (str): How the request is sent again: :data:`RETRY_DEFAULT_TEMPERATURE`, :data:`RETRY_SUPPORTED_EFFORT`,
+  :data:`RETRY_NO_REASONING`, :data:`RETRY_WITHOUT_TOOLS`, :data:`RETRY_WITHOUT_QUESTIONS` or
+  :data:`RETRY_WITHOUT_IMAGES`.
 
 Example::
 
@@ -257,22 +268,23 @@ RETRY_WITHOUT_IMAGES = "without_images"
 
 llm_context_compacted = Signal()
 """
-Signal sent when the harness compacts a long conversation before a request: it cleared old tool results, or had the.
+Signal sent when the harness compacts a long conversation before a request.
 
-LLM summarize the older turns, or both. See
-:mod:`smarter.apps.backoffice.harness.base.compaction`. Its arguments are
-counts and names, never the conversation's text, nor the summary.
+The harness cleared old tool results, had the LLM summarize the older turns, or both. See
+:mod:`smarter.apps.backoffice.harness.base.compaction`. The arguments are counts and names, never the conversation's
+text or its summary.
 
-Arguments:
-    provider_name (Optional[str]): The Provider's name.
-    model (str): The model of the request that was compacted.
-    prompt_id (Optional[int]): The chat session's Prompt id.
-    trigger (str): Why: ``threshold``, before the request passed its share of the limit, or ``overflow``, after the
-        model rejected it as too long.
-    tokens_before (int): The request's estimated tokens before the compaction.
-    tokens_after (int): Its estimated tokens after.
-    summarized_messages (int): How many messages the summary covers in all, or 0.
-    cleared_results (int): How many tool results the requests send cleared.
+**Arguments**
+
+- ``provider_name`` (Optional[str]): The Provider's name.
+- ``model`` (str): The model of the request that was compacted.
+- ``prompt_id`` (Optional[int]): The chat session's Prompt id.
+- ``trigger`` (str): Why: ``threshold``, before the request passed its share of the limit, or ``overflow``, after the
+  model rejected it as too long.
+- ``tokens_before`` (int): The request's estimated tokens before the compaction.
+- ``tokens_after`` (int): Its estimated tokens after.
+- ``summarized_messages`` (int): How many messages the summary covers in all, or 0.
+- ``cleared_results`` (int): How many tool results the requests send cleared.
 
 Example::
 
@@ -288,11 +300,12 @@ Signal sent when the harness fails to summarize a long conversation, e.g. the pr
 
 The request is sent anyway: its oldest turns are cut, as they were before compaction existed.
 
-Arguments:
-    provider_name (Optional[str]): The Provider's name.
-    model (str): The model that was to write the summary.
-    prompt_id (Optional[int]): The chat session's Prompt id.
-    error (str): Why it failed: the exception's class and the provider's message.
+**Arguments**
+
+- ``provider_name`` (Optional[str]): The Provider's name.
+- ``model`` (str): The model that was to write the summary.
+- ``prompt_id`` (Optional[int]): The chat session's Prompt id.
+- ``error`` (str): Why it failed: the exception's class and the provider's message.
 """
 
 # ------------------------------------------------------------------------------
@@ -303,9 +316,10 @@ llm_tool_presented = Signal()
 """
 Signal sent for each tool that the harness offers the LLM.
 
-Arguments:
-    tool (dict): The tool's definition, as OpenAI's api describes it.
-    plugin (Optional[PluginBase]): The plugin whose tool it is, or None for any other tool.
+**Arguments**
+
+- ``tool`` (dict): The tool's definition, as OpenAI's api describes it.
+- ``plugin`` (Optional[PluginBase]): The plugin whose tool it is, or None for any other tool.
 
 Example::
 
@@ -316,10 +330,11 @@ llm_tool_round_started = Signal()
 """
 Signal sent when the LLM has called tools, before the harness runs any of the round's calls.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    tool_round (int): The round's number since the person's message: 1 for the first.
-    function_names (list[str]): The functions that the LLM called, in its order.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_round`` (int): The round's number since the person's message: 1 for the first.
+- ``function_names`` (list[str]): The functions that the LLM called, in its order.
 
 Example::
 
@@ -334,9 +349,10 @@ Signal sent when every call of a tool round is answered, before the results are 
 
 A round that pauses sends it from the prompt that resumes the round.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    tool_round (int): The round's number, as in :data:`llm_tool_round_started`.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_round`` (int): The round's number, as in :data:`llm_tool_round_started`.
 
 Example::
 
@@ -345,13 +361,15 @@ Example::
 
 llm_tool_rounds_exhausted = Signal()
 """
-Signal sent when the LLM still calls tools after ``smarter_settings.max_tool_rounds`` requests offered them, so the.
+Signal sent when the LLM still calls tools after the last round that may offer them.
 
-last request offers none and the LLM must answer.
+The limit is ``smarter_settings.max_tool_rounds``, or the larger number that one of the prompt's toolkits needs. The next
+request offers no tools, so that the LLM must answer.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    tool_rounds (int): How many requests offered tools.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_rounds`` (int): How many requests offered tools.
 
 Example::
 
@@ -362,9 +380,12 @@ llm_tool_requested = Signal()
 """
 Signal sent when the LLM calls a tool, before the harness runs it.
 
-Arguments: prompt (Prompt): The prompt, or None. tool_call (dict): The LLM's tool call, whose arguments come from the
-    conversation, so they are private to its person. tool_name (str): The tool's name as people know it, e.g. a
-    plugin's.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_call`` (dict): The LLM's tool call, whose arguments come from the conversation, so they are private to its
+  person.
+- ``tool_name`` (str): The tool's name as people know it, e.g. a plugin's.
 
 Example::
 
@@ -377,28 +398,31 @@ chat_tool_called = Signal()
 """
 Signal sent when a tool that the LLM called has run, before the call is charged and recorded.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    plugin (Optional[PluginMeta]): The plugin that answered the call, or None for any other tool.
-    function_name (str): The function that the LLM called.
-    function_args (dict): Its arguments, which come from the conversation.
-    request (Optional[dict]): The request whose response called the tool.
-    response (Optional[dict]): That response.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``plugin`` (Optional[PluginMeta]): The plugin that answered the call, or None for any other tool.
+- ``function_name`` (str): The function that the LLM called.
+- ``function_args`` (dict): Its arguments, which come from the conversation.
+- ``request`` (Optional[dict]): The request whose response called the tool.
+- ``response`` (Optional[dict]): That response.
 
 Example::
 
-    chat_tool_called.send(sender=self.handle_tool_called, prompt=self.prompt, function_name="get_weather",
-    function_args=args)
+    chat_tool_called.send(
+        sender=self.harness, prompt=self.prompt, function_name="get_weather", function_args=args
+    )
 """
 
 chat_plugin_called = Signal()
 """
 Signal sent when a plugin has answered one of the LLM's tool calls, before the plugin is charged.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    plugin (PluginMeta): The plugin.
-    input_text (str): The person's message.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``plugin`` (PluginMeta): The plugin.
+- ``input_text`` (str): The person's message.
 
 Example::
 
@@ -411,11 +435,12 @@ llm_tool_responded = Signal()
 """
 Signal sent when a tool that the LLM called has answered.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    tool_call (dict): The LLM's tool call, as in :data:`llm_tool_requested`.
-    tool_response (str): What the LLM is given, which is as private as the arguments.
-    tool_name (str): The tool's name as people know it.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_call`` (dict): The LLM's tool call, as in :data:`llm_tool_requested`.
+- ``tool_response`` (str): What the LLM is given, which is as private as the arguments.
+- ``tool_name`` (str): The tool's name as people know it.
 
 Example::
 
@@ -432,11 +457,12 @@ llm_tool_confirmation_requested = Signal()
 """
 Signal sent when a tool call waits for the person to allow or deny it.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    tool_call_id (str): The id of the LLM's tool call.
-    server (str): The name of the resource whose tool the LLM called, e.g. its MCPClient's.
-    tool (str): The tool's name as people know it.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_call_id`` (str): The id of the LLM's tool call.
+- ``server`` (str): The name of the resource whose tool the LLM called, e.g. its MCPClient's.
+- ``tool`` (str): The tool's name as people know it.
 
 Example::
 
@@ -449,11 +475,12 @@ llm_tool_confirmation_answered = Signal()
 """
 Signal sent when a tool call that waited is allowed, denied or declined.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    tool_call_id (str): The id of the LLM's tool call.
-    tool (str): The tool's name as people know it.
-    decision (str): ``allow``, ``deny``, or ``declined`` when the person sent a new message instead.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``tool_call_id`` (str): The id of the LLM's tool call.
+- ``tool`` (str): The tool's name as people know it.
+- ``decision`` (str): ``allow``, ``deny``, or ``declined`` when the person sent a new message instead.
 
 Example::
 
@@ -466,17 +493,19 @@ llm_tool_refused = Signal()
 """
 Signal sent when the harness refuses one of the LLM's tool calls, rather than running it.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    function_name (str): The function that the LLM called.
-    reason (str): Why: :data:`TOOL_REFUSED_NOT_OFFERED`, a function that no toolkit offered in the prompt, which then
-        fails it; :data:`TOOL_REFUSED_WITHDRAWN`, a tool withdrawn after a tool's result, which its toolkit refuses;
-        or :data:`TOOL_REFUSED_BUDGET`, a budget that forbids charges to the tool's resource.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``function_name`` (str): The function that the LLM called.
+- ``reason`` (str): Why: :data:`TOOL_REFUSED_NOT_OFFERED`, a function that no toolkit offered in the prompt, which then
+  fails it; :data:`TOOL_REFUSED_WITHDRAWN`, a tool withdrawn after a tool's result, which its toolkit refuses; or
+  :data:`TOOL_REFUSED_BUDGET`, a budget that forbids charges to the tool's resource.
 
 Example::
 
-    llm_tool_refused.send(sender=self.process_tool_call, prompt=self.prompt, function_name="remember",
-    reason="withdrawn")
+    llm_tool_refused.send(
+        sender=self.process_tool_call, prompt=self.prompt, function_name="remember", reason="withdrawn"
+    )
 """
 
 TOOL_REFUSED_NOT_OFFERED = "not_offered"
@@ -490,13 +519,14 @@ TOOL_REFUSED_BUDGET = "budget"
 
 llm_tools_withdrawn = Signal()
 """
-Signal sent when a toolkit withdraws some of its tools from the prompt's requests, once a tool's result entered the.
+Signal sent when a toolkit withdraws some of its tools, because a tool's result entered the thread.
 
-thread. See :class:`~smarter.apps.backoffice.llmtool.toolkit.WithdrawsTools`.
+The prompt's later requests don't offer them. See :class:`~smarter.apps.backoffice.llmtool.toolkit.WithdrawsTools`.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
-    function_names (list[str]): The functions whose tools left the requests, e.g. ``["remember"]``.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
+- ``function_names`` (list[str]): The functions whose tools left the requests, e.g. ``["remember"]``.
 
 Example::
 
@@ -511,8 +541,9 @@ prompt_cache_hit = Signal()
 """
 Signal sent when the first message of a conversation is answered from the prompt cache, without the LLM.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
 
 Example::
 
@@ -521,12 +552,13 @@ Example::
 
 prompt_cache_stored = Signal()
 """
-Signal sent when the answer to the first message of a conversation is cached, for the next conversation that opens.
+Signal sent when the answer to the first message of a conversation is cached.
 
-with the same message.
+The next conversation that opens with the same message gets the same answer.
 
-Arguments:
-    prompt (Prompt): The prompt, or None.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt, or None.
 
 Example::
 
@@ -537,11 +569,12 @@ side_by_side_offered = Signal()
 """
 Signal sent when the LLMClient's side-by-side A/B test pairs the prompt's answer with a variant's.
 
-Arguments:
-    prompt (Prompt): The prompt.
-    experiment (str): The experiment's name.
-    variant (str): The variant that answered beside the control.
-    model (str): The model that answered for the variant.
+**Arguments**
+
+- ``prompt`` (Prompt): The prompt.
+- ``experiment`` (str): The experiment's name.
+- ``variant`` (str): The variant that answered beside the control.
+- ``model`` (str): The model that answered for the variant.
 
 Example::
 

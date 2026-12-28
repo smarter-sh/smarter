@@ -22,11 +22,18 @@ from smarter.lib.django import waffle
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the harness logs: while the ``PROMPT_LOGGING`` waffle switch is on.
+
+    :param level: The level of the log entry, unused.
+    :returns: True if the switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 OPENAI_TOOL_CHOICE = "auto"
+"""The ``tool_choice`` of every request that offers tools: the LLM decides whether to call one, and which."""
+
 MAX_REQUEST_ATTEMPTS = 4
 """The most times that one request is sent while the vendor's rejections teach Smarter what its model accepts."""
 

@@ -139,8 +139,12 @@ A Provider manifest has four sections:
 - ``spec``: The provider configuration — which backend, which model.
 
 When you apply the manifest, Smarter registers the provider and immediately
-runs verification: it calls the provider's API, confirms the model is
-reachable, and marks the provider active.
+runs verification. It requests ``connectivity_test_path`` (e.g. ``/models``),
+below ``base_url``, with the provider's API key, and checks each web page that
+the manifest names. A provider that passes becomes active. One that fails stays
+inactive until you correct its manifest and apply it again. By applying the
+manifest, you accept the vendor's terms of service, and vouch for the contact
+and support email addresses that it gives.
 
 .. note::
 

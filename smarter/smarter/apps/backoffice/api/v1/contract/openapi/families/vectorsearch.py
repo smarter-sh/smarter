@@ -1,4 +1,12 @@
-"""The Vectorsearches' REST reads, for superusers, and the run of a Vectorsearch, under ``/api/v1/vectorsearches/``."""
+"""
+Describes the operations under ``/api/v1/vectorsearches/`` for the OpenAPI document.
+
+A Vectorsearch is a saved configuration of the search of a vectorstore. Its operations are:
+
+- a list and a retrieve, for superusers;
+- ``{id}/vectorsearch/``: a run of the Vectorsearch with a query, for any user who may read it. It is refused with a 402
+  when a budget forbids it.
+"""
 
 from smarter_types import SAMKinds
 
@@ -33,12 +41,11 @@ VECTORSEARCHES = ApiFamily(
 
 def vectorsearch_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Vectorsearches' REST reads, and the run of a Vectorsearch, relative to the server's ``/api/v1``.
+    Return the Vectorsearches' REST reads, and the run of a Vectorsearch, relative to the server's ``/api/v1``.
 
     Only superusers may read them. Any user who may read a Vectorsearch may run it.
 
     :returns: The paths, e.g. ``{"/vectorsearches/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = VECTORSEARCHES
     resource = family.resource

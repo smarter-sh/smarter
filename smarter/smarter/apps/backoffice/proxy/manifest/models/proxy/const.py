@@ -1,4 +1,4 @@
-"""Smarter API Proxy Manifest Constants."""
+"""Constants of the Proxy manifest."""
 
 from smarter_types import SAMKinds
 

@@ -97,6 +97,7 @@ from smarter.apps.core.account.reports.entries import (
 from smarter.apps.core.account.reports.scope import usage_scope
 from smarter.apps.core.journal.enum import SmarterJournalThings
 from smarter.apps.core.journal.models import SAMJournal
+from smarter.apps.core.platform.app_config import all_tool_locator_prefixes
 from smarter.lib.reports.contract import Granularity, UsageScope
 from smarter.lib.reports.engine.contract import (
     Breakdown,
@@ -132,7 +133,7 @@ from smarter.lib.reports.periods import (
 from smarter.lib.reports.remainder import UNATTRIBUTED, with_unattributed
 from smarter.lib.typing import SmarterDictType
 
-from .resources import TOOL_KINDS, resolve_resources
+from .resources import resolve_resources
 
 Key = TypeVar("Key", bound=Hashable)
 Row = TypeVar("Row", bound=ResourceUsageTotals)
@@ -858,8 +859,8 @@ def report_tools(entries: QuerySet[SAMJournal]) -> list[ResourceUsageRelated]:
     :returns: One entry for each tool.
     """
     is_tool = Q()
-    for kind in TOOL_KINDS:
-        is_tool |= Q(resource_locator__startswith=f"{kind}-")
+    for prefix in all_tool_locator_prefixes():
+        is_tool |= Q(resource_locator__startswith=f"{prefix}-")
     charges = Charge.objects.filter(
         is_tool, charge_type__in=list(TOOL_CHARGE_TYPES), journal_key__in=entries.values("key")
     )

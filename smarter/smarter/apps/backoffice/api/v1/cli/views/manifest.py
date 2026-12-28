@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'example_manifest' view."""
+"""
+The cli api's ``example-manifest`` command, ``/api/v1/cli/example-manifest/<kind>/``: return an example manifest.
+
+It is what ``smarter manifest <kind>`` calls.
+"""
 
 from django.http import HttpResponseNotAllowed
 
@@ -14,18 +18,10 @@ logger = logging.getSmarterLogger(__name__)
 
 class ApiV1CliManifestApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'example_manifest' command in the Smarter command-line interface (CLI).
+    Return an example manifest of a kind, with the kind's broker.
 
-    It generates an example manifest for a specified Smarter resource.
-
-    The 'example_manifest' command is a Smarter Brokered and Journaled operation that is used with some Smarter resources.
-
-    The client making the HTTP request to this endpoint is expected to be the Smarter CLI,
-    which is written in Golang and available on Windows, macOS, and Linux.
-
-    The response from this endpoint is a JSON object containing an example manifest of the resource.
-
-    This class is a child of the Django Rest Framework View.
+    A user starts a new resource by editing the example. The view is public: it needs no API key, because an example
+    holds nothing of any account.
     """
 
     # make this view public
@@ -34,7 +30,7 @@ class ApiV1CliManifestApiView(CliBaseApiView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliManifestApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
@@ -55,13 +51,13 @@ class ApiV1CliManifestApiView(CliBaseApiView):
 
     def get(self, request, kind, *args, **kwargs):
         """
-        Return an example manifest of a kind.
-
-        Brokered and journaled.
+        Return an example manifest of a kind, if GET requests are allowed.
 
         :param request: The request.
-        :param kind: The resource's kind, e.g. ``LLMClient``.
-        :returns: The journaled json response.
+        :param kind: The kind, e.g. ``LLMClient``.
+        :param args: Unused.
+        :param kwargs: The url's other arguments, which are given to the broker.
+        :returns: The journaled JSON response, or a 405 while the Waffle switch ``ALLOW_API_GET`` is off.
         """
         logger.debug(
             "called with request=%s, args=%s, kwargs=%s",

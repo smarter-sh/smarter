@@ -48,12 +48,13 @@ class StrategyContext(BaseModel):
         """
         Return a text's other readings, computed once per text for the context's whole evaluation.
 
-        Every normalizing guardrail of a stage screens the same texts, so the first one computes
-        their readings and the rest reuse them. A redaction changes a text, and its new text gets
-        readings of its own. Callers must not change the list or its views.
+        Every normalizing guardrail of a stage screens the same texts, so the first one computes their readings and the
+        rest reuse them. A redaction changes a text, and its new text gets readings of its own. Callers must not change
+        the list or its views.
 
         :param text: The text.
-        :returns: The text's readings, as :func:`~smarter.apps.backoffice.guardrail.services.normalization.views` returns them.
+        :returns: The text's readings, as :func:`~smarter.apps.backoffice.guardrail.services.normalization.views`
+            returns them.
         """
         cached = self._views.get(text)
         if cached is not None:
@@ -104,7 +105,12 @@ class BaseGuardrailStrategy(ABC):
 
     @staticmethod
     def threshold(guardrail: Guardrail) -> float:
-        """Return the Guardrail's confidence threshold, or the default."""
+        """
+        Return the confidence at which a Guardrail triggers.
+
+        :param guardrail: The Guardrail.
+        :returns: Its ``threshold``, or the default if it has none.
+        """
         return DEFAULT_THRESHOLD if guardrail.threshold is None else guardrail.threshold
 
 

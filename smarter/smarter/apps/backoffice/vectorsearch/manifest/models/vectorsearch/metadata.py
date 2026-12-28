@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Vectorsearch.metadata."""
+"""The ``metadata`` section of a Vectorsearch manifest."""
 
 import os
 from typing import ClassVar
@@ -15,6 +15,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMVectorsearchMetadata(AbstractSAMMetadataBase):
-    """Smarter API Vectorsearch Manifest - Metadata class."""
+    """The ``metadata`` of a Vectorsearch.
+
+    An LLMClient lists the search by ``name`` in its ``spec``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

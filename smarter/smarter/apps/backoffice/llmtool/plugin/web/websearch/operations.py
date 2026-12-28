@@ -1,4 +1,9 @@
-"""A WebsearchPlugin's two operations: searching the web, and fetching a page."""
+"""
+A WebsearchPlugin's two operations: searching the web, and reading a page.
+
+Both return what the LLM reads, with a note that it is untrusted, and send the signals of
+:mod:`smarter.apps.backoffice.llmtool.signals.websearch`.
+"""
 
 from typing import Any, Optional
 
@@ -33,7 +38,11 @@ from .records import WebsearchPluginRecords
 
 
 class WebsearchPluginOperations(WebsearchPluginRecords):
-    """A WebsearchPlugin's two operations: searching the web, and fetching a page."""
+    """
+    The part of a WebsearchPlugin that searches the web, and reads a page.
+
+    :meth:`search` uses the manifest's search api, and :meth:`fetch` reads the page itself, through the tool runner.
+    """
 
     def search(
         self, query: str, policy: DomainPolicy, max_results: Any = None, freshness: Any = None
@@ -45,7 +54,7 @@ class WebsearchPluginOperations(WebsearchPluginRecords):
         :param policy: The domain policy for this search.
         :param max_results: The maximum number of results, up to the plugin's maximum.
         :param freshness: Restricts results to those published within the last day, week, month or year.
-        :return: The search results, or an error.
+        :returns: The search results, or an error.
         """
         operation = WebsearchOperation.SEARCH.value
         plugin_data: PluginDataWebsearch = self.plugin_data  # type: ignore[assignment]
@@ -103,7 +112,7 @@ class WebsearchPluginOperations(WebsearchPluginRecords):
 
         :param url: The URL of the page.
         :param policy: The domain policy for this fetch.
-        :return: The page, or an error.
+        :returns: The page, or an error.
         """
         operation = WebsearchOperation.FETCH.value
         plugin_data: PluginDataWebsearch = self.plugin_data  # type: ignore[assignment]
@@ -151,6 +160,7 @@ class WebsearchPluginOperations(WebsearchPluginRecords):
         :param operation: ``search`` or ``fetch``, or ``None`` if the operation could not be determined.
         :param target: The query or url.
         :param error: A description of the error, which must not contain secrets.
+        :returns: The error, with the operation, and the query or url.
         """
         websearch_failed.send(sender=self.__class__, plugin=self, operation=operation, target=target, error=error)
         retval: SmarterDictType = {"operation": operation, "error": error}

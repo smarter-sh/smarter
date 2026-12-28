@@ -1,5 +1,5 @@
 """
-Smarter API PluginData Skill Connection Manifest Constants.
+Constants of the SkillPlugin manifest.
 
 .. note::
 
@@ -11,3 +11,4 @@ Smarter API PluginData Skill Connection Manifest Constants.
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.SKILL_PLUGIN.value
+"""The manifest's ``kind``: ``SkillPlugin``."""

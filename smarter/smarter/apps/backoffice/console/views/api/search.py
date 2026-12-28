@@ -46,7 +46,13 @@ class GlobalSearchView(SmarterAuthenticatedWebView):
     """
 
     def query_of(self, request: HttpRequest) -> str:
-        """Return the query, from the json body, or the query parameters."""
+        """
+        Return the query of a request.
+
+        :param request: The request.
+        :returns: The ``query`` of the JSON body, or if the body has none, that of the query string. It is empty if
+            neither has one.
+        """
         try:
             body = json.loads(request.body or b"{}")
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -57,11 +63,26 @@ class GlobalSearchView(SmarterAuthenticatedWebView):
         return query
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """Return the same json as a POST, so that the search can be browsed."""
+        """
+        Return the same JSON as a ``POST``, so that the search can be opened in a browser.
+
+        :param request: The request.
+        :param args: Passed to :meth:`post`.
+        :param kwargs: Passed to :meth:`post`.
+        :returns: The resources that match the query.
+        """
         return self.post(request, *args, **kwargs)
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """Return the resources that match the query, grouped by list."""
+        """
+        Return the resources that match the query, grouped by list.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A dumped :class:`~smarter.apps.backoffice.console.search.GlobalSearchResponse`, without results if
+            nobody is signed in.
+        """
         user = get_resolved_user(request.user)
         query = self.query_of(request)
         if user is None:

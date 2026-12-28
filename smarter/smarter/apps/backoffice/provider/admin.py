@@ -27,7 +27,12 @@ from .models import (
 
 
 class ProviderModelVerificationAdmin(admin.StackedInline):
-    """Provider model verification admin."""
+    """
+    The verifications of a Provider's model, shown on the model's page in the Django admin.
+
+    There is one for each capability that was checked, with its result and its dates, so that an administrator can see
+    which check failed. The dates are read-only.
+    """
 
     model = ProviderModelVerification
 
@@ -54,7 +59,12 @@ class ProviderModelVerificationAdmin(admin.StackedInline):
 
 
 class ProviderVerificationAdmin(admin.StackedInline):
-    """Provider verification admin."""
+    """
+    The verifications of a Provider, shown on the Provider's page in the Django admin.
+
+    There is one for each check, with its result and its dates, so that an administrator can see which check failed. The
+    dates are read-only.
+    """
 
     model = ProviderVerification
 
@@ -83,11 +93,10 @@ class ProviderVerificationAdmin(admin.StackedInline):
 
 class ProviderAdmin(SmarterCustomerModelAdmin):
     """
-    Provider admin.
+    The Django admin's page of Providers, with each Provider's verifications.
 
-    This is a primary Smarter resource, that descends directly from
-    MetaDataWithOwnershipModel. :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin`
-    shows staff the Providers of their own account.
+    :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin` shows staff users only the Providers of
+    their own account. The search covers the name, description, base url, default model and owner's username.
     """
 
     model = Provider
@@ -104,10 +113,10 @@ class ProviderAdmin(SmarterCustomerModelAdmin):
 
 class ProviderModelAdmin(SmarterCustomerModelAdmin):
     """
-    ProviderModel admin.
+    The Django admin's page of the Providers' models, with each model's verifications.
 
-    This descends from Provider, so visibility
-    is determined by the parent Provider's ownership.
+    A model has no owner of its own, so a staff user sees the models of the Providers that they have ownership
+    permission for: see :meth:`get_queryset`.
     """
 
     model = ProviderModel

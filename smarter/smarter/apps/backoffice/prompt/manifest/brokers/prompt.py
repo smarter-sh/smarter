@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API Prompt Manifest handler."""
+"""The broker of the kind Prompt, which describes chat sessions."""
 
 import typing
 

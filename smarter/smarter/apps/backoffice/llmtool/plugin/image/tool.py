@@ -1,4 +1,8 @@
-"""An ImageSearchPlugin's tool definition: its description, and the arguments the LLM may set."""
+"""
+An ImageSearchPlugin's tool definition, which a prompt sends to the LLM.
+
+It describes what the tool does, and the arguments of a search that the LLM may set.
+"""
 
 from typing import Optional
 
@@ -15,11 +19,15 @@ from .records import ImageSearchPluginRecords
 
 
 class ImageSearchPluginTool(ImageSearchPluginRecords):
-    """An ImageSearchPlugin's tool definition: its description, and the arguments the LLM may set."""
+    """
+    The part of an ImageSearchPlugin that defines its tool.
+
+    It describes what the tool does, and the arguments of a search that the LLM may set.
+    """
 
     @property
     def tool_description(self) -> str:
-        """The tool description presented to the LLM: what the plugin does, and how to use it."""
+        """Return the tool description presented to the LLM: what the plugin does, and how to use it."""
         plugin_data = self.plugin_data
         if not plugin_data:
             return ""
@@ -38,7 +46,7 @@ class ImageSearchPluginTool(ImageSearchPluginRecords):
         """
         Return the plugin tool definition for OpenAI function calling.
 
-        :return: The tool definition, or ``None`` if the plugin is not ready.
+        :returns: The tool definition, or ``None`` if the plugin is not ready.
 
         **Example:**
 

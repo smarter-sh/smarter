@@ -1,14 +1,13 @@
 """
 The Kubernetes cluster that LLMHosts run on.
 
-The service layer talks to the cluster only through :class:`ClusterBackend`, so that it can
-be tested with :class:`InMemoryClusterBackend`, and so that another way of reaching a cluster,
-e.g. the Kubernetes Python client, or another cluster per account, is a new backend rather than
-a change to the service layer.
+The service layer reaches the cluster only through :class:`ClusterBackend`, so that it can be tested with
+:class:`InMemoryClusterBackend`, and so that another way of reaching a cluster, e.g. the Kubernetes Python client, or
+another cluster per account, is a new backend rather than a change to the service layer.
 
 :class:`KubectlClusterBackend`, the default, uses the platform's Kubernetes service,
-:class:`~smarter.apps.core.infrastructure.services.kubernetes.KubernetesService`, i.e. kubectl with
-the cloud provider's kubeconfig, in the environment's namespace.
+:class:`~smarter.apps.core.infrastructure.services.kubernetes.KubernetesService`, i.e. kubectl with the cloud provider's
+kubeconfig, in the environment's namespace.
 """
 
 import copy
@@ -26,14 +25,18 @@ from .exceptions import LLMHostClusterError
 
 
 class ClusterBackend(ABC):
-    """The operations that the LLMHost service layer needs from a Kubernetes cluster."""
+    """
+    The operations that the LLMHost service layer needs from a Kubernetes cluster.
+
+    They apply, read and delete resources in one namespace, by kind and label, and read the logs of pods.
+    """
 
     namespace: str
 
     @property
     @abstractmethod
     def ready(self) -> bool:
-        """Whether the cluster is reachable."""
+        """Return whether the cluster is reachable."""
 
     @abstractmethod
     def apply(self, resources: list[SmarterDictType]) -> None:
@@ -100,7 +103,12 @@ class ClusterBackend(ABC):
 
 
 class KubectlClusterBackend(ClusterBackend):
-    """The platform's cluster, through its Kubernetes service, i.e. kubectl."""
+    """
+    The platform's cluster, through its Kubernetes service, i.e. kubectl.
+
+    :param namespace: The Kubernetes namespace. Defaults to the environment's.
+    :param helper: The Kubernetes service. Defaults to the platform's.
+    """
 
     def __init__(self, namespace: Optional[str] = None, helper=None):
         self.namespace = namespace or smarter_settings.environment_namespace
@@ -108,7 +116,7 @@ class KubectlClusterBackend(ClusterBackend):
 
     @property
     def ready(self) -> bool:
-        """Whether the Kubernetes service can reach the cluster."""
+        """Return whether the Kubernetes service can reach the cluster."""
         return bool(self.helper.ready)
 
     def apply(self, resources: list[SmarterDictType]) -> None:
@@ -187,7 +195,12 @@ class KubectlClusterBackend(ClusterBackend):
 
 
 def _kind(kind: str) -> str:
-    """Normalize a kind, e.g. 'Deployment', 'deployments' and 'deployment' are the same."""
+    """
+    Normalize a kind, so that e.g. ``Deployment``, ``deployments`` and ``deployment`` are the same.
+
+    :param kind: The kind.
+    :returns: The kind, in the singular and in lower case.
+    """
     kind = kind.lower()
     if kind.endswith("s") and not kind.endswith("ss"):
         return kind[:-1]
@@ -195,6 +208,13 @@ def _kind(kind: str) -> str:
 
 
 def _matches(resource: SmarterDictType, selector: str) -> bool:
+    """
+    Return whether a resource has the labels of a selector.
+
+    :param resource: The resource, as a Kubernetes API dict.
+    :param selector: The selector: ``key=value`` terms, separated by commas.
+    :returns: True if it has all of them.
+    """
     labels = resource.get("metadata", {}).get("labels", {}) or {}
     for term in filter(None, selector.split(",")):
         key, _, value = term.partition("=")
@@ -223,7 +243,7 @@ class InMemoryClusterBackend(ClusterBackend):
 
     @property
     def ready(self) -> bool:
-        """Whether the simulated cluster is reachable.
+        """Return whether the simulated cluster is reachable.
 
         Tests set it to simulate an outage.
         """
@@ -285,7 +305,7 @@ class InMemoryClusterBackend(ClusterBackend):
 
     def delete(self, kinds: list[str], selector: str) -> bool:
         """
-        Delete the stored resources of several kinds that match a label selector, and record the call in :attr:`deleted`.
+        Delete the stored resources that match a label selector, and record the call in :attr:`deleted`.
 
         Deleting Deployments also deletes pods, as Kubernetes garbage collects them.
 
@@ -337,7 +357,12 @@ class InMemoryClusterBackend(ClusterBackend):
     # --- simulation ---------------------------------------------------------------
 
     def set_deployment_status(self, name: str, **status) -> None:
-        """Set a Deployment's status, e.g. readyReplicas=1."""
+        """
+        Set fields of a Deployment's status, to simulate what a cluster reports.
+
+        :param name: The Deployment's name.
+        :param status: The fields, e.g. ``readyReplicas=1``.
+        """
         self.resources[("deployment", name)].setdefault("status", {}).update(status)
 
     def add_pod(
@@ -382,15 +407,20 @@ def configure_cluster(factory: Optional[Callable[[], ClusterBackend]]) -> None:
     """
     Set the factory of the cluster backend that :func:`get_cluster` returns.
 
-    Pass None to restore the default, :class:`KubectlClusterBackend`. Tests use this to
-    install an :class:`InMemoryClusterBackend`.
+    Tests use it to install an :class:`InMemoryClusterBackend`.
+
+    :param factory: A function that returns the backend, or None to restore the default, :class:`KubectlClusterBackend`.
     """
     global _cluster_factory  # pylint: disable=global-statement
     _cluster_factory = factory
 
 
 def get_cluster() -> ClusterBackend:
-    """Return the cluster backend."""
+    """
+    Return the cluster backend.
+
+    :returns: The backend of the factory that :func:`configure_cluster` set, else a :class:`KubectlClusterBackend`.
+    """
     if _cluster_factory is not None:
         return _cluster_factory()
     return KubectlClusterBackend()

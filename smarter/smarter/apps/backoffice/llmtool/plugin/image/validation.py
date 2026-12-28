@@ -1,4 +1,8 @@
-"""Checking that an image url still serves an image, with a HEAD request."""
+"""
+Checks that an image's url still serves an image, with a HEAD request.
+
+A search's results can include images that have been removed since the search api found them.
+"""
 
 from typing import Optional
 
@@ -6,6 +10,7 @@ from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError
 from smarter.apps.backoffice.llmtool.runner.http import fetch_with_runner
 
 MAX_VALIDATION_WORKERS = 10
+"""How many urls are checked at the same time."""
 
 
 REJECTED_CONTENT_TYPE_PREFIXES = ("text/", "application/json", "application/xml", "application/xhtml")
@@ -50,7 +55,7 @@ def image_content_type(url: str, timeout: float) -> Optional[str]:
 
     :param url: The https url of an image.
     :param timeout: Seconds to wait for each request, at most :data:`VALIDATION_TIMEOUT`.
-    :return: The Content-Type, which is empty if the server did not send one or refused the HEAD
+    :returns: The Content-Type, which is empty if the server did not send one or refused the HEAD
         request, or None if the url is not available.
     """
     try:

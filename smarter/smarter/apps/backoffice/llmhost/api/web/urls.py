@@ -1,13 +1,10 @@
 """
-URL configuration for the LLMHost app's endpoints in the web console's api.
+URL configuration of the llmhost app's endpoints in the web console's api, mounted at ``/api/web/llmhost/``.
 
-These are mounted at ``/api/web/llmhost/``, and the LLMHost list page's React app calls them. The
-LLMHostCompute list page's React app calls the ones under ``/api/web/llmhost/compute/``. See
-:mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.backoffice.llmhost.views.listview.api`.
+They serve the LLMHost list page and, under ``compute/``, the LLMHostCompute list page (see
+:mod:`smarter.apps.backoffice.llmhost.views.listview.api`), and the LLMHosts report, under ``reports/``.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The single-page console calls these endpoints with the browser's Django session and CSRF token. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -35,12 +32,10 @@ app_name = namespace
 
 class LLMHostApiWebReverseNames:
     """
-    Reverse view names for the LLMHost app's endpoints in the web console's api.
+    The url names of the llmhost app's endpoints in the web console's api.
 
-    The ``compute_`` names are the LLMHostCompute list page's endpoints.
+    The ``compute_`` names are those of the LLMHostCompute list.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

@@ -30,6 +30,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "console-session.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("console-session.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 
 class ConsoleBranding(ConsoleSessionModel):
@@ -261,10 +262,12 @@ RESPONSE_MODELS: tuple[type[BaseModel], ...] = (ConsoleSession,)
 
 def contract_schema() -> SmarterDictType:
     """
-    The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
 
-    It also has the models of the console's account api, :mod:`smarter.apps.core.account.api.web.contract`,
-    so that the console generates every type it sends and receives from one schema.
+    It also has the models of the console's account api, :mod:`smarter.apps.core.account.api.web.contract`, so that the
+    console generates every type it sends and receives from one schema.
+
+    :returns: The schema.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.account.api.web import contract as account_contract
@@ -289,7 +292,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``console-session.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``console-session.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

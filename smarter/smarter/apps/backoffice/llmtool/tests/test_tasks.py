@@ -17,7 +17,7 @@ from smarter.apps.backoffice.llmtool.tasks.plugins import (
 from smarter.apps.backoffice.llmtool.tasks.tool_calls import run_tool_call
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.lib import logging
-from smarter.lib.celery_conf import TOOL_WORKER_TASKS
+from smarter.lib.celery_conf import tool_worker_tasks
 from smarter.lib.typing import SmarterDictType
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
@@ -120,4 +120,4 @@ class TestToolWorkerTask(SmarterTestBase):
 
     def test_tool_worker_task_is_run_tool_call(self):
         """The allowlist names run_tool_call, so that a rename can't leave the tool worker idle."""
-        self.assertEqual(TOOL_WORKER_TASKS, (run_tool_call.name,))
+        self.assertEqual(tool_worker_tasks(), [run_tool_call.name])

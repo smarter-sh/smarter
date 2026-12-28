@@ -1,4 +1,4 @@
-"""Test the module-level Provider getters in :mod:`smarter.apps.backoffice.provider.models`, and the verification models' validity."""
+"""Test the Provider getters in :mod:`smarter.apps.backoffice.provider.models.utils`, and the verification models' validity."""
 
 import os
 from datetime import timedelta
@@ -107,7 +107,7 @@ class TestProviderGetters(ProviderTestBase):
         self.new_model("default-model", is_default=True, is_active=True)
         provider = Provider.objects.get(pk=self.provider.pk)
         provider.is_active = False
-        with patch("smarter.apps.backoffice.provider.models.get_provider", return_value=provider):
+        with patch("smarter.apps.backoffice.provider.models.utils.get_provider", return_value=provider):
             with self.assertRaises(SmarterBusinessRuleViolationError):
                 get_model_for_provider(provider_name=f"{self.name}_inactive")
 

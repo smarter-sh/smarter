@@ -1,4 +1,4 @@
-"""Smarter API Database Manifest Constants."""
+"""Constants of the Database manifest."""
 
 from smarter_types import SAMKinds
 

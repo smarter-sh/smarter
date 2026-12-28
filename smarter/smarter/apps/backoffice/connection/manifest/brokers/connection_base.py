@@ -1,5 +1,13 @@
 # pylint: disable=W0718
-"""Smarter Api ApiConnection Manifest handler."""
+"""
+The broker that the brokers of both kinds of connection extend.
+
+ApiConnections and SqlConnections have the same ``metadata`` and ``status``, and differ in their ``spec``.
+:class:`SAMConnectionBaseBroker` builds the sections that are the same, so that
+:class:`~smarter.apps.backoffice.connection.manifest.brokers.api_connection.SAMApiConnectionBroker` and
+:class:`~smarter.apps.backoffice.connection.manifest.brokers.sql_connection.SAMSqlConnectionBroker` contain only what is
+specific to their kind.
+"""
 
 from typing import Optional, Type, TypeVar
 
@@ -27,53 +35,40 @@ logger = logging.getSmarterLogger(
 )
 
 ConnectionT = TypeVar("ConnectionT", bound=ConnectionBase)
-"""The Django ORM model of a connection broker's connection, e.g. ``SqlConnection``."""
+"""The Django model of a broker's connection, e.g. ``SqlConnection``."""
 
 
 class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
     """
-    Smarter API Connection Base Manifest Broker.
+    What the brokers of ApiConnections and SqlConnections have in common.
 
-    This abstract base class provides common functionality for API connection brokers, including shared logic for applying manifest data to Django ORM models. Subclasses must implement the `ORMModelClass` and `connection` properties to specify the concrete connection model and instance.
+    It builds the ``metadata`` and ``status`` sections of a manifest from a connection, which are the same for both
+    kinds, and discards the connection's cached copy after a change. The ``spec`` differs, so each subclass builds its
+    own, and defines :attr:`connection`, :attr:`ORMModelClass` and the commands.
 
-    Responsibilities include:
+    .. code-block:: python
 
-      - Handling common tasks for connection brokers, such as updating metadata fields.
-      - Providing a standardized `apply()` method to copy manifest data to the database, with validation and logging.
-      - Managing read-only fields and ensuring only editable fields are persisted.
-
-    :param ORMModelClass: The Django ORM model class for the connection. Must be implemented by subclasses.
-    :type ORMModelClass: Type[ConnectionBase]
-    :param connection: The connection model instance. Must be implemented by subclasses.
-    :type connection: Optional[ConnectionBase]
-
-    .. seealso::
-
-        :class:`AbstractBroker`
-        :class:`ConnectionBase`
-        :meth:`SAMConnectionBaseBroker.apply`
-
-    **Example usage**::
-
-        class MyConnectionBroker(SAMConnectionBaseBroker):
-            @property
-            def ORMModelClass(self):
-                return MyConnectionModel
+        class SAMSqlConnectionBroker(SAMConnectionBaseBroker[SqlConnection]):
 
             @property
-            def connection(self):
-                return MyConnectionModel.objects.get(...)
-
-        broker = MyConnectionBroker(...)
-        broker.apply(request, manifest_data=manifest_dict)
+            def ORMModelClass(self) -> Type[SqlConnection]:
+                return SqlConnection
     """
 
     _connection: Optional[ConnectionBase] = None
+    """The connection that the broker has found or created, or None.
+
+    Read :attr:`connection` instead.
+    """
+
     _sam_connection_metadata: Optional[SAMConnectionCommonMetadata] = None
+    """The most recent result of :meth:`sam_connection_metadata`."""
+
     _sam_connection_status: Optional[SAMConnectionCommonStatus] = None
+    """The most recent result of :meth:`sam_connection_status`."""
 
     def connection_init(self) -> None:
-        """Initialize the connection model instance."""
+        """Forget the connection, its metadata and its status, so that the broker can be used for another connection."""
         self._connection = None
         self._sam_connection_metadata = None
         self._sam_connection_status = None
@@ -81,44 +76,41 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
     @property
     def formatted_class_name(self) -> str:
         """
-        Return the formatted class name for logging purposes.
+        Return the class name and the instance's id, formatted for the log.
 
-        :return: The formatted class name.
-        :rtype: str
+        :returns: The formatted class name.
         """
         return self.formatted_text(f"{SAMConnectionBaseBroker.__name__}[{id(self)}]")
 
     @property
     def ORMModelClass(self) -> Type[ConnectionT]:
         """
-        Return the Django ORM model class of the connection; subclasses must implement it.
+        Return the Django model of the connection.
 
-        :raises NotImplementedError: always, in this base class.
+        Each subclass implements it.
+
+        :returns: The model.
+        :raises NotImplementedError: Always, in this class.
         """
         raise NotImplementedError(f"{self.formatted_class_name}.ORMModelClass must be implemented in the subclass.")
 
     @property
     def connection(self) -> Optional[ConnectionT]:
-        """Return the connection model instance."""
+        """
+        Return the connection that the broker manages.
+
+        Each subclass implements it.
+
+        :returns: The connection, or None if there is none.
+        :raises NotImplementedError: Always, in this class.
+        """
         raise NotImplementedError(f"{self.formatted_class_name}.connection must be implemented in the subclass.")
 
     def sam_connection_metadata(self) -> Optional[SAMConnectionCommonMetadata]:
         """
-        Return the common connection metadata from the manifest.
+        Build the ``metadata`` section of the manifest from the connection.
 
-        :return: The connection metadata.
-        :rtype: SAMConnectionCommonMetadata
-
-        :raises NotImplementedError:
-            If the manifest does not have connection metadata.
-
-        .. seealso::
-
-            :class:`SAMConnectionCommonMetadata`
-
-        **Example usage**::
-
-            metadata = broker.sam_connection_metadata()
+        :returns: The section, or None if the broker has no connection.
         """
         if self.connection:
             self._sam_connection_metadata = SAMConnectionCommonMetadata(
@@ -131,7 +123,14 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
         return self._sam_connection_metadata
 
     def sam_connection_status(self) -> Optional[SAMConnectionCommonStatus]:
-        """Return the common connection status from the manifest."""
+        """
+        Build the ``status`` section of the manifest from the connection: its account, record locator and dates.
+
+        ``username`` is that of the account's administrator, not of the connection's owner.
+
+        :returns: The section, or None if the broker has no connection.
+        :raises SAMBrokerNotReadyError: If the account has no administrator.
+        """
         if self.connection:
             admin = get_cached_admin_user_for_account(account=self.connection.user_profile.cached_account)
             if not admin:
@@ -153,17 +152,12 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
 
     def cache_invalidations(self) -> None:
         """
-        Invalidate any relevant caches after applying changes to the connection.
+        Discard the cached copy of the connection.
 
-         This method should be called after any updates to the connection model to ensure that cached data is refreshed. Subclasses can override this method to add additional cache invalidation logic specific to their implementation.
+        Call it after every change to the connection.
 
-         :return: None
-         :rtype: None
-
-         .. seealso::
-
-             :class:`SAMConnectionBaseBroker`
-             :meth:`SAMConnectionBaseBroker.apply`
+        It uses the connection that the broker has already found. Reading :attr:`connection` could create a deleted
+        ApiConnection again, from the manifest.
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         # self.connection would create a deleted connection again, from the manifest.
@@ -175,39 +169,16 @@ class SAMConnectionBaseBroker(AbstractBroker[ConnectionT, ConnectionT]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> Optional[SmarterJournaledJsonResponse]:
         """
-        Apply the manifest by copying its metadata to the Django ORM model and saving it to the database.
+        Copy the manifest's metadata, sharing and tags to the connection, and save it if anything changed.
 
-        This method ensures the manifest is loaded and validated (via `super().apply`) before updating the database. Only editable fields from the manifest metadata are updated; read-only fields are excluded. All changes are logged, and the connection is saved if any updates occur.
+        Both subclasses override this method, because they save the metadata and the ``spec`` together.
 
-        .. note::
-
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
-
-        :param request: Django HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments containing manifest data.
-        :type kwargs: dict
-        :return: Optionally returns a journaled JSON response, depending on subclass implementation.
-        :rtype: Optional[SmarterJournaledJsonResponse]
-
-        :raises SAMBrokerNotReadyError:
-            If the manifest is not ready or the connection instance is missing.
-
-        .. error::
-
-            Any error during manifest application or database update is logged and may raise an exception.
-
-        .. seealso::
-
-            :class:`ConnectionBase`
-            :class:`SAMBrokerNotReadyError`
-            :meth:`SAMConnectionBaseBroker.apply`
-
-        **Example usage**::
-
-            broker.apply(request, manifest_data=manifest_dict)
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: None.
+        :raises SAMBrokerNotReadyError: If the broker has no user, manifest or connection.
+        :raises SAMBrokerPermissionError: If the user may not change the connection.
         """
         logger.info(
             "called with request: %s",

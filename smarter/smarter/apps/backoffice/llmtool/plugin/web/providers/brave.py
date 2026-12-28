@@ -1,4 +1,8 @@
-"""The Brave Search API."""
+"""
+Provides :class:`BraveSearchProvider`, the Brave Search API as a web search api of the WebsearchPlugin.
+
+See https://api-dashboard.search.brave.com/app/documentation/web-search/get-started.
+"""
 
 from typing import Optional
 

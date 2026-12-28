@@ -27,10 +27,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def queue_apply_repository(user_profile: UserProfile, url: str) -> tuple[RepositoryApply, bool]:
     """
-    Start a batch apply of a repository, unless one of the user's is in progress, and queue :func:`~smarter.apps.backoffice.api.tasks.repositories.apply_repository`.
+    Start a batch apply of a repository, unless one of the user's is in progress.
 
-    The web console's Apply page calls it. The task is queued once the run's row is committed, so that the worker
-    finds it.
+    The web console's Apply page calls it. The task is queued once the run's row is committed, so that the worker finds
+    it.
 
     :param user_profile: The user, as whom the manifests are applied.
     :param url: The repository's url.

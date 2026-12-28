@@ -107,6 +107,11 @@ class SAMDependencyReference:
         return self.user_profile.account if self.user_profile else None
 
     def __repr__(self) -> str:
+        """
+        Return a representation for debugging, with the kind, name and owner of the resource.
+
+        :returns: The representation.
+        """
         return f"{self.__class__.__name__}(kind={self.kind}, name={self.name}, user_profile={self.user_profile})"
 
 

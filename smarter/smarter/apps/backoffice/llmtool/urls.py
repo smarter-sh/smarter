@@ -1,4 +1,9 @@
-"""URL configuration for the plugin app."""
+"""
+URL configuration of the llmtool app's pages in the web console.
+
+They are the list of plugins, a plugin's manifest, the Approvals page, and the OAuth sign in of a cloud drive. The apis
+that the pages call are in :mod:`smarter.apps.backoffice.llmtool.api.web.urls`.
+"""
 
 from django.urls import path
 

@@ -59,7 +59,7 @@ from smarter.lib import logging
 logger = logging.getSmarterLogger(__name__)
 
 SCRIPTS_FOLDER = "scripts"
-"""A repository's scripts folder, at its root.
+"""The name of a repository's scripts folder, at its root.
 
 ``load_from_github`` finds no manifests in it.
 """
@@ -87,7 +87,11 @@ SCRIPT_INHERITED_VARIABLES = ("PATH", "HOME", "LANG", "LC_ALL", "TZ")
 
 
 class RepositoryScript(BaseModel):
-    """One script of ``scripts/scripts.yaml``: which file, when it runs, and how."""
+    """
+    One entry of ``scripts/scripts.yaml``: a script, the stage at which it runs, its arguments and its time limit.
+
+    A script that is not in the file never runs.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -147,7 +151,6 @@ class RepositoryScriptsConfig(BaseModel):
 
         :param stage: :data:`SCRIPT_STAGE_PRE` or :data:`SCRIPT_STAGE_POST`.
         :returns: The stage's scripts.
-        :rtype: list[RepositoryScript]
         """
         return [script for script in self.scripts if script.stage == stage]
 
@@ -158,7 +161,6 @@ def scripts_config_path(local_path: str) -> str:
 
     :param local_path: The repository's clone.
     :returns: ``<local_path>/scripts/scripts.yaml``.
-    :rtype: str
     """
     return os.path.join(local_path, SCRIPTS_FOLDER, SCRIPTS_CONFIG)
 
@@ -169,7 +171,6 @@ def load_scripts_config(local_path: str) -> Optional[RepositoryScriptsConfig]:
 
     :param local_path: The repository's clone.
     :returns: The configuration, or None if the repository has none.
-    :rtype: Optional[RepositoryScriptsConfig]
     :raises SmarterValueError: If the file is not valid YAML, or not a valid configuration, or names a
         script that doesn't exist or isn't executable.
     """
@@ -221,7 +222,6 @@ def script_environment(url: str, local_path: str, account_number: str, username:
     :param account_number: The account that owns the repository's resources.
     :param username: The user that owns them.
     :returns: The environment.
-    :rtype: dict[str, str]
     """
     database = settings.DATABASES["default"]
     env = {name: os.environ[name] for name in SCRIPT_INHERITED_VARIABLES if name in os.environ}
@@ -245,9 +245,9 @@ def run_script(local_path: str, script: RepositoryScript, env: dict[str, str]) -
     """
     Run one of a repository's scripts, in the repository's root folder, and log what it writes.
 
-    Each line that the script writes is logged on its own, after the script's name: a line of its
-    standard output at INFO, its report, and a line of its standard error at WARNING, since a
-    script writes problems there. The start, and the time that it took, are logged at INFO.
+    Each line that the script writes is logged on its own, after the script's name: a line of its standard output at
+    INFO, its report, and a line of its standard error at WARNING, since a script writes problems there. The start, and
+    the time that it took, are logged at INFO.
 
     .. code-block:: text
 
@@ -257,7 +257,6 @@ def run_script(local_path: str, script: RepositoryScript, env: dict[str, str]) -
     :param script: The script's configuration.
     :param env: The script's environment, from :func:`script_environment`.
     :returns: What the script wrote to its standard output.
-    :rtype: str
     :raises SmarterValueError: If the script exits non-zero, or runs out of time.
     """
     path = os.path.join(SCRIPTS_FOLDER, script.path)

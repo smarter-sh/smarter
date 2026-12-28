@@ -40,5 +40,5 @@ class SAMAuthTokenStatus(AbstractSAMStatusBase):
 
     lastUsedAt: Optional[datetime] = Field(
         None,
-        description=f"{class_identifier}.modified: The date in which this {MANIFEST_KIND} was most recently used for authentication. Read only.",
+        description="When the API key was last used. Read only.",
     )

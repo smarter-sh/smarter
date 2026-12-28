@@ -1,13 +1,24 @@
-"""Constants for the llmhost app."""
+"""
+Provides the llmhost app's constants: its Kubernetes names and labels, container images, and the timing of its checks.
+
+The limits and defaults of the manifests are in the ``const`` modules beside the manifests' models.
+"""
 
 import os
 
 from django.utils.translation import gettext_noop
 
 namespace = "llmhost"
+"""The namespace of the app's urls."""
+
 presentation_app_name = gettext_noop("LLMHost")
+"""The app's name for people.
+
+It is marked for translation, and translated where it is shown.
+"""
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The absolute path of the app's folder."""
 
 # --- Kubernetes ---------------------------------------------------------------
 
@@ -16,7 +27,14 @@ RESOURCE_PREFIX = "llmhost"
 MAX_RESOURCE_NAME_LENGTH = 50
 """Leaves room for the suffixes that Kubernetes adds to pod names, within 63 characters."""
 LABEL_LLMHOST = "smarter.sh/llmhost"
+"""The label of an LLMHost's resources, by which they are observed and destroyed.
+
+Its value is their base name.
+"""
+
 LABEL_ACCOUNT = "smarter.sh/account-number"
+"""The label with the account number of the LLMHost's owner."""
+
 LABEL_COMPUTE = "smarter.sh/compute"
 """The node label of an LLMHostCompute's node group, and its LLMHosts' pod label and node selector."""
 TAINT_COMPUTE = LABEL_COMPUTE
@@ -48,18 +66,22 @@ Every interface of the pod, so that its Service can reach it. What can reach the
 by the Service, which is inside the cluster, and the optional Ingress, not by this address.
 """
 SERVICE_PORT = 80
+"""The port of an LLMHost's Service, inside the cluster."""
+
 MANAGED_KINDS = ["deployment", "service", "ingress", "secret"]
 """The kinds of an LLMHost's Kubernetes resources that undeploy deletes.
 
 The model volume is kept, unless purged.
 """
 VOLUME_KIND = "persistentvolumeclaim"
+"""The kind of the model volume."""
 
 DEFAULT_CPU = "2"
-DEFAULT_MEMORY = "8Gi"
+"""The CPU that a pod requests, if its manifest doesn't say."""
 
-# The engines' official images. They float with their projects' releases: pin a version,
-# with spec.engine.image, for reproducible production deployments.
+DEFAULT_MEMORY = "8Gi"
+"""The memory that a pod requests, if its manifest doesn't say."""
+
 DEFAULT_IMAGES = {
     "vllm": "vllm/vllm-openai:latest",
     "tgi": "ghcr.io/huggingface/text-generation-inference:latest",
@@ -68,25 +90,42 @@ DEFAULT_IMAGES = {
     "ollama": "ollama/ollama:latest",
     "tei": "ghcr.io/huggingface/text-embeddings-inference:latest",
 }
+"""
+The official image of each engine.
+
+They float with their projects' releases. Pin a version, with ``spec.engine.image``, for reproducible production
+deployments.
+"""
+
 DEFAULT_CPU_IMAGES = {
     "llama_cpp": "ghcr.io/ggml-org/llama.cpp:server",
     "tei": "ghcr.io/huggingface/text-embeddings-inference:cpu-latest",
 }
 """The images of engines that have a separate build for CPU-only nodes."""
 S3_DOWNLOAD_IMAGE = "amazon/aws-cli:latest"
+"""The image of the init container that copies weights from S3."""
+
 URL_DOWNLOAD_IMAGE = "curlimages/curl:latest"
+"""The image of the init container that downloads a weights file."""
 
 # --- Secrets ------------------------------------------------------------------
 
 API_KEY_SECRET_NAME = "llmhost_{name}_api_key"
 """The name of the Smarter Secret in which Smarter stores a generated API key."""
 API_KEY_BYTES = 32
+"""The number of random bytes of a generated API key."""
 
 # --- Observability ------------------------------------------------------------
 
 HEALTH_CHECK_TIMEOUT_SECONDS = 5
+"""How long a health check waits for the inference server."""
+
 DEFAULT_LOG_LINES = 200
+"""How many log lines are returned, unless the request says."""
+
 MAX_LOG_LINES = 5000
+"""The most log lines that a request can get."""
+
 STATUS_REFRESH_MINUTES = 5
 """How often Celery Beat refreshes the status of deployed LLMHosts, and reconciles every compute."""
 

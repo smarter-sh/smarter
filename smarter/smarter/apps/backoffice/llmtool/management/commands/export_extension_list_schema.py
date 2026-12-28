@@ -1,4 +1,10 @@
-"""Write the JSON Schema of the LLMTool list's Extensions tab api contract."""
+"""
+``manage.py export_extension_list_schema``: write the JSON Schema of the LLMTool list's Extensions tab.
+
+Run it with ``make llmtool-list-contract`` after changing
+:mod:`smarter.apps.backoffice.llmtool.views.listview.contract`, and commit the file. The web console generates its
+TypeScript types from it, and a test fails while it is out of date.
+"""
 
 from smarter.apps.backoffice.llmtool.views.listview.contract import (
     SCHEMA_PATH,
@@ -8,7 +14,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_extension_list_schema command."""
+    """Write the JSON Schema, and print its path."""
 
     help = (
         "Write the JSON Schema of the LLMTool list's read-only Extensions tab api, from which "

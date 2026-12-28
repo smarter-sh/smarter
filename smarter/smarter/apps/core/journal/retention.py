@@ -32,9 +32,9 @@ from datetime import datetime
 from typing import Optional
 
 from dateutil.relativedelta import relativedelta
-from django.apps import apps
 from django.utils import timezone
 
+from smarter.apps.core.platform import services
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -85,14 +85,12 @@ def prune_journal(now: Optional[datetime] = None) -> JournalPruneResult:
     :param now: The time from which to count back. The default is the current time.
     :returns: The cutoff, and how many rows of each were deleted.
     """
-    # the account app imports the journal, so its Charge model is looked up by name.
-    charge_model = apps.get_model("account", "Charge")
     cutoff = retention_cutoff(now)
     result = JournalPruneResult(cutoff=cutoff)
     expired_entries = SAMJournal.objects.filter(created_at__lt=cutoff)
     result.entries, _ = expired_entries.delete()
-    expired_charges = charge_model.objects.filter(journal_key__isnull=False, created_at__lt=cutoff)
-    result.charges, _ = expired_charges.delete()
+    # the account app is built on this one, so it provides the deletion of its charges as a service.
+    result.charges = services.delete_journaled_charges(cutoff)
     logger.info("deleted %s journal entries and %s charges created before %s", result.entries, result.charges, cutoff)
     return result
 

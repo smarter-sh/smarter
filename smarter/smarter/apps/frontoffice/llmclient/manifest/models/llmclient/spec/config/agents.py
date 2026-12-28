@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.agents.
+The ``spec.config.agents`` section of an LLMClient manifest.
 
 Other LLMClients that this LLMClient's LLM may ask a question, each as a tool, during a chat, e.g. an enrollment
 assistant that asks the registrar's assistant whether a course has seats left. The manifest lists them, and the LLM
@@ -38,7 +38,7 @@ MAXIMUM_DESCRIPTION_LENGTH = 1_000
 
 class SAMLLMClientSpecConfigAgentsLLMClient(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.agents.llmClients[].
+    Another LLMClient, which this one can call as a tool.
 
     Example::
 
@@ -51,7 +51,7 @@ class SAMLLMClientSpecConfigAgentsLLMClient(AbstractSAMSpecBase):
     name: str = Field(
         min_length=1,
         description=(
-            f"{class_identifier}.name[str]. Required. The name of the LLMClient that the LLM may ask. Without "
+            "The name of the LLMClient that the LLM may ask. Without "
             "accountNumber, the nearest LLMClient of that name in the owner's account tree. Example: "
             "'stackademy_registrar'."
         ),
@@ -59,7 +59,7 @@ class SAMLLMClientSpecConfigAgentsLLMClient(AbstractSAMSpecBase):
     accountNumber: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.accountNumber[str]. Optional. The account that the LLMClient belongs to, e.g. a "
+            "The account that the LLMClient belongs to, e.g. a "
             "department's, which this LLMClient's owner must be able to read. Example: '2718-2818-0002'."
         ),
     )
@@ -67,7 +67,7 @@ class SAMLLMClientSpecConfigAgentsLLMClient(AbstractSAMSpecBase):
         default=None,
         max_length=MAXIMUM_DESCRIPTION_LENGTH,
         description=(
-            f"{class_identifier}.description[str]. Optional. What the LLM reads about the LLMClient, to decide when "
+            "What the LLM reads about the LLMClient, to decide when "
             "to ask it. The LLMClient's own description by default. Example: 'Knows which courses have seats left.'"
         ),
     )
@@ -75,7 +75,7 @@ class SAMLLMClientSpecConfigAgentsLLMClient(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigAgents(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.agents.
+    The LLMClients that this one can call as tools, and how often.
 
     Example::
 
@@ -91,7 +91,7 @@ class SAMLLMClientSpecConfigAgents(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_AGENTS,
         description=(
-            f"{class_identifier}.llmClients[list]. Required. The LLMClients that the LLM may ask, each as a tool, "
+            "The LLMClients that the LLM may ask, each as a tool, "
             f"at most {MAXIMUM_AGENTS}. Each answers with its own tools, guardrails and budgets, and is charged for "
             "its answer."
         ),
@@ -101,7 +101,7 @@ class SAMLLMClientSpecConfigAgents(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_MAXIMUM_PER_CONVERSATION,
         description=(
-            f"{class_identifier}.maxPerConversation[int]. Optional. How many questions the LLM may ask the "
+            "How many questions the LLM may ask the "
             f"LLMClients in one conversation, all of them together. A question past it is refused. "
             f"{DEFAULT_MAXIMUM_PER_CONVERSATION} by default, at most {MAXIMUM_MAXIMUM_PER_CONVERSATION}. Example: 5."
         ),
