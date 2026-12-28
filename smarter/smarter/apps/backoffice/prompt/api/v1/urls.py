@@ -1,24 +1,13 @@
 """
-URL configuration for the prompt API, including endpoints for prompt interactions and history.
+Url patterns of version 1 of the prompt app's REST api, mounted at ``/api/v1/prompts/``.
 
-This module defines the URL patterns for the prompt API, which includes routes for prompt interactions,
- prompt history, tool call history, and plugin usage history. The history endpoints provide access
- to past interactions and usage data. Passthrough access to a provider's own api is a Proxy's: see
- :mod:`smarter.apps.backoffice.proxy`.
+- ``history/prompt/`` and ``history/prompt/<id>/``: the chat sessions.
+- ``history/tool-calls/`` and ``history/tool-calls/<id>/``: the tool calls that LLMs made in them.
+- ``history/plugin-usage/`` and ``history/plugin-usage/<id>/``: the plugins that they used.
+- ``smarter/<provider_name>/``: reserved. Its view implements no method.
 
- The URL patterns are organized under the 'prompt' namespace and include:
-
- - /api/v1/prompt/prompt/ for prompt interactions with LLM providers.
- - /api/v1/prompt/history/prompt/ for accessing prompt history.
- - /api/v1/prompt/history/tool-calls/ for accessing tool call history.
- - /api/v1/prompt/history/plugin-usage/ for accessing plugin usage history.
-
- Each endpoint is associated with a specific view that handles the corresponding functionality, such as
- processing prompt requests or retrieving historical data. The views are designed to work with authenticated
- users and provide appropriate responses based on the request parameters and user permissions.
-
- For more details on each endpoint and its expected behavior, refer to the corresponding view implementations
- in the views.prompt and views.history modules.
+The chats themselves use an LLMClient's own api, ``/api/v1/llm-clients/``. Passthrough access to a provider's api is a
+Proxy's: see :mod:`smarter.apps.backoffice.proxy`.
 """
 
 from django.urls import path
@@ -42,18 +31,43 @@ app_name = namespace
 
 
 class PromptAPINamespace:
-    """Namespace for prompt API endpoints."""
+    """
+    The url names of the prompt app's REST api.
+
+    .. code-block:: python
+
+        from django.urls import reverse
+
+        names = PromptAPINamespace
+        url = reverse(f"{names.namespace}:{names.chathistory}", kwargs={"pk": prompt.pk})
+    """
 
     namespace = ":".join([api_namespace, v1_namespace, prompt_namespace])
+    """The full namespace of the urls."""
 
     prompt = "prompt"
+    """An unused name: the api has no such url."""
+
     chathistory_list = "chathistory_list"
+    """The list of chat sessions."""
+
     chathistory = "chathistory"
+    """One chat session, by its primary key."""
+
     chattoolcallhistory_list = "chattoolcallhistory_list"
+    """The list of tool calls."""
+
     chattoolcallhistory = "chattoolcallhistory"
+    """One tool call, by its primary key."""
+
     pluginusagehistory_list = "pluginusagehistory_list"
+    """The list of uses of plugins."""
+
     pluginusagehistory = "pluginusagehistory"
+    """One use of a plugin, by its primary key."""
+
     smarter = "smarter"
+    """The reserved endpoint of a provider, by its name."""
 
 
 urlpatterns = [

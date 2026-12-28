@@ -66,9 +66,7 @@ class PromptHistoryApiSession(PromptHistoryApiModel):
         The contract's model of a chat session.
 
         :param prompt: The row.
-        :type prompt: smarter.apps.backoffice.prompt.models.Prompt
         :returns: The model.
-        :rtype: PromptHistoryApiSession
         """
         return cls(
             id=prompt.pk,
@@ -113,9 +111,7 @@ class PromptHistoryApiToolCall(PromptHistoryApiModel):
         The contract's model of a tool call.
 
         :param row: The row, whose ``prompt`` should be fetched with it.
-        :type row: smarter.apps.backoffice.prompt.models.PromptToolCall
         :returns: The model.
-        :rtype: PromptHistoryApiToolCall
         """
         return cls(
             id=row.pk,
@@ -146,11 +142,8 @@ class PromptHistoryApiPluginUsage(PromptHistoryApiModel):
         The contract's model of a use of a plugin.
 
         :param row: The row, whose ``prompt`` and ``plugin`` should be fetched with it.
-        :type row: smarter.apps.backoffice.prompt.models.PromptPluginUsage
         :param user: The requesting user, for the plugin's ``canDelete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: PromptHistoryApiPluginUsage
         """
         return cls(
             id=row.pk,

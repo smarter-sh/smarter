@@ -1,4 +1,9 @@
-"""PromptMessage model for the prompt app: one message of a chat session's thread."""
+"""
+The :class:`PromptMessage` model: one message of a chat session's thread.
+
+:mod:`smarter.apps.backoffice.prompt.thread` reads and appends to the threads. Other modules use its functions, not the
+model.
+"""
 
 from django.db import models
 
@@ -29,15 +34,21 @@ class PromptMessage(TimestampedModel):
         ordering = ["prompt", "sequence"]
 
     prompt = models.ForeignKey(Prompt, on_delete=models.CASCADE)
+    """The chat session."""
 
-    #: The message's place in the thread, counting from 0.
     sequence = models.PositiveIntegerField()
+    """The message's place in the thread, counting from 0."""
 
-    #: The message's role, e.g. ``user``, ``assistant``, ``tool`` or ``smarter``, from the message itself.
     role = models.CharField(max_length=32, blank=True, default="")
+    """The message's role, e.g. ``user``, ``assistant``, ``tool`` or ``smarter``, from the message itself."""
 
-    #: The message, as the thread holds it.
     message = models.JSONField(encoder=json.SmarterJSONEncoder)
+    """The message, as the thread holds it."""
 
     def __str__(self) -> str:
+        """
+        Return the message's session, position and role, and never its text.
+
+        :returns: The text, e.g. ``42 - 3 - assistant``.
+        """
         return f"{self.prompt.pk} - {self.sequence} - {self.role}"

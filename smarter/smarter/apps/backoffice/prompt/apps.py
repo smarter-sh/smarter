@@ -1,4 +1,8 @@
-"""Django app configuration of the Prompt app."""
+"""
+The Django app configuration of the prompt app, which records and serves chat sessions.
+
+It registers the broker of the kind Prompt, and provides the core apps with the number of a user's chat sessions.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _

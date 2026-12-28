@@ -1,4 +1,9 @@
-"""Write the JSON Schema of the Prompt Engineer's Workbench's Architecture tab's contract."""
+"""
+The ``export_llmclient_architecture_schema`` command, which writes the JSON Schema of an LLMClient's architecture.
+
+Run it after changing :mod:`smarter.apps.backoffice.prompt.views.detailviews.architecture_contract`, and commit the
+file. The web console generates its TypeScript types from it.
+"""
 
 from smarter.apps.backoffice.prompt.views.detailviews.architecture_contract import (
     SCHEMA_PATH,
@@ -8,7 +13,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_llmclient_architecture_schema command."""
+    """Write the architecture contract's JSON Schema beside its models."""
 
     help = (
         "Write the JSON Schema of an LLMClient's architecture, the tree of the SAM resources that it is built "

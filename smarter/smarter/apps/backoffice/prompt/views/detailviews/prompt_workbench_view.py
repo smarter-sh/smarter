@@ -2,7 +2,7 @@
 """
 The Prompt Engineer's Workbench's page, :class:`PromptWorkbenchView`, and the chat's prompt session.
 
-:class:`SmarterPromptSession` is the chat session of a prompt, which the chat's configuration api,
+:class:`SmarterPromptSession` is the chat session of a request, which the chat's configuration api,
 :class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view.PromptConfigView`, creates or resumes.
 """
 
@@ -28,12 +28,25 @@ from smarter.lib import logging
 from smarter.lib.django import waffle
 
 MAX_RETURNED_PLUGINS = 10
+"""An unused limit.
+
+The configuration api has its own.
+"""
+
 PROMPT_LIST_CACHE_TIMEOUT = smarter_settings.subsystem_cache_expiration
+"""An unused cache lifetime, in seconds."""
+
 WORKBENCH_CACHE_TIMEOUT = 10  # 10 seconds. keeps the workbench snappy while avoiding appearing stale.
+"""An unused cache lifetime, in seconds."""
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``PROMPT_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
@@ -41,7 +54,12 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 def should_log_verbose(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's verbose messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if ``smarter_settings.verbose_logging`` is on.
+    """
     return smarter_settings.verbose_logging
 
 
@@ -49,30 +67,61 @@ verbose_logger = logging.getSmarterLogger(__name__, condition_func=should_log_ve
 
 
 class SmarterChatappViewError(SmarterException):
-    """Base class for all SmarterChatapp errors."""
+    """The base class of the errors of the chat's views."""
 
     @property
     def get_formatted_err_message(self):
-        """The fixed error message prefix of the chatapp views."""
+        """
+        Return the start of the errors' messages.
+
+        :returns: The text.
+        """
         return "Smarter Chatapp error"
 
 
 class SmarterPromptSession(SmarterHelperMixin):
-    """Helper class that provides methods for creating a session key and client key."""
+    """
+    The chat session of a request, which a :class:`~smarter.apps.backoffice.prompt.models.PromptHelper` finds or starts.
+
+    :attr:`session_key` may differ from the key that the request sent, because the key of another LLMClient's session,
+    or of another user's, starts a new session. Two sessions are equal when they have the same key.
+
+    Creating a session sends the ``prompt_session_invoked`` signal.
+
+    :param request: The request.
+    :param session_key: The session key that the client sent.
+    :param llmclient: The LLMClient.
+    """
 
     _chat: Optional[Prompt] = None
     _chat_helper: Optional[PromptHelper] = None
     _llmclient: Optional[LLMClient] = None
     request: Optional[HttpRequest] = None
+    """The request that the session was created for."""
+
     _session_key: str
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         class_name = f"{__name__}.{SmarterPromptSession.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def __init__(self, request: HttpRequest, session_key: str, *args, llmclient: Optional[LLMClient] = None, **kwargs):
+        """
+        Find the request's chat session, or start a new one.
+
+        :param request: The request.
+        :param session_key: The session key that the client sent. A value that isn't a string is logged as an error.
+        :param args: Positional arguments of :class:`~smarter.apps.backoffice.prompt.models.PromptHelper`.
+        :param llmclient: The LLMClient.
+        :param kwargs: Keyword arguments of the same class, e.g. ``end_user`` and ``resume``.
+        :raises SmarterValueError: If there is neither a session key nor an LLMClient.
+        """
         super().__init__()
         verbose_logger.debug("called with session_key=%s, llmclient=%s", session_key, llmclient)
         self.request = request
@@ -102,40 +151,37 @@ class SmarterPromptSession(SmarterHelperMixin):
 
     def __str__(self) -> str:
         """
-        Returns a string representation of the session, naming its concrete class.
+        Return the session's class, LLMClient and session key.
 
-        :return: String representation of the session.
-        :rtype: str
+        The key is a credential, and it isn't masked here. The log's
+        :class:`~smarter.lib.logging.formatters.SmarterFormatter` masks it in every log entry.
+
+        :returns: The text.
         """
         return f"{self.__class__.__name__}[{id(self)}](llmclient={self.llmclient}, session_key={self.session_key})"
 
     def __repr__(self) -> str:
         """
-        Returns the developer representation of the session, which is the same as :meth:`__str__`.
+        Return the same text as :meth:`__str__`.
 
-        :return: Developer representation of the session.
-        :rtype: str
+        :returns: The text.
         """
         return self.__str__()
 
     def __hash__(self) -> int:
         """
-        Returns the hash of the session key, consistent with :meth:`__eq__`.
+        Return the hash of the session key, consistent with :meth:`__eq__`.
 
-        :return: Hash of the session key.
-        :rtype: int
+        :returns: The hash.
         """
         return hash(self.session_key)
 
     def __eq__(self, other: object) -> bool:
         """
-        Two sessions are equal when they have the same session key.
+        Return whether two sessions have the same session key.
 
         :param other: The object to compare to.
-        :type other: object
-        :return: True if the session keys are equal, or ``NotImplemented`` if
-            ``other`` is not a :class:`SmarterPromptSession`.
-        :rtype: bool
+        :returns: True if the keys are equal, or ``NotImplemented`` for an object of another class.
         """
         if not isinstance(other, SmarterPromptSession):
             return NotImplemented
@@ -144,10 +190,9 @@ class SmarterPromptSession(SmarterHelperMixin):
     @property
     def session_key(self) -> str:
         """
-        The session key for this prompt session.
+        Return the session's key, which the client sends with each prompt.
 
-        This is used to identify the prompt session
-        and is generated by the /config/ endpoint.
+        :returns: The key.
         """
         if self._session_key is None:
             logger.error(
@@ -157,21 +202,38 @@ class SmarterPromptSession(SmarterHelperMixin):
 
     @property
     def llmclient(self):
-        """The LLMClient of the session."""
+        """
+        Return the LLMClient that the session was created with.
+
+        :returns: The LLMClient, or None.
+        """
         return self._llmclient
 
     @property
     def prompt(self):
-        """The Prompt of the session."""
+        """
+        Return the session's Prompt.
+
+        :returns: The Prompt, or None.
+        """
         return self._chat
 
     @property
     def chat_helper(self):
-        """The PromptHelper of the session."""
+        """
+        Return the helper that found or started the session.
+
+        :returns: The PromptHelper.
+        """
         return self._chat_helper
 
     def clean_url(self, url: str) -> str:
-        """Clean the url of any query strings and trailing '/config/' strings."""
+        """
+        Return a url without its query string, and without a ``/config/`` at its end.
+
+        :param url: The url.
+        :returns: The base url of the LLMClient.
+        """
         retval = clean_url(url)
         if retval.endswith("/config/"):
             retval = retval[:-8]
@@ -180,15 +242,14 @@ class SmarterPromptSession(SmarterHelperMixin):
 
 class PromptWorkbenchView(ConsoleAppView):
     """
-    The Prompt Engineer's Workbench of an LLMClient, ``/workbench/llm-clients/<hashed_id>/prompt/``: the single-page.
+    The page of an LLMClient's workbench, ``/workbench/llm-clients/<hashed_id>/prompt/``.
 
-    console's page (ADR-035).
+    It is the single-page console's page (ADR-035). The console renders ``@smarter/workbench``: the chat with the
+    LLMClient, which is Smarter Chat (the ``@smarter.sh/ui-chat`` npm package), and the developer Console beside it.
 
-    The console renders ``@smarter/workbench``, the chat with the LLMClient, Smarter Chat (the ``@smarter.sh/ui-chat``
-    npm package), and the developer Console beside it, configured from the hashed id and the console's session: the
-    chat reads its configuration from the public api, ``/api/v1/llm-clients/<hashed_id>/config/``
-    (:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view.PromptConfigView`), and the Console's tabs
-    call the web console's api, ``/api/web/prompt/llm-clients/<hashed_id>/``. The console first asks the resource
-    api for the LLMClient, and shows Page not found to a user who may not read it. Django keeps this view at the
-    path it served the page at, so that its url name, and ``LLMClient.workbench_url``, still reverse.
+    The chat reads its configuration from the public api, ``/api/v1/llm-clients/<hashed_id>/config/``
+    (:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_config_view.PromptConfigView`), and the Console's
+    tabs call the web console's api, ``/api/web/prompt/llm-clients/<hashed_id>/``. The console first asks the resource
+    api for the LLMClient, and shows Page not found to a user who may not read it. Django keeps this view at the path it
+    served the page at, so that its url name, and ``LLMClient.workbench_url``, still reverse.
     """

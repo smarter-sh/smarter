@@ -1,4 +1,10 @@
-"""Django Signal Receivers for prompt app."""
+"""
+Django signal receivers of the prompt app.
+
+One deletes a media file from the platform's storage after its row is deleted. The others log: a chat's session and
+configuration, the deletion of plugins, and the rows of the prompt history. A session key is a credential, and a
+conversation is private, so neither belongs in a message of these receivers.
+"""
 
 # pylint: disable=W0612,W0613,C0115
 from typing import Optional
@@ -10,7 +16,6 @@ from django.dispatch import receiver
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.signals import plugin_deleting
 from smarter.apps.core.account.mixins.request import SmarterRequestType
-from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.utils import mask_url_query
 from smarter.lib import logging
 from smarter.lib.django import waffle
@@ -27,13 +32,19 @@ from .views.detailviews import PromptConfigView, SmarterPromptSession
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the receivers' DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``RECEIVER_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 logger_level = logger.getEffectiveLevel()
 prefix = __name__
+"""The start of the receivers' dispatch ids."""
 
 
 @receiver(post_delete, sender=PromptMedia, dispatch_uid=prefix + ".prompt_media_deleted")
@@ -94,11 +105,11 @@ def handle_chat_session_invoked(
     :param kwargs: Other signal arguments, unused.
     """
     if isinstance(request, ASGIRequest):
-        url: str = request.build_absolute_uri()
+        url: str = mask_url_query(request.build_absolute_uri())
     else:
         url = "missing request object"
 
-    # DEBUG, not INFO: the session's string form includes its session_key.
+    # the session's text has its session key, which the log's SmarterFormatter masks.
     logger.debug(
         "by %s %s - %s",
         get_sender_name(sender),
@@ -112,21 +123,26 @@ def handle_chat_config_invoked(
     sender, instance: PromptConfigView, request: SmarterRequestType, data: SmarterDictType, *args, **kwargs
 ):
     """
-    Handle prompt config invoked signal.
+    Log that a chat's configuration was requested: its url at INFO, and the names of its fields at DEBUG.
 
-    The url is logged with :func:`~smarter.common.utils.mask_url_query`, because clients send the
-    chat's session key in its query string, and the key is a credential for the chat.
+    The values are not logged, because the configuration has the history of the chat, which is what people wrote.
 
-    prompt_config_invoked.send(sender=self.__class__, instance=self, request=self.smarter_request, data=retval)
+    The url is logged with :func:`~smarter.common.utils.mask_url_query`, because clients send the chat's session key in
+    its query string, and the key is a credential for the chat.
+
+    :param sender: The class of the view that sent the signal.
+    :param instance: The view.
+    :param request: The request.
+    :param data: The configuration.
+    :param args: Unused positional arguments.
+    :param kwargs: Other signal arguments, unused.
     """
     url: Optional[str] = instance.url
     masked_url = mask_url_query(url)
 
     logger.info("%s", masked_url)
-    # SmarterFormattedText.json() of the whole configuration is costly, and it is evaluated before the call, so only
-    # when it will be logged.
-    if logger.isEnabledFor(logging.DEBUG):
-        logger.debug("data: %s", SmarterFormattedText.json(data))
+    configuration = data.get("data", {})
+    logger.debug("configuration fields: %s", list(configuration))
 
 
 # pylint: disable=W0612

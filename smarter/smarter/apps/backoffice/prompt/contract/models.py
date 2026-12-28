@@ -40,9 +40,10 @@ if TYPE_CHECKING:
 
 PromptChatApiJson = JsonValue
 """
-A value that is stored, and returned, as arbitrary JSON: a string, number, boolean, null, or a.
+A value that is stored, and returned, as arbitrary JSON.
 
-list or object of them. It is used only where the value has no fixed shape, e.g. a tool's result.
+It is a string, number, boolean, null, or a list or object of them. It is used only where the value has no fixed shape,
+e.g. a tool's result.
 """
 
 SESSION_KEY_PATTERN = r"^[a-fA-F0-9]{64}$"
@@ -102,9 +103,7 @@ def legacy_key_names(value: PromptChatApiJson) -> PromptChatApiJson:
     See :data:`LEGACY_KEY_RENAMES`.
 
     :param value: A JSON value: a dict or a list is renamed, anything else is returned as is.
-    :type value: PromptChatApiJson
     :returns: The value, with its keys renamed at every depth.
-    :rtype: PromptChatApiJson
     """
     if isinstance(value, dict):
         renamed = {}
@@ -465,9 +464,7 @@ class PromptChatApiPluginMeta(PromptChatApiOrmModel):
         The contract's model of a plugin's metadata.
 
         :param plugin_meta: The row, whose tags should be prefetched.
-        :type plugin_meta: smarter.apps.backoffice.llmtool.models.PluginMeta
         :returns: The model.
-        :rtype: PromptChatApiPluginMeta
         """
         return cls(
             id=plugin_meta.pk,
@@ -494,9 +491,7 @@ class PromptChatApiLLMClientPlugin(PromptChatApiOrmModel):
         The contract's model of a plugin of the LLMClient.
 
         :param plugin: The row, whose ``plugin_meta`` and its tags should be prefetched.
-        :type plugin: smarter.apps.frontoffice.llmclient.models.LLMClientPlugin
         :returns: The model.
-        :rtype: PromptChatApiLLMClientPlugin
         """
         return cls(
             id=plugin.pk,
@@ -522,9 +517,7 @@ class PromptChatApiLLMClientExtension(PromptChatApiOrmModel):
         The contract's model of an extension of the LLMClient.
 
         :param link: The row, whose ``extension`` and its ``installed_version`` should be fetched with it.
-        :type link: smarter.apps.frontoffice.llmclient.models.LLMClientExtensions
         :returns: The model.
-        :rtype: PromptChatApiLLMClientExtension
         """
         extension = link.extension
         return cls(
@@ -785,9 +778,7 @@ class PromptChatApiLLMClientRequest(PromptChatApiOrmModel):
         The contract's model of a request to the LLMClient's prompt api.
 
         :param row: The row.
-        :type row: smarter.apps.frontoffice.llmclient.models.LLMClientRequests
         :returns: The model.
-        :rtype: PromptChatApiLLMClientRequest
         """
         return cls(
             id=row.pk,
@@ -837,9 +828,7 @@ class PromptChatApiPromptToolCall(PromptChatApiOrmModel):
         The contract's model of a tool call of the chat session.
 
         :param row: The row.
-        :type row: smarter.apps.backoffice.prompt.models.PromptToolCall
         :returns: The model.
-        :rtype: PromptChatApiPromptToolCall
         """
         return cls(
             id=row.pk,
@@ -870,9 +859,7 @@ class PromptChatApiPromptPluginUsage(PromptChatApiOrmModel):
         The contract's model of a plugin that the chat session used.
 
         :param row: The row.
-        :type row: smarter.apps.backoffice.prompt.models.PromptPluginUsage
         :returns: The model.
-        :rtype: PromptChatApiPromptPluginUsage
         """
         return cls(
             id=row.pk,
@@ -898,9 +885,7 @@ class PromptChatApiPluginSelection(PromptChatApiOrmModel):
         The contract's model of a plugin selector's activation.
 
         :param row: The row.
-        :type row: smarter.apps.backoffice.llmtool.models.PluginSelectorHistory
         :returns: The model.
-        :rtype: PromptChatApiPluginSelection
         """
         return cls(
             id=row.pk,
@@ -1138,7 +1123,6 @@ class PromptChatApiConfig(PromptChatApiConfigBase):
         to their counts.
 
         :returns: A new configuration.
-        :rtype: PromptChatApiConfig
         """
         llmclient = self.llmclient.model_dump(exclude_unset=True)
         meta_data = self.meta_data.model_dump(exclude_unset=True)
@@ -1176,7 +1160,6 @@ class PromptChatApiConfig(PromptChatApiConfigBase):
         Its keys are renamed at every depth: see :data:`LEGACY_KEY_RENAMES`.
 
         :returns: The version 1 configuration.
-        :rtype: PromptChatApiConfigV1
         """
         data = self.model_dump(mode="json", exclude_unset=True, exclude={"contract"})
         return PromptChatApiConfigV1.model_validate(legacy_key_names(data))

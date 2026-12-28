@@ -1,5 +1,5 @@
 # pylint: disable=R0801
-"""Customer API views."""
+"""The view of a reserved endpoint of the prompt app's REST api: :class:`SmarterChatApiViewSet`."""
 
 from django.http import HttpRequest
 
@@ -10,12 +10,14 @@ from smarter.apps.core.account.api.token_authentication_helpers import (
 
 class SmarterChatApiViewSet(SmarterAuthenticatedAPIView):
     """
-    Top-level viewset for openai api function calling.
+    The view of ``/api/v1/prompts/smarter/<provider_name>/``, which is reserved.
 
-    path: /api/v1/prompt/prompt/smarter/{provider_name}/
+    It implements no method, so every authenticated request is answered with ``405 Method Not Allowed``. A chat is sent
+    to its LLMClient's own api instead.
     """
 
     provider_name: str
+    """The name of the LLM provider, from the url."""
 
     def setup(self, request: HttpRequest, *args, **kwargs):
         """

@@ -1,4 +1,9 @@
-"""ContentChoice and ContentChoiceAnswer models for the prompt app."""
+"""
+The :class:`ContentChoice` and :class:`ContentChoiceAnswer` models: a question of a chat session, and its answer.
+
+The rows are written by the tasks in :mod:`smarter.apps.backoffice.prompt.tasks.content_choices`. The tools with which
+the LLM asks are in :mod:`smarter.apps.backoffice.prompt.content_choices`.
+"""
 
 from django.db import models
 
@@ -18,14 +23,25 @@ class ContentChoice(TimestampedModel):
     """
 
     class Kinds(models.TextChoices):
-        """What the person is asked."""
+        """The kind of question, which decides what the chat displays and what an answer may contain."""
 
         PAIR = "pair", "Pair"
+        """Two options side by side, of which the person picks one, both or neither."""
+
         MULTIPLE_CHOICE = "multiple_choice", "Multiple choice"
+        """A list of options, of which the person picks from ``min_picks`` to ``max_picks``."""
+
         RATING = "rating", "Rating"
+        """A rating, which an Interview's step asks for."""
+
         TEXT = "text", "Text"
+        """An Interview's step that the person answers in their own words."""
+
         CONTENT = "content", "Content"
+        """Content that an Interview's step shows, which the person reads and continues from."""
+
         CHECK = "check", "Check"
+        """A check of an Interview, whose options are pass, fail and "doesn't apply"."""
 
     # pylint: disable=C0115
     class Meta:
@@ -35,75 +51,121 @@ class ContentChoice(TimestampedModel):
         ]
 
     prompt = models.ForeignKey(Prompt, on_delete=models.CASCADE)
+    """The chat session."""
 
-    #: The ``smarter_message_id`` of the LLM's message that asked it, in the session's history.
     message_id = models.CharField(max_length=64)
+    """The ``smarter_message_id`` of the LLM's message that asked it, in the session's history."""
 
-    #: The id of the LLM's tool call that asked it, which the answer answers, or empty for an Interview's step.
     tool_call_id = models.CharField(max_length=255, blank=True, default="")
+    """The id of the LLM's tool call that asked it, which the answer answers, or empty for an Interview's step."""
 
     kind = models.CharField(max_length=32, choices=Kinds)
+    """The kind of question: see :class:`Kinds`."""
 
     question = models.TextField()
+    """The question, as the person reads it."""
 
-    #: The options, in order: ``[{"title": "...", "content": "..."}]``, and, in a side-by-side comparison of an A/B
-    #: test, ``"variant"``, the name of the variant that wrote the answer.
     options = models.JSONField(default=list, encoder=json.SmarterJSONEncoder)
+    """
+    The options, in order: ``[{"title": "...", "content": "..."}]``.
 
-    #: The fewest and the most options that the person may pick. An answer of their own counts as one.
+    In a side-by-side comparison of an A/B test, each also has a ``"variant"``, the name of the variant that wrote the
+    answer.
+    """
+
     min_picks = models.PositiveSmallIntegerField(default=1)
+    """The fewest options that the person may pick.
+
+    An answer of their own counts as one.
+    """
+
     max_picks = models.PositiveSmallIntegerField(default=1)
+    """The most options that the person may pick.
 
-    #: Whether the person may write an answer of their own.
+    An answer of their own counts as one.
+    """
+
     allow_other = models.BooleanField(default=False)
+    """Whether the person may write an answer of their own."""
 
-    #: The Interview run that asked it, or null for a question of the LLM's.
     interview_session = models.ForeignKey(
         "interview.InterviewSession", on_delete=models.CASCADE, null=True, blank=True, related_name="content_choices"
     )
+    """The Interview run that asked it, or null for a question of the LLM's."""
 
-    #: The name of the Interview's step that it asks, or empty.
     step = models.CharField(max_length=50, blank=True, default="")
+    """The name of the Interview's step that it asks, or empty."""
 
-    #: The name of the LLMClient's A/B test that asked it, when it is a side-by-side comparison of two answers, or
-    #: empty. Each of its options then names the variant that wrote it, in its ``variant`` key.
     experiment = models.CharField(max_length=EXPERIMENT_NAME_MAX_LENGTH, blank=True, default="")
+    """
+    The name of the LLMClient's A/B test that asked it, when it is a side-by-side comparison of two answers, or empty.
 
-    #: Whether the answer to a quiz's step earned all of its points, and what it earned. Null for anything else.
+    Each of its options then names the variant that wrote it, in its ``variant`` key.
+    """
+
     correct = models.BooleanField(null=True, blank=True)
+    """Whether the answer to a quiz's step earned all of its points.
+
+    Null for anything else.
+    """
+
     points = models.FloatField(null=True, blank=True)
+    """The points that the answer to a quiz's step earned.
+
+    Null for anything else.
+    """
 
     @property
     def offers_no_opinion(self) -> bool:
         """
-        Whether the person may answer that they have no opinion either way, beside picking one, both or neither.
+        Return whether the person may answer that they have no opinion, beside picking one, both or neither.
 
         Every pair offers it, the LLM's and an A/B test's, except an Interview's, whose steps score the picks.
+
+        :returns: True if "no opinion" is an answer.
         """
         if self.kind != self.Kinds.PAIR:
             return False
         return self.interview_session_id is None  # type: ignore[attr-defined]
 
     def __str__(self) -> str:
+        """
+        Return the question's session, message and kind.
+
+        :returns: The text, e.g. ``42 - 3f9c - pair``.
+        """
         return f"{self.prompt.pk} - {self.message_id} - {self.kind}"
 
 
 class ContentChoiceAnswer(TimestampedModel):
-    """A person's answer to a :class:`ContentChoice`."""
+    """
+    The person's answer to a :class:`ContentChoice`.
+
+    A question has at most one, and one that the person skipped has none. Like the question, it names no person.
+    """
 
     content_choice = models.OneToOneField(ContentChoice, on_delete=models.CASCADE, related_name="answer")
+    """The question."""
 
-    #: The numbers of the options that the person picked, from 1: ``[1, 2]`` is both of a pair, and ``[]`` neither.
     picks = models.JSONField(default=list, encoder=json.SmarterJSONEncoder)
+    """The numbers of the options that the person picked, from 1: ``[1, 2]`` is both of a pair, and ``[]`` neither."""
 
-    #: The answer that the person wrote themselves, as the LLM read it, or empty.
     other = models.TextField(blank=True, default="")
+    """The answer that the person wrote themselves, as the LLM read it, or empty."""
 
-    #: Whether the person answered a pair that they have no opinion either way, with no picks: see
-    #: :attr:`ContentChoice.offers_no_opinion`.
     no_opinion = models.BooleanField(default=False)
+    """
+    Whether the person has no opinion either way on a pair.
+
+    Such an answer has no picks. See :attr:`ContentChoice.offers_no_opinion`.
+    """
 
     def __str__(self) -> str:
+        """
+        Return the question and the options that the person picked.
+
+        :returns: The text, e.g. ``42 - 3f9c - pair - [1]``.
+        """
         return f"{self.content_choice} - {self.picks}"
 
 

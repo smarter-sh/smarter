@@ -1,4 +1,9 @@
-"""A saved question, as the chat api describes it."""
+"""
+A saved question in the form that the chat api returns.
+
+:func:`content_choice_from_model` converts a row into the contract's model. The chat's configuration returns a session's
+questions with it, and the feedback api the answered pair.
+"""
 
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiContentChoice,

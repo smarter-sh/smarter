@@ -1,15 +1,14 @@
 """
-LLMClientDeploymentView renders an llmclient's deployment, for the "Deployment" tab of the workbench's Console.
+The api of the workbench's Deployment tab: the LLMClient's deployment page, and its API key.
 
-The tab is the last of the Prompt Engineer's Workbench's Console. It shows what a browser
-sees at a deployed llmclient's url, :class:`smarter.apps.frontoffice.llmclient.views.endpoints.LLMClientEndpointsView`,
-whatever the ``llmclient_enable_endpoints_page`` waffle switch, and how to deploy an llmclient that isn't.
-Both show the ``@smarter/llmclient-deployment`` React app's page, whose contract is
-:mod:`smarter.apps.frontoffice.llmclient.views.deployment_contract`. The workbench, the ``@smarter/workbench`` React
-app, renders it as a component, and fetches its data from :class:`LLMClientDeploymentView` when the tab is
-first opened. The tab adds the llmclient's owner, and its "Need to secure this url?" section manages the
-llmclient's api key in place, with the api views of this module: they create an api key, and attach it,
-or detach it.
+:class:`LLMClientDeploymentView` returns what a browser sees at a deployed LLMClient's url
+(:class:`smarter.apps.frontoffice.llmclient.views.endpoints.LLMClientEndpointsView`), whatever the
+``llmclient_enable_endpoints_page`` waffle switch, and how to deploy an LLMClient that isn't deployed. Both show the
+page of ``@smarter/llmclient-deployment``, whose contract is
+:mod:`smarter.apps.frontoffice.llmclient.views.deployment_contract`.
+
+The tab adds the LLMClient's owner. Its "Need to secure this url?" section manages the LLMClient's API key, with the
+three other views of this module, which create a key, attach one, and detach it.
 """
 
 from http import HTTPStatus
@@ -49,9 +48,22 @@ OWNERSHIP_DOCS_URL = "https://docs.smarter.sh/smarter-resources/account/models/m
 
 
 class DeploymentApiError(Exception):
-    """An api key action that failed: its code, which the React app explains, its message, and its status."""
+    """
+    An API key action that failed.
+
+    :param code: The error's code, which the React app explains in the user's language.
+    :param message: What went wrong, in English.
+    :param status: The HTTP status of the response.
+    """
 
     def __init__(self, code: ErrorCode, message: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST):
+        """
+        Initialize the error.
+
+        :param code: The error's code, which the React app explains in the user's language.
+        :param message: What went wrong, in English.
+        :param status: The HTTP status of the response.
+        """
         super().__init__(message)
         self.code: ErrorCode = code
         self.message = message
@@ -60,14 +72,11 @@ class DeploymentApiError(Exception):
 
 def readable_llmclient(request: HttpRequest, hashed_id: Optional[str]) -> Optional[LLMClient]:
     """
-    The llmclient of the url's hashed id, if the user may read it, fresh from the database.
+    Return the LLMClient of the url's hashed id, if the user may read it, fresh from the database.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
     :param hashed_id: The llmclient's hashed id.
-    :type hashed_id: Optional[str]
     :returns: The llmclient, or None.
-    :rtype: Optional[LLMClient]
     """
     llmclient_id = LLMClient.id_from_hashed_id(hashed_id) if hashed_id else None
     if not llmclient_id:
@@ -77,43 +86,34 @@ def readable_llmclient(request: HttpRequest, hashed_id: Optional[str]) -> Option
 
 def can_manage(request: HttpRequest, llmclient: LLMClient) -> bool:
     """
-    Whether the user may attach an api key to the llmclient, or detach it: ownership of the llmclient.
+    Return whether the user may change the LLMClient, e.g. attach an API key to it.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
-    :param llmclient: The llmclient.
-    :type llmclient: LLMClient
-    :rtype: bool
+    :param llmclient: The LLMClient.
+    :returns: True if the user has ownership permission for the LLMClient.
     """
     return LLMClient.objects.filter(pk=llmclient.pk).with_ownership_permission_for(request.user).exists()  # type: ignore[attr-defined]
 
 
 def profile_in_llmclient_account(request: HttpRequest, llmclient: LLMClient) -> Optional[UserProfile]:
     """
-    The user's profile in the llmclient's account, in which an api key that they create acts.
+    Return the user's profile in the LLMClient's account, in which an API key that they create acts.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
     :param llmclient: The llmclient.
-    :type llmclient: LLMClient
     :returns: The profile, or None if the user doesn't belong to the account.
-    :rtype: Optional[UserProfile]
     """
     return UserProfile.objects.filter(user=request.user, account=llmclient.user_profile.account).first()
 
 
 def can_create_api_keys(request: HttpRequest, llmclient: LLMClient) -> bool:
     """
-    Whether the user may create an api key in the llmclient's account: they administer it.
-
-    See :func:`smarter.apps.core.account.models.user_profile.user_administers_account`: staff, a superuser, or an
-    account admin of that account, e.g. a department's head in an organization of several accounts.
+    Return whether the user may create an API key in the LLMClient's account.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
-    :param llmclient: The llmclient.
-    :type llmclient: LLMClient
-    :rtype: bool
+    :param llmclient: The LLMClient.
+    :returns: True if the user administers the account: staff, a superuser, or an administrator of that account. See
+        :func:`smarter.apps.core.account.models.user_profile.user_administers_account`.
     """
     user_profile = profile_in_llmclient_account(request, llmclient)
     if user_profile is None:
@@ -123,14 +123,11 @@ def can_create_api_keys(request: HttpRequest, llmclient: LLMClient) -> bool:
 
 def manageable_api_keys(request: HttpRequest, llmclient: LLMClient):
     """
-    The api keys of the llmclient's account that the user may manage, newest first.
+    Return the API keys of the LLMClient's account that the user may manage, newest first.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
     :param llmclient: The llmclient.
-    :type llmclient: LLMClient
     :returns: The api keys.
-    :rtype: django.db.models.QuerySet[SmarterAuthToken]
     """
     return (
         SmarterAuthToken.objects.with_ownership_permission_for(request.user)  # type: ignore[attr-defined]
@@ -141,16 +138,12 @@ def manageable_api_keys(request: HttpRequest, llmclient: LLMClient):
 
 def api_keys_section(request: HttpRequest, llmclient: LLMClient, manage: bool) -> DeploymentApiKeys:
     """
-    The api key section: the account's api keys, the attached one, what the user may do, and where.
+    Return the page's API key section: the account's keys, the attached one, and what the user may do.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
     :param llmclient: The llmclient.
-    :type llmclient: LLMClient
     :param manage: Whether the user may attach and detach api keys.
-    :type manage: bool
     :returns: The section.
-    :rtype: DeploymentApiKeys
     """
     # pylint: disable=C0415
     from smarter.apps.backoffice.prompt.api.web.urls import PromptApiWebReverseNames
@@ -188,18 +181,14 @@ def api_keys_section(request: HttpRequest, llmclient: LLMClient, manage: bool) -
 
 def ownership_section(llmclient: LLMClient, manage: bool) -> DeploymentOwnership:
     """
-    Who owns the llmclient, and where a user who may not change it can clone it.
+    Return who owns the LLMClient, and where a user who may not change it can clone it.
 
-    The owner is in the workbench's tab only, never on the page at the deployed llmclient's url, which
-    anyone can open.
+    The owner is in the workbench's tab only, never on the page at the deployed llmclient's url, which anyone can open.
 
     :param llmclient: The llmclient.
-    :type llmclient: LLMClient
-    :param manage: Whether the user has ownership permission for the llmclient: its owner, an admin of
-        its account, or a superuser.
-    :type manage: bool
+    :param manage: Whether the user has ownership permission for the llmclient: its owner, an admin of its account, or a
+        superuser.
     :returns: The section.
-    :rtype: DeploymentOwnership
     """
     # pylint: disable=C0415
     from smarter.apps.backoffice.prompt.urls import PromptReverseNames
@@ -216,14 +205,11 @@ def ownership_section(llmclient: LLMClient, manage: bool) -> DeploymentOwnership
 
 def workbench_page(request: HttpRequest, llmclient: LLMClient) -> LLMClientDeploymentPage:
     """
-    The llmclient's deployment page, as the workbench's tab shows it: with its owner and api keys.
+    Return the LLMClient's deployment page as the workbench shows it, with its owner and API keys.
 
     :param request: The request.
-    :type request: django.http.HttpRequest
     :param llmclient: The llmclient.
-    :type llmclient: LLMClient
     :returns: The page.
-    :rtype: LLMClientDeploymentPage
     """
     manage = can_manage(request, llmclient)
     return deployment_page(llmclient).model_copy(
@@ -237,18 +223,15 @@ def workbench_page(request: HttpRequest, llmclient: LLMClient) -> LLMClientDeplo
 
 class LLMClientDeploymentView(SmarterAuthenticatedNeverCachedWebView):
     """
-    Returns an llmclient's deployment page, as JSON, for the "Deployment" tab of the Prompt Engineer's Workbench.
+    Return an LLMClient's deployment page, as JSON, for the workbench's Deployment tab.
 
-    The workbench, the ``@smarter/workbench`` React app of :class:`PromptWorkbenchView`, fetches it when the
-    tab is first opened, and renders it with the ``@smarter/llmclient-deployment`` component, in its
-    workbench mode. The data is :func:`workbench_page`: the page at a deployed llmclient's url, with the
-    llmclient's owner, a guide to cloning it for a user who may not change it, and its api keys. An
-    llmclient that isn't deployed gets the url that it will have, and the command that deploys it.
+    The workbench fetches it when the tab is first opened, and renders it with the ``@smarter/llmclient-deployment``
+    component. The data is :func:`workbench_page`. An LLMClient that isn't deployed gets the url that it will have, and
+    the command that deploys it.
 
     The response is never cached, so that the tab shows a new deployment when the workbench is reloaded.
-    An llmclient that the user may not read is a 404.
 
-    **Example usage**::
+    .. code-block:: text
 
         GET /api/web/prompt/llm-clients/<str:hashed_id>/deployment/
     """
@@ -257,26 +240,30 @@ class LLMClientDeploymentView(SmarterAuthenticatedNeverCachedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         class_name = f"{__name__}.{LLMClientDeploymentView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        The page's data, an :class:`~smarter.apps.frontoffice.llmclient.views.deployment_contract.LLMClientDeploymentPage`.
+        Return the page's data.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :returns: The page's data, or an ErrorResponse, a 404, if the user may not read the llmclient, or there
-            is none.
-        :rtype: django.http.JsonResponse
+        :param args: Unused.
+        :param kwargs: The url's keyword arguments: ``hashed_id``.
+        :returns: An :class:`~smarter.apps.frontoffice.llmclient.views.deployment_contract.LLMClientDeploymentPage`, or
+            ``404`` if there is no such LLMClient, or the user may not read it.
         """
         llmclient = readable_llmclient(request, kwargs.get("hashed_id"))
         if llmclient is None:
             logger.debug(
-                "no llmclient %s for %s",
+                "no llmclient %s for user %s",
                 kwargs.get("hashed_id"),
-                request.user,
+                request.user.pk,
             )
             error = ErrorResponse(error="LLMClient not found.", code="not_found")
             return JsonResponse(error.to_json(), status=HTTPStatus.NOT_FOUND)
@@ -286,31 +273,35 @@ class LLMClientDeploymentView(SmarterAuthenticatedNeverCachedWebView):
 
 class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
     """
-    The base class of the "Deployment" tab's api key actions: POST only, JSON in and out.
+    The base class of the views that manage the LLMClient's API key.
 
-    Each enforces the rules of the
-    :class:`~smarter.apps.core.drf.manifest.brokers.auth_token.SAMAuthTokenBroker` and of applying
-    ``spec.apiKey``:
-
-    - the api keys are those of the llmclient's account that the user may manage;
-    - attaching or detaching one requires ownership of the llmclient;
-    - creating one requires a staff user, and the key is the user's own. Its secret is in the response
-      to that request only.
-
-    A success is an :class:`~smarter.apps.frontoffice.llmclient.views.deployment_contract.ApiKeyActionResponse`, the
-    page as it now is. A failure is an
+    A subclass implements :meth:`handle`, and sets :attr:`request_model` if the request has a body. The base class finds
+    the LLMClient, parses the body, and answers with the page as it now is, an
+    :class:`~smarter.apps.frontoffice.llmclient.views.deployment_contract.ApiKeyActionResponse`. A failure is an
     :class:`~smarter.apps.frontoffice.llmclient.views.deployment_contract.ErrorResponse`, whose code the React app
-    explains in the user's language. An llmclient that the user may not read is a 404.
+    explains in the user's language.
 
-    Subclasses implement :meth:`handle`, and set :attr:`request_model` if the request has a body.
+    The rules are those of the :class:`~smarter.apps.core.drf.manifest.brokers.auth_token.SAMAuthTokenBroker`, and of
+    applying ``spec.apiKey``:
+
+    - The keys are those of the LLMClient's account that the user may manage.
+    - Attaching or detaching a key requires ownership of the LLMClient.
+    - Creating a key requires a user who administers the account, and the key is the user's own. Its secret is in the
+      response to that request only.
     """
 
     request_model: Optional[type[BaseModel]] = None
+    """The Pydantic model of the request's body, or None for an action without one."""
+
     http_method_names = ["post"]
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         return f"{self.formatted_text(__name__)}.{self.__class__.__name__}[{id(self)}]"
 
     def parse(self, request: HttpRequest) -> Optional[BaseModel]:
@@ -318,9 +309,7 @@ class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
         Validate the request's JSON body with :attr:`request_model`.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :returns: The request's model, or None if the action has no body.
-        :rtype: Optional[pydantic.BaseModel]
+        :returns: The body, or None if the action has none.
         :raises DeploymentApiError: If the body isn't valid.
         """
         if self.request_model is None:
@@ -333,13 +322,11 @@ class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
 
     def require_manage(self, request: HttpRequest, llmclient: LLMClient) -> None:
         """
-        Require ownership of the llmclient.
+        Require ownership of the LLMClient.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :param llmclient: The llmclient.
-        :type llmclient: LLMClient
-        :raises DeploymentApiError: If the user may not change its api key.
+        :param llmclient: The LLMClient.
+        :raises DeploymentApiError: If the user may not change its API key.
         """
         if not can_manage(request, llmclient):
             raise DeploymentApiError(
@@ -353,9 +340,9 @@ class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
         Carry out the action, and return the page as it now is.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
+        :param args: Unused.
+        :param kwargs: The url's keyword arguments: ``hashed_id``.
         :returns: An ApiKeyActionResponse, or an ErrorResponse.
-        :rtype: django.http.JsonResponse
         """
         llmclient = readable_llmclient(request, kwargs.get("hashed_id"))
         try:
@@ -372,14 +359,12 @@ class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
         """
         Carry out the action.
 
+        Subclasses implement it.
+
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :param llmclient: The llmclient.
-        :type llmclient: LLMClient
-        :param body: The request's model, if it has a body.
-        :type body: Optional[pydantic.BaseModel]
-        :returns: A new api key's name and secret, if the action created one.
-        :rtype: Optional[NewApiKey]
+        :param llmclient: The LLMClient.
+        :param body: The request's body, if it has one.
+        :returns: The name and secret of a new API key, or None if the action creates none.
         :raises DeploymentApiError: If the action fails.
         """
         raise NotImplementedError
@@ -387,9 +372,9 @@ class LLMClientDeploymentApiView(SmarterAuthenticatedNeverCachedWebView):
 
 class LLMClientDeploymentApiKeyCreateView(LLMClientDeploymentApiView):
     """
-    Create an api key for the user, which must be staff, and attach it to the llmclient if asked to.
+    Create an API key for the user, who must administer the account, and attach it to the LLMClient if asked to.
 
-    **Example usage**::
+    .. code-block:: text
 
         POST /api/web/prompt/llm-clients/<str:hashed_id>/deployment/api-keys/create/
         {"name": "my_site_chat", "description": "The chat on www.example.com", "attach": true}
@@ -432,12 +417,12 @@ class LLMClientDeploymentApiKeyCreateView(LLMClientDeploymentApiView):
             name=name,
             description=body.description.strip()[:255] or None,
         )
-        logger.info("%s created api key %s", user, api_key.name)
+        logger.info("user %s created api key %s", user.pk, api_key.name)
         if attach:
             LLMClientAPIKey.attach(llmclient, api_key)
             logger.info(
-                "%s attached api key %s to %s",
-                user,
+                "user %s attached api key %s to %s",
+                user.pk,
                 api_key.name,
                 llmclient,
             )
@@ -446,9 +431,9 @@ class LLMClientDeploymentApiKeyCreateView(LLMClientDeploymentApiView):
 
 class LLMClientDeploymentApiKeyAttachView(LLMClientDeploymentApiView):
     """
-    Attach one of the account's api keys to the llmclient, in place of any other.
+    Attach one of the account's API keys to the LLMClient, in place of any other.
 
-    **Example usage**::
+    .. code-block:: text
 
         POST /api/web/prompt/llm-clients/<str:hashed_id>/deployment/api-keys/attach/
         {"keyId": "<uuid>"}
@@ -473,8 +458,8 @@ class LLMClientDeploymentApiKeyAttachView(LLMClientDeploymentApiView):
             raise DeploymentApiError("api_key_not_found", "That api key was not found.")
         LLMClientAPIKey.attach(llmclient, api_key)
         logger.info(
-            "%s attached api key %s to %s",
-            request.user,
+            "user %s attached api key %s to %s",
+            request.user.pk,
             api_key.name,
             llmclient,
         )
@@ -483,9 +468,9 @@ class LLMClientDeploymentApiKeyAttachView(LLMClientDeploymentApiView):
 
 class LLMClientDeploymentApiKeyDetachView(LLMClientDeploymentApiView):
     """
-    Detach the llmclient's api key, which makes its url public again.
+    Detach the LLMClient's API key, which makes its url public again.
 
-    **Example usage**::
+    .. code-block:: text
 
         POST /api/web/prompt/llm-clients/<str:hashed_id>/deployment/api-keys/detach/
     """
@@ -502,5 +487,5 @@ class LLMClientDeploymentApiKeyDetachView(LLMClientDeploymentApiView):
         """
         self.require_manage(request, llmclient)
         LLMClientAPIKey.detach(llmclient)
-        logger.info("%s detached the api key of %s", request.user, llmclient)
+        logger.info("user %s detached the api key of %s", request.user.pk, llmclient)
         return None

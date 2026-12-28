@@ -17,7 +17,7 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
     receivers_module = receivers
 
     def test_session_invoked_logs_at_debug(self):
-        """The session's string form includes its session_key, so it's logged at DEBUG, not INFO."""
+        """A session that is invoked is logged at DEBUG, not INFO."""
         with patch.object(receivers, "logger") as mock_logger:
             # the receiver must log a session invoked without a request, which its annotation doesn't allow.
             receivers.handle_chat_session_invoked(sender=SmarterTestBase, instance=MagicMock(), request=None)
@@ -34,3 +34,16 @@ class TestPromptReceivers(ReceiversTestMixin, SmarterTestBase):
         logged = str(mock_logger.info.call_args)
         self.assertNotIn(session_key, logged)
         self.assertIn(mask_identifier(session_key), logged)
+
+    def test_chat_config_invoked_does_not_log_the_conversation(self):
+        """The configuration's fields are logged by name, and never its history, which people wrote."""
+        text = "a private message"
+        data = {"data": {"history": {"chat_history": [{"content": text}]}, "sandbox_mode": True}}
+        with patch.object(receivers, "logger") as mock_logger:
+            receivers.handle_chat_config_invoked(
+                sender=SmarterTestBase, instance=MagicMock(url="https://example.com/config/"), request=None, data=data
+            )
+        mock_logger.debug.assert_called_once()
+        logged = str(mock_logger.debug.call_args)
+        self.assertIn("history", logged)
+        self.assertNotIn(text, logged)

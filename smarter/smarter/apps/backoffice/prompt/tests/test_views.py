@@ -15,6 +15,7 @@ import yaml
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory, override_settings
+from pydantic import ValidationError
 
 from smarter.apps.backoffice.console.dependency_tree import SAMDependencyTreeNode
 from smarter.apps.backoffice.guardrail.models import Guardrail
@@ -75,6 +76,7 @@ from smarter.apps.frontoffice.llmclient.views.deployment_contract import (
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
+from smarter.lib.logging import mask_session_keys
 from smarter.lib.logging.redis_log_handler import session_key_context
 from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
@@ -464,7 +466,12 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
         self.detach_api_keys()
         name = f"test_deployment_{secrets.token_hex(4)}"
         self.addCleanup(SmarterAuthToken.objects.filter(name=name).delete)
-        response = self.api_key_action("create", {"name": name, "description": "the chat", "attach": True})
+        with patch(f"{DEPLOYMENT_VIEW_MODULE}.logger") as mock_logger:
+            response = self.api_key_action("create", {"name": name, "description": "the chat", "attach": True})
+        logged = str(mock_logger.info.call_args_list)
+        self.assertIn("created api key", logged)
+        self.assertIn(str(self.admin_user.pk), logged)
+        self.assertNotIn(self.admin_user.username, logged)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         api_key = SmarterAuthToken.objects.get(name=name, user=self.admin_user)
         self.assertEqual(api_key.description, "the chat")
@@ -799,6 +806,8 @@ class TestPromptSessionAndConfigView(TestAccountMixin):
         self.assertIsNotNone(session.chat_helper)
         self.assertIs(session.prompt, session.chat_helper.prompt)
         self.assertIn(session_key, str(session))
+        # the log's formatter masks the key in a session that is logged.
+        self.assertNotIn(session_key, mask_session_keys(str(session)))
         self.assertEqual(repr(session), str(session))
         self.assertTrue(str(session).startswith(f"SmarterPromptSession[{id(session)}]"))
         self.assertEqual(session, session)
@@ -829,6 +838,24 @@ class TestPromptSessionAndConfigView(TestAccountMixin):
 
         view.session = None
         self.assertEqual(view.config(), {})
+
+    def test_an_invalid_configuration_is_logged_without_its_values(self):
+        """Test that the log names the invalid fields of a configuration, and doesn't quote their values."""
+        text = "a private message"
+        with self.assertRaises(ValidationError) as raised:
+            PromptChatApiConfigResponse.model_validate({"data": text})
+        self.assertIn(text, str(raised.exception))
+        view = PromptConfigView()
+        with (
+            patch.object(view, "config", side_effect=raised.exception),
+            patch.object(view, "error_response") as error_response,
+            patch(f"{PromptConfigView.__module__}.logger") as mock_logger,
+        ):
+            response = view.config_response(self.request)
+        self.assertIs(response, error_response.return_value)
+        logged = str(mock_logger.error.call_args)
+        self.assertIn("data", logged)
+        self.assertNotIn(text, logged)
 
 
 class TestPromptConfigViewForDeployedHosts(TestAccountMixin):

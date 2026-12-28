@@ -1,5 +1,10 @@
 # pylint: disable=C0115
-"""PromptHelper for the prompt app."""
+"""
+:class:`PromptHelper`, which finds or creates the chat session of a request.
+
+The LLMClient's prompt api and the chat's configuration both use it, so they agree on which session a request belongs
+to. The module also has the serializers of :attr:`PromptHelper.history`.
+"""
 
 from functools import cached_property
 from typing import Optional, Union
@@ -46,7 +51,7 @@ class PromptSerializer(serializers.ModelSerializer):
 
 
 class PromptToolCallSerializer(serializers.ModelSerializer):
-    """Serializer for the PromptToolCall model."""
+    """Serializer of a :class:`PromptToolCall`, with its session, for :attr:`PromptHelper.history`."""
 
     prompt = PromptSerializer(read_only=True)
 
@@ -56,7 +61,7 @@ class PromptToolCallSerializer(serializers.ModelSerializer):
 
 
 class PromptPluginUsageSerializer(serializers.ModelSerializer):
-    """Serializer for the PromptPluginUsage model."""
+    """Serializer of a :class:`PromptPluginUsage`, with its session, for :attr:`PromptHelper.history`."""
 
     prompt = PromptSerializer(read_only=True)
 
@@ -67,60 +72,26 @@ class PromptPluginUsageSerializer(serializers.ModelSerializer):
 
 class PromptHelper(SmarterRequestMixin):
     """
-    Helper class for working with :class:`Prompt` objects.
+    The chat session of a request: its :class:`Prompt`, its LLMClient and its history.
 
-    This class provides methods for creating and retrieving :class:`Prompt` objects,
-    as well as managing the cache for prompt sessions. It is designed to simplify
-    the process of interacting with prompt-related data and to ensure consistent
-    handling of prompt sessions, llmclients, and associated metadata.
+    Creating a helper finds the session, or starts a new one, by these rules (see :meth:`existing_session`):
 
-    **Features**
+    - A session belongs to one LLMClient. The key of another LLMClient's session starts a new session.
+    - A session belongs to one user, or to nobody, from its start. Another user's key doesn't open it.
+    - With ``resume``, a user without a session of the key continues their latest one, e.g. on another device.
 
-    - Abstracts the logic for creating and retrieving prompt sessions.
-    - Manages caching of prompt objects to improve performance and reduce database queries.
-    - Provides access to related prompt history, tool calls, and plugin usage.
-    - Integrates with Django's request and session handling.
-    - Ensures that prompt sessions are always associated with a valid :class:`LLMClient` and :class:`Account`.
+    :attr:`session_key` is therefore not always the key that the caller passed: read it from the helper afterwards. The
+    owner of the session is the LLMClient's, not the user who sent the request.
 
-    **Usage**
-
-    Typically, this class is instantiated with a Django :class:`HttpRequest` object and a session key.
-    Optionally, a :class:`LLMClient` instance can be provided to associate the prompt session with a specific llmclient.
-
-    Example
-    -------
     .. code-block:: python
 
-        helper = PromptHelper(request, session_key)
+        helper = PromptHelper(request, session_key, llmclient=llmclient)
         if helper.ready:
-            prompt = helper.prompt
-            llmclient = helper.llmclient
-            history = helper.history
+            thread = helper.prompt_history
 
-    :param request: The Django HttpRequest object for the current session.
-    :type request: django.http.HttpRequest
-    :param session_key: The session key identifying the prompt session.
-    :type session_key: Optional[str]
-    :param llmclient: An optional LLMClient instance to associate with the prompt session.
-    :type llmclient: Optional[LLMClient]
-    :param args: Additional positional arguments.
-    :param kwargs: Additional keyword arguments.
-
-    :raises SmarterValueError: If neither a session key nor a LLMClient instance is provided.
-    :raises SmarterConfigurationError: If there is an error creating a new Prompt object.
-
-    .. note::
-        This class is intended for internal use within the Smarter platform and
-        should not be used directly in user-facing code without proper validation.
-
-    .. todo::
-        - Remove the session_key parameter and rely solely on the LLMClient instance for prompt session management.
-
-    .. seealso::
-        - :class:`smarter.apps.frontoffice.llmclient.models.LLMClient`
-        - :class:`smarter.apps.core.account.models.Account`
-        - :class:`smarter.apps.backoffice.prompt.models.Prompt`
-        - :class:`smarter.apps.core.account.mixins.request.SmarterRequestMixin`
+    :param request: The request. None raises.
+    :param session_key: The session key that the client sent, or None.
+    :param llmclient: The LLMClient. If None, it is found from the request's url.
     """
 
     _chat: Optional[Prompt] = None
@@ -140,23 +111,20 @@ class PromptHelper(SmarterRequestMixin):
         **kwargs,
     ) -> None:
         """
-        Initialize the PromptHelper instance.
+        Find the request's chat session, or start a new one.
 
-        :param request: The Django HttpRequest object for the current session. It is required: None raises.
-        :type request: Optional[django.http.HttpRequest]
-        :param session_key: The session key identifying the prompt session.
-        :type session_key: Optional[str]
-        :param llmclient: An optional LLMClient instance to associate with the prompt session.
-        :type llmclient: Optional[LLMClient]
-        :param end_user: The hash of the user whose session it is, :attr:`Prompt.end_user`, or empty for an
-            anonymous session.
-        :param resume: Whether a user without a session of this key continues their latest one, e.g. on another
-            device, instead of starting a new one.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises SmarterValueError: If there is no request, or neither a session key nor a LLMClient instance is provided.
-        :raises SmarterConfigurationError: If there is an error creating a new Prompt object.
+        :param request: The request.
+        :param session_key: The session key that the client sent, or None.
+        :param args: Unused.
+        :param llmclient: The LLMClient, whose owner becomes the helper's user profile, account and user. If None, the
+            LLMClient is found from the request's url.
+        :param end_user: The hash of the user whose session it is, :attr:`Prompt.end_user`, or empty for an anonymous
+            session.
+        :param resume: Whether a user without a session of this key continues their latest one, e.g. on another device,
+            instead of starting a new one.
+        :param kwargs: Keyword arguments of :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin`.
+        :raises SmarterValueError: If there is no request, or neither a session key nor an LLMClient.
+        :raises SmarterConfigurationError: If a new session cannot be created.
         """
         if not request:
             raise SmarterValueError(f"{self.formatted_class_name} request object is required.")
@@ -190,32 +158,31 @@ class PromptHelper(SmarterRequestMixin):
             self._chat = self.get_cached_chat()
 
     def __str__(self) -> str:
+        """
+        Return the session's key, unmasked.
+
+        It is a credential, so a helper never belongs in a log entry.
+
+        :returns: The session key.
+        """
         return self.session_key
 
     @property
     def ready(self) -> bool:
         """
-        Check if the PromptHelper is ready to use.
+        Return whether the helper has everything that a prompt needs.
 
-        This property returns ``True`` if the prompt instance is available and all required
-        attributes are set, otherwise returns ``False``. It is useful for determining
-        whether the PromptHelper is fully initialized and ready for prompt operations.
-
-        :returns: ``True`` if the PromptHelper is ready to use, otherwise ``False``.
-        :rtype: bool
+        :returns: True if the request is ready, and there is a session key, a Prompt and an LLMClient.
         """
         return bool(super().ready) and bool(self._session_key) and bool(self._chat) and bool(self._llmclient)
 
     def to_json(self) -> SmarterDictType:
         """
-        Convert the PromptHelper instance to a JSON serializable dictionary.
+        Return the helper's state as a dictionary.
 
-        This method returns a dictionary representation of the PromptHelper instance,
-        including key metadata and related objects such as the prompt, llmclient, prompt history,
-        and a unique client string.
+        It includes the session key and the whole conversation, so it does not belong in a log entry.
 
-        :returns: A dictionary containing the serialized state of the PromptHelper.
-        :rtype: SmarterDictType
+        :returns: The request's state, and the session, its LLMClient's id and its :attr:`history`, sorted by key.
         """
         return self.sorted_dict(
             {
@@ -232,24 +199,9 @@ class PromptHelper(SmarterRequestMixin):
     @cached_property
     def formatted_class_name(self) -> str:
         """
-        Returns the formatted class name for the PromptHelper.
+        Return the helper's name and id, formatted for messages.
 
-        This property returns a string representation of the class name,
-        formatted to include the parent class's formatted name and the
-        ``PromptHelper`` class. This is useful for logging and debugging
-        purposes, as it provides a clear and consistent identifier for
-        instances of this helper class.
-
-        Example
-        -------
-        .. code-block:: python
-
-            helper = PromptHelper(request, session_key)
-            helper.formatted_class_name
-            # 'SmarterRequestMixin.PromptHelper()'
-
-        :returns: The formatted class name as a string, including the parent class name.
-        :rtype: str
+        :returns: The name, e.g. ``smarter.apps.backoffice.prompt.models.prompt_helper.PromptHelper[4381]``.
         """
         class_name = f"{__name__}.{PromptHelper.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
@@ -257,25 +209,19 @@ class PromptHelper(SmarterRequestMixin):
     @property
     def prompt(self):
         """
-        Get the prompt instance for the current request.
+        Return the request's chat session.
 
-        :returns: The Prompt instance associated with the current session.
-        :rtype: Prompt
+        :returns: The Prompt, or None if there is no session key.
         """
         return self._chat
 
     @property
     def llmclient(self):
         """
-        Returns a lazy instance of the LLMClient.
+        Return the LLMClient of the session.
 
-        Examples
-        --------
-        - ``https://hr.3141-5926-5359.alpha.api.example.com/llm-client/``
-          returns ``LLMClient(name='hr', account=Account(...))``
-
-        :returns: The LLMClient instance.
-        :rtype: LLMClient
+        :returns: The LLMClient that the helper was created with, or the one that the request's url names, e.g. ``hr``
+            for ``https://hr.3141-5926-5359.alpha.api.example.com/``. None if there is neither.
         """
         if self._llmclient:
             return self._llmclient
@@ -288,12 +234,11 @@ class PromptHelper(SmarterRequestMixin):
     @property
     def prompt_history(self) -> list[SmarterThreadMessage]:
         """
-        The current prompt session's thread: its messages in order.
+        Return the session's thread: its messages, in order.
 
         See :func:`smarter.apps.backoffice.prompt.thread.load_thread`.
 
-        :returns: The messages, or an empty list for a session that has none, or without a session.
-        :rtype: list[SmarterThreadMessage]
+        :returns: The messages. The list is empty for a new session, or without one.
         """
         if self.prompt is None:
             return []
@@ -303,10 +248,9 @@ class PromptHelper(SmarterRequestMixin):
     @property
     def prompt_tool_call(self) -> Union[models.QuerySet, list]:
         """
-        Get the most recent prompt tool call history for the current prompt session.
+        Return the session's tool calls, newest first.
 
-        :returns: A queryset of PromptToolCall instances for the current prompt session, ordered by creation date.
-        :rtype: Union[models.QuerySet, list]
+        :returns: The tool calls. They are read once, and then kept.
         """
         # "is not None": an empty result is cached too, rather than queried again on every access.
         if self._prompt_tool_call is not None:
@@ -317,10 +261,9 @@ class PromptHelper(SmarterRequestMixin):
     @property
     def prompt_plugin_usage(self) -> Union[models.QuerySet, list]:
         """
-        Get the most recent prompt plugin usage history for the current prompt session.
+        Return the session's uses of plugins, newest first.
 
-        :returns: A queryset of PromptPluginUsage instances for the current prompt session, ordered by creation date.
-        :rtype: Union[models.QuerySet, list]
+        :returns: The uses. They are read once, and then kept.
         """
         if self._prompt_plugin_usage is not None:
             return self._prompt_plugin_usage
@@ -330,10 +273,12 @@ class PromptHelper(SmarterRequestMixin):
     @property
     def history(self) -> SmarterDictType:
         """
-        Serialize the most recent logged history output for the prompt session.
+        Return the session and everything recorded about it, serialized.
 
-        :returns: A dictionary containing serialized prompt, prompt history, tool calls, and plugin usage.
-        :rtype: dict
+        The conversation's text is in it, so it does not belong in a log entry.
+
+        :returns: A dictionary with the keys ``prompt``, ``prompt_history``, ``prompt_tool_call_history``,
+            ``prompt_plugin_usage_history`` and ``llmclient_request_history``. The last is None, for the caller to set.
         """
         if self._history is not None:
             return self._history
@@ -355,7 +300,6 @@ class PromptHelper(SmarterRequestMixin):
         Return the user's latest chat session with the LLMClient, whatever device they started it on.
 
         :returns: The session, or None for an anonymous user, or a user's first chat.
-        :rtype: Optional[Prompt]
         """
         if not self.end_user or not self.llmclient:
             return None
@@ -367,10 +311,9 @@ class PromptHelper(SmarterRequestMixin):
         Return the chat session that the request continues.
 
         That is the session key's, if it is this LLMClient's and this user's. Otherwise the helper gets a new session
-        key, or, with :attr:`resume`, the user's latest session.
+        key, or, with ``resume``, the user's latest session.
 
         :returns: The session, or None to start a new one, with :attr:`session_key`.
-        :rtype: Optional[Prompt]
         """
         prompt: Optional[Prompt] = None
         if self.session_key:
@@ -411,15 +354,12 @@ class PromptHelper(SmarterRequestMixin):
 
     def get_cached_chat(self) -> Optional[Prompt]:
         """
-        Get the prompt instance for the current request.
+        Return the session that the request continues, or create a new one.
 
-        This method retrieves the Prompt instance associated with the current session key
-        from the cache. If the Prompt instance is not found in the cache, it attempts to
-        retrieve it from the database. If it still cannot be found, a new Prompt instance
-        is created using the provided LLMClient and request metadata.
-
-        :returns: The Prompt instance associated with the current session, or ``None`` if not found.
-        :rtype: Optional[Prompt]
+        :returns: The Prompt, or None without a request.
+        :raises SmarterValueError: If a new session has no LLMClient.
+        :raises SmarterConfigurationError: If a new session cannot be created.
+        :raises ValueError: If the session has no LLMClient.
         """
         if not self.smarter_request:
             logger.error("request object is required for PromptHelper.")
@@ -436,13 +376,11 @@ class PromptHelper(SmarterRequestMixin):
 
     def _create_prompt(self) -> Prompt:
         """
-        Create the Prompt of a new session, for the current request.
+        Create the Prompt of a new session.
 
         :returns: The new Prompt.
-        :rtype: Prompt
         :raises SmarterValueError: If there is no LLMClient.
-        :raises SmarterConfigurationError: If there is no user profile or IP address, or the database
-            refuses the row.
+        :raises SmarterConfigurationError: If there is no user profile or IP address, or the database refuses the row.
         """
         if not self.llmclient:
             raise SmarterValueError(

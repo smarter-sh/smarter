@@ -43,9 +43,11 @@ logger = logging.getSmarterLogger(
 
 def queue_save_prompt_message(prompt_id: int, sequence: int, message: SmarterThreadMessage) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.save_prompt_message`, which inserts one message of a chat session's thread.
+    Queue the task that saves one message of a chat session's thread.
 
-    :func:`~smarter.apps.backoffice.prompt.thread.save_message` calls it, after it wrote the message to Redis.
+    The task is :func:`~smarter.apps.backoffice.prompt.tasks.history.save_prompt_message`.
+    :func:`~smarter.apps.backoffice.prompt.thread.save_message` calls this function, after it wrote the message to
+    Redis.
 
     :param prompt_id: The Prompt's id.
     :param sequence: The message's place in the thread, counting from 0.
@@ -66,9 +68,10 @@ def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments
     output: str = "",
 ) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_tool_call_history`, which records a tool call of a prompt.
+    Queue the task that records a tool call of a prompt.
 
-    The harness calls it for each tool call: see
+    The task is :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_tool_call_history`. The harness calls
+    this function for each tool call: see
     :meth:`~smarter.apps.backoffice.harness.base.tool_calls.ToolCallsMixin.handle_tool_called`.
 
     :param prompt_id: The Prompt's id.
@@ -98,9 +101,10 @@ def queue_create_prompt_tool_call_history(  # pylint: disable=too-many-arguments
 
 def queue_create_prompt_plugin_usage(prompt_id: int, plugin_id: Optional[int], input_text: Optional[str]) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_plugin_usage`, which records that a prompt used a plugin.
+    Queue the task that records that a prompt used a plugin.
 
-    The harness calls it when a plugin answers a tool call: see
+    The task is :func:`~smarter.apps.backoffice.prompt.tasks.history.create_prompt_plugin_usage`. The harness calls this
+    function when a plugin answers a tool call: see
     :meth:`~smarter.apps.backoffice.harness.base.tool_calls.ToolCallsMixin.handle_plugin_called`.
 
     :param prompt_id: The Prompt's id.
@@ -114,9 +118,10 @@ def queue_create_prompt_plugin_usage(prompt_id: int, plugin_id: Optional[int], i
 
 def queue_save_content_choice(row: "ContentChoice", interview: bool = False) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice`, which saves a question that a chat session asked.
+    Queue the task that saves a question that a chat session asked.
 
-    The harness calls it when it asks a question, which it keeps in memory for the rest of the prompt: see
+    The task is :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice`. The harness calls
+    this function when it asks a question, which it keeps in memory for the rest of the prompt: see
     :meth:`~smarter.apps.backoffice.harness.base.content_choices.ContentChoicesMixin.pause_for_answer`.
 
     :param row: The question, unsaved, with its prompt and its message id.
@@ -138,7 +143,9 @@ def queue_save_content_choice_answer(  # pylint: disable=too-many-arguments
     points: Optional[float] = None,
 ) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice_answer`, which saves a person's answer to a question.
+    Queue the task that saves a person's answer to a question.
+
+    The task is :func:`~smarter.apps.backoffice.prompt.tasks.content_choices.save_content_choice_answer`.
 
     :param prompt_id: The id of the Prompt, the chat session.
     :param message_id: The id of the message that shows the question.
@@ -163,9 +170,11 @@ def queue_save_content_choice_answer(  # pylint: disable=too-many-arguments
 
 def queue_prepare_prompt_attachment(prompt_id: int, token: str, name: str) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.prompt.tasks.attachments.prepare_prompt_attachment`, which prepares an attached file.
+    Queue the task that prepares an attached file.
 
-    :func:`~smarter.apps.backoffice.llmtool.attachments.service.upload_attachment` calls it, once the upload is in the storage.
+    The task is :func:`~smarter.apps.backoffice.prompt.tasks.attachments.prepare_prompt_attachment`.
+    :func:`~smarter.apps.backoffice.llmtool.attachments.service.upload_attachment` calls this function, once the upload
+    is in the storage.
 
     :param prompt_id: The chat session's Prompt id.
     :param token: The file's token.

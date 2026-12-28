@@ -1,4 +1,9 @@
-"""The rules of the person's answers, and what the LLM reads about one."""
+"""
+The rules that a person's answer to a question must follow, and what the LLM reads about the answer.
+
+:func:`check_answer` is called before an answer is saved, by the harness, the Interviews and the side-by-side pairs of
+A/B tests. :func:`answer_text` becomes the result of the tool call that asked the question.
+"""
 
 from smarter.apps.backoffice.prompt.contract.models import (
     PromptChatApiContentChoiceAnswer,
