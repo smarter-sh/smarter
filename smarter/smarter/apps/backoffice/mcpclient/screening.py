@@ -66,6 +66,11 @@ class _UncachedVerdict(Exception):
     """Raised inside the cached function so that a verdict that a Guardrail failed to reach is not cached."""
 
     def __init__(self, verdict: ScreenedDefinition):
+        """
+        Initialize the exception.
+
+        :param verdict: The verdict, which the caller returns without caching it.
+        """
         super().__init__("a definition guardrail failed to run")
         self.verdict = verdict
 
@@ -100,6 +105,17 @@ def screen_definition(pipeline: "GuardrailPipeline", definition: SmarterDictType
     # the definition is not an argument: its fingerprint is, and stands for it in the key.
     @cache_results(timeout=DEFINITION_VERDICT_TIMEOUT)
     def cached_verdict(llmclient_id: int, versions: GuardrailVersions, digest: str) -> ScreenedDefinition:
+        """
+        Run the pipeline's definition Guardrails.
+
+        The verdict is cached.
+
+        :param llmclient_id: The id of the LLMClient.
+        :param versions: The version of each Guardrail, so that changing one changes the key.
+        :param digest: The hash of the definition.
+        :returns: The verdict.
+        :raises _UncachedVerdict: If a Guardrail failed to run. It holds the verdict, which isn't cached.
+        """
         result = pipeline.run_definition(definition)
         verdict = ScreenedDefinition(blocked=result.blocked, definition=result.definition())
         for outcome in result.outcomes:

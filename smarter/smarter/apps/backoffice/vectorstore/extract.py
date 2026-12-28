@@ -68,6 +68,7 @@ class _TextExtractor(HTMLParser):
     """The elements whose contents are not visible text."""
 
     def __init__(self):
+        """Initialize the parser, which converts character references, e.g. ``&amp;``, to characters."""
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self._skipping = 0

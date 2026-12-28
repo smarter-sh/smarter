@@ -102,6 +102,15 @@ class LLMClientCaching(MetaDataWithOwnershipModel):
         def _get_llmclients_for_user_profile_id(
             user_profile_id: int, class_name: str = cls.__name__
         ) -> models.QuerySet["LLMClient"]:
+            """
+            Read the LLMClients that the user may read from the database.
+
+            The result is cached.
+
+            :param user_profile_id: The id of the user's profile, which is the cache key.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The LLMClients, with their tags and owners.
+            """
             logger.debug("called with user_profile=%s, invalidate=%s", user_profile, invalidate)
             retval = (
                 cls.objects.with_read_permission_for(user=user_profile.user)  # type: ignore

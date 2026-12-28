@@ -60,6 +60,17 @@ class SearchProvider(ABC):
         def get_response(
             provider: str, request: SearchRequest, api_key_secret_id: Optional[int]
         ) -> safe_http.SafeResponse:
+            """
+            Send the search to the provider.
+
+            The response is cached.
+
+            :param provider: The provider's name, which is part of the cache key.
+            :param request: The search.
+            :param api_key_secret_id: The id of the Secret that holds the api key, rather than the key, so that the key
+                is never part of the cache key.
+            :returns: The response. A failure raises an exception, and isn't cached.
+            """
             nonlocal cached
             cached = False
             # failures raise, so that they are never cached.

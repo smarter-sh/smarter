@@ -12,7 +12,7 @@ pool, :func:`prompt_executor`. Its progress comes from the signals that the prom
 :mod:`~smarter.apps.backoffice.prompt.progress.receivers` forward them to the sink of the prompt that sent them, which
 is held in a :class:`contextvars.ContextVar`, so that concurrent prompts never see each other's events.
 
-SSE payload format ------------------
+**The events of a response**
 
 - ``retry: 3000`` is sent once, first.
 - ``event: progress`` with ``data: {"type": ..., "message": ..., ...}`` for each step.

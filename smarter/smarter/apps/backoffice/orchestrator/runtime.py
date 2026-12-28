@@ -770,6 +770,12 @@ def carry_out_plan_step(run_id: int, key: str) -> None:
         return
 
     def ask(context: RunContext) -> list[StepOutput]:
+        """
+        Ask the step's LLMClient its question, record the answer, and start the steps that waited for it.
+
+        :param context: The run's context.
+        :raises RunContinuesLater: Always, because the run continues in other tasks.
+        """
         harness = context.plan.participant_named(step.llmclient)
         if harness is None:
             supervisor.finish_step(run_id, key, "It isn't a part of this Orchestrator any more.", failed=True)

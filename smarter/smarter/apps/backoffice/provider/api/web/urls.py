@@ -32,8 +32,8 @@ class ProviderApiWebReverseNames:
     """
     Reverse view names for the Provider app's endpoints in the web console's api.
 
-    Example
-    -------
+    **Example:**
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

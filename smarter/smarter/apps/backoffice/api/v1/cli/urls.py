@@ -1,36 +1,47 @@
 """
-URL configuration for the Smarter API command-line interface (CLI).
-
-Endpoints
-~~~~~~~~~~~~~~~~~~~~~~~~
+The urls of the api of the ``smarter`` command-line interface, under ``/api/v1/cli/``.
 
 .. list-table::
    :header-rows: 1
 
    * - Endpoint
      - Description
-   * - /api/v1/cli/get/
-     - Return information about the specified resource
-   * - /api/v1/cli/apply/
+   * - apply/
      - Apply a manifest
-   * - /api/v1/cli/validate/
+   * - validate/
      - Validate a manifest, without applying it
-   * - /api/v1/cli/describe/
-     - Print the manifest
-   * - /api/v1/cli/deploy/
+   * - get/<kind>/
+     - List the resources of a kind
+   * - describe/<kind>/
+     - Return the manifest of a resource
+   * - example-manifest/<kind>/
+     - Return an example manifest of a kind
+   * - json-schema/<kind>/
+     - Return the JSON Schema of a kind's manifest
+   * - deploy/<kind>/
      - Deploy a resource
-   * - /api/v1/cli/logs/
-     - Get logs for a resource
-   * - /api/v1/cli/documents/
+   * - undeploy/<kind>/
+     - Undeploy a resource
+   * - logs/<kind>/
+     - Return a resource's logs
+   * - documents/<kind>/
      - List, add or remove a Vectorstore's documents
-   * - /api/v1/cli/delete/
+   * - delete/<kind>/
      - Delete a resource
-   * - /api/v1/cli/status/
-     - Smarter platform status
-   * - /api/v1/cli/version/
-     - Returns detailed version information on the platform
-   * - /api/v1/cli/whoami/
-     - Return information about the current IAM user
+   * - prompt/<name>/
+     - Send a prompt to an LLMClient
+   * - prompt/config/<name>/
+     - Return an LLMClient's configuration and the chat session
+   * - resources/
+     - Return the kinds of resource
+   * - status/
+     - Return the platform's status
+   * - version/
+     - Return detailed version information on the platform
+   * - whoami/
+     - Return the user and the account of the API key
+
+``schema/<kind>`` redirects to ``json-schema/<kind>/``, for older clients.
 """
 
 from django.urls import path, re_path

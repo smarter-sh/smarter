@@ -141,6 +141,11 @@ def with_http_client(operation: Callable[[httpx2.AsyncClient], Awaitable[T]]) ->
     """
 
     async def run() -> T:
+        """
+        Open an http client, run the operation with it, and close it.
+
+        :returns: The operation's result.
+        """
         async with http_client() as client:
             result = await operation(client)
             return result

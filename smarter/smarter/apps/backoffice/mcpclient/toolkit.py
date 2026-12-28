@@ -534,6 +534,13 @@ class MCPToolkit:
         mcpclient_tool_called.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, arguments=arguments)
 
         def run() -> str:
+            """
+            Check that the MCPClient allows the call, and send it to the MCP server through the tool runner.
+
+            :returns: The result, as text for the LLM.
+            :raises SmarterMCPClientToolError: If the tool reports an error, which isn't cached.
+            :raises SmarterMCPClientPermissionError: If the MCPClient doesn't allow the tool or the resource.
+            """
             # resolved here, in the app, only when the cache misses: the credential is read from
             # its Secret, and the permissions checked, before anything leaves for the runner.
             connection = MCPServerConnection(mcpclient, end_user=current_end_user())

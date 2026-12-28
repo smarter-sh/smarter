@@ -142,6 +142,13 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
             provider_pks.update(providers.values_list("pk", flat=True))
 
         def linked(link_model, field: str):
+            """
+            Return the ids of the resources that a many-to-many model links to the LLMClient.
+
+            :param link_model: The model, e.g. ``LLMClientPlugin``.
+            :param field: The name of its field that holds the id of the resource, e.g. ``plugin_meta_id``.
+            :returns: The ids, as a subquery.
+            """
             return link_model.objects.filter(llmclient=instance).values(field)
 
         return [

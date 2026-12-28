@@ -70,9 +70,10 @@ MAX_SLUG_LENGTH = 32
 
 RESERVED_SLUGS = frozenset({"accounts", "check-updates", "install", "list", "registry", "upload"})
 """
-Slugs that no extension may have: the Extensions pages' fixed endpoints in the web console's api,.
+The slugs that no extension may have.
 
-which share ``/api/web/llmtool/extensions/`` with each extension's ``<slug>/``.
+They are the fixed endpoints of the Extensions pages in the web console's api, which share
+``/api/web/llmtool/extensions/`` with each extension's ``<slug>/``.
 """
 TOOL_ENTRY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$")
 """A tool's entry point, ``<module>:<class>``, e.g. ``weather.tools:GetWeather``."""

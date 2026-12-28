@@ -1,10 +1,15 @@
 """
-WSGI config for smarter project.
+The WSGI application, which only Django's ``runserver`` command uses.
 
-mcdaniel: deprecated. we now use asgi.py
+``settings.WSGI_APPLICATION`` names it, because ``runserver`` requires one. The platform itself is served by uvicorn,
+with the ASGI application in :mod:`smarter.asgi`, because it has WebSockets, which WSGI doesn't support.
+
+Django's application is wrapped in WhiteNoise, which serves the static files from ``settings.STATIC_ROOT``. Importing
+the module selects the settings of the environment that ``SMARTER_ENVIRONMENT`` names, and sets up Django.
+
+See https://docs.djangoproject.com/en/6.0/howto/deployment/wsgi/.
 """
 
-# wsgi.py
 import os
 
 from django.conf import settings
@@ -18,6 +23,7 @@ os.environ["DJANGO_SETTINGS_MODULE"] = "smarter.settings." + smarter_settings.en
 
 application = get_wsgi_application()
 application = WhiteNoise(application, root=settings.STATIC_ROOT)
+"""The WSGI application, which serves the static files too."""
 
 logging.basicConfig(level=smarter_settings.log_level)
 logger = logging.getSmarterLogger(__name__)

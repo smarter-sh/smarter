@@ -36,6 +36,15 @@ def robots_rules(url: str, timeout: float) -> Optional[RobotFileParser]:
 
     @cache_results(timeout=PluginCacheTtl.WEBSEARCH_ROBOTS_TXT)
     def get_cached_robots_txt(netloc: str) -> str:
+        """
+        Request a website's robots.txt.
+
+        The text is cached.
+
+        :param netloc: The website's host, with its port if it has one.
+        :returns: The text, or an empty string if the website has no robots.txt.
+        :raises SafeHttpError: If robots.txt is unreachable, which isn't cached.
+        """
         try:
             # through the tool runner: the website is one that the LLM chose.
             response = fetch_with_runner(

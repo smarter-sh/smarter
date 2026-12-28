@@ -217,20 +217,15 @@ class AbstractBroker(BrokerCommands[ModelT, MetaModelT]):
             self.name_cached_property_setter(file_metadata.get(SAMMetadataKeys.NAME.value))
 
     def __hash__(self) -> int:
-        """
-        Return the hash of the broker based on account, kind, and name.
-
-        :return: The hash of the broker.
-        """
+        """Return the hash of the broker's account, kind and name, on which :meth:`__eq__` is based too."""
         return hash((self.account, self.kind, self.name))
 
     def __eq__(self, other: object) -> bool:
         """
-        Check if two brokers are equal based on account, kind, and name.
+        Return whether two brokers have the same account, kind and name.
 
-        :param other: The other broker to compare.
-        :return: True if the brokers are equal, or ``NotImplemented`` if
-            ``other`` is not an :class:`AbstractBroker`.
+        :param other: The object to compare with.
+        :returns: True if they do, or ``NotImplemented`` if ``other`` is not an :class:`AbstractBroker`.
         """
         if not isinstance(other, AbstractBroker):
             return NotImplemented

@@ -65,6 +65,15 @@ class LLMClientAPIKey(TimestampedModel):
 
         @cache_results(cls.cache_expiration)
         def _has_active_api_key(llmclient_id: int, class_name: str) -> bool:
+            """
+            Search the database for an active API key.
+
+            The result is cached.
+
+            :param llmclient_id: The id of the LLMClient.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: True if one is attached to the LLMClient.
+            """
             logger.debug("querying and caching results for llmclient=%s", llmclient)
             return cls.objects.filter(llmclient_id=llmclient_id, api_key__is_active=True).exists()
 
@@ -129,6 +138,15 @@ class LLMClientAPIKey(TimestampedModel):
         def _get_api_keys_for_llmclient_id(
             llmclient_id: int, class_name: str = cls.__name__
         ) -> models.QuerySet["LLMClientAPIKey"]:
+            """
+            Read the API keys of an LLMClient from the database.
+
+            The result is cached.
+
+            :param llmclient_id: The id of the LLMClient.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The rows, with their LLMClients, API keys and owners.
+            """
             logger.debug("querying and caching results for llmclient=%s, ", llmclient)
             return cls.objects.filter(llmclient_id=llmclient_id).select_related(
                 "llmclient",

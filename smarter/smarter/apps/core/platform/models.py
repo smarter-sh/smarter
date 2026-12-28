@@ -195,7 +195,12 @@ class MetaDataModel(TimestampedModel):
 
     @annotations.setter
     def annotations(self, value: AnnotationsInput) -> None:
-        """Validate the annotations, and keep them for the next ``save()``."""
+        """
+        Validate the annotations, and keep them for the next ``save()``.
+
+        :param value: The annotations, which replace all existing ones.
+        :raises SmarterAnnotationError: If a key or value is invalid.
+        """
         self._pending_annotations = normalize_annotations(value)
         self._prefetched_annotations = None
 
@@ -363,6 +368,17 @@ class MetaDataModel(TimestampedModel):
 
         @cache_results(timeout=cls.cache_expiration)
         def _get_object_by_name(name: str, class_name: str = cls.__name__) -> "MetaDataModel":
+            """
+            Read a row from the database, with its tags.
+
+            The result is cached.
+
+            :param name: The row's name.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The row.
+            :raises DoesNotExist: If no row has the name.
+            :raises MultipleObjectsReturned: If several rows have it. Neither error is cached.
+            """
             try:
                 # taggit has no type information, so django-stubs doesn't know that tags is a relation.
                 retval = cls._default_manager.prefetch_related("tags").get(name=name)  # type: ignore[misc]

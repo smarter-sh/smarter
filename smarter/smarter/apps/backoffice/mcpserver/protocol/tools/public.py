@@ -267,6 +267,11 @@ class PublicTool(MCPToolBase):
             timeout = self.cache_ttl
 
         def run_tool() -> str:
+            """
+            Run the tool's service with the validated arguments.
+
+            :returns: The result, as text.
+            """
             return self.run_service(validated)
 
         result = cached_tool_call(TOOL_CACHE_NAMESPACE, key, validated, timeout, run_tool)

@@ -36,9 +36,22 @@ def snake_case(convert_values: bool = False):
     """
 
     def decorator(func: Callable[P, Any]) -> Callable[P, Any]:
+        """
+        Wrap a function so that the names in its return value are converted to snake case.
+
+        :param func: The function.
+        :returns: The wrapped function.
+        """
 
         @wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
+            """
+            Call the function, and convert the names in its return value.
+
+            :param args: The function's positional arguments.
+            :param kwargs: Its keyword arguments.
+            :returns: The converted return value.
+            """
 
             function_return = func(*args, **kwargs)
             converted_return = to_snake_case(function_return, convert_values=convert_values)
@@ -61,9 +74,22 @@ def camel_case(convert_values: bool = False):
     """
 
     def decorator(func: Callable[P, Any]) -> Callable[P, Any]:
+        """
+        Wrap a function so that the names in its return value are converted to camel case.
+
+        :param func: The function.
+        :returns: The wrapped function.
+        """
 
         @wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
+            """
+            Call the function, and convert the names in its return value.
+
+            :param args: The function's positional arguments.
+            :param kwargs: Its keyword arguments.
+            :returns: The converted return value.
+            """
 
             function_return = func(*args, **kwargs)
             converted_return = to_camel_case(function_return, convert_values=convert_values)

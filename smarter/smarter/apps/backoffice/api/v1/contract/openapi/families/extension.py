@@ -78,6 +78,16 @@ def extension_paths() -> dict[str, OpenApiPathItem]:
         parameters: list[OpenApiParameter],
         request_body: Optional[OpenApiRequestBody] = None,
     ) -> OpenApiOperation:
+        """
+        Return an operation that changes an extension, which only a superuser may call.
+
+        :param operation_id: The operation's id.
+        :param summary: The summary.
+        :param description: The description, to which the note that all actions share is added.
+        :param parameters: The path parameters.
+        :param request_body: The request body, or None if the action takes none.
+        :returns: The operation, whose response is an ``ActionResponse``.
+        """
         return rest_operation(
             operation_id,
             summary,

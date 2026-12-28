@@ -606,6 +606,11 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         shows_content_choices = displays_content_choices(request)
 
         def complete() -> HttpResponse:
+            """
+            Run the prompt, and journal the result.
+
+            :returns: The LLM's answer, as the version of the chat contract that the client requested describes it.
+            """
             # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
             # usage reports of its Provider join them by. See smarter.apps.core.journal.context.
             with journal_context(llmclient_locator):
@@ -637,6 +642,13 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 return response
 
         def on_error(e: Exception) -> HttpResponse:
+            """
+            Journal an exception that the prompt raised.
+
+            :param e: The exception.
+            :returns: A ``500`` response. Only the cli receives the exception's text and stack trace. Other clients
+                receive a generic message.
+            """
             return SmarterJournaledJsonErrorResponse(
                 request=request,
                 e=e,

@@ -91,6 +91,20 @@ class LLMClientPlugin(TimestampedModel):
             user_profile_id: int,
             class_name: str = self.__class__.__name__,
         ) -> PluginController:
+            """
+            Load the plugin.
+
+            The controller, which holds it, is cached.
+
+            The parameters are the cache key. The enclosing ``user_profile`` and ``plugin_meta`` load the plugin.
+
+            :param account_id: The id of the LLMClient's account.
+            :param user_id: The id of the account's administrator.
+            :param plugin_meta_id: The id of the plugin's PluginMeta.
+            :param user_profile_id: The id of the administrator's profile.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The controller.
+            """
 
             retval = PluginController(
                 user_profile=user_profile,

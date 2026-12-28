@@ -56,6 +56,12 @@ class Plugins:
     plugins: list[PluginBase] = []
 
     def __init__(self, user: User, account: Account):
+        """
+        Load the plugins from the database.
+
+        :param user: The user.
+        :param account: The user's account, or None for that of the user's default profile.
+        """
 
         self.plugins = []
         self.account = account or UserProfile.get_cached_object(user=user).account

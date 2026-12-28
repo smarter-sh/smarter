@@ -75,6 +75,12 @@ def _listview_cache_receiver(kind: str) -> Callable[..., None]:
     """
 
     def receiver(sender, **kwargs) -> None:  # pylint: disable=W0613
+        """
+        Invalidate the cached pages of the list, after a change.
+
+        :param sender: The model whose signal it is.
+        :param kwargs: The signal's arguments, of which ``action`` tells whether a many-to-many change is complete.
+        """
         # m2m_changed sends pre_ and post_ actions; a change is complete only after the post_ ones.
         action = kwargs.get("action")
         if action is not None and not str(action).startswith("post_"):

@@ -48,6 +48,17 @@ def llmclient_paths() -> dict[str, OpenApiPathItem]:
     llmclient_id = integer_id("id", f"The {resource}'s numeric id.")
 
     def read(action, summary, description, item, parameters, many=False):
+        """
+        Return a read of the LLMClients.
+
+        :param action: The part of the operation id after the family's name.
+        :param summary: The summary.
+        :param description: The description.
+        :param item: The name of the response's schema.
+        :param parameters: The parameters.
+        :param many: Whether the response is a list of items.
+        :returns: The operation.
+        """
         return rest_read(
             family.operation_id(action), summary, description, family.tag, item, many=many, parameters=parameters
         )

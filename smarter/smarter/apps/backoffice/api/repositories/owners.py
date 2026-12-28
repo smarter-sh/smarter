@@ -7,8 +7,7 @@ its IT department's Secrets and Connections in IT's account, its HR assistant in
 which by mapping its folders to their owners. The Stackademy project, https://github.com/smarter-sh/stackademy, is the
 reference.
 
-The scheme
-----------
+**The scheme**
 
 - **The file.** ``owners.yaml``, :data:`OWNERS_CONFIG`, at the repository's root. Its model is
   :class:`RepositoryOwnersConfig`:

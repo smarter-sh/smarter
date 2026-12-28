@@ -99,7 +99,9 @@ class ApiV1ReverseNames:
     """
     The names of the routes at the root of ``/api/v1/``.
 
-    e.g. ``reverse(ApiV1ReverseNames.namespace, ApiV1ReverseNames.openapi_json)``.
+    .. code-block:: python
+
+        reverse(ApiV1ReverseNames.namespace, ApiV1ReverseNames.openapi_json)
     """
 
     namespace = f"api:{namespace}"

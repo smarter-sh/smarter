@@ -463,6 +463,14 @@ def browser_friendly(api_view: Callable[..., HttpResponseBase]) -> Callable[...,
 
     @wraps(api_view)
     def view(request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
+        """
+        Return the endpoints page to a browser, while its switch is active, and the API view's response otherwise.
+
+        :param request: The request.
+        :param args: The API view's positional arguments.
+        :param kwargs: The API view's keyword arguments.
+        :returns: The response.
+        """
         if request.method in BROWSER_METHODS and waffle.switch_is_active(
             waffle.SmarterWaffleSwitches.ENABLE_LLMCLIENT_ENDPOINTS_PAGE
         ):

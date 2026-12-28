@@ -79,6 +79,14 @@ def prompt_llmclient(llmclient: LLMClient, token_key: str, prompt: str) -> Promp
         headers["Host"] = smarter_settings.environment_platform_domain
 
     def post(path: str, body: SmarterDictType) -> SmarterDictType:
+        """
+        Send a request to one of the LLMClient's endpoints.
+
+        :param path: The endpoint, e.g. ``prompt/``.
+        :param body: The request's JSON.
+        :returns: The response's JSON.
+        :raises SmarterLLMClientPromptError: If the response's status isn't ``200``.
+        """
         url = f"/api/v1/llm-clients/{llmclient.id}/{path}"
         response = client.post(url, data=body, format="json", headers=headers)  # type: ignore[arg-type]
         if response.status_code != HTTPStatus.OK:

@@ -211,6 +211,17 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         def _get_model_by_name_and_userprofile_and_plugin_class(
             name: Optional[str], user_profile_id: int, plugin_class: str
         ) -> Optional["PluginMeta"]:
+            """
+            Read a plugin's metadata from the database, with its tags and its owner.
+
+            The result is cached.
+
+            :param name: The plugin's name.
+            :param user_profile_id: The id of its owner's profile.
+            :param plugin_class: The plugin class, e.g. ``static``.
+            :returns: The metadata.
+            :raises DoesNotExist: If there is no such plugin, which isn't cached.
+            """
             try:
                 logger.debug(
                     "cache miss for name: %s, user_profile_id: %s, plugin_class: %s",
@@ -501,6 +512,11 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
             invalidated_profile_ids: set[Optional[int]] = set()
 
             def get_plugins_for_account() -> QuerySet:
+                """
+                Return the plugins of the user, of the account's admin and of the platform's admin, in one queryset.
+
+                :returns: The plugins that the user may read, by name.
+                """
                 user_plugins = cls._plugins_of_profile(
                     user_profile,
                     invalidate,
@@ -523,10 +539,13 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
                 @cache_results(15)
                 def _combined_plugins_list(use_profile_id: int, class_name: str = PluginMeta.__name__) -> QuerySet:
                     """
-                    Short-lived cache for combined plugins list.
+                    Combine the three querysets, without duplicates or other people's private plugins.
 
-                    Combines user, admin, and smarter plugins into a single queryset
-                    and caches the result for 15 seconds to improve performance.
+                    The result is cached for 15 seconds.
+
+                    :param use_profile_id: The id of the user's profile, which is the cache key.
+                    :param class_name: The class's name, which is part of the cache key.
+                    :returns: The plugins, by name.
                     """
 
                     combined_plugins = user_plugins | admin_plugins | smarter_plugins

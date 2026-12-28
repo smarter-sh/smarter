@@ -153,6 +153,12 @@ def api_keys_section(request: HttpRequest, llmclient: LLMClient, manage: bool) -
     hashed_id = llmclient.hashed_id
 
     def url(name: str) -> str:
+        """
+        Return the url of one of the web console api's endpoints for this LLMClient.
+
+        :param name: The endpoint's name, from ``PromptApiWebReverseNames``.
+        :returns: The url.
+        """
         return reverse(f"{PromptApiWebReverseNames.namespace}:{name}", kwargs={"hashed_id": hashed_id})
 
     return DeploymentApiKeys(

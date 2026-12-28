@@ -308,6 +308,11 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     """The duration of the extended throttle, in seconds."""
 
     def __init__(self, get_response: GetResponseCallable | AsyncGetResponseCallable) -> None:
+        """
+        Initialize the middleware, with :data:`ALLOWED_PATTERNS` as the paths that are never blocked.
+
+        :param get_response: The next middleware or the view.
+        """
         super().__init__(get_response)
 
         self.allowed_patterns = ALLOWED_PATTERNS

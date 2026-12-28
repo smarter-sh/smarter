@@ -38,6 +38,13 @@ def most_similar_reference(client: GuardrailClient, model: str, text: str, refer
     """
 
     def embed(texts: list[str], model: str) -> list[list[float]]:
+        """
+        Embed texts with the Guardrail's client.
+
+        :param texts: The texts.
+        :param model: The embedding model.
+        :returns: One vector per text.
+        """
         return client.embed(texts, model=model)
 
     reference_vectors = reference_embeddings(embed, client.provider_locator, model, references)

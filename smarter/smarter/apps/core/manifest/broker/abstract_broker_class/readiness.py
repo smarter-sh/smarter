@@ -84,9 +84,9 @@ class BrokerReadiness(BrokerDependencies[ModelT, MetaModelT]):
 
     def _is_example_manifest_or_json_schema_request(self) -> bool:
         """
-        Return whether the request path is for an example manifest or a JSON schema, for :attr:`is_ready_abstract_broker`.
+        Return whether the request is for an example manifest or a JSON schema, neither of which needs a resource.
 
-        :return: True if the request path contains ``example-manifest`` or ``json-schema``.
+        :returns: True if its path contains ``example-manifest`` or ``json-schema``.
         """
         if self.request and "example-manifest" in self.request.path:
             # 1.) if the request path indicates this is an example-manifest operation
@@ -97,11 +97,7 @@ class BrokerReadiness(BrokerDependencies[ModelT, MetaModelT]):
         return False
 
     def _log_why_abstract_broker_is_not_ready(self) -> None:
-        """
-        Log, at DEBUG, every reason why the AbstractBroker is not ready, for :attr:`is_ready_abstract_broker`.
-
-        :return: None
-        """
+        """Log, at DEBUG, every reason why the AbstractBroker is not ready, for :attr:`is_ready_abstract_broker`."""
         if not self._name:
             logger.debug(
                 "Broker name is not set. Cannot process broker.",
@@ -157,11 +153,7 @@ class BrokerReadiness(BrokerDependencies[ModelT, MetaModelT]):
         return self.formatted_state_not_ready
 
     def __bool__(self) -> bool:
-        """
-        Return True if the broker is ready for operations.
-
-        :return: True if the broker is ready for operations.
-        """
+        """Return whether the broker is ready for operations."""
         return self.ready
 
     def _is_validated_after_init(self) -> bool:

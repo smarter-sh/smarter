@@ -287,8 +287,8 @@ class PodStatus:  # pylint: disable=too-many-instance-attributes  (a record: its
     """
     What is wrong with the pod, or an empty string if nothing is.
 
-    e.g. ``CrashLoopBackOff``, ``ImagePullBackOff``, ``Pending``, or ``last restart: OOMKilled`` for
-    a pod that runs now, but was killed for lack of memory before. See :func:`container_problem`.
+    Examples are ``CrashLoopBackOff``, ``ImagePullBackOff``, ``Pending``, and ``last restart: OOMKilled`` for a pod that
+    runs now, but was killed for lack of memory before. See :func:`container_problem`.
     """
 
     started: Optional[datetime] = None

@@ -87,9 +87,21 @@ async def prompt_event_stream(
     queue: asyncio.Queue[SmarterDictType] = asyncio.Queue()
 
     def sink(event: SmarterDictType) -> None:
+        """
+        Queue a progress event for the stream.
+
+        The prompt's thread calls it, so it goes through the event loop.
+
+        :param event: The event.
+        """
         loop.call_soon_threadsafe(queue.put_nowait, event)
 
     def run() -> HttpResponse:
+        """
+        Run the prompt in a worker thread, and close the thread's database connections afterwards.
+
+        :returns: The prompt api's response, or that of ``on_error`` if the prompt raised an exception.
+        """
         try:
             with progress_sink(sink):
                 try:

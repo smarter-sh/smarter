@@ -193,6 +193,14 @@ def agent_depths(manifests: list[RepositoryManifest]) -> dict[str, int]:
     depth_by_name: dict[str, int] = {}
 
     def depth_of(name: str, visiting: frozenset[str]) -> int:
+        """
+        Return the depth of one LLMClient's chain of agents, and record it in ``depth_by_name``.
+
+        :param name: The LLMClient's name.
+        :param visiting: The names in the chain that leads to it. A name that recurs ends the chain, so a cycle can't
+            recurse forever.
+        :returns: 0 if it asks none of the repository's LLMClients, otherwise one more than the deepest that it asks.
+        """
         if name in depth_by_name:
             return depth_by_name[name]
         if name in visiting:

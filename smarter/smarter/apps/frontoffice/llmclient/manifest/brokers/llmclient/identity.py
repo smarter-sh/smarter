@@ -83,6 +83,12 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     """The Django ORM model that contains the resource's name and owner: :class:`LLMClient`."""
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker, and log at DEBUG whether it is ready.
+
+        :param args: The positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Its keyword arguments, e.g. ``name`` or ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",

@@ -347,6 +347,11 @@ class SmarterTokenAuthenticationMiddleware(SmarterMiddlewareMixin):
         request._cached_user = user  # pylint: disable=protected-access
 
         async def auser() -> User:
+            """
+            Return the token's user, as Django's ``request.auser()`` does.
+
+            :returns: The user.
+            """
             return user
 
         request.auser = auser

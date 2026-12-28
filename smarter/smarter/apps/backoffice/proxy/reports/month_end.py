@@ -1,7 +1,7 @@
 """
-The Proxies' month-end usage report: one month of every Proxy's requests, tokens and cost, for one account or the.
+The Proxies' month-end usage report, for one account or the whole platform.
 
-whole platform.
+It lists the requests, tokens and cost of every Proxy in one month.
 
 It is the report that :class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList` receives on the 1st of
 each month, as a PDF (:mod:`smarter.apps.backoffice.proxy.reports.month_end_pdf`), sent by

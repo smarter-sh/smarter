@@ -571,6 +571,11 @@ class MCPServerConnection:
         headers = endpoint.headers
 
         async def connect_and_run() -> T:
+            """
+            Connect, run the operation, and disconnect, within the connection's timeout.
+
+            :returns: The operation's result.
+            """
             timeout = httpx2.Timeout(self.timeout, read=self.timeout)
             with anyio.fail_after(self.timeout):
                 async with guarded_http_client(headers=headers, timeout=timeout) as http_client:
@@ -652,6 +657,12 @@ class MCPServerConnection:
         """
 
         async def operation(client: Client) -> MCPServerCatalog:
+            """
+            List the server's tools, page by page, if it has the capability.
+
+            :param client: The connected client.
+            :returns: The server's catalog.
+            """
             capabilities = client.server_capabilities
             tools: list[MCPToolInfo] = []
             if capabilities.tools is not None:
@@ -699,6 +710,12 @@ class MCPServerConnection:
         self.require_allowed_tool(tool_name)
 
         async def operation(client: Client) -> MCPToolResult:
+            """
+            Call the tool, and convert its result to text, truncated to :data:`MAX_RESULT_CHARACTERS`.
+
+            :param client: The connected client.
+            :returns: The result.
+            """
             result = await client.call_tool(tool_name, arguments or {})
             parts = [content_to_text(block) for block in result.content or []]
             if result.structured_content and not any(
@@ -721,6 +738,12 @@ class MCPServerConnection:
         self.require_allowed_resource(uri)
 
         async def operation(client: Client) -> str:
+            """
+            Read the resource, and join its text contents, truncated to :data:`MAX_RESULT_CHARACTERS`.
+
+            :param client: The connected client.
+            :returns: The text, in which a note replaces each binary content.
+            """
             result = await client.read_resource(uri)
             parts = []
             for contents in result.contents or []:

@@ -412,6 +412,15 @@ def guarded(method: CallableType) -> CallableType:
 
     @functools.wraps(method)
     def wrapper(self: "CircuitBreakerClient", *args: Any, **kwargs: Any) -> Any:
+        """
+        Execute the method through the client's breaker.
+
+        A guarded method that calls another executes it directly, so that one command counts once.
+
+        :param args: The method's positional arguments.
+        :param kwargs: Its keyword arguments.
+        :returns: The method's result.
+        """
         if _inside_guarded_call.get():
             return method(self, *args, **kwargs)
 
@@ -436,6 +445,13 @@ class CircuitBreakerClient(DefaultClient):
     """
 
     def __init__(self, server, params: dict[str, Any], backend) -> None:
+        """
+        Initialize the client, and read the breaker's settings from the cache's configuration.
+
+        :param server: The ``LOCATION`` of the cache: one Redis URL, or several.
+        :param params: The cache's configuration, including its ``OPTIONS``.
+        :param backend: The cache backend that uses the client.
+        """
         super().__init__(server, params, backend)
         self.breaker_seconds = float(self._options.get("CIRCUIT_BREAKER_SECONDS", DEFAULT_CIRCUIT_BREAKER_SECONDS))
         self.breaker_location = self._server[0]

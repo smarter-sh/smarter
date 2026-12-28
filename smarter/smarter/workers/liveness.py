@@ -1,26 +1,21 @@
 """
-The liveness probe of a Smarter Celery worker: does the worker answer a ping, through the broker?
+The liveness probe of a Celery worker, which checks that the worker answers a ping.
 
-The Helm chart's worker Deployments run it as their ``livenessProbe``::
-
-    python -m smarter.workers.liveness celery@$HOSTNAME
-    python -m smarter.workers.liveness infrastructure@$HOSTNAME
-
-A worker that is running is not necessarily working. After Redis restarted on another node, both
-workers kept their processes, and so passed a probe that only looked for the process, but ran no
-task, and logged nothing, until someone restarted them (issue #940). A ping travels the same way as
-a task: it is published to Redis, and the worker reads it from its own broker connection and
-answers. A worker that doesn't answer is stuck, and Kubernetes restarts it.
-
-It imports neither Django nor the platform's tasks, so it starts in a fraction of a second and
-uses little memory, every time the probe runs. It reads the broker's url from the
-``DJANGO_CELERY_BROKER_URL`` environment variable, which every pod of the chart has, and which also
-overrides Django's ``CELERY_BROKER_URL`` (see :mod:`smarter.settings.utils.overrides`).
+The Helm chart's worker Deployments run it as their ``livenessProbe``:
 
 .. code-block:: console
 
     $ python -m smarter.workers.liveness celery@smarter-worker-5b7f794fb-dw7mx
     celery@smarter-worker-5b7f794fb-dw7mx answered.
+
+A worker whose process is running isn't necessarily working. After Redis restarted on another node, both workers kept
+their processes, and so passed a probe that only looked for the process, but they executed no tasks, and logged nothing,
+until someone restarted them (issue #940). A ping travels the same way as a task: it is published to Redis, and the
+worker reads it from its own connection and answers. Kubernetes restarts a worker that doesn't answer.
+
+The module imports neither Django nor the platform's tasks, so each probe starts in a fraction of a second and uses
+little memory. It reads the broker's URL from the environment variable ``DJANGO_CELERY_BROKER_URL``, which every pod of
+the chart has, and which also overrides Django's ``CELERY_BROKER_URL`` (see :mod:`smarter.settings.utils.overrides`).
 """
 
 import os
@@ -30,23 +25,25 @@ from typing import Optional
 from celery import Celery
 
 PING_TIMEOUT = 10.0
-"""Seconds to wait for the worker's answer.
+"""
+Seconds to wait for the worker's answer.
 
 A busy worker answers between tasks, from its main process.
 """
 
 DEFAULT_BROKER_URL = "redis://:smarter@smarter-redis:6379/0"
-"""The broker of docker-compose, when ``DJANGO_CELERY_BROKER_URL`` is not set.
+"""
+The broker of docker-compose, which is used if ``DJANGO_CELERY_BROKER_URL`` is not set.
 
-It is base.py's ``CELERY_BROKER_URL``.
+It is the default of :data:`smarter.settings.base.celery.CELERY_BROKER_URL`.
 """
 
 
 def broker_url() -> str:
     """
-    Return the url of the Celery broker, from the ``DJANGO_CELERY_BROKER_URL`` environment variable.
+    Return the URL of the Celery broker, from the ``DJANGO_CELERY_BROKER_URL`` environment variable.
 
-    :returns: The url, or :data:`DEFAULT_BROKER_URL` if the variable is empty or not set.
+    :returns: The URL, or :data:`DEFAULT_BROKER_URL` if the variable is empty or not set.
     """
     url = os.environ.get("DJANGO_CELERY_BROKER_URL", "")
     if not url:
@@ -58,11 +55,10 @@ def ping_worker(node_name: str, url: str, timeout: float = PING_TIMEOUT) -> bool
     """
     Ping one Celery worker through the broker, and return whether it answered.
 
-    Side effects: connects to the broker, publishes a ping to the worker, and waits up to
-    ``timeout`` seconds for its answer.
+    It connects to the broker, publishes a ping to the worker, and waits up to ``timeout`` seconds for its answer.
 
     :param node_name: The worker's node name, e.g. ``celery@smarter-worker-5b7f794fb-dw7mx``.
-    :param url: The broker's url.
+    :param url: The broker's URL.
     :param timeout: Seconds to wait for the answer.
     :returns: True if the worker answered.
     """

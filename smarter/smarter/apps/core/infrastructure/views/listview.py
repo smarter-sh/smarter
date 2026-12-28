@@ -109,6 +109,12 @@ def choices() -> dict[str, list[str]]:
     """
 
     def distinct(field: str) -> list[str]:
+        """
+        Return the distinct values of a field of the ledger, sorted.
+
+        :param field: The name of the field.
+        :returns: The values.
+        """
         return list(InfrastructureResource.objects.order_by(field).values_list(field, flat=True).distinct())
 
     return {"providers": distinct("provider"), "resourceTypes": distinct("resource_type")}
