@@ -381,7 +381,7 @@ class TestPromptPassthroughTemplatesLive(TestAccountMixin):
         cls.addClassCleanup(configure_transport, None)
         # charges and journal entries of the test account, which is deleted, are not what this test checks.
         for target in ("record_charges", "journal_proxy_request"):
-            patcher = patch(f"smarter.apps.backoffice.proxy.services.{target}")
+            patcher = patch(f"smarter.apps.backoffice.proxy.services.forwarder.{target}")
             patcher.start()
             cls.addClassCleanup(patcher.stop)
 

@@ -1,5 +1,14 @@
 # pylint: disable=W0613
-"""This module contains views to implement the React Proxy list view in the Smarter Dashboard."""
+"""
+The api of the web console's Proxy list, which the ``@smarter/proxy-list`` React package calls.
+
+- :class:`ProxyListApiView`: the Proxies that the user may read, filtered by ownership, and paged, searched and sorted.
+- :class:`ProxyListApiCloneView`, :class:`ProxyListApiRenameView` and :class:`ProxyListApiDeleteView`: the actions of a
+  Proxy of the list.
+
+The base classes, in :mod:`smarter.apps.core.account.api.web.listview`, implement the paging, the caching and the
+permissions.
+"""
 
 from smarter.apps.backoffice.proxy.caching import (
     invalidate_all_cached_proxies_for_user_profile,
@@ -29,18 +38,14 @@ SORT_FIELDS = {
 
 class ProxyListApiView(SmarterListApiView):
     """
-    The JSON API of the web console's Proxy list view.
+    Return a page of the Proxies that the signed-in user may read.
 
-    Returns a page of the Proxies that the user owns, that are shared with them, or both,
-    according to ``ownership_filter``: ``owned``, ``shared`` or ``all``.
+    The url's last part filters them by ownership: ``owned``, ``shared``, or ``all``, the default. The query parameters
+    are ``page``, ``page_size``, ``search``, ``ordering`` (a column of :data:`SORT_FIELDS`) and ``invalidate_cache``.
 
-    Query parameters: ``page``, ``page_size``, ``search``, ``ordering`` (a column of
-    :data:`SORT_FIELDS`) and ``invalidate_cache``.
-
-    :returns: ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``, where objects are
-        serialized by :class:`~smarter.apps.backoffice.proxy.serializers.ProxySerializer`, and pagination is
-        described by :func:`~smarter.apps.core.platform.pagination.paginate_listview`.
-    :rtype: JsonResponse
+    The response is ``{"user": ..., "admin": ..., "objects": [...], "pagination": {...}}``. Its objects are serialized
+    by :class:`~smarter.apps.backoffice.proxy.serializers.ProxySerializer`, and its pagination is described by
+    :func:`~smarter.apps.core.platform.pagination.paginate_listview`.
     """
 
     model = Proxy
@@ -50,14 +55,18 @@ class ProxyListApiView(SmarterListApiView):
 
 
 class ProxyListApiActionMixin(SmarterListApiActionView):
-    """The Proxy list's resource, for its clone, rename and delete apis."""
+    """The Proxy list's model and caches, for the views that clone, rename and delete a Proxy."""
 
     model = Proxy
     serializer_class = ProxySerializer
     id_kwarg = "proxy_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached Proxies."""
+        """
+        Clear the cached Proxies of a user, so that the list shows the change.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_proxies_for_user_profile(user_profile=user_profile)
 
 

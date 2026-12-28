@@ -1,22 +1,22 @@
 """
 Where the text that a Proxy's guardrails screen is, in each provider API's requests and answers.
 
-A Proxy relays a provider's own API, so the text of a prompt, and of its answer, is wherever that API keeps it.
-This module knows the API families that carry a conversation, and for each one:
+A Proxy relays a provider's own API, so the text of a prompt, and of its answer, is wherever that API keeps it. This
+module knows the API families that carry a conversation, and for each one:
 
-- :func:`request_segments`: the text of the caller's **latest user message**, as the guardrails of an LLMClient
-  scan it, not the system prompt nor the earlier turns.
+- :func:`request_segments`: the text of the caller's **latest user message**, as the guardrails of an LLMClient scan it,
+  not the system prompt nor the earlier turns.
 - :func:`response_segments`: the text of the answer, in a whole (not streamed) response.
 - :func:`stream_slots`: the text of the answer in a server-sent event stream, which arrives in pieces: one
   :class:`StreamSlot` for each choice, content part or candidate, whose pieces add up to its text.
 - :func:`vendor_error`: an error in the family's own format, which its SDKs raise like any refusal of the provider.
 
-Each :class:`~smarter.apps.backoffice.provider.services.text_completion.contracts.TextSegment` has the path of its text in the
-provider's JSON, e.g. ``messages[3].content[0].text``, so that a redaction can be written back where it was found,
-with :func:`~smarter.apps.backoffice.guardrail.services.text_extraction.write_segment`.
+Each :class:`~smarter.apps.backoffice.provider.services.text_completion.contracts.TextSegment` has the path of its text
+in the provider's JSON, e.g. ``messages[3].content[0].text``, so that a redaction can be written back where it was
+found, with :func:`~smarter.apps.backoffice.guardrail.services.text_extraction.write_segment`.
 
-Paths of other families, e.g. ``embeddings``, ``models`` or ``messages/count_tokens``, carry no conversation, and
-are not screened: :func:`api_family` returns None for them.
+Paths of other families, e.g. ``embeddings``, ``models`` or ``messages/count_tokens``, carry no conversation, and are
+not screened: :func:`api_family` returns None for them.
 """
 
 import json as std_json
@@ -31,6 +31,7 @@ from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 USER_ROLE = "user"
+"""The role of the caller's messages."""
 
 CHAT_PART_TYPES = ("text",)
 """The types of the content parts of an OpenAI chat message, or an Anthropic message, that hold text."""
@@ -63,7 +64,7 @@ class ApiFamily(str, Enum):
 
 def api_family(path: str) -> Optional[ApiFamily]:
     """
-    The API family of a Proxy's path, relative to its base URL.
+    Return the API family of a Proxy's path, relative to its base URL.
 
     :param path: The path, e.g. ``chat/completions`` or ``models/gemini-2.5-flash:generateContent``.
     :returns: The family, or None for a path that carries no conversation, e.g. ``embeddings``.
@@ -85,7 +86,7 @@ def api_family(path: str) -> Optional[ApiFamily]:
 
 def parse_json(content: bytes) -> Any:
     """
-    A request's or a response's JSON body.
+    Parse the JSON body of a request or a response.
 
     :param content: The body.
     :returns: The parsed JSON, or None if the body is empty or not JSON.
@@ -101,9 +102,9 @@ def parse_json(content: bytes) -> Any:
 
 def compact_json(value: Any) -> str:
     """
-    JSON on one line, without spaces, as providers send it.
+    Serialize a value as JSON on one line, without spaces, as providers send it.
 
-    An event's ``data:`` must be one line. :func:`smarter.lib.json.dumps` indents.
+    An event's ``data:`` must be one line, and :func:`smarter.lib.json.dumps` indents.
 
     :param value: The value.
     :returns: Its JSON.
@@ -117,14 +118,13 @@ def compact_json(value: Any) -> str:
 ###############################################################################
 def text_parts(content: Any, path: str, part_types: Optional[tuple[str, ...]]) -> list[TextSegment]:
     """
-    The segments of a message's content: a string, or a list of parts.
+    Return the segments of a message's content, which is a string or a list of parts.
 
     :param content: The content: a string, a list of parts, or anything else.
     :param path: The path of ``content`` in the JSON, e.g. ``messages[2].content``.
-    :param part_types: The ``type`` of the parts that hold text, or None for parts that have no type, e.g.
-        Gemini's, which hold text when they have a ``text``.
-    :returns: A segment for a non-empty string, or one for each non-empty text part of a list. Empty for anything
-        else.
+    :param part_types: The ``type`` of the parts that hold text, or None for parts that have no type, e.g. Gemini's,
+        which hold text when they have a ``text``.
+    :returns: A segment for a non-empty string, or one for each non-empty text part of a list. Empty for anything else.
     """
     if isinstance(content, str):
         if content:
@@ -147,7 +147,7 @@ def text_parts(content: Any, path: str, part_types: Optional[tuple[str, ...]]) -
 
 def latest_user_index(items: Any, default_role: Optional[str] = None) -> Optional[int]:
     """
-    The index of the latest item of a conversation whose role is user.
+    Return the index of the latest item of a conversation whose role is user.
 
     :param items: The conversation: a list of messages, or anything else.
     :param default_role: The role of an item that has none, e.g. user for Gemini's contents.
@@ -167,7 +167,7 @@ def latest_user_index(items: Any, default_role: Optional[str] = None) -> Optiona
 
 def request_segments(family: ApiFamily, body: SmarterDictType) -> list[TextSegment]:
     """
-    The segments of the caller's latest user message, in a request of an API family.
+    Return the segments of the caller's latest user message, in a request of an API family.
 
     :param family: The API family.
     :param body: The request's JSON body.
@@ -192,7 +192,7 @@ def request_segments(family: ApiFamily, body: SmarterDictType) -> list[TextSegme
 
 def completions_prompt_segments(prompt: Any) -> list[TextSegment]:
     """
-    The segments of a legacy Completions request's ``prompt``: a string, or a list of strings.
+    Return the segments of a legacy Completions request's ``prompt``: a string, or a list of strings.
 
     :param prompt: The prompt.
     :returns: A segment for each non-empty string.
@@ -210,7 +210,7 @@ def completions_prompt_segments(prompt: Any) -> list[TextSegment]:
 
 def responses_input_segments(items: Any) -> list[TextSegment]:
     """
-    The segments of the latest user message of a Responses api request's ``input``: a string, or a list of items.
+    Return the segments of the latest user message in the ``input`` of a Responses api request.
 
     :param items: The input.
     :returns: The segments.
@@ -225,11 +225,11 @@ def responses_input_segments(items: Any) -> list[TextSegment]:
 
 def response_segments(family: ApiFamily, body: SmarterDictType) -> list[TextSegment]:
     """
-    The segments of the answer, in a whole response of an API family.
+    Return the segments of the answer, in a whole response of an API family.
 
     :param family: The API family.
-    :param body: The response's JSON body. A Gemini ``streamGenerateContent`` response that is not a server-sent
-        event stream is a JSON array of responses: pass it as ``{"chunks": [...]}``.
+    :param body: The response's JSON body. A Gemini ``streamGenerateContent`` response that is not a server-sent event
+        stream is a JSON array of responses: pass it as ``{"chunks": [...]}``.
     :returns: The segments, in document order.
     """
     segments: list[TextSegment] = []
@@ -255,7 +255,7 @@ def response_segments(family: ApiFamily, body: SmarterDictType) -> list[TextSegm
 
 def responses_output_segments(body: SmarterDictType) -> list[TextSegment]:
     """
-    The segments of a Responses api response: each message's ``output_text`` and ``refusal`` parts.
+    Return the segments of a Responses api response: each message's ``output_text`` and ``refusal`` parts.
 
     And its ``output_text``, which some providers add, as the OpenAI SDK does.
 
@@ -277,7 +277,7 @@ def responses_output_segments(body: SmarterDictType) -> list[TextSegment]:
 
 def gemini_segments(body: SmarterDictType, prefix: str) -> list[TextSegment]:
     """
-    The segments of a Gemini response: each candidate's parts' text.
+    Return the segments of a Gemini response: the text of each candidate's parts.
 
     :param body: The response.
     :param prefix: The path of the response in the JSON, e.g. ``chunks[2].``, or empty.
@@ -291,14 +291,24 @@ def gemini_segments(body: SmarterDictType, prefix: str) -> list[TextSegment]:
 
 
 def as_list(value: Any) -> list:
-    """The value if it is a list, else an empty list."""
+    """
+    Return a value if it is a list, or else an empty list.
+
+    :param value: The value, e.g. of a key that the JSON may lack.
+    :returns: The list.
+    """
     if isinstance(value, list):
         return value
     return []
 
 
 def as_dict(value: Any) -> SmarterDictType:
-    """The value if it is a dict, else an empty dict."""
+    """
+    Return a value if it is a dictionary, or else an empty one.
+
+    :param value: The value, e.g. of a key that the JSON may lack.
+    :returns: The dictionary.
+    """
     if isinstance(value, dict):
         return value
     return {}
@@ -324,7 +334,7 @@ class SSEEvent:
 
 def parse_sse(content: bytes) -> list[SSEEvent]:
     """
-    The events of a whole server-sent event stream.
+    Return the events of a whole server-sent event stream.
 
     :param content: The stream.
     :returns: Its events, in order.
@@ -348,7 +358,7 @@ def parse_sse(content: bytes) -> list[SSEEvent]:
 
 def serialize_sse(events: list[SSEEvent]) -> bytes:
     """
-    A server-sent event stream of events: each as it arrived, or, if it changed, with its new ``data:``.
+    Return the events as a server-sent event stream: each as it arrived, or, if it changed, with its new ``data:``.
 
     :param events: The events.
     :returns: The stream.
@@ -397,7 +407,7 @@ class StreamSlot:
 
     @property
     def text(self) -> str:
-        """The slot's text: its pieces, or, if it has none, its last copy."""
+        """Return the slot's text: its pieces, or, if it has none, its last copy."""
         if self.deltas:
             pieces = [delta.text for delta in self.deltas]
             return "".join(pieces)
@@ -408,7 +418,7 @@ class StreamSlot:
 
 def stream_slots(family: ApiFamily, events: list[SSEEvent]) -> dict[str, StreamSlot]:
     """
-    The text of a streamed answer, by slot.
+    Return the text of a streamed answer, by slot.
 
     :param family: The API family.
     :param events: The stream's events.
@@ -433,7 +443,7 @@ StreamTextLocation = tuple[str, str, str, bool]
 
 def stream_texts(family: ApiFamily, data: SmarterDictType) -> list[StreamTextLocation]:
     """
-    The pieces of text of one event of a streamed answer.
+    Return the pieces of text in one event of a streamed answer.
 
     :param family: The API family.
     :param data: The event's data.
@@ -451,7 +461,13 @@ def stream_texts(family: ApiFamily, data: SmarterDictType) -> list[StreamTextLoc
 
 
 def string_at(data: SmarterDictType, *keys: str) -> Optional[str]:
-    """The string at a path of nested keys, or None if there is none."""
+    """
+    Return the string at a path of nested keys.
+
+    :param data: The outermost dictionary.
+    :param keys: The keys, from the outside in.
+    :returns: The string, or None if there is none.
+    """
     node: Any = data
     for key in keys:
         node = as_dict(node).get(key)
@@ -461,7 +477,14 @@ def string_at(data: SmarterDictType, *keys: str) -> Optional[str]:
 
 
 def openai_chat_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
-    """The pieces of a Chat Completions chunk: each choice's ``delta.content`` and ``delta.refusal``."""
+    """
+    Return the pieces of text in a Chat Completions chunk.
+
+    They are each choice's ``delta.content`` and ``delta.refusal``.
+
+    :param data: The event's data.
+    :returns: The pieces.
+    """
     pieces: list[StreamTextLocation] = []
     for i, choice in enumerate(as_list(data.get("choices"))):
         choice = as_dict(choice)
@@ -476,7 +499,12 @@ def openai_chat_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
 
 
 def openai_completions_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
-    """The pieces of a legacy Completions chunk: each choice's ``text``."""
+    """
+    Return the pieces of text in a legacy Completions chunk: each choice's ``text``.
+
+    :param data: The event's data.
+    :returns: The pieces.
+    """
     pieces: list[StreamTextLocation] = []
     for i, choice in enumerate(as_list(data.get("choices"))):
         choice = as_dict(choice)
@@ -488,7 +516,7 @@ def openai_completions_stream_texts(data: SmarterDictType) -> list[StreamTextLoc
 
 def responses_part_texts(content: Any, output_index: Any, path: str) -> list[StreamTextLocation]:
     """
-    The copies of an output message's whole text, in a Responses api event that repeats it.
+    Return the copies of an output message's whole text, in a Responses api event that repeats it.
 
     :param content: The message's content parts.
     :param output_index: The message's index in the response's output.
@@ -507,11 +535,14 @@ def responses_part_texts(content: Any, output_index: Any, path: str) -> list[Str
 
 def responses_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
     """
-    The pieces of a Responses api event.
+    Return the pieces of text in a Responses api event.
 
-    Deltas are ``response.output_text.delta`` and ``response.refusal.delta``. The events that repeat a whole text,
-    e.g. ``response.output_text.done``, ``response.content_part.done``, ``response.output_item.done`` and
+    Deltas are ``response.output_text.delta`` and ``response.refusal.delta``. The events that repeat a whole text, e.g.
+    ``response.output_text.done``, ``response.content_part.done``, ``response.output_item.done`` and
     ``response.completed``, are copies.
+
+    :param data: The event's data.
+    :returns: The pieces.
     """
     event_type = str(data.get("type") or "")
     slot = f"{data.get('output_index')}:{data.get('content_index')}"
@@ -545,7 +576,14 @@ def responses_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
 
 
 def anthropic_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
-    """The pieces of an Anthropic Messages event: ``content_block_delta``'s text, and ``content_block_start``'s."""
+    """
+    Return the pieces of text in an Anthropic Messages event.
+
+    They are the texts of ``content_block_delta`` and ``content_block_start`` events.
+
+    :param data: The event's data.
+    :returns: The pieces.
+    """
     event_type = data.get("type")
     slot = str(data.get("index"))
     pieces: list[StreamTextLocation] = []
@@ -562,7 +600,12 @@ def anthropic_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
 
 
 def gemini_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
-    """The pieces of a Gemini stream's chunk, a whole response: each candidate's parts' text."""
+    """
+    Return the pieces of text in a chunk of a Gemini stream, which has the form of a whole response.
+
+    :param data: The chunk.
+    :returns: The text of each candidate's parts.
+    """
     pieces: list[StreamTextLocation] = []
     for c, candidate in enumerate(as_list(data.get("candidates"))):
         candidate = as_dict(candidate)
@@ -580,9 +623,9 @@ def gemini_stream_texts(data: SmarterDictType) -> list[StreamTextLocation]:
 ###############################################################################
 def vendor_error(family: Optional[ApiFamily], message: str) -> SmarterDictType:
     """
-    An error response's body, in the API family's own format, for a request or an answer that a guardrail blocked.
+    Return the body of an error response, in the API family's own format, for what a guardrail blocked.
 
-    The family's SDKs raise it as a 400 Bad Request, like any request that the provider refuses.
+    The family's SDKs raise it as a ``400 Bad Request``, like any request that the provider refuses.
 
     :param family: The API family, or None for OpenAI's format, which the Proxy's other errors use.
     :param message: The guardrail's message.

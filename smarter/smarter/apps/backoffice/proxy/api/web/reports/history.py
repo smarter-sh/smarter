@@ -2,8 +2,9 @@
 The web console's Proxy history api: the History tab of a Proxy's detail.
 
 - ``GET /api/web/proxy/history/<proxy id>/``: a page of the Proxy's requests, newest first, as the signed-in user may
-  see them. Its query string is :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyHistoryQuery`:
-  ``before`` (the previous page's ``nextCursor``), ``limit``, ``user``, ``apiKey`` and ``errorsOnly``. The answer is a
+  see them. Its query string is
+  :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyHistoryQuery`: ``before`` (the previous
+  page's ``nextCursor``), ``limit``, ``user``, ``apiKey`` and ``errorsOnly``. The answer is a
   :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyHistoryPage`. See
   :mod:`smarter.apps.backoffice.proxy.reports.history`, which pages with a keyset, so that every page costs the same.
 
@@ -38,7 +39,7 @@ Any other is ignored.
 
 def history_query_of(request: HttpRequest) -> ProxyHistoryQuery:
     """
-    The page that a request asks for.
+    Return the page that a request asks for.
 
     :param request: The request.
     :returns: Its query, validated.

@@ -1,4 +1,12 @@
-"""Receiver functions for proxy signals."""
+"""
+The Django signal receivers of the Proxy app.
+
+- They log the Proxies' requests and refusals.
+- They clear the cached Proxies when one changes.
+- They serve a Proxy on its custom host, and stop serving it there, when the Proxy or its custom domain changes, by
+  queueing the tasks of :mod:`smarter.apps.backoffice.proxy.tasks.custom_host`.
+- They delete the API keys that may call only a Proxy that was deleted.
+"""
 
 # pylint: disable=W0613
 
@@ -118,7 +126,7 @@ PREVIOUS_CUSTOM_HOST = "_smarter_previous_custom_host"
 
 def custom_host_and_zone(proxy: Proxy) -> Optional[tuple[str, str]]:
     """
-    The custom host at which a Proxy is served, and its custom domain's DNS zone.
+    Return the custom host at which a Proxy is served, and its custom domain's DNS zone.
 
     :param proxy: The Proxy.
     :returns: The host and the zone's id, or None if the Proxy has no verified custom domain.
