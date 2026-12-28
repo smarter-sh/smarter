@@ -3,9 +3,9 @@ Which step follows an answer.
 
 A step's ``next`` is a list of rules. Each rule names the outcomes that it matches, in ``when``, and the step that it
 leads to, in ``goTo``. :func:`matching_rule` finds the first rule that matches an answer's
-:class:`~smarter.apps.frontoffice.interview.engine.outcomes.Outcome`, and :func:`next_step_name` returns the step that it names,
-or, when no rule matches, the step after this one in the manifest, or ``end`` after the last. The first matching rule
-decides, so a manifest lists its rules from the most particular to the most general.
+:class:`~smarter.apps.frontoffice.interview.engine.outcomes.Outcome`, and :func:`next_step_name` returns the step that
+it names, or, when no rule matches, the step after this one in the manifest, or ``end`` after the last. The first
+matching rule decides, so a manifest lists its rules from the most particular to the most general.
 """
 
 from typing import Optional

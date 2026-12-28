@@ -8,7 +8,8 @@ removals and note. :func:`order_of` adds them up, in :class:`~decimal.Decimal`, 
 
 Before an order or a booking is recorded, the person confirms it. :func:`confirm_step` builds the step that asks, and
 :func:`confirmation_question` writes the question: the order in words (:func:`order_text`), with its total, or the
-booking's answers. :data:`~smarter.apps.frontoffice.interview.modes.const.CHANGE` takes the person back to the first step.
+booking's answers. :data:`~smarter.apps.frontoffice.interview.modes.const.CHANGE` takes the person back to the first
+step.
 """
 
 from decimal import Decimal
@@ -51,7 +52,8 @@ def confirm_step(question: str) -> SAMInterviewSpecStep:
     Return the step that asks a person to confirm an order or a booking.
 
     :param question: What it asks: the order and its total, or the booking.
-    :returns: The step, a multiple choice of :data:`~smarter.apps.frontoffice.interview.modes.const.CONFIRM` and :data:`~smarter.apps.frontoffice.interview.modes.const.CHANGE`.
+    :returns: The step, a multiple choice of :data:`~smarter.apps.frontoffice.interview.modes.const.CONFIRM` and
+        :data:`~smarter.apps.frontoffice.interview.modes.const.CHANGE`.
     """
     step = SAMInterviewSpecStep.model_construct(
         name=CONFIRM_STEP,

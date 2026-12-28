@@ -1,13 +1,13 @@
 """
 The ``spec`` section of an Interview manifest.
 
-An Interview is a survey or a quiz that an LLMClient holds with a person in its chat. The manifest
-declares its ``steps``, and Smarter, not the LLM, chooses each step and keeps the score.
+An Interview is a structured conversation that an LLMClient holds with a person in its chat: a survey, a quiz, or one of
+the other modes below. The manifest declares its ``steps``. Smarter chooses each step and keeps the score.
 
 .. code-block:: yaml
 
     spec:
-      mode: quiz              # or survey
+      mode: quiz              # or survey, or one of the other modes below
       start: lists            # the first step. Defaults to the first one of the list
       quiz:                   # only for mode: quiz
         passingScore: 70      # percent

@@ -24,8 +24,8 @@ logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.PROMPT_LOGGING]
 )
 
-# Errors that fail the same way on every retry, e.g. a value too long for its column.
 NOT_RETRYABLE = (DataError,)
+"""The errors that fail the same way on every retry, e.g. a value that is too long for its column."""
 
 
 @app.task(
@@ -38,7 +38,9 @@ NOT_RETRYABLE = (DataError,)
 )
 def save_interview_session(prompt_id: int, interview_id: int, state: SmarterDictType) -> None:
     """
-    Celery task: insert, or update, the Interview run of a chat session.
+    Insert or update the Interview run of a chat session.
+
+    An error is retried, except those of :data:`NOT_RETRYABLE`.
 
     :param prompt_id: The id of the Prompt, the chat session.
     :param interview_id: The id of the Interview.

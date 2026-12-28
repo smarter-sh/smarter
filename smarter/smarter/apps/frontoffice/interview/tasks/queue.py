@@ -21,11 +21,12 @@ logger = logging.getSmarterLogger(
 
 def queue_save_interview_session(run: InterviewSession) -> None:
     """
-    Queue :func:`~smarter.apps.frontoffice.interview.tasks.sessions.save_interview_session`, which saves a chat session's Interview run.
+    Queue the task that saves the Interview run of a chat session.
 
     The harness calls it once, when a prompt that changed the run ends: see
-    :meth:`~smarter.apps.frontoffice.interview.runner.runner.InterviewRunner.save_run`.
-    The task is queued once the current transaction commits.
+    :meth:`~smarter.apps.frontoffice.interview.runner.runner.InterviewRunner.save_run`. The task,
+    :func:`~smarter.apps.frontoffice.interview.tasks.sessions.save_interview_session`, is queued once the current
+    transaction commits.
 
     :param run: The run, saved or not, as the prompt left it.
     """

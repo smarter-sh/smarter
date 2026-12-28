@@ -3,18 +3,18 @@ The postal address that answers a ``field`` step whose format is ``address``, so
 
 People write addresses in as many ways as there are countries: a flat number before or after the street, a postal code
 before or after the city, a province spelled out or abbreviated. No pattern reads them all, so Smarter asks the
-LLMClient's own model to sort the person's words into an :class:`InterviewAddress`: two lines of street address, a
-city, a region (a state, a province or a county), a postal code, and the country as its two-letter ISO 3166 code. The
-harness sends :func:`address_messages`, reads the reply with :func:`address_from`, and charges the request's tokens
-with Smarter's reply, as it charges a quiz's grading (see :mod:`smarter.apps.frontoffice.interview.llm.grading`).
+LLMClient's own model to sort the person's words into an :class:`InterviewAddress`: two lines of street address, a city,
+a region (a state, a province or a county), a postal code, and the country as its two-letter ISO 3166 code. The harness
+sends :func:`address_messages`, reads the reply with :func:`address_from`, and charges the request's tokens with
+Smarter's reply, as it charges a quiz's grading (see :mod:`smarter.apps.frontoffice.interview.llm.grading`).
 
 Smarter checks the result itself, with :func:`address_error`. An address needs a first line, a city and a country, and
 the person is asked for whatever is missing, in words, before the Interview goes on. The LLM only sorts: it never
 invents a part that the person didn't write, and its reply is checked like any other answer.
 
-The run keeps the sorted address beside the person's own words (:attr:`InterviewSession.values
-<smarter.apps.frontoffice.interview.models.InterviewSession.values>`), and the run's record gives it to the submit tool as the
-answer's ``value``.
+The run keeps the sorted address beside the person's own words
+(:attr:`InterviewSession.values <smarter.apps.frontoffice.interview.models.InterviewSession.values>`), and the run's
+record gives it to the submit tool as the answer's ``value``.
 """
 
 import re

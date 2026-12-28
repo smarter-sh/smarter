@@ -3,8 +3,8 @@ What the Interview's ``submit.tool`` said about a run's record.
 
 The harness sends the record to the submit tool as the arguments of a tool call, as though the LLM had made it, and the
 tool answers with JSON or text. :func:`submission_of` reads the answer. A JSON object whose ``status`` is
-:data:`~smarter.apps.frontoffice.interview.modes.const.REJECTED` refuses the record, for its ``reason``, e.g. a delivery address
-outside the shop's area. Any other answer accepts it, and the record keeps the answer as it came.
+:data:`~smarter.apps.frontoffice.interview.modes.const.REJECTED` refuses the record, for its ``reason``, e.g. a delivery
+address outside the shop's area. Any other answer accepts it, and the record keeps the answer as it came.
 
 :func:`submission_message` turns the submission into what the person reads at the end of the run, e.g. an order's final
 price or a booking's reference. A submit tool is any of the LLMClient's tools, so its answer is free-form: only a

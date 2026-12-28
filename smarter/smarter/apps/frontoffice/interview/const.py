@@ -1,4 +1,4 @@
-"""Constants for the interview app."""
+"""The Interview app's names: its url namespace, its name as people read it, and the prefix of its Celery tasks."""
 
 import os
 

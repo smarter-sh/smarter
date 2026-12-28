@@ -1,4 +1,4 @@
-"""Admin configuration for the interview app."""
+"""The Interviews' page in the Django admin, on the site that an account's own staff may use."""
 
 from django.contrib import admin
 
@@ -13,10 +13,10 @@ from .models import Interview
 
 class InterviewAdmin(SmarterCustomerModelAdmin):
     """
-    Interview model admin.
+    The Django admin's page of the Interviews that the signed-in user may manage.
 
-    This is a primary Smarter resource, that descends directly from MetaDataWithOwnershipModel. Visibility of
-    Interviews is determined by ownership and role. Interviews are configured with manifests.
+    An Interview is a SAM resource, which people normally create and change with a manifest. This page lists them by
+    name, and filters them by mode.
     """
 
     model = Interview
@@ -28,7 +28,12 @@ class InterviewAdmin(SmarterCustomerModelAdmin):
     ordering = ["name"]
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the Interviews that the signed-in user has ownership permission for.
+
+        :param request: The request, whose user decides which Interviews are listed.
+        :returns: The Interviews, or none for a user that isn't a :class:`~smarter.apps.core.account.models.User`.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):

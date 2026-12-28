@@ -3,20 +3,21 @@ How the chat shows an Interview's steps, and reads the person's answers to them.
 
 Each step that the chat shows is saved as a :class:`~smarter.apps.backoffice.prompt.models.ContentChoice` of the run's
 :class:`~smarter.apps.frontoffice.interview.models.InterviewSession`, and its answer as the question's
-:class:`~smarter.apps.backoffice.prompt.models.ContentChoiceAnswer`, as the LLM's own questions are. A chat that can display
-questions (see :mod:`smarter.apps.backoffice.prompt.content_choices`) answers with the options' numbers. Any other chat, e.g. the
-cli, sends the person's words, which :func:`answer_from_text` reads.
+:class:`~smarter.apps.backoffice.prompt.models.ContentChoiceAnswer`, as the LLM's own questions are. A chat that can
+display questions (see :mod:`smarter.apps.backoffice.prompt.content_choices`) answers with the options' numbers. Any
+other chat, e.g. the cli, sends the person's words, which :func:`answer_from_text` reads.
 
-The harness that runs the steps in a prompt is
-:mod:`~smarter.apps.frontoffice.interview.runner.runner`.
+The harness that runs the steps in a prompt is :mod:`~smarter.apps.frontoffice.interview.runner.runner`.
 
 Its modules:
 
-- :mod:`~smarter.apps.frontoffice.interview.steps.const`: the words shown with the steps, and each type's kind of question.
+- :mod:`~smarter.apps.frontoffice.interview.steps.const`: the words shown with the steps, and each type's kind of
+  question.
 - :mod:`~smarter.apps.frontoffice.interview.steps.questions`: each step as a question that the chat displays.
 - :mod:`~smarter.apps.frontoffice.interview.steps.texts`: the text of the message that shows a step.
 - :mod:`~smarter.apps.frontoffice.interview.steps.answers`: reading, checking and saying back the person's answers.
-- :mod:`~smarter.apps.frontoffice.interview.steps.results`: a quiz's feedback and score, and the message that ends a run.
+- :mod:`~smarter.apps.frontoffice.interview.steps.results`: a quiz's feedback and score, and the message that ends a
+  run.
 - :mod:`~smarter.apps.frontoffice.interview.steps.progress`: how far a person is through a run.
 
 Every public name is imported here too, so that callers import from ``smarter.apps.frontoffice.interview.steps``.

@@ -229,7 +229,7 @@ class SAMInterviewSpecStep(SAMInterviewSpecPart):
 
     @property
     def most_picks(self) -> int:
-        """How many options of a multiple choice the person may pick, counting an order's item as often as it's picked."""
+        """How many options of a multiple choice the person may pick, counting an order's item each time it's picked."""
         if self.maxPicks:
             return self.maxPicks
         if self.has_prices:
