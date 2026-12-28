@@ -1,7 +1,8 @@
 """
-URL configuration for the MCPClient app API.
+The urls of the MCPClient REST api, mounted at ``/api/v1/mcpclients/``.
 
-These are mounted at ``/api/v1/mcpclients/``. See :mod:`smarter.apps.backoffice.mcpclient.api.v1.views.views`.
+Every view of one MCPClient has two urls, one with the MCPClient's hashed id and one with its id. What each view does is
+in :mod:`smarter.apps.backoffice.mcpclient.api.v1.views.views`.
 """
 
 from django.urls import path
@@ -21,20 +22,22 @@ from .views.views import (
 
 app_name = namespace
 BY_ID = "_by_id"
+"""The end of the name of a url that has the MCPClient's id."""
+
 BY_HASHED_ID = "_by_hashed_id"
+"""The end of the name of a url that has the MCPClient's hashed id."""
 
 
 class MCPClientApiV1ReverseViews:
     """
-    Reverse view names for the MCPClient api.
+    The url names of the MCPClient api, for ``reverse()``.
 
-    Each MCPClient view is available by the MCPClient's hashed id, and by its id.
+    Each view of one MCPClient has a name that ends in :data:`BY_HASHED_ID`, and one that ends in :data:`BY_ID`.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse
+
         url = reverse(
             f"{MCPClientApiV1ReverseViews.namespace}:{MCPClientApiV1ReverseViews.tools_by_hashed_id}",
             kwargs={"hashed_id": mcpclient.hashed_id},

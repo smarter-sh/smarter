@@ -340,9 +340,12 @@ class TestAbstractBrokerBranches(TestSAMBrokerBaseClass):
         self.assertIsNone(SAMDependencyReference(kind="Plugin", name="orphan", user_profile=None).account)
 
     def test_dependency_broker_needs_a_registered_kind(self):
+        # created before the registry is patched, because the broker authenticates with an API key, whose model comes
+        # from the registry.
+        broker = self.broker
         with patch("smarter.apps.core.platform.sam.registry.get_broker", return_value=None):
             with self.assertRaises(SAMBrokerError):
-                self.broker.dependency_broker("NotAKind", MagicMock())
+                broker.dependency_broker("NotAKind", MagicMock())
 
     # -------------------------------------------------------------------------
     # hooks that subclasses must implement

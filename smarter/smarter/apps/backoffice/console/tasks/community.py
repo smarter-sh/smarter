@@ -24,10 +24,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 )
 def refresh_slack_activity() -> int:
     """
-    Top-level Celery task that reads the Slack channel's newest messages, and caches them for the dashboard.
+    Read the Slack channel's newest messages, and cache them for the dashboard.
 
-    Calls :func:`smarter.apps.backoffice.console.dashboard.community.slack.refresh_slack_activity`, in the worker, which holds the Slack
-    bot token. Scheduled every five minutes via Celery Beat. It isn't retried: the next run tries again.
+    Calls :func:`smarter.apps.backoffice.console.dashboard.community.slack.refresh_slack_activity`, in the worker, which
+    holds the Slack bot token. Scheduled every five minutes via Celery Beat. It isn't retried: the next run tries again.
 
     :returns: How many messages were cached.
     """

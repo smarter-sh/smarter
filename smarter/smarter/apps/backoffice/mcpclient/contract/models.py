@@ -228,7 +228,6 @@ class MCPClientApiMCPClient(AccountApiModel):
         Return the console url that authorizes an oauth2 MCPClient, or None for any other authType.
 
         :param mcpclient: The MCPClient.
-        :type mcpclient: smarter.apps.backoffice.mcpclient.models.MCPClient
         :returns: The url's path.
         """
         # pylint: disable=import-outside-toplevel
@@ -247,14 +246,11 @@ class MCPClientApiMCPClient(AccountApiModel):
     @classmethod
     def from_model(cls, mcpclient: "MCPClient", user: object = None) -> "MCPClientApiMCPClient":
         """
-        The contract's model of an MCPClient.
+        Return the contract's model of an MCPClient.
 
         :param mcpclient: The row, whose ``user_profile`` and ``credentials`` should be fetched with it.
-        :type mcpclient: smarter.apps.backoffice.mcpclient.models.MCPClient
         :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: MCPClientApiMCPClient
         """
         # pylint: disable=import-outside-toplevel
         from django.urls import reverse
@@ -332,12 +328,10 @@ class MCPClientApiStatus(AccountApiModel):
     @classmethod
     def from_model(cls, mcpclient: "MCPClient") -> "MCPClientApiStatus":
         """
-        The connection status of an MCPClient.
+        Return the connection status of an MCPClient.
 
         :param mcpclient: The row.
-        :type mcpclient: smarter.apps.backoffice.mcpclient.models.MCPClient
         :returns: The model.
-        :rtype: MCPClientApiStatus
         """
         return cls(
             name=mcpclient.name,
@@ -370,12 +364,10 @@ class MCPClientApiTool(AccountApiModel):
     @classmethod
     def from_tool(cls, tool: "MCPToolInfo") -> "MCPClientApiTool":
         """
-        The contract's model of a tool from an MCP server's catalog.
+        Return the contract's model of a tool from an MCP server's catalog.
 
         :param tool: The tool.
-        :type tool: smarter.apps.backoffice.mcpclient.connection.MCPToolInfo
         :returns: The model.
-        :rtype: MCPClientApiTool
         """
         return cls(
             name=tool.name,
@@ -405,16 +397,12 @@ class MCPClientApiTools(AccountApiModel):
         cls, mcpclient: "MCPClient", catalog: "MCPServerCatalog", tools: list["MCPToolInfo"]
     ) -> "MCPClientApiTools":
         """
-        The tools of an MCPClient, from its server's catalog.
+        Return the tools of an MCPClient, from its server's catalog.
 
         :param mcpclient: The row.
-        :type mcpclient: smarter.apps.backoffice.mcpclient.models.MCPClient
         :param catalog: The server's catalog.
-        :type catalog: smarter.apps.backoffice.mcpclient.connection.MCPServerCatalog
         :param tools: The catalog's tools that the MCPClient allows.
-        :type tools: list[smarter.apps.backoffice.mcpclient.connection.MCPToolInfo]
         :returns: The model.
-        :rtype: MCPClientApiTools
         """
         status = MCPClientApiStatus.from_model(mcpclient)
         return cls(
@@ -435,16 +423,12 @@ class MCPClientApiToolResult(AccountApiModel):
     @classmethod
     def from_result(cls, mcpclient: "MCPClient", tool: str, result: "MCPToolResult") -> "MCPClientApiToolResult":
         """
-        The contract's model of a tool call's result.
+        Return the contract's model of a tool call's result.
 
         :param mcpclient: The row.
-        :type mcpclient: smarter.apps.backoffice.mcpclient.models.MCPClient
         :param tool: The tool's name.
-        :type tool: str
         :param result: The result.
-        :type result: smarter.apps.backoffice.mcpclient.connection.MCPToolResult
         :returns: The model.
-        :rtype: MCPClientApiToolResult
         """
         return cls(name=mcpclient.name, tool=tool, is_error=result.is_error, content=result.text)
 
@@ -470,12 +454,10 @@ class MCPClientApiPin(AccountApiModel):
     @classmethod
     def from_model(cls, pin: "MCPToolPin") -> "MCPClientApiPin":
         """
-        The contract's model of a pin.
+        Return the contract's model of a pin.
 
         :param pin: The row.
-        :type pin: smarter.apps.backoffice.mcpclient.models.MCPToolPin
         :returns: The model.
-        :rtype: MCPClientApiPin
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.mcpclient.pins import previous_definition
@@ -513,14 +495,11 @@ class MCPClientApiPins(AccountApiModel):
     @classmethod
     def from_pins(cls, mcpclient: "MCPClient", pins: list["MCPToolPin"]) -> "MCPClientApiPins":
         """
-        The pins of an MCPClient.
+        Return the contract's model of an MCPClient's pins.
 
         :param mcpclient: The row.
-        :type mcpclient: smarter.apps.backoffice.mcpclient.models.MCPClient
         :param pins: Its pins, newest first: all of them, or those of one state.
-        :type pins: list[smarter.apps.backoffice.mcpclient.models.MCPToolPin]
         :returns: The model.
-        :rtype: MCPClientApiPins
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.mcpclient.models import MCPToolPin, MCPToolPinState

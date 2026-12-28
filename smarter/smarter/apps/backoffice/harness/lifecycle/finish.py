@@ -27,7 +27,12 @@ from .failures import PromptFailuresMixin
 
 
 class FinishPromptMixin(PromptFailuresMixin):
-    """Finish a prompt: save its changes, send ``prompt_finished``, and return the chat api's response."""
+    """
+    The last step of a prompt: save its changes, send ``prompt_finished``, and return the chat api's response.
+
+    It builds on every other step, so :class:`~smarter.apps.backoffice.harness.harness.SmarterHarness` inherits from it
+    alone.
+    """
 
     def finish_prompt(
         self, error_status: Optional[int], error_message: Optional[str]

@@ -1,7 +1,9 @@
 """
-URL configuration for the LLMHost app API.
+URL configuration of the LLMHost REST api, mounted at ``/api/v1/llmhosts/``.
 
-These are mounted at ``/api/v1/llmhosts/``. See :mod:`smarter.apps.backoffice.llmhost.api.v1.views.views`.
+It has the list, the report, the discovery of models, and the views of one LLMHost: the LLMHost itself, its status, logs
+and plan, and its deploy and undeploy actions. Each view of one LLMHost has two urls, one with its hashed id and one
+with its id. See :mod:`smarter.apps.backoffice.llmhost.api.v1.views.views`.
 """
 
 from django.urls import path
@@ -24,7 +26,10 @@ from .views.views import (
 
 app_name = namespace
 BY_ID = "_by_id"
+"""The end of the name of a url that has the LLMHost's id."""
+
 BY_HASHED_ID = "_by_hashed_id"
+"""The end of the name of a url that has the LLMHost's hashed id."""
 
 PER_LLMHOST = {
     "": LLMHostView,
@@ -39,15 +44,14 @@ PER_LLMHOST = {
 
 class LLMHostApiV1ReverseViews:
     """
-    Reverse view names for the LLMHost api.
+    The url names of the LLMHost REST api.
 
-    Each LLMHost view is available by the LLMHost's hashed id, and by its id.
+    Each view of one LLMHost has two urls, one with its hashed id and one with its id.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse
+
         url = reverse(
             f"{LLMHostApiV1ReverseViews.namespace}:{LLMHostApiV1ReverseViews.status_by_hashed_id}",
             kwargs={"hashed_id": llmhost.hashed_id},

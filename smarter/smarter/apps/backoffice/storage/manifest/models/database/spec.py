@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - Database.spec.
+The ``spec`` section of a Database manifest.
 
 The spec defines the size limit and the lifecycle of an app's database, for example:
 
@@ -37,21 +37,19 @@ class SAMDatabaseSpecConfig(BaseModel):
         default=None,
         ge=1,
         description=(
-            f"{class_identifier}.limitMb: how many megabytes it may hold. Optional. The platform sets the default and "
-            "the largest limit. Example: 500."
+            "The largest size that the database may reach, in megabytes. The platform sets the default and the "
+            "upper limit. Example: 500."
         ),
     )
-    lifecycle: SAMStorageLifecycle = Field(
-        ..., description=f"{class_identifier}.lifecycle[obj]: Required, when its data is deleted."
-    )
+    lifecycle: SAMStorageLifecycle = Field(..., description="When Smarter deletes the data.")
 
 
 class SAMDatabaseSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Database Manifest - Spec class."""
+    """The ``spec`` of a Database manifest, whose ``config`` sets the size limit and the lifecycle."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMDatabaseSpecConfig = Field(
         ...,
-        description=f"{class_identifier}.config[obj]: Required, the limit and the lifecycle of the {MANIFEST_KIND}.",
+        description="The size limit and the lifecycle of the Database.",
     )

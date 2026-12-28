@@ -1,8 +1,17 @@
 """
-Mapping of exceptions to HTTP status codes and error types for prompt providers.
+The HTTP status and the message that a client gets when its prompt fails with an exception.
 
-This is used in the main try block of harness() to map exceptions to
-HTTP status codes and error types.
+:func:`exception_status_and_message` answers for any exception. The harness calls it for an exception that its
+Provider's api doesn't recognize as a rejection (:mod:`smarter.apps.backoffice.harness.lifecycle.failures`). It
+distinguishes:
+
+- an error of the LLM provider, or of the ``openai`` package, which :func:`provider_error_status_and_message` describes
+  with the provider's own status and message;
+- any other exception, whose status is that of its class, or of the nearest base class, in :data:`BASE_EXCEPTION_MAP`.
+
+.. code-block:: python
+
+    exception_status_and_message(ValueError("no model"))  # (400, "no model")
 """
 
 from http import HTTPStatus
@@ -20,14 +29,17 @@ from smarter.lib.django import waffle
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROMPT_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
-# 1.) EXCEPTION_MAP: A dictionary that maps exceptions to HTTP status codes and error types.
-# Base exception map for prompt providers. This maps internally raised exceptions to HTTP status codes.
 BASE_EXCEPTION_MAP = {
     SmarterValueError: (HTTPStatus.BAD_REQUEST.value, "BadRequest"),
     SmarterConfigurationError: (HTTPStatus.INTERNAL_SERVER_ERROR.value, "InternalServerError"),
@@ -37,6 +49,12 @@ BASE_EXCEPTION_MAP = {
     NotImplementedError: (HTTPStatus.BAD_REQUEST.value, "BadRequest"),
     Exception: (HTTPStatus.INTERNAL_SERVER_ERROR.value, "InternalServerError"),
 }
+"""
+Each class of exception that Smarter itself raises, with its HTTP status and the name of the error.
+
+``Exception`` is the last resort, a 500: :func:`status_by_class` looks for the exception's own class first, then for
+each of its base classes.
+"""
 
 PROVIDER_EXCEPTION_MAP = {
     openai.APIError: (HTTPStatus.BAD_REQUEST.value, "BadRequestError"),
@@ -56,14 +74,21 @@ PROVIDER_EXCEPTION_MAP = {
     openai.APIResponseValidationError: (HTTPStatus.BAD_REQUEST.value, "BadRequestError"),
     openai.ContentFilterFinishReasonError: (HTTPStatus.BAD_REQUEST.value, "BadRequestError"),
 }
-"""Maps the openai client's exceptions, the LLM provider's errors, to HTTP status codes and error types."""
+"""Each class of exception of the ``openai`` package, with its HTTP status and the name of the error."""
 
 EXCEPTION_MAP = {**BASE_EXCEPTION_MAP, **PROVIDER_EXCEPTION_MAP}
-"""Used in the main try block of harness() to map exceptions to HTTP status codes and error types."""
+"""Both maps in one: :data:`BASE_EXCEPTION_MAP` and :data:`PROVIDER_EXCEPTION_MAP`."""
 
 
 def provider_error_message(e: openai.APIStatusError) -> str:
-    """The error message in the LLM provider's response, e.g. "The model `gpt-9` does not exist"."""
+    """
+    Return the message in the LLM provider's error response, e.g. ``The model gpt-9 does not exist``.
+
+    Most providers put it in ``error.message``, as OpenAI does, and some in ``message``.
+
+    :param e: The openai client's exception.
+    :returns: The provider's message, or the exception's own if the response has none.
+    """
     body = e.body
     if isinstance(body, dict):
         error = body.get("error", body)

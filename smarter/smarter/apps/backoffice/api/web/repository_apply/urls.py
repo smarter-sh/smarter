@@ -27,15 +27,14 @@ app_name = "repository_apply"
 
 class RepositoryApplyApiWebReverseNames:
     """
-    Reverse view names of the Apply page's batch apply, in the web console's api.
+    The names of the routes of the Apply page's batch apply, in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
 
-        url = reverse(f"{RepositoryApplyApiWebReverseNames.namespace}:{RepositoryApplyApiWebReverseNames.repository_apply}")
+        names = RepositoryApplyApiWebReverseNames
+        url = reverse(f"{names.namespace}:{names.repository_apply}")
     """
 
     namespace = f"{path_namespace}:{app_name}"

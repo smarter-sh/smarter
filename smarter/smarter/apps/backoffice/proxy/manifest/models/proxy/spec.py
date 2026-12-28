@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - Proxy.spec.
+The ``spec`` section of a Proxy manifest.
 
 A Proxy forwards requests, as they are, to an LLM provider's native API, and adds the
 provider's API key, which Smarter keeps in a Secret. Callers authenticate with a Smarter
@@ -66,7 +66,8 @@ PATH_PATTERN = re.compile(r"^[A-Za-z0-9_\-.:/*?\[\]{}]+$")
 
 
 class ProxyBaseModel(AbstractSAMSpecBase):
-    """Base class of the Proxy spec's blocks.
+    """
+    Base class of the models in a Proxy's ``spec``.
 
     Unknown fields are rejected, to catch typos.
     """
@@ -105,22 +106,21 @@ def validate_header_value(value: str, field: str) -> str:
 
 
 class SAMProxySpecAuth(ProxyBaseModel):
-    """Spec.auth: how the provider expects its API key."""
+    """The HTTP header in which the provider expects its API key."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".auth"
 
     header: str = Field(
         default=DEFAULT_AUTH_HEADER,
         description=(
-            f"{class_identifier}.header[str]: the HTTP header in which the provider expects its API key, "
+            "The HTTP header in which the provider expects its API key, "
             "e.g. Authorization (OpenAI), x-api-key (Anthropic) or x-goog-api-key (Google Gemini)."
         ),
     )
     scheme: Optional[str] = Field(
         default=DEFAULT_AUTH_SCHEME,
         description=(
-            f"{class_identifier}.scheme[str]: the prefix of the API key in the header, e.g. Bearer. "
-            "Empty or null for none, e.g. for x-api-key."
+            "The prefix of the API key in the header, e.g. Bearer. " "Empty or null for none, e.g. for x-api-key."
         ),
     )
 
@@ -158,46 +158,46 @@ class SAMProxySpecAuth(ProxyBaseModel):
 
 
 class SAMProxySpec(ProxyBaseModel, AbstractSAMOwnedSpecBase):
-    """Smarter API Proxy Manifest Proxy.spec."""
+    """The ``spec`` of a Proxy manifest: the provider, and the rules that apply to every request."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     provider: str = Field(
         ...,
         description=(
-            f"{class_identifier}.provider[str]: the name of the Provider whose API the {MANIFEST_KIND} forwards "
+            f"The name of the Provider whose API the {MANIFEST_KIND} forwards "
             "to, e.g. openai. It must belong to, or be shared with, the manifest's owner."
         ),
     )
     apiKey: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.apiKey[str]: the name of the Secret that contains the provider's API key. It "
+            "The name of the Secret that contains the provider's API key. It "
             "must belong to, or be shared with, the manifest's owner. Defaults to the Provider's API key."
         ),
     )
     baseUrl: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.baseUrl[str]: the base URL of the provider's API, e.g. https://api.openai.com/v1/. "
+            "The base URL of the provider's API, e.g. https://api.openai.com/v1/. "
             "Defaults to the Provider's base URL."
         ),
     )
     auth: SAMProxySpecAuth = Field(
         default_factory=SAMProxySpecAuth,
-        description=f"{class_identifier}.auth[object]: how the provider expects its API key. Defaults to Authorization: Bearer.",
+        description="How the provider expects its API key. Defaults to Authorization: Bearer.",
     )
     headers: dict[str, str] = Field(
         default_factory=dict,
         description=(
-            f"{class_identifier}.headers[dict]: other HTTP headers that are added to every request, e.g. "
+            "Other HTTP headers that are added to every request, e.g. "
             "anthropic-version. They replace the caller's headers of the same name."
         ),
     )
     allowedPaths: list[str] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.allowedPaths[list]: glob patterns of the paths, relative to baseUrl, that callers "
+            "Glob patterns of the paths, relative to baseUrl, that callers "
             "may use, e.g. chat/completions or models/*. Empty allows every path."
         ),
     )
@@ -205,16 +205,16 @@ class SAMProxySpec(ProxyBaseModel, AbstractSAMOwnedSpecBase):
         default=DEFAULT_TIMEOUT,
         ge=1,
         le=MAX_TIMEOUT,
-        description=f"{class_identifier}.timeout[int]: the most seconds to wait for the provider's response.",
+        description="The largest number of seconds to wait for the provider's response.",
     )
     isActive: bool = Field(
         default=True,
-        description=f"{class_identifier}.isActive[bool]: inactive {MANIFEST_KIND} refuse every request.",
+        description="Whether the Proxy forwards requests. An inactive Proxy refuses every request.",
     )
     journalBodies: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.journalBodies[bool]: whether the journal entry of each forwarded request keeps "
+            "Whether the journal entry of each forwarded request keeps "
             "the request's and the response's bodies, i.e. the prompts and the completions, with their credentials "
             "redacted. Set it to false to keep only the method, path, status and token usage."
         ),
@@ -222,7 +222,7 @@ class SAMProxySpec(ProxyBaseModel, AbstractSAMOwnedSpecBase):
     customDomain: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.customDomain[str]: the name of a CustomDomain of the owner's account, e.g. "
+            "The name of a CustomDomain of the owner's account, e.g. "
             "llm_example_com, on which the Proxy is also served once the domain is verified, at "
             "https://<name>.<domain>/, e.g. https://openai.llm.example.com/, whose root is the provider's base URL. "
             "Several Proxies may share a domain. Leave it out to serve the Proxy only at /api/v1/proxy/<name>/."
@@ -232,7 +232,7 @@ class SAMProxySpec(ProxyBaseModel, AbstractSAMOwnedSpecBase):
     guardrails: Optional[List[str]] = Field(
         default=None,
         description=(
-            f"{class_identifier}.guardrails[list]. Optional. The names of the Guardrails that screen the requests "
+            "The names of the Guardrails that screen the requests "
             f"that the {MANIFEST_KIND} relays, and the provider's answers. Example: ['pii_redaction_input']. Each "
             "must be a Guardrail that you own, or that is shared with you, such as Smarter's built-in guardrails. "
             "Input guardrails run on the caller's latest message before it is sent to the provider: a block is "

@@ -57,6 +57,7 @@ SESSION_KEY_PARAMETER = OpenApiParameter(
     "body, a header and a cookie, in that order.",
     schema_={"type": "string", "pattern": "^[a-f0-9]{64}$"},
 )
+"""The ``session_key`` query parameter, which names the chat session that a request belongs to."""
 
 
 CAPABILITIES_PARAMETER = OpenApiParameter(
@@ -69,6 +70,7 @@ CAPABILITIES_PARAMETER = OpenApiParameter(
     "can display the LLM's questions that have options to pick from (smarter_content_choice).",
     schema_={"type": "string", "default": CHAT_CONTRACT_V2_CAPABILITY},
 )
+"""The ``X-Smarter-Capabilities`` header, with which a client chooses the version of the chat contract."""
 
 
 END_USER_TOKEN_PARAMETER = OpenApiParameter(
@@ -81,6 +83,7 @@ END_USER_TOKEN_PARAMETER = OpenApiParameter(
     "and so is one that isn't valid.",
     schema_={"type": "string"},
 )
+"""The header of the JSON Web Token that identifies the user of the application that embeds the chat."""
 
 
 VERBOSE_CONFIG_PARAMETER = OpenApiParameter(
@@ -94,6 +97,7 @@ VERBOSE_CONFIG_PARAMETER = OpenApiParameter(
     f"extensions. A deployed {LLMCLIENTS.resource}'s own host ignores it.",
     schema_={"type": "boolean", "default": False},
 )
+"""The ``verbose`` query parameter, which adds the diagnostic parts to a chat's configuration."""
 
 
 ACCEPT_PARAMETER = OpenApiParameter(
@@ -104,19 +108,19 @@ ACCEPT_PARAMETER = OpenApiParameter(
     "response is the prompt's JSON.",
     schema_={"type": "string", "default": "application/json"},
 )
+"""The ``Accept`` header, with which a client asks for a prompt's progress as Server-Sent Events."""
 
 
 def chat_paths() -> dict[str, OpenApiPathItem]:
     """
-    The chat api's paths, relative to the server's ``/api/v1``.
+    Return the chat api's paths, relative to the server's ``/api/v1``.
 
-    The prompt's ``200`` response is JSON, or, for a client that accepts ``text/event-stream``, a
-    stream of Server-Sent Events: ``progress`` events, then one ``result`` event, whose ``response``
-    is the JSON that a non-streaming client receives. OpenAPI 3.1 can't type the events of a stream,
-    so the stream's media type names their schemas in an ``x-smarter-events`` extension.
+    The prompt's ``200`` response is JSON, or, for a client that accepts ``text/event-stream``, a stream of Server-Sent
+    Events: ``progress`` events, then one ``result`` event, whose ``response`` is the JSON that a non-streaming client
+    receives. OpenAPI 3.1 can't type the events of a stream, so the stream's media type names their schemas in an
+    ``x-smarter-events`` extension.
 
     :returns: The paths, e.g. ``{"/llm-clients/{id}/prompt/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = LLMCLIENTS
     parameters = [LLMCLIENT_ID_PARAMETER, SESSION_KEY_PARAMETER, CAPABILITIES_PARAMETER, END_USER_TOKEN_PARAMETER]

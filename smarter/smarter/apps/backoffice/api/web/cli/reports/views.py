@@ -2,8 +2,8 @@
 The web console api of the cli's usage reports.
 
 - ``GET /api/web/cli/reports/usage/``: the cli's usage report (:class:`CliUsageView`). Its query string is
-  :class:`~smarter.apps.backoffice.api.web.cli.reports.contract.CliUsageQuery`: ``granularity``, ``start``, ``end``, ``user``,
-  ``apiKey``, ``command`` and ``thing``.
+  :class:`~smarter.apps.backoffice.api.web.cli.reports.contract.CliUsageQuery`: ``granularity``, ``start``, ``end``,
+  ``user``, ``apiKey``, ``command`` and ``thing``.
 - ``GET /api/web/cli/reports/history/``: a page of its history (:class:`CliHistoryView`). Its query string is
   :class:`~smarter.apps.backoffice.api.web.cli.reports.contract.CliHistoryQuery`.
 
@@ -91,7 +91,16 @@ class CliUsageView(CliReportViewBase):
     """The cli's usage report."""
 
     def build(self, request: HttpRequest, user_profile: UserProfile) -> BaseModel:
-        """Build the usage report."""
+        """
+        Build the cli's usage report.
+
+        :param request: The request, whose query string is a
+            :class:`~smarter.apps.backoffice.api.web.cli.reports.contract.CliUsageQuery`.
+        :param user_profile: The user's profile, which decides the commands that the report counts.
+        :returns: The report.
+        :raises ValidationError: If the query is invalid.
+        :raises UsageQueryError: If the query can't be answered, e.g. its range ends before it starts.
+        """
         query = CliUsageQuery.model_validate(query_fields(request, USAGE_QUERY_FIELDS))
         report = build_usage_report(user_profile, query)
         return report
@@ -101,7 +110,16 @@ class CliHistoryView(CliReportViewBase):
     """A page of the cli's history."""
 
     def build(self, request: HttpRequest, user_profile: UserProfile) -> BaseModel:
-        """Build a page of the history."""
+        """
+        Build a page of the cli's history.
+
+        :param request: The request, whose query string is a
+            :class:`~smarter.apps.backoffice.api.web.cli.reports.contract.CliHistoryQuery`.
+        :param user_profile: The user's profile, which decides the commands that the page lists.
+        :returns: The page.
+        :raises ValidationError: If the query is invalid.
+        :raises UsageQueryError: If the query can't be answered, e.g. its cursor is invalid.
+        """
         query = CliHistoryQuery.model_validate(query_fields(request, HISTORY_QUERY_FIELDS))
         page = build_history_page(user_profile, query)
         return page

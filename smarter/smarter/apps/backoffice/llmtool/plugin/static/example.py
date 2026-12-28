@@ -42,29 +42,10 @@ class StaticPluginExample(StaticPluginRecords):
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Use Pydantic models to generate an example manifest for a StaticPlugin.
+        Return an example manifest of a StaticPlugin, as JSON-compatible data.
 
-        :param kwargs: Optional keyword arguments to customize the example manifest.
-        :type kwargs: Optional[SmarterDictType]
-
-        :return: An example manifest as a dictionary.
-        :rtype: SmarterDictType
-
-        :raises SmarterConfigurationError: If there is an error generating the example manifest.
-
-        See Also:
-
-        - :class:`SAMStaticPlugin`
-        - :class:`SmarterApiVersions`
-        - :class:`SAMKeys`
-        - :class:`SAMMetadataKeys`
-        - :class:`SAMPluginCommonMetadataKeys`
-        - :class:`SAMPluginClasses`
-        - :class:`SAMPluginSpecKeys`
-        - :class:`SAMPluginCommonSpecSelectorKeys`
-        - :class:`SAMPluginCommonSpecSelectorKeyDirectiveValues`
-        - :class:`SAMPluginCommonSpecPromptKeys`
-        - :class:`SAMStaticPluginSpecDataKeys`
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         metadata = SAMPluginCommonMetadata(
             name="everlasting_gobstopper",

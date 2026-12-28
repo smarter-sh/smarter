@@ -5,16 +5,17 @@ A Plugin that returns static data stored in the Plugin itself.
 
     This is a complex AI resource that exists within the following class hierarchy
 
-    1. Smarter Static Plugin: The plugin that defines the static data, organized by inquiry type, that it returns to the LLM.
-    2. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the Static Plugin.
+    1. Smarter Static Plugin: The plugin that defines the static data, organized by inquiry type, that it returns to the
+       LLM.
+    2. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the Static
+       Plugin.
 
 .. note::
 
-    The structure of ``spec.data.staticData`` has semantic meaning. Its keys are the
-    *inquiry types* that the LLM can request, and each key's value is the data returned
-    for that inquiry type. Keys of nested dicts are inquiry types too. In the example
-    manifest below, the LLM can request ``contact``, ``biographical``,
-    ``salesPromotions`` or ``couponCodes``.
+    The structure of ``spec.data.staticData`` has semantic meaning. Its keys are the *inquiry types* that the LLM can
+    request, and each key's value is the data returned for that inquiry type. Keys of nested dicts are inquiry types
+    too. In the example manifest below, the LLM can request ``contact``, ``biographical``, ``salesPromotions`` or
+    ``couponCodes``.
 
 .. sphinx note: /_example-manifests/ is the clone of smarter-sh/example-manifests that docs/source/conf.py makes.
 
@@ -55,43 +56,25 @@ from .tool_calls import StaticPluginToolCalls
 
 class StaticPlugin(StaticPluginToolCalls, StaticPluginExample):
     """
-    Implements a plugin that returns a static JSON object stored within the plugin itself.
+    A plugin whose tool returns facts that are written in its manifest.
 
-    This class is intended for use cases where plugin data is immutable at runtime and fully defined in the manifest or configuration. The static data is exposed via the plugin interface and can be accessed through function calls, including those compatible with OpenAI's function calling API.
+    It suits what changes rarely, e.g. a company's contact details, a price list or a founder's biography. The tool has
+    one argument, ``inquiry_type``, whose permitted values are the keys of the data, so that the LLM reads only the part
+    that it needs.
 
-    Typical uses include providing product details, company contact information, sales promotions, coupon codes, or biographical background. The plugin supports both manifest-based and Django ORM-based initialization for flexible integration.
+    .. code-block:: python
 
-    **Key Features:**
+        plugin = StaticPlugin(user_profile=user_profile, name="everlasting_gobstopper")
+        plugin.inquiry_types
+        # ['contact', 'biographical', 'sales_promotions', 'coupon_codes']
+        plugin.tool_call_fetch_plugin_response({"inquiry_type": "contact"})
 
-        - Returns static data defined in the plugin manifest or configuration.
-        - Integrates with Django ORM for plugin data persistence.
-        - Provides a tool definition compatible with OpenAI function calling.
-        - Handles serialization and validation of static data.
-        - Emits signals when the plugin is called and when it responds.
+    :param args: Passed on to :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`.
+    :param manifest: The manifest to create or update the plugin from, if any.
+    :param kwargs: Passed on to :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`, e.g. ``user_profile``
+        and ``name``.
 
-    :param manifest: Optional manifest object for plugin initialization.
-    :type manifest: Optional[SAMStaticPlugin]
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    .. note::
-
-        Signals are emitted on plugin call and response for observability and integration.
-
-    .. seealso::
-
-        :class:`PluginBase`
-        :class:`PluginDataStatic`
-        :class:`PluginStaticSerializer`
-        `OpenAI Function Calling Quickstart <https://platform.openai.com/docs/assistants/tools/function-calling/quickstart>`_
-
-    **Example Use Cases:**
-
-        - Providing static product information for an llmclient.
-        - Supplying company contact details or promotional codes.
-        - Returning biographical information about a company founder.
+    See :class:`~smarter.apps.backoffice.llmtool.models.PluginDataStatic`.
     """
 
     def __init__(

@@ -21,13 +21,13 @@ The token request, the token storage and the refresh lock are shared with the Fi
 
 The tokens are Smarter Secrets of the MCPClient's owner, Fernet-encrypted like every Secret: the access token in the
 MCPClient's credentials Secret, with its expiry in the Secret's ``expires_at``, and the refresh token in a Secret that
-Smarter creates, ``oauth_refresh_token``. The rest, which is not secret, is :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiOAuth`, in the
-MCPClient's ``oauth`` field. Only the app runs the flow. The tool worker receives one call's access token, in its
+Smarter creates, ``oauth_refresh_token``. The rest, which is not secret, is
+:class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiOAuth`, in the MCPClient's ``oauth`` field. Only the app runs the flow. The tool worker receives one call's access token, in its
 headers, and never the refresh token (ADR-038).
 
 Every request to the MCP server and its authorization server goes through the same guard as the MCP connection
-(:func:`~smarter.apps.backoffice.mcpclient.connection.guarded_http_client`): https, to public addresses only. No token, code,
-code verifier or client secret is ever logged.
+(:func:`~smarter.apps.backoffice.mcpclient.connection.guarded_http_client`): https, to public addresses only. No token,
+code, code verifier or client secret is ever logged.
 """
 
 import secrets
@@ -86,6 +86,7 @@ from .models import MCPAuthType, MCPClient, MCPConnectionStatus
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
 T = TypeVar("T")
+"""The type of the result of the operation that :func:`with_http_client` runs."""
 
 CLIENT_NAME = "Smarter"
 """The client name that Smarter registers with an authorization server."""
@@ -120,9 +121,9 @@ def http_client() -> httpx2.AsyncClient:
     """
     Return the http client for the MCP server and its authorization server.
 
-    Every request is checked by the MCP connection's guard. Tests replace this function to fake every request.
+    Every request is checked by the MCP connection's guard. The tests replace it to fake every request.
 
-    :returns: An httpx2 client.
+    :returns: An httpx2 client, an async context manager.
     """
     timeout = httpx2.Timeout(HTTP_TIMEOUT)
     headers = {"User-Agent": USER_AGENT}
@@ -287,8 +288,7 @@ async def request_tokens(client: httpx2.AsyncClient, url: str, data: dict[str, s
     :param url: The token endpoint.
     :param data: The form data.
     :param headers: The headers.
-    :returns: The tokens.
-    :rtype: OAuthToken
+    :returns: The tokens, an :class:`mcp.shared.auth.OAuthToken`.
     :raises SmarterMCPClientOAuthError: If the authorization server refuses, or answers with no token.
     """
     response = await client.post(url, data=data, headers=headers)

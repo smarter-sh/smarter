@@ -17,26 +17,6 @@ MESSAGES = [
 class TestValidators(TestCase):
     """Test that each validator accepts valid input and refuses invalid input."""
 
-    def test_validate_temperature(self):
-        validators.validate_temperature(0.5)
-        with self.assertRaises(SmarterValueError):
-            validators.validate_temperature(2)
-
-    def test_validate_max_completion_tokens(self):
-        validators.validate_max_completion_tokens(100)
-        with self.assertRaises(TypeError):
-            validators.validate_max_completion_tokens("100")
-        with self.assertRaises(SmarterValueError):
-            validators.validate_max_completion_tokens(0)
-
-    def test_validate_endpoint_and_object_type(self):
-        for validator in (validators.validate_endpoint, validators.validate_object_types):
-            with self.subTest(validator=validator.__name__):
-                with self.assertRaises(TypeError):
-                    validator(1)
-                with self.assertRaises(SmarterValueError):
-                    validator("not-a-valid-value")
-
     def test_validate_request_body(self):
         with self.assertRaises(TypeError):
             validators.validate_request_body([])

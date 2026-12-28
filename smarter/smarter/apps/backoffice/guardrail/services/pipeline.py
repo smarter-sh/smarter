@@ -75,7 +75,6 @@ if TYPE_CHECKING:
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
-# The precedence with which the dispositions of several guardrails fold into one. Higher wins.
 _DISPOSITION_PRECEDENCE = [
     PipelineDisposition.ALLOWED,
     PipelineDisposition.FLAGGED,
@@ -84,6 +83,7 @@ _DISPOSITION_PRECEDENCE = [
     PipelineDisposition.ESCALATED,
     PipelineDisposition.BLOCKED,
 ]
+"""The order in which :func:`fold` combines the dispositions of several guardrails: a later one wins."""
 
 
 def fold(current: PipelineDisposition, incoming: PipelineDisposition) -> PipelineDisposition:
@@ -178,7 +178,12 @@ class GuardrailPipeline:
         return pipeline
 
     def guardrails_for(self, stage: GuardrailStage) -> list[Guardrail]:
-        """Return the pipeline's guardrails that run on a stage."""
+        """
+        Return the pipeline's guardrails that run on a stage.
+
+        :param stage: The stage.
+        :returns: The guardrails, in the order in which they run.
+        """
         return [g for g in self.guardrails if g.runs_on(stage_name(stage))]
 
     def run_pre(self, messages: Sequence[SmarterThreadMessage], *, request_uid: Optional[str] = None) -> PipelineResult:
@@ -186,6 +191,7 @@ class GuardrailPipeline:
         Run the input guardrails on the latest user message of a chat completion request.
 
         :param messages: The request's messages, or a conversation's thread.
+        :param request_uid: An id of the request, to correlate the result with it.
         :returns: The result. Use its :meth:`~PipelineResult.messages`, which may be redacted, as the request's.
         """
         payload = messages_payload(messages)
@@ -196,6 +202,7 @@ class GuardrailPipeline:
         Run the output guardrails on the reply of a chat completion.
 
         :param completion: The response.
+        :param request_uid: An id of the request, to correlate the result with it.
         :returns: The result. Use its :meth:`~PipelineResult.completion`, which may be redacted, as the response.
         """
         payload = completion_payload(completion)
@@ -206,6 +213,7 @@ class GuardrailPipeline:
         Run the tool guardrails on a tool's result, before it is added to the conversation.
 
         :param message: The tool message, whose content is the tool's result, as the LLM would read it.
+        :param request_uid: An id of the request, to correlate the result with it.
         :returns: The result. Use its :meth:`~PipelineResult.tool_message`, which may be redacted.
         """
         payload = tool_message_payload(message)
@@ -215,8 +223,10 @@ class GuardrailPipeline:
         """
         Run the definition guardrails on what an MCP server says about a tool, or on its instructions.
 
-        :param definition: An :class:`mcp.types.Tool` as JSON (see :func:`smarter.apps.backoffice.mcpclient.pins.tool_definition_json`),
-            or the server's instructions as ``{"instructions": ...}``.
+        :param definition: An :class:`mcp.types.Tool` as JSON (see
+            :func:`smarter.apps.backoffice.mcpclient.pins.tool_definition_json`), or the server's instructions as
+            ``{"instructions": ...}``.
+        :param request_uid: An id of the request, to correlate the result with it.
         :returns: The result. Use its :meth:`~PipelineResult.definition`, which may be redacted.
         """
         payload = copy.deepcopy(definition)
@@ -227,13 +237,20 @@ class GuardrailPipeline:
         Run the arguments guardrails on the arguments that the LLM chose for a tool call, before it runs.
 
         :param arguments: The call's arguments, as JSON.
+        :param request_uid: An id of the request, to correlate the result with it.
         :returns: The result. Use its :meth:`~PipelineResult.arguments`, which may be redacted.
         """
         payload = copy.deepcopy(arguments)
         return self._run(payload=payload, stage=GuardrailStage.ARGUMENTS, request_uid=request_uid)
 
     def _record(self, **kwargs):
-        """Record an event, unless this is a dry run."""
+        """
+        Record an event, unless this is a dry run.
+
+        :param kwargs: The arguments of :func:`~smarter.apps.backoffice.guardrail.services.events.record_event` that
+            describe what happened. The pipeline adds whose prompt it was.
+        :returns: The event, or None for a dry run, or if it could not be recorded.
+        """
         if not self.record_events:
             return None
         return record_event(
@@ -247,6 +264,17 @@ class GuardrailPipeline:
 
     # pylint: disable=too-many-locals
     def _run(self, *, payload: GuardrailPayload, stage: GuardrailStage, request_uid: Optional[str]) -> PipelineResult:
+        """
+        Run the stage's guardrails on a payload, one after the other, and fold their outcomes into one.
+
+        For each finding it takes the guardrail's action, records the event and sends the signals. It stops at the first
+        guardrail that blocks.
+
+        :param payload: What the stage screens, as JSON.
+        :param stage: The stage.
+        :param request_uid: An id of the request, for the result.
+        :returns: The result, with the payload as the guardrails changed it.
+        """
         start = time.monotonic()
         context = StrategyContext(stage=stage, request_uid=request_uid)
         stage_value = stage_name(stage)

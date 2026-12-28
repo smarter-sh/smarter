@@ -2,8 +2,8 @@
 """
 API view of a resource's detail, for the web console's resource lists.
 
-When a row of a list is chosen, the list opens the resource's detail, whose Manifest, Hierarchy and
-Dependencies tabs are fetched here, from the row's ``detailUrl``. See :mod:`smarter.apps.backoffice.console.resource_detail`.
+When a row of a list is chosen, the list opens the resource's detail, whose Manifest, Hierarchy and Dependencies tabs
+are fetched here, from the row's ``detailUrl``. See :mod:`smarter.apps.backoffice.console.resource_detail`.
 """
 
 from http import HTTPStatus
@@ -49,7 +49,14 @@ class ResourceDetailView(SmarterAuthenticatedNeverCachedWebView):
     http_method_names = ["get", "post"]
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
-        """Return the same json as a POST, so that the detail can be browsed."""
+        """
+        Return the same JSON as a ``POST``, so that the detail can be opened in a browser.
+
+        :param request: The request.
+        :param args: Passed to :meth:`post`.
+        :param kwargs: The url's ``record_locator`` and ``kind``, passed to :meth:`post`.
+        :returns: The detail, or a 404.
+        """
         return self.post(request, *args, **kwargs)
 
     def post(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
@@ -57,10 +64,8 @@ class ResourceDetailView(SmarterAuthenticatedNeverCachedWebView):
         Return the resource's detail.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
         :param kwargs: ``record_locator``, and ``kind`` if the url names it, from the url.
         :returns: The detail, or ``{"error": ...}``, a 404.
-        :rtype: django.http.JsonResponse
         """
         kind = kwargs.get("kind")
         record_locator = kwargs.get("record_locator", "")

@@ -1,4 +1,12 @@
-"""Content Security Policy settings, sent by Django's ContentSecurityPolicyMiddleware."""
+"""
+The Content Security Policy (CSP): from which sources a page of the platform may load scripts, styles and data.
+
+The policy limits the damage of a cross-site scripting vulnerability, because the browser doesn't execute a script whose
+source isn't listed. Django's ``ContentSecurityPolicyMiddleware`` sends it with every page.
+
+The policy is in report-only mode: browsers report violations but block nothing. When a page needs a new external
+source, add its origin to the directive for that type of content in :data:`SECURE_CSP_REPORT_ONLY`.
+"""
 
 import urllib.parse
 
@@ -25,9 +33,17 @@ CSP_API_SOURCES: list[str] = [csp_api_domain, f"*.{csp_api_domain}"]
 """The environment's api host and its subdomains, which a deployed LLMClient's chat calls."""
 
 CSP_GOOGLE_FONTS_STYLES = "https://fonts.googleapis.com"
+"""The origin of the style sheets of Google Fonts."""
+
 CSP_GOOGLE_FONTS_FILES = "https://fonts.gstatic.com"
+"""The origin of the font files that the style sheets of Google Fonts load."""
+
 CSP_GOOGLE_TAG_MANAGER = "https://www.googletagmanager.com"
+"""The origin of Google Tag Manager's script."""
+
 CSP_GOOGLE_ANALYTICS = "https://*.google-analytics.com"
+"""The origins to which Google Analytics sends its data."""
+
 CSP_JSDELIVR = "https://cdn.jsdelivr.net"
 """The CDN that the console's code editor (Monaco) loads from."""
 

@@ -1,4 +1,8 @@
-"""A plugin's PluginSelector: when an LLM is offered the plugin."""
+"""
+A plugin's PluginSelector: when its tool is offered to the LLM.
+
+It is ``spec.selector`` of the plugin's manifest.
+"""
 
 from typing import Optional
 
@@ -19,15 +23,20 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class PluginSelectorRecord(PluginMetaRecord):
-    """A plugin's ``PluginSelector`` row, its serializer and its history."""
+    """
+    The part of a plugin that reads its ``PluginSelector`` row, and the history of its selection.
+
+    The history is one row for each prompt that selected the plugin.
+    """
 
     @property
     def plugin_selector(self) -> Optional[PluginSelector]:
         """
-        Return the plugin selector.
+        Return the plugin's PluginSelector.
 
-        :return: The plugin selector.
-        :rtype: Optional[PluginSelector]
+        It is read from the cache or the database. A missing row is created from the manifest, if the plugin has one.
+
+        :returns: The row, or None if there is neither a row nor a manifest.
         """
         if self._plugin_selector:
             return self._plugin_selector
@@ -55,10 +64,9 @@ class PluginSelectorRecord(PluginMetaRecord):
     @property
     def plugin_selector_serializer(self) -> Optional[PluginSelectorSerializer]:
         """
-        Return the plugin selector serializer.
+        Return the serializer of the PluginSelector, created on first use.
 
-        :return: The plugin selector serializer.
-        :rtype: Optional[PluginSelectorSerializer]
+        :returns: The serializer, whose ``data`` is the manifest's ``spec.selector``.
         """
         if not self._plugin_selector_serializer:
 
@@ -68,10 +76,9 @@ class PluginSelectorRecord(PluginMetaRecord):
     @property
     def plugin_selector_django_model(self) -> Optional[SmarterDictType]:
         """
-        Return the plugin selector definition as a json object.
+        Return the values of the plugin's PluginSelector row, from its manifest.
 
-        :return: The plugin selector definition as a dictionary.
-        :rtype: Optional[SmarterDictType]
+        :returns: The values, or None if the plugin has no manifest.
         """
         if not self._plugin_selector_django_model:
             if self._manifest:
@@ -89,10 +96,9 @@ class PluginSelectorRecord(PluginMetaRecord):
     @property
     def plugin_selector_history(self) -> Optional[QuerySet]:
         """
-        Return the plugin selector history serializer.
+        Return the records of the prompts that selected the plugin.
 
-        :return: The plugin selector history queryset.
-        :rtype: Optional[QuerySet]
+        :returns: The :class:`~smarter.apps.backoffice.llmtool.models.PluginSelectorHistory` rows.
         """
         if self._plugin_selector_history:
             return self._plugin_selector_history

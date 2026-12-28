@@ -115,7 +115,12 @@ Underscores are kept, since names such as ``email_job_log`` have them.
 
 
 def emoji(match: re.Match) -> str:
-    """Return the emoji of an emoji code, or nothing for one that :data:`EMOJI` doesn't know."""
+    """
+    Return the character of an emoji code.
+
+    :param match: A match of :data:`EMOJI_CODE`.
+    :returns: The character, or an empty string for a code that :data:`EMOJI` doesn't have.
+    """
     code = match.group(1)
     return EMOJI.get(code, "")
 
@@ -239,11 +244,11 @@ def activity_channel_name() -> str:
 
 def latest_slack_activity(count: int) -> list[SlackActivityMessage]:
     """
-    Return the cached newest messages of the configured Slack channel, for the dashboard's Latest Runtime Activity widget.
+    Return the newest messages of the configured Slack channel, from the cache.
 
     :param count: The most messages to return.
-    :returns: The messages, the newest first, or an empty list if no channel is configured, or the worker hasn't
-        cached them.
+    :returns: The messages, the newest first, or an empty list if no channel is configured, or the worker hasn't cached
+        them.
     """
     channel = smarter_settings.subsystem_slack_activity_channel
     if not channel:

@@ -17,6 +17,8 @@ import os
 from django.utils.translation import gettext_noop
 
 namespace = "provider"
+"""The app's url namespace, e.g. in ``provider:provider_detail_view``, and the last part of its Django app's name."""
+
 presentation_app_name = gettext_noop("Provider")
 """The app's name as people read it, e.g. in the Django admin.
 
@@ -29,8 +31,13 @@ VERIFICATION_LEAD_TIME = 60 * 60 * 36  # 36 hours in seconds
 """How long before a verification expires it is due again, in seconds: 36 hours, so it never lapses."""
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The absolute path of the app's folder."""
+
 GOOGLE_SERVICE_ACCOUNT_SECRET_NAME = "google_service_account"
+"""The Smarter admin's Secret that holds the JSON key of the platform's Google service account."""
+
 GOOGLE_MAPS_API_KEY_SECRET_NAME = "google_maps_api_key"
+"""The Smarter admin's Secret that holds the Google Maps API key, which the weather Extension uses."""
 
 BUILTIN_PROVIDER_API_KEY_SECRET_NAMES = {
     "anthropic": "anthropic_api_key",
@@ -71,9 +78,15 @@ Like the API keys, they are bootstrap secrets: ``manage.py initialize_bootstrap_
 platform's bootstrap-secrets files, owned by the Smarter admin, who owns the built-in Providers.
 """
 
+ANTHROPIC_API_HOST = "api.anthropic.com"
+"""The host of Anthropic's api."""
+
+ANTHROPIC_VERSION = "2023-06-01"
+"""The version of Anthropic's api, which its models and billing endpoints require in ``anthropic-version``."""
+
 BUILTIN_PROVIDER_HOSTS = frozenset(
     {
-        "api.anthropic.com",
+        ANTHROPIC_API_HOST,
         "api.cohere.ai",
         "api.cohere.com",
         "api.fireworks.ai",

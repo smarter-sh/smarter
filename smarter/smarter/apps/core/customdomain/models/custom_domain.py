@@ -286,6 +286,11 @@ class CustomDomain(MetaDataWithOwnershipModel):
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
+        """
+        Return the domain name.
+
+        :returns: The name, or ``undefined`` if it isn't set.
+        """
         return str(self.domain_name) if self.domain_name else "undefined"
 
 

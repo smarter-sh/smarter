@@ -30,6 +30,11 @@ SAFE_DOCUTILS_SETTINGS = {
     "doctitle_xform": False,
     "initial_header_level": 3,
 }
+"""
+The settings with which docutils renders an extension's documentation.
+
+Raw HTML and the inclusion of files are disabled, because the text is an extension author's.
+"""
 
 
 def render_rst(text: str) -> str:

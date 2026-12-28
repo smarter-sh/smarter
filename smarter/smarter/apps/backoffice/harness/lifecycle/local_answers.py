@@ -22,7 +22,17 @@ from .prepare import PreparePromptMixin
 
 
 class LocalAnswersMixin(PreparePromptMixin):
-    """Write the answers that the LLM doesn't, and return the prompt's final response."""
+    """
+    The step that writes the answers that the LLM doesn't, and returns the prompt's final response.
+
+    Smarter's own answers have the type of the LLM's, ``ChatCompletion``, so the rest of the lifecycle treats them
+    alike. For example, this is how the harness answers a prompt whose budget is used up:
+
+    .. code-block:: python
+
+        response = self.local_completion("budget_exceeded", exceeded.message, "stop")
+        self.answer_without_llm(response, ANSWERED_BY_BUDGET)
+    """
 
     def final_response(self) -> Optional[ChatCompletion]:
         """

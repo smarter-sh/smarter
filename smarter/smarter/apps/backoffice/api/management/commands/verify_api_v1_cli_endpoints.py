@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Utility for running api/v1 cli endpoints to verify that they work."""
+"""
+``manage.py verify_api_v1_cli_endpoints``: apply an example manifest through the cli api, and print the response.
+
+It is a manual check that the api answers, and an example of how a program calls it with an API key.
+"""
 
 import os
 from typing import Optional
@@ -19,40 +23,21 @@ from smarter.lib.django.shortcuts import reverse
 from smarter.lib.typing import SmarterDictType
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The folder of this module, which holds ``data/plugin.yaml``."""
 
 
 class Command(SmarterCommand):
     """
-    Management command for verifying the functionality of ``api/v1/cli/`` endpoints in the Smarter platform.
+    Apply ``data/plugin.yaml`` through ``/api/v1/cli/apply``, as a user of an account.
 
-    This command is designed as both a utility and an instructional tool, allowing developers and administrators to manually exercise and validate the API endpoints that are typically covered by automated unit tests. It provides formatted output to facilitate understanding and trouble shooting.
+    .. code-block:: console
 
-    **Key Features and Demonstrations:**
+        python manage.py verify_api_v1_cli_endpoints
+        python manage.py verify_api_v1_cli_endpoints 2718-2818-0001 hr_admin
 
-    - Shows how to generate an API key for a user, which is required for authenticated API requests.
-    - Demonstrates how to include the API key in HTTP requests to ``api/v1/cli/`` endpoints.
-    - Explains how to construct and send HTTP requests to various CLI endpoints, including manifest application and plugin operations.
-    - Illustrates how to handle and interpret the response objects returned by the API, with formatted output for clarity.
-
-    **Usage:**
-
-    This command is intended to be run via Django's ``manage.py`` interface. It accepts a Smarter account number and a username, retrieves the corresponding user and account, and then performs a series of API endpoint verifications using a single-use API token. The command outputs detailed information about the environment, account, user, and API responses.
-
-    **Workflow:**
-
-    1. Validates the provided account and user information.
-    2. Generates a single-use API token for authentication.
-    3. Constructs and sends requests to one or more CLI endpoints, displaying the request URLs and responses.
-    4. Cleans up by deleting the temporary API token after use.
-
-    **Intended Audience:**
-
-    Developers, QA engineers, and system administrators who need to manually verify API endpoint behavior, troubleshoot issues, or learn how to interact with the Smarter CLI endpoints programmatically. This command is especially useful for demonstrations, manual testing, and instructional purposes.
-
-    .. seealso::
-
-        :py:class:`smarter.apps.backoffice.api.v1.cli.views.ApiV1CliViewSet` - The viewset containing the CLI endpoints being verified.
-        :py:class:`smarter.apps.core.drf.models.SmarterAuthToken` - The model used for generating API tokens for authentication.
+    The command creates an API key for the user, sends the manifest with Django's test client, in this process, prints
+    the url and the response, and deletes the key, whether or not the request succeeded. The key is printed too. The
+    plugin that the manifest declares is not deleted.
     """
 
     help = "Run API CLI endpoint verifications."
@@ -60,7 +45,13 @@ class Command(SmarterCommand):
 
     @property
     def data(self) -> Optional[SmarterDictType]:
-        """Return the plugin.yaml data."""
+        """
+        Return the example manifest, from ``data/plugin.yaml``.
+
+        The file is read once.
+
+        :returns: The manifest, as a dictionary.
+        """
         if self._data is None:
             file_path = os.path.join(HERE, "data", "plugin.yaml")
             with open(file_path, encoding="utf-8") as file:
@@ -69,7 +60,11 @@ class Command(SmarterCommand):
         return self._data
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the account number and the username, which are optional.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "account_number", type=str, nargs="?", default=f"{SMARTER_ACCOUNT_NUMBER}", help="a Smarter account number."
         )
@@ -82,7 +77,15 @@ class Command(SmarterCommand):
         )
 
     def handle(self, *args, **options):
-        """Run API v1 CLI endpoint verifications."""
+        """
+        Create the API key, send the request, and delete the key.
+
+        An account or user that doesn't exist, or a user who isn't staff, and so can't have an API key, is reported as a
+        failure.
+
+        :param args: Unused.
+        :param options: The parsed options: ``account_number`` and ``username``.
+        """
         self.handle_begin()
 
         username = options["username"]
@@ -129,10 +132,13 @@ class Command(SmarterCommand):
 
         def get_response(path, manifest: Optional[str] = None):
             """
-            Prepare and get a response from an api/v1/cli endpoint.
+            Send a POST request to a path of the api, and print its url and its response.
 
-            We need to be mindful of the environment we are in, as the
-            endpoint may be hosted over https or http.
+            In a cloud environment, the request is given the platform's domain as its host, because Django refuses an
+            unknown one.
+
+            :param path: The path, e.g. ``/api/v1/cli/apply``.
+            :param manifest: The request's body, or None.
             """
             client = Client()
             client.force_login(user=user)  # type: ignore

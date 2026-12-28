@@ -9,6 +9,7 @@ Test :mod:`smarter.apps.backoffice.guardrail.services.pipeline` and :mod:`smarte
 """
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from smarter.apps.backoffice.guardrail.models import GuardrailDisposition
 from smarter.apps.backoffice.guardrail.services import (
@@ -362,6 +363,22 @@ class TestGuardrailPipeline(GuardrailTestBase):
         self.assertEqual(self.user_text(result), "please [sql] users")
         result = GuardrailPipeline([g]).run_pre(input_messages("please DROP TABLE users"))
         self.assertEqual(self.user_text(result), "please [sql] users")
+
+    def test_engine_does_not_quote_an_unexpected_error(self):
+        """Test that an unexpected exception's message, which may quote the user, is neither recorded nor logged."""
+        g = self.new_guardrail("test_pipeline_unexpected", strategy="regex", pattern="x")
+        engine = "smarter.apps.backoffice.guardrail.services.engine"
+        error = RuntimeError("could not read ada@example.com")
+        with patch(f"{engine}.evaluate_segment", side_effect=error), patch(f"{engine}.logger") as logger:
+            outcome = GuardrailEngine().evaluate(
+                g, messages_payload(input_messages("x")), GuardrailStage.PRE, StrategyContext(stage=GuardrailStage.PRE)
+            )
+        self.assertEqual(outcome.error, "Unexpected error: RuntimeError")
+        logger.error.assert_called_once()
+        logged = str(logger.error.call_args)
+        self.assertNotIn("ada@example.com", logged)
+        self.assertNotIn("exc_info", logged)
+        self.assertIn("engine.py", logged)
 
     def test_engine_catches_unexpected_errors(self):
         """Test that the engine records an unexpected error, rather than raising."""

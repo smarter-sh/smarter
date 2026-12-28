@@ -5,13 +5,13 @@ The web console's Reports page reports on an organization's LLMHosts from :class
 its status and cost now, and what it did over a range of days; each LLMHostCompute, with what its nodes cost over the
 range; the cost by day, week or month; and the latest events.
 
-An LLMHost's own cost is an estimate, its share of its compute's node for as long as it has run. What Smarter charges
-is the nodes, to their compute, every hour. Its api, :mod:`smarter.apps.backoffice.llmhost.api.web.reports.views`, builds every
-response from these models. The JSON is camelCase.
+An LLMHost's own cost is an estimate, its share of its compute's node for as long as it has run. What Smarter charges is
+the nodes, to their compute, every hour. Its api, :mod:`smarter.apps.backoffice.llmhost.api.web.reports.views`, builds
+every response from these models. The JSON is camelCase.
 
 ``manage.py export_llmhost_reports_schema`` writes the models' JSON Schema to ``llmhost-reports.schema.json``, beside
-this module, from which the web console generates its TypeScript types (``make llmhost-reports-contract``). A test
-fails if the committed schema is out of date.
+this module, from which the web console generates its TypeScript types (``make llmhost-reports-contract``). A test fails
+if the committed schema is out of date.
 """
 
 from datetime import date, datetime
@@ -29,6 +29,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "llmhost-reports.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("llmhost-reports.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 MAX_EVENTS = 50
 """The most events that the report lists."""
@@ -161,7 +162,11 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (LLMHostsQuery,)
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -176,7 +181,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``llmhost-reports.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``llmhost-reports.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

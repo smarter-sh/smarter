@@ -1,22 +1,21 @@
 """
 The extension tools that a prompt offers the LLM.
 
-:class:`ExtensionToolkit` turns an LLMClient's extensions into what an OpenAI-compatible
-chat completion needs:
+:class:`ExtensionToolkit` turns an LLMClient's extensions into what an OpenAI-compatible chat completion needs:
 
-- **tools**: one function tool per extension tool, named ``ext_<slug>_<tool name>``, with
-  the tool's description and its arguments model's JSON schema;
-- **tool calls**: :meth:`ExtensionToolkit.call` sends the call to the tool runner, which validates
-  the LLM's arguments and runs the tool with a timeout, and returns its result. Errors are returned to the LLM as
-  ``{"error": ...}``, so that it can recover, rather than failing the prompt. A tool that
-  sets :attr:`~.protocol.SmarterExtensionTool.cache_ttl` has its results cached.
+- **tools**: one function tool per extension tool, named ``ext_<slug>_<tool name>``, with the tool's description and its
+  arguments model's JSON schema;
+- **tool calls**: :meth:`ExtensionToolkit.call` sends the call to the tool runner, which validates the LLM's arguments
+  and runs the tool with a timeout, and returns its result. Errors are returned to the LLM as ``{"error": ...}``, so
+  that it can recover, rather than failing the prompt. A tool that sets
+  :attr:`~.protocol.SmarterExtensionTool.cache_ttl` has its results cached.
 
-The toolkit never imports an extension's code: it offers the tools that were saved when the version was
-installed (:func:`~.inspection.tool_specs_for`).
+The toolkit never imports an extension's code: it offers the tools that were saved when the version was installed
+(:func:`~.inspection.tool_specs_for`).
 
-An extension that is disabled, not available to the LLMClient's account, may not run on this
-platform, or whose tools could not be read, is skipped and reported in :attr:`ExtensionToolkit.errors`, so that one broken
-extension does not fail the prompt.
+An extension that is disabled, not available to the LLMClient's account, may not run on this platform, or whose tools
+could not be read, is skipped and reported in :attr:`ExtensionToolkit.errors`, so that one broken extension does not
+fail the prompt.
 """
 
 import hashlib
@@ -64,9 +63,16 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.EXTENSION_LOGGING])
 
 FUNCTION_NAME_PATTERN = re.compile(r"[^A-Za-z0-9_-]")
+"""Matches each character that a function's name can't have.
+
+It is replaced by an underscore.
+"""
+
 MAX_FUNCTION_NAME_LENGTH = 64
 """The maximum length of an OpenAI function name."""
 FUNCTION_NAME_PREFIX = "ext_"
+"""The start of the function names of every extension's tools."""
+
 TOOL_CACHE_NAMESPACE = "extension"
 """The namespace of extension tool results in :func:`~smarter.lib.cache.tool_results.cached_tool_call`."""
 
@@ -80,7 +86,11 @@ class ExtensionToolCallError(Exception):
 
 @dataclass(frozen=True)
 class ExtensionFunction:
-    """A function tool offered to the LLM, and the extension tool it calls."""
+    """
+    A function that is offered to the LLM, and the extension's tool that it calls.
+
+    The function's name is unique among a prompt's tools. The tool's own name is unique only within its extension.
+    """
 
     name: str
     extension: "Extension"
@@ -93,8 +103,9 @@ class ExtensionToolkit(AccountMixin):
     """
     The extension tools and tool call dispatch of one prompt.
 
-    The toolkit is an :class:`~smarter.apps.core.account.mixins.account.AccountMixin`, which resolves its account and user
-    profile: from ``user_profile`` when it is given, whose account and user follow from it, or else from ``account``.
+    The toolkit is an :class:`~smarter.apps.core.account.mixins.account.AccountMixin`, which resolves its account and
+    user profile: from ``user_profile`` when it is given, whose account and user follow from it, or else from
+    ``account``.
 
     :param extensions: The LLMClient's extensions.
     :param account: The LLMClient's account, which an extension must be available to.
@@ -198,18 +209,30 @@ class ExtensionToolkit(AccountMixin):
         return self
 
     def extension_for(self, function_name: str) -> Optional["Extension"]:
-        """Return the extension of one of this toolkit's tools."""
+        """
+        Return the extension of one of this toolkit's tools.
+
+        :param function_name: The function's name, as the LLM calls it.
+        :returns: The extension, or None if the toolkit has no such function.
+        """
         function = self.functions.get(function_name)
         return function.extension if function else None
 
     def tool_name_for(self, function_name: str) -> Optional[str]:
-        """Return the extension tool's own name, e.g. ``get_weather``, of one of this toolkit's functions."""
+        """
+        Return the extension tool's own name, e.g. ``get_weather``, of one of this toolkit's functions.
+
+        :param function_name: The function's name, as the LLM calls it.
+        :returns: The tool's name, or None if the toolkit has no such function.
+        """
         function = self.functions.get(function_name)
         return function.tool.name if function else None
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of this toolkit's.
+
+        See :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
 
         :param function_name: The function that the LLM called.
         :returns: True for one of the Extensions' tools.

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Proxy.metadata."""
+"""The ``metadata`` section of a Proxy manifest."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMProxyMetadata(AbstractSAMMetadataBase):
-    """Smarter API Proxy Manifest - Metadata class."""
+    """The ``metadata`` of a Proxy.
+
+    The proxy's URL contains its ``name``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

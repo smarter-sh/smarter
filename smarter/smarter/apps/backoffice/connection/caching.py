@@ -1,32 +1,22 @@
 # pylint: disable=W0613,W0212
 """
-Cache management utilities for ConnectionBase objects.
+Cached lookups of a user's connections, and their invalidation.
 
-This module provides functions for efficient type-annotated retrieval and
-caching of ConnectionBase querysets. It includes utilities to:
+The lookups answer three questions about a user: which connections they own, which are shared with them, and which they
+may read, i.e. both together. Each has a function that returns the connections, and one that discards the cached result:
 
-- Retrieve and cache Connections owned by a user profile
-- Retrieve and cache Connections shared with a user profile
-- Retrieve and cache Connections available to a user profile (owned or shared)
-- Invalidate caches for owned, shared, and available Connections
-- Invalidate all ConnectionBase-related caches for a user profile
+- :func:`get_cached_connections_owned_by_user_profile` and :func:`invalidate_cached_connections_owned_by_user_profile`
+- :func:`get_cached_connections_shared_with_user_profile` and
+  :func:`invalidate_cached_connections_shared_with_user_profile`
+- :func:`get_cached_connections_available_to_user_profile` and
+  :func:`invalidate_cached_connections_available_to_user_profile`
 
-Functions:
+:func:`invalidate_all_cached_connections_for_user_profile` discards all three. The web console calls it when a user
+clones, renames or deletes a connection.
 
-    - get_cached_connections_owned_by_user_profile(user_profile)
-    - invalidate_cached_connections_owned_by_user_profile(user_profile)
-    - get_cached_connections_shared_with_user_profile(user_profile)
-    - invalidate_cached_connections_shared_with_user_profile(user_profile)
-    - get_cached_connections_available_to_user_profile(user_profile)
-    - invalidate_cached_connections_available_to_user_profile(user_profile)
-    - invalidate_all_cached_connections_for_user_profile(user_profile)
-
-Dependencies:
-
-    - Django ORM
-    - cache_results.cache_results
-    - smarter.apps.core.account.models.user_profile.UserProfile
-    - smarter.apps.backoffice.connection.models.ConnectionBase
+The results are :class:`~smarter.apps.backoffice.connection.models.ConnectionBase` rows, which have a connection's
+metadata and kind but not its settings. The private functions do the caching, because a cache key must be a plain value:
+they take the UserProfile's id rather than the instance.
 """
 
 from cache_results import cache_results
@@ -45,6 +35,13 @@ logger = logging.getSmarterLogger(
 
 @cache_results()
 def _get_cached_connections_owned_by_user_profile(user_profile_id: int) -> models.QuerySet[ConnectionBase]:
+    """
+    Return the connections that a user owns, from the cache if possible.
+
+    :param user_profile_id: The id of the UserProfile, which is the cache key.
+    :returns: The connections.
+    :raises UserProfile.DoesNotExist: If there is no UserProfile with this id.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = ConnectionBase.objects.owned_by(user_profile.user)  # type: ignore
     return retval
@@ -52,28 +49,15 @@ def _get_cached_connections_owned_by_user_profile(user_profile_id: int) -> model
 
 def get_cached_connections_owned_by_user_profile(user_profile: UserProfile) -> models.QuerySet[ConnectionBase]:
     """
-    Retrieve the Connections owned by the given UserProfile, using caching to optimize performance.
-
-    This function returns a queryset of ConnectionBase objects that are owned by the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose owned Connections should be retrieved.
-    :type user_profile: UserProfile
-
-    :returns: A Django queryset containing the ConnectionBase objects owned by the user.
-    :rtype: QuerySet[ConnectionBase]
+    Return the connections that a user owns, from the cache if possible.
 
     .. code-block:: python
 
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> connections = get_cached_connections_owned_by_user_profile(user_profile)
-        >>> for bot in connections:
-        ...     print(bot.name)
+        for connection in get_cached_connections_owned_by_user_profile(user_profile):
+            print(connection.kind, connection.name)
 
-    .. seealso::
-
-        - :func:`invalidate_cached_connections_owned_by_user_profile` - Invalidate the cache for owned Connections of a user profile.
+    :param user_profile: The user's UserProfile.
+    :returns: The connections, as ``ConnectionBase`` rows.
     """
 
     return _get_cached_connections_owned_by_user_profile(user_profile.id)  # type: ignore
@@ -81,15 +65,22 @@ def get_cached_connections_owned_by_user_profile(user_profile: UserProfile) -> m
 
 def invalidate_cached_connections_owned_by_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of Connections owned by the given UserProfile.
+    Discard the cached result of :func:`get_cached_connections_owned_by_user_profile` for a user.
 
-    :param user_profile: The user profile whose cached owned Connections should be invalidated.
+    :param user_profile: The user's UserProfile.
     """
     _get_cached_connections_owned_by_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_connections_shared_with_user_profile(user_profile_id: int) -> models.QuerySet[ConnectionBase]:
+    """
+    Return the connections that a user may read but doesn't own, from the cache if possible.
+
+    :param user_profile_id: The id of the UserProfile, which is the cache key.
+    :returns: The connections.
+    :raises UserProfile.DoesNotExist: If there is no UserProfile with this id.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = ConnectionBase.objects.shared_with(user_profile.user)  # type: ignore
     return retval
@@ -97,27 +88,10 @@ def _get_cached_connections_shared_with_user_profile(user_profile_id: int) -> mo
 
 def get_cached_connections_shared_with_user_profile(user_profile: UserProfile) -> models.QuerySet[ConnectionBase]:
     """
-    Retrieve the Connections shared with the given UserProfile, using caching to optimize performance.
+    Return the connections that a user may read but doesn't own, from the cache if possible.
 
-    This function returns a queryset of ConnectionBase objects that are shared with the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose shared Connections should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the ConnectionBase objects shared with the user.
-    :rtype: QuerySet[ConnectionBase]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> shared_connections = get_cached_connections_shared_with_user_profile(user_profile)
-        >>> for bot in shared_connections:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_connections_shared_with_user_profile` - Invalidate the cache for shared Connections of a user profile.
+    :param user_profile: The user's UserProfile.
+    :returns: The connections, as ``ConnectionBase`` rows.
     """
 
     return _get_cached_connections_shared_with_user_profile(user_profile.id)  # type: ignore
@@ -125,15 +99,22 @@ def get_cached_connections_shared_with_user_profile(user_profile: UserProfile) -
 
 def invalidate_cached_connections_shared_with_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of Connections shared with the given UserProfile.
+    Discard the cached result of :func:`get_cached_connections_shared_with_user_profile` for a user.
 
-    :param user_profile: The user profile whose cached shared Connections should be invalidated.
+    :param user_profile: The user's UserProfile.
     """
     _get_cached_connections_shared_with_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_connections_available_to_user_profile(user_profile_id) -> models.QuerySet[ConnectionBase]:
+    """
+    Return all the connections that a user may read, from the cache if possible.
+
+    :param user_profile_id: The id of the UserProfile, which is the cache key.
+    :returns: The connections.
+    :raises UserProfile.DoesNotExist: If there is no UserProfile with this id.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = ConnectionBase.objects.with_read_permission_for(user_profile.user)  # type: ignore
     return retval
@@ -141,28 +122,10 @@ def _get_cached_connections_available_to_user_profile(user_profile_id) -> models
 
 def get_cached_connections_available_to_user_profile(user_profile: UserProfile) -> models.QuerySet[ConnectionBase]:
     """
-    Retrieve the Connections available to the given UserProfile, using caching to optimize performance.
+    Return all the connections that a user may read, their own and those shared with them, from the cache if possible.
 
-    This function returns a queryset of ConnectionBase objects that are available to the specified user profile,
-    which may include both owned and shared Connections. The results are cached to reduce database queries
-    and improve performance. If the cache is invalidated, the queryset is fetched from the database again
-    and re-cached.
-
-    :param user_profile: The user profile whose available Connections should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the ConnectionBase objects available to the user.
-    :rtype: QuerySet[ConnectionBase]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> available_connections = get_cached_connections_available_to_user_profile(user_profile)
-        >>> for bot in available_connections:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_connections_available_to_user_profile` - Invalidate the cache for available Connections of a user profile.
+    :param user_profile: The user's UserProfile.
+    :returns: The connections, as ``ConnectionBase`` rows.
     """
 
     return _get_cached_connections_available_to_user_profile(user_profile.id)  # type: ignore
@@ -170,36 +133,21 @@ def get_cached_connections_available_to_user_profile(user_profile: UserProfile) 
 
 def invalidate_cached_connections_available_to_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of Connections available to the given UserProfile.
+    Discard the cached result of :func:`get_cached_connections_available_to_user_profile` for a user.
 
-    :param user_profile: The user profile whose cached available Connections should be invalidated.
+    :param user_profile: The user's UserProfile.
     """
     _get_cached_connections_available_to_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 def invalidate_all_cached_connections_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate all cached ConnectionBase querysets related to the given UserProfile.
+    Discard every cached list of a user's connections: owned, shared and available.
 
-    This function invalidates the caches for all ConnectionBase querysets that are related to the specified user profile,
-    including owned, shared, and available Connections. This is useful when a change occurs that may
-    affect any of these querysets, ensuring that subsequent calls will fetch fresh data from the database.
+    Call it after a change to one of the user's connections. It affects this user only: the cached lists of the people
+    with whom the connection is shared remain until they expire.
 
-    :param user_profile: The user profile for which to invalidate cached ConnectionBase querysets.
-    :type user_profile: UserProfile
-    :returns: None
-    :rtype: None
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> invalidate_all_cached_connections_for_user_profile(user_profile)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_connections_owned_by_user_profile` - Invalidate the cache for owned Connections of a user profile.
-        - :func:`invalidate_cached_connections_shared_with_user_profile` - Invalidate the cache for shared Connections of a user profile.
-        - :func:`invalidate_cached_connections_available_to_user_profile` - Invalidate the cache for available Connections of a user profile.
+    :param user_profile: The user's UserProfile.
     """
     invalidate_cached_connections_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_connections_shared_with_user_profile(user_profile=user_profile)

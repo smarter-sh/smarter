@@ -1,4 +1,10 @@
-"""PluginMeta app models."""
+"""
+Validates a plugin's ``parameters``: the JSON Schema of what the LLM gives when it calls the plugin's tool.
+
+:func:`validate_openai_parameters_dict` is the validator of
+:class:`~smarter.apps.backoffice.llmtool.models.PluginDataBase`'s ``parameters`` field. It accepts what OpenAI's
+function calling does, so that a mistake is found when the plugin is applied, rather than when an LLM is prompted.
+"""
 
 import ast
 

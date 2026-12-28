@@ -1,4 +1,9 @@
-"""Smarter API Manifest - Guardrail.status."""
+"""
+The read-only ``status`` section of a Guardrail manifest.
+
+The ``describe`` command returns it. It counts the guardrail's events of the last 30 days. Smarter ignores the section
+in a manifest that is applied.
+"""
 
 import datetime
 import os
@@ -14,11 +19,12 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``Guardrail.status``."""
 
 
 class SAMGuardrailStatus(AbstractSAMStatusBase):
     """
-    Smarter API Guardrail Manifest - Status class.
+    The owner of a guardrail, and how often it has triggered.
 
     Read only. Besides ownership, it reports the guardrail's events of the last 30 days. The
     LLMClients that use it are reported in ``dependencies``.
@@ -27,29 +33,29 @@ class SAMGuardrailStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     triggered: Optional[int] = Field(
         default=None,
-        description=f"{class_identifier}.triggered: how many times this {MANIFEST_KIND} triggered in the last 30 days. Read only.",
+        description=f"How many times this {MANIFEST_KIND} triggered in the last 30 days. Read only.",
     )
 
     blocked: Optional[int] = Field(
         default=None,
-        description=f"{class_identifier}.blocked: how many prompts this {MANIFEST_KIND} blocked in the last 30 days. Read only.",
+        description=f"How many prompts this {MANIFEST_KIND} blocked in the last 30 days. Read only.",
     )
 
     errors: Optional[int] = Field(
         default=None,
-        description=f"{class_identifier}.errors: how many times this {MANIFEST_KIND} failed to run in the last 30 days. Read only.",
+        description=f"How many times this {MANIFEST_KIND} failed to run in the last 30 days. Read only.",
     )
 
     lastTriggered: Optional[datetime.datetime] = Field(
         default=None,
-        description=f"{class_identifier}.lastTriggered: when this {MANIFEST_KIND} last triggered. Read only.",
+        description="When the guardrail last detected something. Read only.",
     )

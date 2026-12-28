@@ -1,4 +1,9 @@
-"""An ApiPlugin's manifest and database rows: its PluginDataApi, serializers, connection and parameters."""
+"""
+An ApiPlugin's manifest and rows.
+
+The manifest is a :class:`~smarter.apps.backoffice.llmtool.manifest.models.api_plugin.model.SAMApiPlugin`, and the
+plugin's data a :class:`~smarter.apps.backoffice.llmtool.models.PluginDataApi`.
+"""
 
 from typing import Optional, Type
 
@@ -25,7 +30,12 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class ApiPluginRecords(PluginBase):
-    """An ApiPlugin's manifest and database rows: its PluginDataApi, serializers, connection and parameters."""
+    """
+    The part of an ApiPlugin that reads its manifest, and reads and writes its rows.
+
+    It finds the ApiConnection that the manifest names, among those that the plugin's owner may read, and turns the
+    manifest's parameters into the JSON Schema of OpenAI's function calling.
+    """
 
     SAMPluginType = SAMApiPlugin
     _manifest: Optional[SAMApiPlugin] = None
@@ -36,30 +46,16 @@ class ApiPluginRecords(PluginBase):
     @property
     def manifest(self) -> Optional[SAMApiPlugin]:
         """
-        Retrieve the manifest for this plugin as a Pydantic model.
+        Return the plugin's manifest, as its Pydantic model.
 
-        This property returns the plugin's manifest, which contains the configuration and specification
-        for the API plugin in the form of a validated Pydantic model. If the manifest is not already set
-        and the plugin is ready, it will be constructed from the current plugin data using the appropriate
-        Pydantic model class.
+        A plugin that was loaded from the database builds it from its rows, with :meth:`to_json`, the first time.
 
-        The manifest is essential for validating plugin configuration, generating OpenAI-compatible schemas,
-        and ensuring the plugin operates with the correct parameters and metadata.
+        :returns: The manifest, or None for a plugin that has neither a manifest nor rows.
 
-        :returns: The manifest as a ``SAMApiPlugin`` Pydantic model instance, or ``None`` if unavailable.
-        :rtype: Optional[SAMApiPlugin]
+        .. code-block:: python
 
-        .. note::
-
-            If the manifest is not present but the plugin is ready, this property will attempt to reconstruct
-            the manifest from the plugin's JSON representation.
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> manifest = plugin.manifest
-            >>> print(manifest.spec.apiData.endpoint)
-            /api/v1/demos/stackademy/course-catalogue/
+            plugin.manifest.spec.apiData.endpoint
+            # /api/v1/demos/stackademy/course-catalogue/
         """
         if not self._manifest and self.ready:
             # if we don't have a manifest but we do have Django ORM data then
@@ -72,35 +68,18 @@ class ApiPluginRecords(PluginBase):
     @property
     def plugin_data(self) -> Optional[PluginDataApi]:
         """
-        Return the plugin data as a Django ORM instance.
+        Return the plugin's :class:`~smarter.apps.backoffice.llmtool.models.PluginDataApi`.
 
-        This property provides access to the plugin's data in the form of a Django ORM model instance.
-        It handles multiple scenarios for retrieving or constructing the plugin data:
+        It is read from the cache or the database. A plugin that has a manifest, but no such row, creates the row from
+        the manifest, and saves it.
 
-        - If the plugin data has already been set, it is returned directly.
-        - If both a manifest and plugin metadata are present, the plugin data is constructed from the manifest and metadata.
-        - If only plugin metadata is present, the plugin data is retrieved from the database using the metadata.
-        - If neither is available, the property returns ``None``.
+        :returns: The row, or None for a plugin that does not exist yet.
+        :raises PluginDataApi.DoesNotExist: If the plugin exists, but has neither the row nor a manifest.
 
-        This logic ensures that the plugin data is always consistent with the current manifest and database state,
-        supporting both creation and update workflows.
+        .. code-block:: python
 
-        :returns: The plugin data as a ``PluginDataApi`` Django ORM instance, or ``None`` if unavailable.
-        :rtype: Optional[PluginDataApi]
-
-        :raises PluginDataApi.DoesNotExist: If the plugin metadata is present but no corresponding database entry exists.
-
-        .. note::
-
-            This property does not create new database entries; it only retrieves or constructs plugin data
-            based on existing manifest and metadata.
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> data = plugin.plugin_data
-            >>> print(data.endpoint)
-            /api/v1/demos/stackademy/course-catalogue/
+            plugin.plugin_data.endpoint
+            # /api/v1/demos/stackademy/course-catalogue/
         """
         if self._plugin_data:
             return self._plugin_data
@@ -146,51 +125,20 @@ class ApiPluginRecords(PluginBase):
     @property
     def plugin_data_class(self) -> Type[PluginDataApi]:
         """
-        Return the Django ORM model class used for plugin data.
+        Return the Django model of the plugin's data.
 
-        This property provides the class reference for the Django model that stores
-        API plugin data in the Smarter platform. It is useful for type checking,
-        serialization, and for constructing new instances of plugin data objects.
-
-        The returned class can be used to create, query, or update plugin data
-        records in the database. This is especially relevant when integrating
-        with Django's ORM or when performing migrations and schema validation.
-
-        :returns: The Django ORM model class for API plugin data.
-        :rtype: Type[PluginDataApi]
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> model_cls = plugin.plugin_data_class
-            >>> isinstance(model_cls(), PluginDataApi)
-            True
+        :returns: ``PluginDataApi``.
         """
         return PluginDataApi
 
     @property
     def plugin_data_serializer(self) -> PluginApiSerializer:
         """
-        Return the serializer instance for plugin data.
+        Return the serializer of the plugin's data, created on first use.
 
-        This property provides a serializer object for the API plugin's data, allowing
-        conversion between Django ORM model instances and JSON-compatible representations.
-        The serializer is used for validating, serializing, and deserializing plugin data,
-        especially when preparing data for API responses or manifest generation.
+        Its ``data`` is the plugin's request in camelCase, for the manifest.
 
-        If the serializer has not yet been instantiated, it will be created using the
-        current plugin data. This ensures that the serializer always reflects the latest
-        state of the plugin's data.
-
-        :returns: An instance of ``PluginApiSerializer`` for the plugin data.
-        :rtype: PluginApiSerializer
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> serializer = plugin.plugin_data_serializer
-            >>> print(serializer.data)
-            {'endpoint': '/api/v1/demos/stackademy/course-catalogue/', 'method': 'GET', ...}
+        :returns: The ``PluginApiSerializer``.
         """
         if not self._plugin_data_serializer:
             self._plugin_data_serializer = PluginApiSerializer(self.plugin_data)
@@ -199,131 +147,57 @@ class ApiPluginRecords(PluginBase):
     @property
     def plugin_data_serializer_class(self) -> Type[PluginApiSerializer]:
         """
-        Return the serializer class used for API plugin data.
+        Return the class of the serializer of the plugin's data.
 
-        This property provides the class reference for the serializer that is responsible
-        for converting API plugin data between Django ORM model instances and JSON-compatible
-        representations. The serializer class is essential for validation, serialization,
-        and deserialization of plugin data, especially when integrating with APIs or
-        generating manifests.
-
-        Use this property when you need to instantiate a new serializer for API plugin data,
-        perform type checks, or access serializer-specific methods and attributes.
-
-        :returns: The serializer class for API plugin data.
-        :rtype: Type[PluginApiSerializer]
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> serializer_cls = plugin.plugin_data_serializer_class
-            >>> serializer = serializer_cls(plugin.plugin_data)
-            >>> isinstance(serializer, PluginApiSerializer)
-            True
+        :returns: ``PluginApiSerializer``.
         """
         return PluginApiSerializer
 
     @property
     def plugin_data_django_model(self) -> Optional[SmarterDictType]:
         """
-        Transform the Pydantic model to the PluginDataApi Django ORM model and return the plugin data definition as a JSON object.
+        Return the values of the plugin's ``PluginDataApi`` row, from its manifest.
 
-        See the OpenAI documentation:
-        https://platform.openai.com/docs/guides/function-calling?api-mode=prompt
+        They are ``spec.apiData`` of the manifest, with snake_case names, with these differences:
 
-        The Pydantic 'Parameters' model is not directly compatible with OpenAI's function calling schema,
-        and our Django ORM model expects a dictionary format for the parameters. This method converts
-        the Pydantic model to a dictionary suitable for creating a Django ORM model instance.
+        - ``connection`` is the connection that the manifest names, rather than its name;
+        - ``parameters`` is the JSON Schema of OpenAI's function calling, rather than a list, because it is sent to the
+          LLM as it is stored.
 
-        :raises SmarterApiPluginError: If the plugin manifest or API data is missing or invalid.
-        :raises SmarterConfigurationError: If the parameters are not in the expected format.
-        :returns: A dictionary representing the PluginDataApi Django ORM model.
-        :rtype: Optional[SmarterDictType]
+        For example, this parameter of a manifest:
 
-        **Example of a correctly formatted dictionary:**
+        .. code-block:: yaml
+
+            parameters:
+              - name: unit
+                type: string
+                enum: [Celsius, Fahrenheit]
+                description: The temperature unit to use.
+                required: true
+
+        is stored as:
 
         .. code-block:: python
 
             {
+                "type": "object",
                 "properties": {
-                    "location": {
-                        "type": "string",
-                        "description": "The city and state, e.g., San Francisco, CA"
-                    },
                     "unit": {
                         "type": "string",
+                        "description": "The temperature unit to use.",
                         "enum": ["Celsius", "Fahrenheit"],
-                        "description": "The temperature unit to use. Infer this from the user's location."
                     }
                 },
-                "required": ["location", "unit"]
+                "required": ["unit"],
+                "additionalProperties": False,
             }
 
-        **Example of a Pydantic model:**
+        See https://platform.openai.com/docs/guides/function-calling.
 
-        .. code-block:: python
-
-            [
-                {
-                    "name": "max_cost",
-                    "type": "float",
-                    "description": "the maximum cost that a student is willing to pay for a course.",
-                    "required": False,
-                    "enum": None,
-                    "default": None
-                },
-                {
-                    "name": "description",
-                    "type": "string",
-                    "description": "areas of specialization for courses in the catalogue.",
-                    "required": False,
-                    "enum": ["AI", "mobile", "web", "database", "network", "neural networks"],
-                    "default": None
-                }
-            ]
-
-        .. code-block:: yaml
-
-            spec:
-                selector:
-                    directive: search_terms
-                    searchTerms:
-                    - admin
-                    - Smarter platform
-                    - admin account
-                prompt:
-                    provider: openai
-                    systemRole: >
-                    You are a helpful assistant for Smarter platform. You can provide information about the admin account of the Smarter platform.
-                    model: gpt-6-luna
-                    temperature: 0.0
-                    maxTokens: 256
-                connection: test_api_connection
-                apiData:
-                    endpoint: /v1/weather/{location}/
-                    method: GET
-                    headers:
-                    - name: Accept
-                      value: application/json
-                    parameters:
-                    - name: location
-                      type: string
-                      description: The city and state, e.g., San Francisco, CA
-                      required: true
-                    - name: unit
-                      type: string
-                      enum:
-                      - Celsius
-                      - Fahrenheit
-                      description: The temperature unit to use.
-                      required: false
-                      default: Celsius
-                    testValues:
-                    - name: location
-                      value: San Francisco, CA
-                    - name: unit
-                      value: Celsius
-                    limit: 10
+        :returns: The values, or None if the plugin has no manifest.
+        :raises SmarterApiPluginError: If the manifest has no request, or names an ApiConnection that the plugin's owner
+            may not read.
+        :raises SmarterConfigurationError: If a parameter is not valid.
         """
         if not self._manifest:
             return None
@@ -465,55 +339,23 @@ class ApiPluginRecords(PluginBase):
 
     def create(self):
         """
-        Create the plugin in the database.
+        Create the plugin in the database, from its manifest.
 
-        This method handles the creation of the API plugin in the database by invoking
-        the superclass's create method. It ensures that all necessary data is properly
-        initialized and stored according to the plugin's configuration.
-
-        .. note::
-
-            This method currently does not implement any additional logic beyond calling
-            the superclass's create method.
-
-        :returns: None
-        :rtype: None
+        See :meth:`~smarter.apps.backoffice.llmtool.plugin.base.lifecycle.PluginLifecycle.create`.
         """
         logger.debug("called.")
         super().create()
 
     def to_json(self, version: str = "v1") -> Optional[SmarterDictType]:
         """
-        Serialize the ApiPlugin instance to a JSON-compatible dictionary suitable for Pydantic import.
+        Return the plugin's manifest, as JSON-compatible data, built from its rows.
 
-        This method transforms the plugin's internal state, including its manifest and data,
-        into a dictionary format that can be used to instantiate a Pydantic model. This is
-        primarily used for rendering a plugin manifest for the Smarter API, enabling
-        interoperability between Django ORM models and Pydantic schemas.
+        The parameters are turned back into the manifest's list, with :meth:`parameters_to_manifest`, and the test
+        values are added, which the serializer leaves out.
 
-        The output includes all relevant plugin fields, with the API data section populated
-        from the plugin's serializer. This ensures that the manifest is complete and
-        conforms to the expected schema for API consumption or further validation.
-
-        :param version: The API version to use for serialization. Only "v1" is supported.
-        :type version: str
-
-        :returns: A dictionary representing the plugin in JSON format, or ``None`` if the plugin is not ready.
-        :rtype: Optional[SmarterDictType]
-
-        :raises SmarterPluginError: If the plugin is not ready, the data is not a valid JSON object, or an unsupported version is specified.
-
-        :note:
-            The returned dictionary is structured for compatibility with Pydantic models and
-            the Smarter API manifest specification. The API data is injected from the plugin's
-            serializer to ensure accurate representation.
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> manifest_json = plugin.to_json()
-            >>> print(manifest_json["spec"]["apiData"]["endpoint"])
-            /api/v1/demos/stackademy/course-catalogue/
+        :param version: The manifest's api version. Only ``v1`` is supported.
+        :returns: The manifest, or None if the plugin is not ready.
+        :raises SmarterPluginError: If the version is not supported.
         """
         if self.ready:
             if version == "v1":

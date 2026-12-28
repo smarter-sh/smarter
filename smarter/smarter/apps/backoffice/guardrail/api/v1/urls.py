@@ -18,20 +18,22 @@ from .views.views import (
 
 app_name = namespace
 BY_ID = "_by_id"
+"""The end of the name of a url that has the Guardrail's id."""
+
 BY_HASHED_ID = "_by_hashed_id"
+"""The end of the name of a url that has the Guardrail's hashed id."""
 
 
 class GuardrailApiV1ReverseViews:
     """
-    Reverse view names for the Guardrail api.
+    The url names of the Guardrail REST api.
 
-    Each Guardrail view is available by the Guardrail's hashed id, and by its id.
+    Each view of one Guardrail has two urls, one with its hashed id and one with its id.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse
+
         url = reverse(
             f"{GuardrailApiV1ReverseViews.namespace}:{GuardrailApiV1ReverseViews.evaluate_by_hashed_id}",
             kwargs={"hashed_id": guardrail.hashed_id},

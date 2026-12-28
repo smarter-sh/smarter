@@ -1,15 +1,32 @@
-"""MCPClient exceptions."""
+"""
+The exceptions of the mcpclient app.
+
+All of them inherit from :class:`SmarterMCPClientException`, so a caller that treats every failure alike, e.g. the
+toolkit, which returns the error to the LLM as text, catches only that one:
+
+- :class:`SmarterMCPClientConfigurationError`: the MCPClient's own settings are incomplete or wrong.
+- :class:`SmarterMCPClientOAuthError`: a configuration error whose cause is the OAuth authorization.
+- :class:`SmarterMCPClientConnectionError`: the MCP server could not be reached, or answered incorrectly.
+- :class:`SmarterMCPClientPermissionError`: the manifest doesn't allow the tool or the resource.
+- :class:`SmarterMCPClientToolError`: the tool ran, and reported an error of its own.
+
+The REST api maps them to HTTP statuses in :func:`smarter.apps.backoffice.mcpclient.api.v1.views.views.error_status`.
+"""
 
 from smarter.apps.core.secret.oauth import SmarterOAuthError
 from smarter.common.exceptions import SmarterException
 
 
 class SmarterMCPClientException(SmarterException):
-    """Base class for all mcpclient exceptions."""
+    """
+    The base class of the mcpclient app's exceptions.
+
+    Its ``message`` is written for the owner of the MCPClient, and is also what the LLM reads when a tool call fails.
+    """
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter MCPClient error"
 
 
@@ -18,7 +35,7 @@ class SmarterMCPClientConfigurationError(SmarterMCPClientException):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter MCPClient configuration error"
 
 
@@ -27,7 +44,7 @@ class SmarterMCPClientConnectionError(SmarterMCPClientException):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter MCPClient connection error"
 
 
@@ -36,7 +53,7 @@ class SmarterMCPClientToolError(SmarterMCPClientException):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter MCPClient tool error"
 
 
@@ -45,7 +62,7 @@ class SmarterMCPClientPermissionError(SmarterMCPClientException):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter MCPClient permission error"
 
 
@@ -59,5 +76,5 @@ class SmarterMCPClientOAuthError(SmarterMCPClientConfigurationError, SmarterOAut
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter MCPClient OAuth error"

@@ -63,49 +63,26 @@ def first_of_type(args: tuple, argument_type: Type[ArgumentType]) -> Optional[Ar
 # pylint: disable=too-many-instance-attributes,too-many-public-methods,too-many-ancestors
 class PluginBase(PluginLifecycle, PluginSelection, PluginTools, PluginSerialization):
     """
-    Abstract base class for Smarter plugins.
+    The base class of every kind of plugin.
 
-    This class provides a comprehensive framework for managing plugin lifecycle,
-    including creation, updating, deletion, cloning, and serialization. It integrates
-    with Django ORM models and serializers, and supports manifest-based initialization
-    using Pydantic models or YAML/JSON representations.
+    A plugin is a tool that an LLM calls for data, or to do something. It is several rows: its
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`, its selector, its prompt settings and its data. This
+    class joins what every kind has in common:
 
-    **Initialization Options:**
+    - :class:`~smarter.apps.backoffice.llmtool.plugin.base.lifecycle.PluginLifecycle`: creates, updates, deletes and
+      clones it;
+    - :class:`~smarter.apps.backoffice.llmtool.plugin.base.selection.PluginSelection`: decides whether a prompt offers
+      it to the LLM;
+    - :class:`~smarter.apps.backoffice.llmtool.plugin.base.tools.PluginTools`: defines its tool, and answers the LLM's
+      calls;
+    - :class:`~smarter.apps.backoffice.llmtool.plugin.base.serialization.PluginSerialization`: renders its manifest.
 
-        - Via Pydantic model from a manifest broker (preferred).
-        - By Django model plugin ID.
-        - From YAML or JSON manifest representations.
+    A kind of plugin, e.g. :class:`~smarter.apps.backoffice.llmtool.plugin.static.StaticPlugin`, sets ``SAMPluginType``
+    to its manifest's Pydantic model, and implements the ``plugin_data`` properties of
+    :class:`~smarter.apps.backoffice.llmtool.plugin.base.state.PluginState`, :meth:`tool_call_fetch_plugin_response` and
+    :meth:`example_manifest`.
 
-    Responsibilities
-    -----------------
-
-        - Manages plugin metadata, selector, prompt, and data models.
-        - Handles serialization to JSON and YAML formats compatible with Smarter API.
-        - Supports OpenAI function calling schema for plugin tools.
-        - Provides hooks for plugin selection logic and prompt customization.
-        - Ensures validation and readiness of plugin components.
-        - Integrates with Django signals for plugin lifecycle events.
-
-    Usage
-    -----
-
-        - Subclass this base and implement all abstract properties and methods.
-        - Use provided factory and utility methods for parameter and data conversion.
-        - Leverage transaction management for safe database operations.
-
-    Notes
-    -----
-
-        - All subclasses must define the plugin data class, serializer, and manifest handling.
-        - This class expects a valid `UserProfile` for most operations.
-        - Exceptions are raised for misconfiguration or invalid states.
-
-    See the Smarter API documentation for details on plugin manifest structure and lifecycle.
-
-    .. seealso::
-
-        - :class:`abc.ABC`
-        - :class:`smarter.common.mixins.SmarterHelperMixin`
+    Two plugins are equal if they have the same owner, kind and name.
     """
 
     # pylint: disable=too-many-arguments,too-many-branches
@@ -123,54 +100,32 @@ class PluginBase(PluginLifecycle, PluginSelection, PluginTools, PluginSerializat
         **kwargs,
     ):
         """
-        Initialize a PluginBase instance.
+        Load a plugin from the database, or create or update it from a manifest.
 
-        Key features:
+        Give one of these:
 
-            - Lazy instantiation of class properties.
-            - Supports multiple initialization methods including manifest, database model, and YAML/JSON.
-            - Integrates with Django ORM for plugin metadata management.
-            - Utilizes Pydantic models for manifest validation and serialization.
-            - Provides hooks for plugin selection and prompt customization.
-            - Ensures plugin readiness and validation before use.
-            - Sends signals upon plugin creation or update.
+        - ``plugin_id``, ``plugin_meta`` or ``name``: the plugin is loaded;
+        - ``manifest``, a Pydantic model, or ``data``, the manifest as YAML, JSON or a dict: the plugin is created, or
+          updated if its owner has one by that name.
 
-        This constructor supports several ways to create a plugin object:
+        .. code-block:: python
 
-        - **Manifest-based initialization:**
+            plugin = StaticPlugin(user_profile=user_profile, plugin_id=42)
+            plugin = StaticPlugin(user_profile=user_profile, data=yaml_text)
 
-            Pass a Pydantic model instance via the ``manifest`` argument. This is the preferred method and is typically used when loading plugins from a manifest broker.
-
-        - **Database model initialization:**
-
-            Provide a Django model plugin ID via ``plugin_id`` or a ``PluginMeta`` instance via ``plugin_meta`` to load an existing plugin from the database.
-
-        - **YAML/JSON manifest initialization:**
-
-            Supply a YAML or JSON string (or dictionary) via the ``data`` argument to create a plugin from a manifest representation.
-
-        See ``./data/sample-plugins/everlasting-gobstopper.yaml`` for an example manifest.
-
-        The constructor sets up internal state, initializes plugin properties, and triggers plugin creation or update logic as needed.
-        It also sends signals when the plugin is ready.
-
-        :param user_profile: The user profile associated with the plugin.
-        :type user_profile: Optional[UserProfile]
-        :param selected: Whether the plugin is initially selected.
-        :type selected: bool
-        :param api_version: The API version for the plugin manifest.
-        :type api_version: Optional[str]
-        :param manifest: A Pydantic model representing the plugin manifest.
-        :type manifest: Optional[SAMPluginCommon]
-        :param plugin_id: The Django ORM plugin ID.
-        :type plugin_id: Optional[int]
-        :param plugin_meta: The Django ORM PluginMeta instance.
-        :type plugin_meta: Optional[PluginMeta]
-        :param data: YAML/JSON manifest as a string or dictionary.
-        :type data: Union[SmarterDictType, str, None]
-        :param name: The name of the plugin.
-        :type name: Optional[str]
-        :param kwargs: Additional keyword arguments.
+        :param args: A ``User``, ``UserProfile`` or ``Account`` is used when the keyword argument is missing.
+        :param user_profile: The plugin's owner, or the user who uses it.
+        :param selected: Whether the plugin is already selected for the prompt.
+        :param api_version: The manifest's api version.
+        :param manifest: The manifest, as the Pydantic model of this kind of plugin.
+        :param plugin_id: The id of the plugin's PluginMeta.
+        :param plugin_meta: The plugin's PluginMeta.
+        :param data: The manifest, as YAML, JSON or a dict.
+        :param name: The plugin's name.
+        :param kwargs: ``user`` and ``account``; the rest is passed on to ``AccountMixin``.
+        :raises SmarterPluginError: If there is no plugin with the id that the user may read.
+        :raises TypeError: If ``manifest`` is another kind's.
+        :raises SAMValidationError: If ``data`` is another kind's manifest.
         """
         # user, user_profile and account come from the keyword arguments, or else
         # from the first positional argument of their type.
@@ -272,41 +227,27 @@ class PluginBase(PluginLifecycle, PluginSelection, PluginTools, PluginSerializat
         return self.SAMPluginType.model_validate(manifest_data)
 
     def __str__(self) -> str:
-        """
-        Returns a string representation of the plugin, naming its concrete class.
-
-        :return: String representation of the plugin.
-        :rtype: str
-        """
+        """Return the plugin's class, name, kind and owner."""
         return f"{self.__class__.__name__}[{id(self)}](name={self.name}, kind={self.kind}, user_profile={self.user_profile})"
 
     def __repr__(self) -> str:
-        """
-        Returns the developer representation of the plugin, which is the same as :meth:`__str__`.
-
-        :return: Developer representation of the plugin.
-        :rtype: str
-        """
+        """Return the same as :meth:`__str__`."""
         return self.__str__()
 
     def __hash__(self) -> int:
         """
-        Returns the hash of the plugin instance.
+        Return the hash of the plugin's owner, kind and name.
 
-        :return: Hash of the plugin instance.
-        :rtype: int
+        :returns: The hash, the same for equal plugins.
         """
         return hash((self.user_profile, self.kind, self.name))
 
     def __eq__(self, other: object) -> bool:
         """
-        Compares two plugin instances for equality by user_profile, kind and name.
+        Return whether two plugins have the same owner, kind and name.
 
-        :param other: The object to compare to.
-        :type other: object
-        :return: True if the plugin instances are equal, or ``NotImplemented`` if
-            ``other`` is not a :class:`PluginBase`.
-        :rtype: bool
+        :param other: The other plugin.
+        :returns: True if they do, or ``NotImplemented`` if ``other`` is not a plugin.
         """
         if not isinstance(other, PluginBase):
             return NotImplemented

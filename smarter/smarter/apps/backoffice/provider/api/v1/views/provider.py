@@ -86,7 +86,11 @@ class ProviderViewBase(SmarterAuthenticatedAPIView):
 
 
 class ProvidersApiViewSet(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The active Providers that the user may read."""
+    """
+    The list of the active Providers that the user may read: ``GET /api/v1/providers/``.
+
+    Each is returned as a :class:`~smarter.apps.backoffice.provider.contract.models.ProviderApiProvider`.
+    """
 
     serializer_class = ProviderSerializer
     contract_model = ProviderApiProvider
@@ -100,7 +104,12 @@ class ProvidersApiViewSet(ContractListMixin, SmarterAuthenticatedListAPIView):
         return readable_providers(self.request)
 
     def item(self, row):
-        """A Provider of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return one Provider of the list, whose ``canDelete`` says whether the requesting user may delete it.
+
+        :param row: The Provider.
+        :returns: The Provider, as the JSON of a ``ProviderApiProvider``.
+        """
         return ProviderApiProvider.from_model(row, self.request.user).model_dump(mode="json")
 
 

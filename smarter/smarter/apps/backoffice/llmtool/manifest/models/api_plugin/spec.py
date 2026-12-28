@@ -1,4 +1,9 @@
-"""Smarter API Manifest - Plugin.spec."""
+"""
+Provides the Pydantic models of the ``spec`` section of an ApiPlugin manifest.
+
+It names an ApiConnection, which has the api's address and credentials, and describes the request to send through it:
+the endpoint, the method, the parameters, the headers and the body.
+"""
 
 import os
 from typing import Any, ClassVar, List, Optional, Union
@@ -29,13 +34,14 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``ApiPlugin.spec``."""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
 
 
 class ApiData(SmarterBasePydanticModel):
-    """Smarter API - apiData class."""
+    """The HTTP request that an ApiPlugin sends, and the parameters that the LLM supplies for it."""
 
     endpoint: str = Field(
         ...,
@@ -49,20 +55,20 @@ class ApiData(SmarterBasePydanticModel):
     )
     method: str = Field(
         default="GET",
-        description="The HTTP method to use for the API request. Default is 'GET'.",
+        description="The HTTP method of the request. Defaults to GET.",
         max_length=10,
     )
     urlParams: Optional[List[UrlParam]] = Field(
         default=None,
-        description="A list of URL parameters to be included in the API request. Example: {'city': 'San Francisco'}",
+        description="The parameters of the request's query string. Example: [{'key': 'units', 'value': 'metric'}].",
     )
     headers: Optional[List[RequestHeader]] = Field(
         default=None,
-        description="A list of JSON dict containing headers to be sent with the API request. Example: {'Authorization': 'Bearer <token>'}",
+        description="The HTTP headers of the request. Example: [{'name': 'Accept', 'value': 'application/json'}].",
     )
     body: Optional[Union[SmarterDictType, list[Any]]] = Field(
         default=None,
-        description="Any valid JSON object containing the body of the API request, if applicable.",
+        description="The JSON body of the request, if it has one.",
     )
     parameters: List[Parameter] = Field(
         ...,
@@ -74,12 +80,14 @@ class ApiData(SmarterBasePydanticModel):
     )
     testValues: Optional[List[TestValue]] = Field(
         default=None,
-        description="A JSON dict containing test values for each parameter. Example: {'city': 'San Francisco'}",
+        description=(
+            "The value that each parameter takes in a test. Example: [{'name': 'city', 'value': 'San " "Francisco'}]."
+        ),
     )
     limit: Optional[int] = Field(
         default=100,
         gt=1,
-        description="The maximum number of records to return from the API. Default is 100.",
+        description="The largest number of records to return to the LLM. Defaults to 100.",
     )
 
     @field_validator("endpoint")
@@ -121,29 +129,26 @@ class ApiData(SmarterBasePydanticModel):
 
 
 class SAMApiPluginSpec(SAMPluginCommonSpec):
-    """Smarter API Manifest ApiConnection.spec."""
+    """The ``spec`` of an ApiPlugin manifest: the ApiConnection to use, and the request to send."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     connection: str = Field(
         ...,
-        description=f"{class_identifier}.connection[str]: the name of an existing ApiConnection to use for the {MANIFEST_KIND}",
+        description="The name of the ApiConnection through which the request is sent.",
     )
 
-    apiData: ApiData = Field(
-        ..., description=f"{class_identifier}.apiData[obj]: the ApiData to use for the {MANIFEST_KIND}"
-    )
+    apiData: ApiData = Field(..., description="The request to send, and the parameters that the LLM supplies for it.")
 
     @model_validator(mode="after")
     def validate_connection(self):
         """
-        Validate that the connection value is a valid cleanstring and that at.
+        Check that the ApiConnection's name has no illegal characters.
 
-        least 1 record exists in the ApiConnection table with the given name.
+        Whether there is such a ApiConnection is checked when the plugin is saved.
 
-        If the model includes an authenticated user then also validate that at
-        least 1 record exists in the ApiConnection table with the given name that
-        is accessible by the authenticated user.
+        :returns: The data.
+        :raises SAMValidationError: If it has.
         """
         v = self.connection
         if not SmarterValidator.is_valid_cleanstring(v):

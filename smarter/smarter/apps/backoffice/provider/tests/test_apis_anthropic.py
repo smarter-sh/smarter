@@ -237,6 +237,24 @@ class TestAnthropicMessagesApi(SmarterTestBase):
         keyless = AnthropicMessagesApi("https://api.anthropic.com/v1/", None)
         self.assertEqual(keyless.auth_headers(), {})
 
+    def test_request_url(self):
+        """The url is the one that the SDK's client posts a message to, whether or not the base url ends in /v1."""
+        sent_urls = []
+
+        def reject(request: httpx2.Request) -> httpx2.Response:
+            sent_urls.append(str(request.url))
+            return httpx2.Response(400, json={"error": {"message": "no"}})
+
+        client = httpx2.Client(transport=httpx2.MockTransport(reject))
+        for base_url in ("https://api.example.com", "https://api.example.com/v1/"):
+            api = AnthropicMessagesApi(base_url, "sk-test", max_retries=0)
+            self.assertEqual(api.request_url, "https://api.example.com/v1/messages")
+            with patch.object(module, "http_client", return_value=client):
+                with self.assertRaises(anthropic.BadRequestError):
+                    api.complete({"model": "claude", "messages": [user_message("Hello.")]})
+        self.assertEqual(sent_urls, ["https://api.example.com/v1/messages"] * 2)
+        self.assertIsNone(AnthropicMessagesApi(None, "sk-test").request_url)
+
     def test_complete(self):
         reply = answer(TextBlock(type="text", text="Hello."))
         with patch("anthropic.resources.messages.Messages.create", return_value=reply) as create:

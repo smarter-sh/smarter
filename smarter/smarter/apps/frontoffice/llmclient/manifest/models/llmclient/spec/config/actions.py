@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.actions.
+The ``spec.config.actions`` section of an LLMClient manifest.
 
 Things that the LLM may do outside the chat, through the channels that the platform's operator set up, e.g. send an
 email to the people who handle the requests that the LLMClient takes, or post to their Slack channel. The manifest says where each action goes, and
@@ -38,7 +38,7 @@ MAXIMUM_CHANNEL_NAME_LENGTH = 80
 
 class SAMLLMClientSpecConfigActionsEmail(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.actions.email.
+    The recipients of the emails that the LLM may send.
 
     Example::
 
@@ -53,15 +53,14 @@ class SAMLLMClientSpecConfigActionsEmail(AbstractSAMSpecBase):
     to: list[EmailStr] = Field(
         min_length=1,
         description=(
-            f"{class_identifier}.to[list]. Required. The addresses that every email goes to. The LLM can't change "
-            "them. Example: ['registrar@example.com']."
+            "The addresses that every email goes to. The LLM can't change " "them. Example: ['registrar@example.com']."
         ),
     )
     subjectPrefix: str = Field(
         default="",
         max_length=MAXIMUM_SUBJECT_PREFIX_LENGTH,
         description=(
-            f"{class_identifier}.subjectPrefix[str]. Optional. Text that starts the subject of every email, before "
+            "Text that starts the subject of every email, before "
             f"the LLM's, at most {MAXIMUM_SUBJECT_PREFIX_LENGTH} characters. Example: '[Stackademy]'."
         ),
     )
@@ -69,7 +68,7 @@ class SAMLLMClientSpecConfigActionsEmail(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigActionsSlack(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.actions.slack.
+    The Slack channel to which the LLM may post.
 
     The channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, which the operator lists:
     the bot token is the platform's, so a manifest can't choose where it posts.
@@ -86,7 +85,7 @@ class SAMLLMClientSpecConfigActionsSlack(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_CHANNEL_NAME_LENGTH,
         description=(
-            f"{class_identifier}.channel[str]. Required. The Slack channel, by name, with or without its #, that every "
+            "The Slack channel, by name, with or without its #, that every "
             "message goes to. It must be one of the channels that the platform's operator allows. The LLM can't "
             "change it. Example: 'registrar'."
         ),
@@ -110,7 +109,7 @@ class SAMLLMClientSpecConfigActionsSlack(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.actions.
+    The actions that the LLM may take on its own: sending an email, or posting to Slack.
 
     Example::
 
@@ -129,14 +128,14 @@ class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
     email: Optional[SAMLLMClientSpecConfigActionsEmail] = Field(
         default=None,
         description=(
-            f"{class_identifier}.email[object]. Optional. Lets the LLM send an email, whose subject and text it "
+            "Lets the LLM send an email, whose subject and text it "
             "writes, to the addresses that the manifest gives, through the platform's email service."
         ),
     )
     slack: Optional[SAMLLMClientSpecConfigActionsSlack] = Field(
         default=None,
         description=(
-            f"{class_identifier}.slack[object]. Optional. Lets the LLM post a message, whose text it writes, to the "
+            "Lets the LLM post a message, whose text it writes, to the "
             "Slack channel that the manifest gives, one of those that the platform's operator allows."
         ),
     )
@@ -145,7 +144,7 @@ class SAMLLMClientSpecConfigActions(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_MAXIMUM_PER_CONVERSATION,
         description=(
-            f"{class_identifier}.maxPerConversation[int]. Optional. How many actions the LLM may take in one "
+            "How many actions the LLM may take in one "
             f"conversation, of every kind together. A call past it is refused. {DEFAULT_MAXIMUM_PER_CONVERSATION} by "
             f"default, at most {MAXIMUM_MAXIMUM_PER_CONVERSATION}. Example: 1."
         ),

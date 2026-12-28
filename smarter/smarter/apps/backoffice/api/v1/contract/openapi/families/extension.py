@@ -59,13 +59,12 @@ EXTENSION_ACTION = "Only superusers may call it: others get a 403."
 
 def extension_paths() -> dict[str, OpenApiPathItem]:
     """
-    The extensions' REST reads and actions, relative to the server's ``/api/v1``.
+    Return the extensions' REST reads and actions, relative to the server's ``/api/v1``.
 
-    They are what the web console's Extensions pages do. Every user may read the extensions that their account
-    may use. Only superusers may act on them.
+    They are what the web console's Extensions pages do. Every user may read the extensions that their account may use.
+    Only superusers may act on them.
 
     :returns: The paths, e.g. ``{"/extensions/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = EXTENSIONS
     resource = family.resource

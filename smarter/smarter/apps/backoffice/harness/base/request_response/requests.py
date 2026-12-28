@@ -81,57 +81,34 @@ class RequestsMixin(ToolkitsMixin):
     @property
     def openai_messages(self) -> list[ChatCompletionMessageParam]:
         """
-        Return a sanitized list of messages compatible with OpenAI's prompt completion API.
+        Return the messages of the next request, in the form that OpenAI's Chat Completions api accepts.
 
-        This property processes the internal message list, removing Smarter-specific annotations
-        (such as metadata about tool calls and interim completion token charges) to ensure that
-        only valid OpenAI message fields are included. This is essential for avoiding API errors
-        related to unexpected or extraneous fields.
+        They are the thread without what only Smarter uses: its notes and errors, and fields such as ``smarter_is_new``.
+        The system prompt also gets the visitor's profile and the facts that the LLMClient remembers about them, in this
+        request only. The thread itself doesn't change.
 
-        :returns: The messages, as OpenAI's API takes them.
-        :rtype: list[ChatCompletionMessageParam]
+        The api requires that each assistant message with ``tool_calls`` is followed by a ``tool`` message for each
+        call:
 
-        :raises SmarterValueError: If the internal message list is not a list.
-
-        Example::
+        .. code-block:: python
 
             [
                 {
                     "role": "assistant",
-                    "content": "Welcome to Smarter!",
+                    "content": None,
                     "tool_calls": [
                         {
                             "id": "call_ABC123",
                             "type": "function",
-                            "function": {
-                                "name": "smarter_plugin_0000000045",
-                                "arguments": "{\"description\":\"AI\"}"
-                            }
+                            "function": {"name": "smarter_plugin_0000000045", "arguments": '{"description": "AI"}'},
                         }
-                    ]
+                    ],
                 },
-                {
-                    "role": "tool",
-                    "name": "smarter_plugin_0000000045",
-                    "content": "SqlPlugin stackademy_sql response: ...",
-                    "tool_call_id": "call_ABC123"
-                }
+                {"role": "tool", "tool_call_id": "call_ABC123", "content": "..."},
             ]
 
-        .. important::
-
-            - OpenAI expects that every assistant message with a ``tool_calls`` field is immediately followed by a
-              corresponding ``tool`` message for each ``tool_call_id``. Failure to do so will result in an API error.
-
-            - If you include Smarter-specific fields (such as ``smarter_is_new``) in the message list, OpenAI's API may
-              reject the request.
-
-            - On the first iteration, tool call responses are excluded from the message list to comply with OpenAI's
-              requirements.
-
-        .. seealso::
-
-            - https://developers.openai.com/api/reference/overview/prompt/create
+        :returns: The messages.
+        :raises SmarterValueError: If the thread is not a list.
         """
         if not isinstance(self.messages, list):
             raise SmarterValueError(f"{self.formatted_class_name}: messages must be a list, got {type(self.messages)}")
@@ -211,24 +188,20 @@ class RequestsMixin(ToolkitsMixin):
         See :func:`add_markdown_system_prompt`.
 
         :param messages: The request's messages.
-        :type messages: list[SmarterThreadMessage]
 
         :returns: The request's messages, with the Markdown instructions.
-        :rtype: list[SmarterThreadMessage]
         """
         return add_markdown_system_prompt(messages)
 
     @property
     def new_messages(self) -> list[SmarterThreadMessage]:
         """
-        Return a list of messages that are marked as new.
+        Return the messages that the current prompt added to the thread, which the chat doesn't have yet.
 
-        This property filters the internal message list to return only those messages
-        that have the 'smarter_is_new' flag set to True. A thread in which a message has no flag
-        can't say which are new, so every message is returned, and the error is logged.
+        They are those whose ``smarter_is_new`` is True. A thread in which a message lacks the mark can't say which are
+        new, so all of its messages are returned, and an error is logged.
 
-        :returns: A list of new messages.
-        :rtype: list[SmarterThreadMessage]
+        :returns: The new messages.
         """
         if self.messages is None:
             return []
@@ -241,15 +214,13 @@ class RequestsMixin(ToolkitsMixin):
 
     def prep_first_request(self):
         """
-        Prepare the first request for the prompt completion.
+        Prepare the prompt's first request, and send the ``chat_request`` signal.
 
-        This is called
-        at the beginning of the prompt completion process.
+        The method marks the thread's messages as not new, compacts a long conversation, and records the request, with
+        its API key masked. It then adds notes for the prompt engineer: one of the request's settings, and one of each
+        tool.
 
-        :raises SmarterValueError: If the messages are not a list, or if tool definitions are invalid.
-
-        :returns: None
-        :rtype: None
+        :raises SmarterValueError: If a tool's definition is not a dictionary.
         """
         logger.debug("called")
         # ensure that all message history is marked as not new
@@ -360,13 +331,11 @@ class RequestsMixin(ToolkitsMixin):
 
     def prep_second_request(self):
         """
-        Prepare the second request for the prompt completion.
+        Prepare the request that follows a round of tool calls, and send the ``chat_request`` signal.
 
-        This is called
-        in response to a tool call that requires a second request to the LLM.
+        The tools' results may be long, so the conversation is compacted again if necessary.
 
-        :returns: None
-        :rtype: None
+        :raises SmarterValueError: If the record of the second request is not a dictionary.
         """
         logger.debug("called.")
         if not isinstance(self.second_iteration, dict):
@@ -390,13 +359,9 @@ class RequestsMixin(ToolkitsMixin):
 
     def request_meta_data_factory(self):
         """
-        Return a dictionary of request meta data.
+        Return the settings of the prompt's request, which its response and its errors include.
 
-        This includes
-        the model, temperature, max_completion_tokens, and input_text.
-
-        :returns: A dictionary of request meta data.
-        :rtype: dict
+        :returns: The model, temperature, reasoning effort, maximum completion tokens, and the person's message.
         """
         logger.debug("called.")
         return {

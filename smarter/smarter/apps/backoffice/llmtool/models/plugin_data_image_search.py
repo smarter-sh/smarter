@@ -54,11 +54,12 @@ def valid_or_default(normalize, value: Any, default: Optional[str]) -> Optional[
     :param normalize: The parameter's normalizer, e.g. :func:`normalize_country`.
     :param value: The LLM's value.
     :param default: The plugin's own value.
+    :returns: The normalized value, or the default.
     """
     try:
         return normalize(value) or default
     except ValueError:
-        logger.debug("ignored an invalid search parameter from the LLM: %s", value)
+        logger.debug("ignored an invalid search parameter from the LLM.")
         return default
 
 
@@ -162,17 +163,18 @@ class PluginDataImageSearch(PluginDataBase):
 
     @property
     def return_data_keys(self) -> list[str]:
-        """The plugin returns a list of image urls."""
+        """Return the names of what the plugin returns: a list of image urls."""
         return []
 
     @property
     def domain_policy(self) -> DomainPolicy:
-        """The plugin's domain policy, which applies to the web pages that images come from."""
+        """Return the plugin's domain policy, which applies to the web pages that images come from."""
         return DomainPolicy.create(allowed=self.allowed_domains, blocked=self.blocked_domains)
 
     @property
     def file_types(self) -> list[str]:
-        """The permitted file types, e.g. ``['jpg', 'png']``.
+        """
+        Return the permitted file types, e.g. ``['jpg', 'png']``.
 
         Empty if any file type is permitted.
         """
@@ -190,7 +192,7 @@ class PluginDataImageSearch(PluginDataBase):
         :param llm_params: The search parameters that the LLM set in its tool call: ``country``,
             ``search_lang``, ``safesearch`` and ``spellcheck``. They are used only if
             ``llm_search_params``, and invalid values are ignored, in favor of the plugin's own.
-        :return: The query parameters, without empty values.
+        :returns: The query parameters, without empty values.
         """
         terms = " ".join(term for term in (query, self.query_terms) if term)
         country, search_lang, safesearch, spellcheck = self.country, self.search_lang, self.safesearch, self.spellcheck
@@ -217,6 +219,7 @@ class PluginDataImageSearch(PluginDataBase):
         """
         Validate the configuration.
 
+        :returns: True.
         :raises SmarterValueError: If a value is out of range, or a search parameter or filter is not permitted.
         """
         super().validate()
@@ -259,7 +262,7 @@ class PluginDataImageSearch(PluginDataBase):
         Return the configuration of the plugin, without its api key.
 
         :param params: Optional parameters for future extensibility (currently unused).
-        :return: The configuration.
+        :returns: The configuration.
         """
         return {
             "llm_search_params": self.llm_search_params,
@@ -276,6 +279,9 @@ class PluginDataImageSearch(PluginDataBase):
 
         The image urls are returned by
         :py:meth:`smarter.apps.backoffice.llmtool.plugin.image.ImageSearchPlugin.tool_call_fetch_plugin_response`.
+
+        :param params: Unused.
+        :returns: The configuration.
         """
         return self.data(params)
 
@@ -283,7 +289,7 @@ class PluginDataImageSearch(PluginDataBase):
         """
         Return the ``spec.imageSearchData`` section of the plugin manifest.
 
-        :return: The manifest section, in camelCase.
+        :returns: The manifest section, in camelCase.
         """
         return {
             "apiKey": self.api_key_secret_name,
@@ -317,7 +323,7 @@ class PluginDataImageSearch(PluginDataBase):
 
         :param plugin: The plugin whose data should be retrieved.
         :param invalidate: If True, invalidate the cache before retrieving.
-        :return: The PluginDataImageSearch instance.
+        :returns: The PluginDataImageSearch instance.
         :raises PluginDataImageSearch.DoesNotExist: If the plugin has no image search data.
         """
 

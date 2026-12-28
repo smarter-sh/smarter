@@ -154,6 +154,11 @@ class Budget(MetaDataModel):
     )
 
     def __str__(self) -> str:
+        """
+        Return the name of the budget.
+
+        :returns: The name.
+        """
         return str(self.name)
 
     def is_readable_by(self, user) -> bool:

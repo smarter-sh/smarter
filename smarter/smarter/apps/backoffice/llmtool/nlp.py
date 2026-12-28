@@ -1,4 +1,9 @@
-"""Natural language processing functions for OpenAI API-compatible providers."""
+"""
+Matching of a plugin's search terms with a person's prompt.
+
+:func:`does_refer_to` decides whether a prompt refers to a search term. It tries whole words, then typos, then synonyms
+from the WordNet thesaurus. A plugin's selector uses it to decide whether to offer the plugin's tool to the LLM.
+"""
 
 import re
 import string
@@ -40,6 +45,7 @@ intended ones. For example, ``me`` is the abbreviation of Maine.
 """
 
 WORDNET_DOWNLOAD_HELP = "Install it with: python -m nltk.downloader wordnet. The Docker image installs it into /home/smarter_user/nltk_data."
+"""How to install WordNet, for the log entry that says that it is missing."""
 
 
 class MatchMethod:
@@ -67,40 +73,17 @@ class MatchMethod:
 
 def clean_prompt(prompt: str) -> str:
     """
-    Clean up a prompt by inserting spaces before capital letters.
+    Return a prompt without punctuation, and with a space before each capitalized word or run of capitals.
 
-    This function transforms concatenated or camel-cased words into a more readable format by
-    adding spaces before capital letters, except for names starting with "Mc". Useful for
-    improving prompt clarity in NLP tasks.
-
-    :param prompt: The input string to clean.
-    :type prompt: str
-
-    :return: The cleaned string with spaces before capital letters.
-    :rtype: str
-
-    .. note::
-        This is a simple heuristic and may not handle all edge cases perfectly.
-        For example, names starting with "Mc" (e.g., "McDaniel") are not split.
-
-    .. tip::
-
-        Use this function to preprocess user input or model prompts for better readability.
-
-    .. seealso::
-
-        - :func:`lower_case_splitter`
-        - :func:`simple_search`
-
-    **Example usage**:
+    Words that are written together, e.g. ``WhoIs``, are so separated. A name that starts with ``Mc`` is not split.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.nlp import clean_prompt
+        clean_prompt("WhoIsLawrenceMcDaniel")
+        # 'Who Is Lawrence McDaniel'
 
-        s = "WhoIsLawrenceMcDaniel"
-        print(clean_prompt(s))
-        # Output: "Who Is Lawrence McDaniel"
+    :param prompt: The prompt.
+    :returns: The cleaned prompt.
     """
     pattern = r"(?<!Mc)([A-Z][a-z]+)|(?<!Mc)([A-Z]+)"
     split_words: list[str] = []
@@ -114,35 +97,15 @@ def clean_prompt(prompt: str) -> str:
 
 def lower_case_splitter(string_of_words: str) -> list:
     """
-    Split a string on spaces and return a list of lowercase words.
-
-    This function tokenizes a string by spaces and converts each token to lowercase.
-    Useful for case-insensitive text processing, search, and normalization in NLP tasks.
-
-    :param string_of_words: The input string to split and lowercase.
-    :type string_of_words: str
-
-    :return: List of lowercase words.
-    :rtype: list[str]
-
-    .. tip::
-
-        Use this function to prepare text for matching, searching, or comparison.
-
-    .. seealso::
-
-        - :func:`clean_prompt`
-        - :func:`normalized_words`
-
-    **Example usage**:
+    Split text on whitespace, into lowercase words.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.nlp import lower_case_splitter
+        lower_case_splitter("The Quick Brown Fox")
+        # ['the', 'quick', 'brown', 'fox']
 
-        s = "The Quick Brown Fox"
-        print(lower_case_splitter(s))
-        # Output: ['the', 'quick', 'brown', 'fox']
+    :param string_of_words: The text.
+    :returns: The words, punctuation included. :func:`normalized_words` removes it.
     """
     return [word.lower() for word in string_of_words.split()]
 
@@ -152,10 +115,8 @@ def normalized_words(text: str) -> list[str]:
     Split a string into lowercase words, without punctuation.
 
     :param text: The input string.
-    :type text: str
 
-    :return: List of lowercase words, from which punctuation is removed.
-    :rtype: list[str]
+    :returns: List of lowercase words, from which punctuation is removed.
 
     **Example usage**:
 
@@ -179,12 +140,9 @@ def word_matches(prompt_word: str, term_word: str) -> bool:
     by :func:`normalized_words`.
 
     :param prompt_word: A word of the prompt.
-    :type prompt_word: str
     :param term_word: A word of the search term.
-    :type term_word: str
 
-    :return: `True` if the words match, otherwise `False`.
-    :rtype: bool
+    :returns: `True` if the words match, otherwise `False`.
 
     **Example usage**:
 
@@ -202,47 +160,22 @@ def word_matches(prompt_word: str, term_word: str) -> bool:
 
 def simple_search(prompt: str, search_term: str) -> bool:
     """
-    Check if the prompt contains every word of the search term.
+    Return whether a prompt contains every word of a search term.
 
-    This function performs a case-insensitive, whole word search. It returns `True` if
-    each word of the `search_term` appears in the `prompt`, in any order, ignoring
-    punctuation. A word also matches its plural, e.g. ``Gobstoppers`` matches the
-    search term ``Gobstopper``, but it does not match a longer word that merely
-    contains it, e.g. ``concatenate`` does not match the search term ``cat``.
-
-    :param prompt: The input string to search within.
-    :type prompt: str
-    :param search_term: The target string or phrase to look for.
-    :type search_term: str
-
-    :return: `True` if the search term is found in the prompt, otherwise `False`. An
-        empty search term is never found.
-    :rtype: bool
-
-    .. caution::
-
-        This function does not tolerate typos. For typo tolerant matching,
-        see :func:`within_levenshtein_distance`.
-
-    .. seealso::
-
-        - :func:`normalized_words`
-        - :func:`word_matches`
-        - :func:`within_levenshtein_distance`
-        - :func:`does_refer_to`
-
-    **Example usage**:
+    Whole words are compared, in any order, without case or punctuation. A word also matches its plural, but not a
+    longer word that contains it: ``concatenate`` doesn't match ``cat``.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.nlp import simple_search
-
         prompt = "Find all weather plugins for New York"
-        print(simple_search(prompt, "weather plugins"))  # True
-        print(simple_search(prompt, "Weather"))          # True
-        print(simple_search(prompt, "plugin"))           # True
-        print(simple_search(prompt, "California"))       # False
-        print(simple_search(prompt, "the"))              # False
+        simple_search(prompt, "Weather plugin")
+        # True
+        simple_search(prompt, "California")
+        # False
+
+    :param prompt: The prompt.
+    :param search_term: The search term.
+    :returns: True if it does. An empty search term is never found.
     """
     term_words = normalized_words(search_term)
     if not term_words:
@@ -269,10 +202,8 @@ def allowed_distance(search_term: str) -> int:
     Spaces are not counted.
 
     :param search_term: The search term.
-    :type search_term: str
 
-    :return: The maximum Levenshtein distance at which the search term still matches.
-    :rtype: int
+    :returns: The maximum Levenshtein distance at which the search term still matches.
     """
     length = len(search_term.replace(" ", ""))
     if length < 5:
@@ -282,43 +213,22 @@ def allowed_distance(search_term: str) -> int:
 
 def within_levenshtein_distance(prompt: str, search_term: str, threshold: Optional[int] = None) -> bool:
     """
-    Check if the prompt contains the search term, allowing for typos.
+    Return whether a prompt contains a search term, allowing for typos.
 
-    This function compares the search term, case-insensitively and without punctuation,
-    with each run of consecutive words in the prompt that has as many words as the search
-    term. It returns `True` if any run is within the search term's
-    :func:`allowed_distance` of it, measured as Levenshtein distance. For example, the
-    search term ``Lawrence McDaniel`` matches ``Lawrance McDaniel``, and ``Gobstopper``
-    matches ``Gobbstopper``.
-
-    :param prompt: The input string to search within.
-    :type prompt: str
-    :param search_term: The target string to compare against.
-    :type search_term: str
-    :param threshold: An optional maximum Levenshtein distance, which can only make
-        the match stricter than :func:`allowed_distance`.
-    :type threshold: Optional[int]
-
-    :return: `True` if a run of words in the prompt is within the allowed distance of the search term,
-        otherwise `False`. Search terms of fewer than 5 characters never match, because they tolerate no typos.
-    :rtype: bool
-
-    .. seealso::
-
-        - :func:`allowed_distance`
-        - :func:`simple_search`
-        - :func:`does_refer_to`
-        - `Levenshtein.distance <https://pypi.org/project/python-Levenshtein/>`_
-
-    **Example usage**:
+    The search term is compared, without case or punctuation, with each run of as many consecutive words in the prompt.
+    It matches a run within its :func:`allowed_distance`, measured as Levenshtein distance.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.nlp import within_levenshtein_distance
+        within_levenshtein_distance("Who is Lawrance McDaniel?", "Lawrence McDaniel")
+        # True
+        within_levenshtein_distance("any ideas?", "API")
+        # False
 
-        prompt = "Who is Lawrance McDaniel?"
-        print(within_levenshtein_distance(prompt, "Lawrence McDaniel"))  # True
-        print(within_levenshtein_distance("any ideas?", "API"))          # False
+    :param prompt: The prompt.
+    :param search_term: The search term.
+    :param threshold: A maximum distance, which can only make the match stricter than :func:`allowed_distance`.
+    :returns: True if it does. A search term of fewer than 5 characters never matches, because it tolerates no typos.
     """
     term_words = normalized_words(search_term)
     if not term_words:
@@ -347,7 +257,7 @@ def wordnet() -> Optional["WordNetCorpusReader"]:
     separately. If it is not installed, a warning is logged once, and thesaurus matching is
     disabled.
 
-    :return: The ``nltk.corpus.wordnet`` reader, or None if the corpus is not installed.
+    :returns: The ``nltk.corpus.wordnet`` reader, or None if the corpus is not installed.
     """
     # pylint: disable=import-outside-toplevel
     from nltk.corpus import wordnet as wn
@@ -367,18 +277,15 @@ def synonyms(phrase: str, nouns_only: bool = False) -> frozenset[str]:
     """
     Return the synonyms of a word or phrase, from the most common senses of WordNet.
 
-    Synonyms come from the first :data:`THESAURUS_MAX_SENSES` noun senses of the phrase, or,
-    if it is not a noun, from the first senses of each of its other parts of speech. They are
-    lower case, and multi-word synonyms have spaces, e.g. ``motor vehicle``. The
-    phrase itself is not included.
+    Synonyms come from the first :data:`THESAURUS_MAX_SENSES` noun senses of the phrase, or, if it is not a noun, from
+    the first senses of each of its other parts of speech. They are lower case, and multi-word synonyms have spaces,
+    e.g. ``motor vehicle``. The phrase itself is not included.
 
     :param phrase: A lower case word, e.g. ``car``, or phrase, e.g. ``black and white``.
-    :type phrase: str
-    :param nouns_only: Whether a phrase that is not a noun has no synonyms, rather than those of its other parts of speech.
-    :type nouns_only: bool
+    :param nouns_only: Whether a phrase that is not a noun has no synonyms, rather than those of its other parts of
+        speech.
 
-    :return: The synonyms, which are empty if WordNet is not installed, or does not know the phrase.
-    :rtype: frozenset[str]
+    :returns: The synonyms, which are empty if WordNet is not installed, or does not know the phrase.
 
     **Example usage**:
 
@@ -417,12 +324,9 @@ def contains_phrase(prompt_words: list[str], phrase: str) -> bool:
     contains the phrase ``motor vehicle``.
 
     :param prompt_words: The prompt's words, as returned by :func:`normalized_words`.
-    :type prompt_words: list[str]
     :param phrase: A lower case word or phrase.
-    :type phrase: str
 
-    :return: `True` if the words contain the phrase, otherwise `False`.
-    :rtype: bool
+    :returns: `True` if the words contain the phrase, otherwise `False`.
     """
     phrase_words = normalized_words(phrase)
     if not phrase_words:
@@ -450,13 +354,10 @@ def thesaurus_match(prompt: str, search_term: str) -> Optional[str]:
     most common senses, to keep plugin selection precise.
 
     :param prompt: The input string to search within.
-    :type prompt: str
     :param search_term: The target string or phrase to look for.
-    :type search_term: str
 
-    :return: The words of the prompt that matched, e.g. ``automobile``, or None if the prompt
+    :returns: The words of the prompt that matched, e.g. ``automobile``, or None if the prompt
         does not match, or WordNet is not installed.
-    :rtype: Optional[str]
 
     .. seealso::
 
@@ -505,7 +406,7 @@ def _phrase_synonym_in_prompt(term_words: list[str], prompt_words: list[str]) ->
 
     :param term_words: The words of the search term, e.g. ``["black", "and", "white"]``.
     :param prompt_words: The prompt's words, as returned by :func:`normalized_words`.
-    :return: The synonym, e.g. ``monochrome``, or None if the prompt contains none.
+    :returns: The synonym, e.g. ``monochrome``, or None if the prompt contains none.
     """
     for phrase_synonym in sorted(synonyms(" ".join(term_words))):
         if contains_phrase(prompt_words, phrase_synonym):
@@ -519,7 +420,7 @@ def _synonym_in_prompt(term_word: str, prompt_words: list[str]) -> Optional[str]
 
     :param term_word: A word of the search term, e.g. ``car``.
     :param prompt_words: The prompt's words, as returned by :func:`normalized_words`.
-    :return: The synonym, e.g. ``automobile``, or None if the prompt contains none.
+    :returns: The synonym, e.g. ``automobile``, or None if the prompt contains none.
     """
     for candidate in sorted(synonyms(term_word)):
         if contains_phrase(prompt_words, candidate):
@@ -535,7 +436,7 @@ def _prompt_word_with_synonym(term_word: str, prompt_words: list[str]) -> Option
 
     :param term_word: A word of the search term, e.g. ``image``.
     :param prompt_words: The prompt's words, as returned by :func:`normalized_words`.
-    :return: The prompt's word, e.g. ``picture``, or None if there is none.
+    :returns: The prompt's word, e.g. ``picture``, or None if there is none.
     """
     for prompt_word in prompt_words:
         if len(prompt_word) < THESAURUS_MIN_WORD_LENGTH:
@@ -554,60 +455,32 @@ def does_refer_to(
     use_thesaurus: Optional[bool] = None,
 ) -> bool:
     """
-    Check if the prompt refers to the given string.
+    Return whether a prompt refers to a search term.
 
-    This function determines whether a prompt refers to a search term by first cleaning
-    the prompt with :func:`clean_prompt`, and then searching it with :func:`simple_search`.
-    If typo tolerant matching is enabled, it then also tries
-    :func:`within_levenshtein_distance` and, if thesaurus matching is enabled,
-    :func:`thesaurus_match`. When the prompt refers to the search term, the
-    :data:`~smarter.apps.backoffice.llmtool.signals.search_term_matched` signal is sent, with the
-    :class:`MatchMethod` that matched.
+    The prompt is cleaned with :func:`clean_prompt`, and then searched in this order, until one matches:
 
-    :param prompt: The input string to analyze.
-    :type prompt: str
-    :param search_term: The target string to check for reference.
-    :type search_term: str
-    :param threshold: An optional maximum Levenshtein distance for typo tolerant matching.
-        See :func:`within_levenshtein_distance`.
-    :type threshold: Optional[int]
-    :param fuzzy: Whether to tolerate typos. Defaults to the
-        ``enable_plugin_fuzzy_matching`` waffle switch, which is on by default.
-    :type fuzzy: Optional[bool]
-    :param use_thesaurus: Whether to match synonyms, from the WordNet thesaurus. Defaults to
-        the ``enable_plugin_thesaurus_matching`` waffle switch, which is on by default.
-    :type use_thesaurus: Optional[bool]
+    1. :func:`simple_search`: whole words;
+    2. :func:`within_levenshtein_distance`: typos, if ``fuzzy``;
+    3. :func:`thesaurus_match`: synonyms, if ``use_thesaurus``.
 
-    :return: `True` if the prompt refers to the search term, otherwise `False`.
-    :rtype: bool
-
-    .. important::
-
-        Plugin selectors use this function to decide whether to select a plugin,
-        which adds the plugin's system prompt and tools to the conversation. Typo
-        tolerant matching selects plugins more often, and it is controlled by
-        :attr:`SmarterWaffleSwitches.ENABLE_PLUGIN_FUZZY_MATCHING`. Thesaurus matching
-        selects plugins more often still, and it is controlled by
-        :attr:`SmarterWaffleSwitches.ENABLE_PLUGIN_THESAURUS_MATCHING`.
-
-    .. seealso::
-
-        - :func:`clean_prompt`
-        - :func:`simple_search`
-        - :func:`within_levenshtein_distance`
-        - :func:`thesaurus_match`
-
-    **Example usage**:
+    A match sends the signal ``search_term_matched``, with the :class:`MatchMethod` that found it. Typos, and synonyms
+    still more, select plugins more often, so each has a waffle switch.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.llmtool.nlp import does_refer_to
+        does_refer_to("WhoIsLawranceMcDaniel", "Lawrence McDaniel", fuzzy=True)
+        # True
+        does_refer_to("WhoIsLawranceMcDaniel", "Lawrence McDaniel", fuzzy=False)
+        # False
+        does_refer_to("buy an automobile", "car", use_thesaurus=True)
+        # True
 
-        prompt = "WhoIsLawranceMcDaniel"
-        print(does_refer_to(prompt, "Lawrence McDaniel", fuzzy=True))   # True
-        print(does_refer_to(prompt, "Lawrence McDaniel", fuzzy=False))  # False
-        print(does_refer_to(prompt, "John Doe", fuzzy=True))            # False
-        print(does_refer_to("buy an automobile", "car", use_thesaurus=True))  # True
+    :param prompt: The prompt.
+    :param search_term: The search term.
+    :param threshold: A maximum Levenshtein distance, for :func:`within_levenshtein_distance`.
+    :param fuzzy: Whether to tolerate typos. The default is the waffle switch enable_plugin_fuzzy_matching.
+    :param use_thesaurus: Whether to match synonyms. The default is the waffle switch enable_plugin_thesaurus_matching.
+    :returns: True if it does.
     """
 
     original_prompt = prompt

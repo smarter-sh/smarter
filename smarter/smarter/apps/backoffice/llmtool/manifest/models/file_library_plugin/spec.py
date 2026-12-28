@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - FileLibraryPlugin.spec.
+The ``spec`` section of a FileLibraryPlugin manifest.
 
 A FileLibraryPlugin shows the LLM's readers files from storage that the operator keeps: images, slides, handouts,
 documents. Smarter never copies the files. It lists them, chooses some by the manifest's ``selection`` rule, and gives
@@ -91,6 +91,7 @@ from .enum import FileLibraryAccess, FileLibrarySelection, FileLibrarySourceType
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``FileLibraryPlugin.spec``."""
 
 BUCKET_PATTERN = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
 """An S3 bucket's name: 3 to 63 lower case letters, digits, dots and hyphens, starting and ending with a letter or digit."""
@@ -257,25 +258,25 @@ def content_type_of(key: str) -> str:
 
 
 class FileLibraryCloudFront(SmarterBasePydanticModel):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3.cloudfront."""
+    """The CloudFront distribution that serves the files of an S3 bucket, and the key that signs their URLs."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.s3.cloudfront"
 
     domain: str = Field(
         ...,
-        description=f"{class_identifier}.domain[str]: the distribution's domain, e.g. files.example.com.",
+        description="The domain name of the distribution, e.g. files.example.com.",
     )
     keyPairId: str = Field(
         ...,
         description=(
-            f"{class_identifier}.keyPairId[str]: the id of the public key, in the distribution's key group, that "
+            "The id of the public key, in the distribution's key group, that "
             "verifies the urls that Smarter signs, e.g. K2JCJMDEHXQW5F."
         ),
     )
     privateKey: str = Field(
         ...,
         description=(
-            f"{class_identifier}.privateKey[str]: the name of the Smarter Secret that holds the matching RSA private "
+            "The name of the Smarter Secret that holds the matching RSA private "
             "key, in PEM format. The key itself is never included in the manifest."
         ),
     )
@@ -283,7 +284,13 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @field_validator("domain")
     @classmethod
     def validate_domain(cls, v: str) -> str:
-        """Validate the distribution's domain."""
+        """
+        Validate the distribution's domain.
+
+        :param v: The domain.
+        :returns: The domain, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, DOMAIN_PATTERN, "domain")
         except ValueError as e:
@@ -292,7 +299,13 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @field_validator("keyPairId")
     @classmethod
     def validate_key_pair_id(cls, v: str) -> str:
-        """Validate the public key's id."""
+        """
+        Validate the public key's id.
+
+        :param v: The id.
+        :returns: The id.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, KEY_PAIR_ID_PATTERN, "keyPairId", lower=False)
         except ValueError as e:
@@ -301,7 +314,13 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
     @field_validator("privateKey")
     @classmethod
     def validate_private_key(cls, v: str) -> str:
-        """Validate that the private key is the name of a Secret, not empty."""
+        """
+        Validate that the private key is the name of a Secret, not empty.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         try:
             return secret_name(v, "privateKey")
         except ValueError as e:
@@ -309,38 +328,38 @@ class FileLibraryCloudFront(SmarterBasePydanticModel):
 
 
 class FileLibraryS3Source(SmarterBasePydanticModel):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.s3."""
+    """An S3 bucket in the operator's own AWS account, which Smarter reads through an IAM role."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.s3"
 
-    bucket: str = Field(..., description=f"{class_identifier}.bucket[str]: the bucket's name.")
-    region: str = Field(..., description=f"{class_identifier}.region[str]: the bucket's region, e.g. us-east-1.")
+    bucket: str = Field(..., description="The name of the bucket.")
+    region: str = Field(..., description="The AWS region of the bucket, e.g. us-east-1.")
     prefix: str = Field(
         default="",
-        description=(
-            f"{class_identifier}.prefix[str]: only files under this folder, e.g. slides/, or empty for the whole "
-            "bucket."
-        ),
+        description=("Only files under this folder, e.g. slides/, or empty for the whole " "bucket."),
     )
     roleArn: str = Field(
         ...,
         description=(
-            f"{class_identifier}.roleArn[str]: the ARN of the IAM role in your account that Smarter assumes to read "
+            "The ARN of the IAM role in your account that Smarter assumes to read "
             "the bucket. Its trust policy requires the externalId in the plugin's status."
         ),
     )
     cloudfront: Optional[FileLibraryCloudFront] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.cloudfront[obj]: optional, a CloudFront distribution in front of the bucket, which "
-            "serves the files instead."
-        ),
+        description=("Optional, a CloudFront distribution in front of the bucket, which " "serves the files instead."),
     )
 
     @field_validator("bucket")
     @classmethod
     def validate_bucket(cls, v: str) -> str:
-        """Validate the bucket's name."""
+        """
+        Validate the bucket's name.
+
+        :param v: The bucket's name.
+        :returns: The name, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, BUCKET_PATTERN, "bucket")
         except ValueError as e:
@@ -349,7 +368,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("region")
     @classmethod
     def validate_region(cls, v: str) -> str:
-        """Validate the bucket's region."""
+        """
+        Validate the bucket's region.
+
+        :param v: The region.
+        :returns: The region, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, REGION_PATTERN, "region")
         except ValueError as e:
@@ -358,7 +383,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("prefix", mode="before")
     @classmethod
     def validate_prefix(cls, v: Any) -> str:
-        """Validate and normalize the folder prefix."""
+        """
+        Validate and normalize the folder prefix.
+
+        :param v: The prefix.
+        :returns: The normalized prefix.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_prefix(v)
         except ValueError as e:
@@ -367,7 +398,13 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
     @field_validator("roleArn")
     @classmethod
     def validate_role_arn(cls, v: str) -> str:
-        """Validate the role's ARN."""
+        """
+        Validate the role's ARN.
+
+        :param v: The ARN.
+        :returns: The ARN.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, ROLE_ARN_PATTERN, "roleArn", lower=False)
         except ValueError as e:
@@ -375,22 +412,25 @@ class FileLibraryS3Source(SmarterBasePydanticModel):
 
 
 class FileLibraryPlatformSource(SmarterBasePydanticModel):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.platform."""
+    """A folder of the S3 bucket that belongs to the Smarter platform."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.platform"
 
     prefix: str = Field(
         ...,
-        description=(
-            f"{class_identifier}.prefix[str]: the folder of the platform's own bucket, which must be under "
-            f"{PLATFORM_FILES_PREFIX}, e.g. {PLATFORM_FILES_PREFIX}syllabi/."
-        ),
+        description="The folder of the platform's own bucket. It must be under stackademy/, e.g. stackademy/syllabi/.",
     )
 
     @field_validator("prefix", mode="before")
     @classmethod
     def validate_prefix(cls, v: Any) -> str:
-        """Validate and normalize the folder prefix, which must be under :data:`PLATFORM_FILES_PREFIX`."""
+        """
+        Validate and normalize the folder prefix, which must be under :data:`PLATFORM_FILES_PREFIX`.
+
+        :param v: The prefix.
+        :returns: The normalized prefix.
+        :raises SAMValidationError: If it is not valid, or is outside that folder.
+        """
         try:
             prefix = normalize_prefix(v)
         except ValueError as e:
@@ -414,12 +454,12 @@ class FileLibraryOAuthApp(SmarterBasePydanticModel):
 
     clientId: str = Field(
         ...,
-        description=f"{class_identifier}.clientId[str]: the client id of your OAuth app at the provider.",
+        description="The client id of your OAuth app at the provider.",
     )
     clientSecret: str = Field(
         ...,
         description=(
-            f"{class_identifier}.clientSecret[str]: the name of the Smarter Secret that holds your OAuth app's client "
+            "The name of the Smarter Secret that holds your OAuth app's client "
             "secret. The secret itself is never included in the manifest."
         ),
     )
@@ -427,7 +467,13 @@ class FileLibraryOAuthApp(SmarterBasePydanticModel):
     @field_validator("clientId")
     @classmethod
     def validate_client_id(cls, v: str) -> str:
-        """Validate the client id."""
+        """
+        Validate the client id.
+
+        :param v: The client id.
+        :returns: The client id.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, CLIENT_ID_PATTERN, "clientId", lower=False)
         except ValueError as e:
@@ -436,7 +482,13 @@ class FileLibraryOAuthApp(SmarterBasePydanticModel):
     @field_validator("clientSecret")
     @classmethod
     def validate_client_secret(cls, v: str) -> str:
-        """Validate that the client secret is the name of a Secret."""
+        """
+        Validate that the client secret is the name of a Secret.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         try:
             return secret_name(v, "clientSecret")
         except ValueError as e:
@@ -444,14 +496,14 @@ class FileLibraryOAuthApp(SmarterBasePydanticModel):
 
 
 class FileLibraryDropboxSource(FileLibraryOAuthApp):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.dropbox."""
+    """A folder of a Dropbox, which Smarter reads through the operator's Dropbox app."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.dropbox"
 
     folder: str = Field(
         default="",
         description=(
-            f"{class_identifier}.folder[str]: the folder, with its subfolders, e.g. /Course/Slides, or empty for the "
+            "The folder, with its subfolders, e.g. /Course/Slides, or empty for the "
             "whole Dropbox, or the whole app folder of an app with App folder access."
         ),
     )
@@ -459,7 +511,13 @@ class FileLibraryDropboxSource(FileLibraryOAuthApp):
     @field_validator("folder", mode="before")
     @classmethod
     def validate_folder(cls, v: Any) -> str:
-        """Validate and normalize the folder's path."""
+        """
+        Validate and normalize the folder's path.
+
+        :param v: The path.
+        :returns: The normalized path.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_drive_folder(v)
         except ValueError as e:
@@ -468,7 +526,7 @@ class FileLibraryDropboxSource(FileLibraryOAuthApp):
 
 class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     """
-    Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.oneDrive.
+    A folder of a OneDrive or SharePoint drive, which Smarter reads through the operator's Microsoft app.
 
     The folder is a path, ``folder``, or a drive item's id, ``itemId``, in the authorizing person's own OneDrive, or in
     the drive ``driveId``, e.g. a SharePoint document library.
@@ -479,25 +537,24 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     folder: str = Field(
         default="",
         description=(
-            f"{class_identifier}.folder[str]: the folder's path in the drive, with its subfolders, e.g. "
-            "/Course/Slides, or empty for the whole drive."
+            "The folder's path in the drive, with its subfolders, e.g. " "/Course/Slides, or empty for the whole drive."
         ),
     )
     itemId: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.itemId[str]: optional, the folder's drive item id, in place of its path.",
+        description="The drive item id of the folder, which can be given in place of its path.",
     )
     driveId: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.driveId[str]: optional, the id of the drive, e.g. a SharePoint document library. By "
+            "Optional, the id of the drive, e.g. a SharePoint document library. By "
             "default, the OneDrive of the person who authorizes the plugin."
         ),
     )
     tenant: str = Field(
         default="common",
         description=(
-            f"{class_identifier}.tenant[str]: the Microsoft Entra tenant that signs people in: common (the default), "
+            "The Microsoft Entra tenant that signs people in: common (the default), "
             "organizations, consumers, or your directory's id or domain for an app of one organization."
         ),
     )
@@ -505,7 +562,13 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     @field_validator("folder", mode="before")
     @classmethod
     def validate_folder(cls, v: Any) -> str:
-        """Validate and normalize the folder's path."""
+        """
+        Validate and normalize the folder's path.
+
+        :param v: The path.
+        :returns: The normalized path.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_drive_folder(v)
         except ValueError as e:
@@ -514,7 +577,14 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     @field_validator("itemId", "driveId")
     @classmethod
     def validate_ids(cls, v: Optional[str], info: ValidationInfo) -> Optional[str]:
-        """Validate a drive's or an item's id."""
+        """
+        Validate a drive's or an item's id.
+
+        :param v: The id, or None.
+        :param info: The field that is validated.
+        :returns: The id, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -526,7 +596,13 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
     @field_validator("tenant")
     @classmethod
     def validate_tenant(cls, v: str) -> str:
-        """Validate the tenant."""
+        """
+        Validate the tenant.
+
+        :param v: The tenant.
+        :returns: The tenant, in lower case.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, TENANT_PATTERN, "tenant")
         except ValueError as e:
@@ -534,7 +610,12 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
 
     @model_validator(mode="after")
     def validate_folder_or_item(self) -> "FileLibraryOneDriveSource":
-        """Refuse both a folder's path and its item id: the folder is one or the other."""
+        """
+        Refuse both a folder's path and its item id: the folder is one or the other.
+
+        :returns: The source.
+        :raises SAMValidationError: If it has both.
+        """
         if self.folder and self.itemId:
             raise SAMValidationError(f"{self.class_identifier}: give folder or itemId, not both.")
         return self
@@ -542,7 +623,7 @@ class FileLibraryOneDriveSource(FileLibraryOAuthApp):
 
 class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
     """
-    Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.googleDrive.
+    A folder of a Google Drive.
 
     Smarter reads the folder as a Google Cloud service account, which the operator shares the folder with.
     """
@@ -551,15 +632,12 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
 
     folderId: str = Field(
         ...,
-        description=(
-            f"{class_identifier}.folderId[str]: the id of the folder, with its subfolders: the last part of its url, "
-            "after folders/."
-        ),
+        description=("The id of the folder, with its subfolders: the last part of its url, " "after folders/."),
     )
     serviceAccountKey: str = Field(
         ...,
         description=(
-            f"{class_identifier}.serviceAccountKey[str]: the name of the Smarter Secret that holds the service "
+            "The name of the Smarter Secret that holds the service "
             "account's JSON key. The key itself is never included in the manifest."
         ),
     )
@@ -567,7 +645,13 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
     @field_validator("folderId")
     @classmethod
     def validate_folder_id(cls, v: str) -> str:
-        """Validate the folder's id."""
+        """
+        Validate the folder's id.
+
+        :param v: The id.
+        :returns: The id.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return matches_pattern(v, GOOGLE_FOLDER_ID_PATTERN, "folderId", lower=False)
         except ValueError as e:
@@ -576,7 +660,13 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
     @field_validator("serviceAccountKey")
     @classmethod
     def validate_service_account_key(cls, v: str) -> str:
-        """Validate that the key is the name of a Secret."""
+        """
+        Validate that the key is the name of a Secret.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         try:
             return secret_name(v, "serviceAccountKey")
         except ValueError as e:
@@ -584,7 +674,7 @@ class FileLibraryGoogleDriveSource(SmarterBasePydanticModel):
 
 
 class FileLibraryFileStoreSource(SmarterBasePydanticModel):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.fileStore."""
+    """A FileStore, which holds the files that an application makes."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.source.fileStore"
 
@@ -592,12 +682,12 @@ class FileLibraryFileStoreSource(SmarterBasePydanticModel):
         ...,
         min_length=1,
         max_length=255,
-        description=f"{class_identifier}.name[str]: the name of your FileStore, which holds the app's own files.",
+        description="The name of your FileStore, which holds the app's own files.",
     )
     access: Literal[tuple(FileLibraryAccess.all())] = Field(  # type: ignore[valid-type]
         default=FileLibraryAccess.READ.value,
         description=(
-            f"{class_identifier}.access[str]: what the plugin does: read finds files and links to them, write saves a "
+            "What the plugin does: read finds files and links to them, write saves a "
             "file or replaces it, and delete deletes one. Use a plugin for each that the app needs."
         ),
     )
@@ -605,7 +695,7 @@ class FileLibraryFileStoreSource(SmarterBasePydanticModel):
 
 class FileLibrarySource(SmarterBasePydanticModel):
     """
-    Smarter API - FileLibraryPlugin.spec.fileLibraryData.source.
+    The location of a FileLibraryPlugin's files.
 
     Where the files are: an S3 bucket of the operator's, a folder of the platform's own bucket, a folder of a cloud
     drive, or an app's own FileStore. Exactly one.
@@ -615,37 +705,31 @@ class FileLibrarySource(SmarterBasePydanticModel):
 
     s3: Optional[FileLibraryS3Source] = Field(
         default=None,
-        description=f"{class_identifier}.s3[obj]: an S3 bucket in your AWS account, read through an IAM role.",
+        description="An S3 bucket in your AWS account, read through an IAM role.",
     )
     platform: Optional[FileLibraryPlatformSource] = Field(
         default=None,
         description=(
-            f"{class_identifier}.platform[obj]: a folder under {PLATFORM_FILES_PREFIX} of the platform's own bucket, "
+            f"A folder under {PLATFORM_FILES_PREFIX} of the platform's own bucket, "
             "read with the platform's own credentials."
         ),
     )
     dropbox: Optional[FileLibraryDropboxSource] = Field(
         default=None,
-        description=f"{class_identifier}.dropbox[obj]: a folder of a Dropbox, read through your Dropbox app.",
+        description="A folder of a Dropbox, read through your Dropbox app.",
     )
     oneDrive: Optional[FileLibraryOneDriveSource] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.oneDrive[obj]: a folder of a OneDrive or SharePoint drive, read through your app in "
-            "Microsoft Entra ID."
-        ),
+        description=("A folder of a OneDrive or SharePoint drive, read through your app in " "Microsoft Entra ID."),
     )
     googleDrive: Optional[FileLibraryGoogleDriveSource] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.googleDrive[obj]: a folder of a Google Drive, shared with a Google Cloud service "
-            "account."
-        ),
+        description=("A folder of a Google Drive, shared with a Google Cloud service " "account."),
     )
 
     fileStore: Optional[FileLibraryFileStoreSource] = Field(
         default=None,
-        description=f"{class_identifier}.fileStore[obj]: a FileStore, which holds an app's own files.",
+        description="A FileStore, which holds the files that an application makes.",
     )
 
     def given_sources(self) -> list[str]:
@@ -670,7 +754,12 @@ class FileLibrarySource(SmarterBasePydanticModel):
 
     @model_validator(mode="after")
     def validate_one_source(self) -> "FileLibrarySource":
-        """Require exactly one source."""
+        """
+        Require exactly one source.
+
+        :returns: The source.
+        :raises SAMValidationError: If it has none, or more than one.
+        """
         if len(self.given_sources()) != 1:
             raise SAMValidationError(
                 f"{self.class_identifier}: give exactly one of {', '.join(FileLibrarySourceType.all())}."
@@ -679,33 +768,38 @@ class FileLibrarySource(SmarterBasePydanticModel):
 
     @property
     def source_type(self) -> str:
-        """Which source this is: one of :class:`FileLibrarySourceType`."""
+        """Return which source this is: one of :class:`FileLibrarySourceType`."""
         given = self.given_sources()
         source = given[0]
         return source
 
 
 class FileLibraryFilters(SmarterBasePydanticModel):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData.filters."""
+    """The files of the source that the plugin may show, by extension and content type."""
 
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.filters"
 
     extensions: Optional[list[str]] = Field(
         default=None,
-        description=f"{class_identifier}.extensions[list]: only files with these extensions, e.g. [pdf, png].",
+        description="The extensions of the files that the plugin may show, e.g. [pdf, png].",
     )
     contentTypes: Optional[list[str]] = Field(
         default=None,
         description=(
-            f"{class_identifier}.contentTypes[list]: only files of these content types, which their extensions "
-            "decide, e.g. [application/pdf, image/*]."
+            "Only files of these content types, which their extensions " "decide, e.g. [application/pdf, image/*]."
         ),
     )
 
     @field_validator("extensions")
     @classmethod
     def validate_extensions(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize the extensions."""
+        """
+        Validate and normalize the extensions.
+
+        :param v: The extensions, or None.
+        :returns: The normalized extensions, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -716,7 +810,13 @@ class FileLibraryFilters(SmarterBasePydanticModel):
     @field_validator("contentTypes")
     @classmethod
     def validate_content_types(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize the content types."""
+        """
+        Validate and normalize the content types.
+
+        :param v: The content types, or None.
+        :returns: The normalized content types, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -726,42 +826,45 @@ class FileLibraryFilters(SmarterBasePydanticModel):
 
 
 class FileLibraryData(SmarterBasePydanticModel):
-    """Smarter API - FileLibraryPlugin.spec.fileLibraryData."""
+    """The files of a FileLibraryPlugin, and how the plugin searches and shows them."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    source: FileLibrarySource = Field(..., description=f"{class_identifier}.source[obj]: where the files are.")
+    source: FileLibrarySource = Field(..., description="The location of the files.")
     selection: Literal[tuple(FileLibrarySelection.all())] = Field(  # type: ignore[valid-type]
         default=FileLibrarySelection.RANDOM.value,
-        description=(
-            f"{class_identifier}.selection[str]: how to choose among the files that match. One of: "
-            f"{FileLibrarySelection.all()}"
-        ),
+        description=("How to choose among the files that match. One of: " f"{FileLibrarySelection.all()}"),
     )
     filters: FileLibraryFilters = Field(
         default_factory=FileLibraryFilters,
-        description=f"{class_identifier}.filters[obj]: which of the source's files the plugin may show.",
+        description="The rules that decide which files of the source the plugin may show.",
     )
     limit: int = Field(
         default=DEFAULT_LIMIT,
         ge=1,
         le=MAX_LIMIT,
-        description=f"{class_identifier}.limit[int]: the most files that one tool call returns, 1 to {MAX_LIMIT}.",
+        description=f"The most files that one tool call returns, 1 to {MAX_LIMIT}.",
     )
     cacheTtl: int = Field(
         default=PluginCacheTtl.FILE_LIBRARY,
         ge=0,
         le=PluginCacheTtl.FILE_LIBRARY_MAX,
         description=(
-            f"{class_identifier}.cacheTtl[int]: seconds to cache the listing of the files, at most "
-            f"{int(PluginCacheTtl.FILE_LIBRARY_MAX)}. 0 lists them on every call."
+            "The number of seconds for which the list of files is cached, at most 86400. With 0, the files are "
+            "listed on every call."
         ),
     )
 
     @field_validator("selection", mode="before")
     @classmethod
     def validate_selection(cls, v: str) -> str:
-        """Validate the selection rule."""
+        """
+        Validate the selection rule.
+
+        :param v: The rule.
+        :returns: The rule.
+        :raises SAMValidationError: If there is no such rule.
+        """
         if v not in FileLibrarySelection.all():
             raise SAMValidationError(
                 f"{cls.class_identifier}.selection must be one of {FileLibrarySelection.all()}: {v}"
@@ -770,11 +873,11 @@ class FileLibraryData(SmarterBasePydanticModel):
 
 
 class SAMFileLibraryPluginSpec(SAMPluginCommonSpec):
-    """Smarter API Manifest - FileLibraryPlugin.spec."""
+    """The ``spec`` of a FileLibraryPlugin manifest: the plugin fields, and the files that the tool can find."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     fileLibraryData: FileLibraryData = Field(
         ...,
-        description=f"{class_identifier}.fileLibraryData[obj]: the files that the plugin shows, and how it chooses them.",
+        description="The location of the files, and how the plugin searches and shows them.",
     )

@@ -1,4 +1,9 @@
-"""Retrieving a skill: its SKILL.md document, and its bundled files."""
+"""
+Retrieves a skill from its url: its SKILL.md, and its bundled files.
+
+:func:`retrieve_skill` returns a :class:`RetrievedSkill`. In a GitHub repository, the bundled files are those of the
+skill's directory. Anywhere else, they are those that SKILL.md refers to.
+"""
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -57,9 +62,11 @@ def _retrieve_resources(
     """
     Download the bundled files of a skill, within the resource limits.
 
+    :param location: The skill's location.
     :param files: The (path, size in bytes) of each file. A size of None denotes a file that
         SKILL.md merely appears to refer to, which is skipped if it cannot be downloaded.
         Listed files that cannot be downloaded are recorded without contents.
+    :returns: The files' contents, by path. The contents are None if they are unavailable.
     """
     resources: dict[str, Optional[str]] = {}
     total_bytes = 0
@@ -118,7 +125,7 @@ def retrieve_skill(url: str) -> RetrievedSkill:
     ``retrieve_skill.invalidate(url)``, so that an account admin always gets the current skill.
 
     :param url: A skill source URL. See :py:func:`parse_source_url`.
-    :return: The retrieved skill.
+    :returns: The retrieved skill.
     :raises SkillSourceError: If the skill cannot be retrieved.
     :raises SkillDocumentError: If the retrieved SKILL.md is invalid.
 

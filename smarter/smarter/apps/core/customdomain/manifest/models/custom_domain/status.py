@@ -74,38 +74,35 @@ class SAMCustomDomainStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.accountNumber: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
     awsHostedZoneId: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.awsHostedZoneId: The AWS Route53 hosted zone of this {MANIFEST_KIND}, "
+            f"The AWS Route53 hosted zone of this {MANIFEST_KIND}, "
             "once it is registered with smarter deploy. Read only."
         ),
     )
     verificationStatus: str = Field(
         default="Not Verified",
         description=(
-            f"{class_identifier}.verificationStatus: Not Verified, Verifying, Verified or Failed. The domain is "
+            "Not Verified, Verifying, Verified or Failed. The domain is "
             "Verified when its NS records are delegated to its hosted zone, and its certificate issuer is ready. "
             "Read only."
         ),
     )
     verifiedAt: Optional[datetime] = Field(
         default=None,
-        description=f"{class_identifier}.verifiedAt: When the domain was verified. Read only.",
+        description="When the domain was verified. Read only.",
     )
     verificationMessage: Optional[str] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.verificationMessage: Why the domain is not verified yet, or why its "
-            "verification failed. Read only."
-        ),
+        description=("Why the domain is not verified yet, or why its " "verification failed. Read only."),
     )
     dnsRecords: List[str] = Field(
         default_factory=list,
-        description=f"{class_identifier}.dnsRecords: The DNS records of this {MANIFEST_KIND}. Read only.",
+        description="The DNS records of the domain's hosted zone. Read only.",
     )

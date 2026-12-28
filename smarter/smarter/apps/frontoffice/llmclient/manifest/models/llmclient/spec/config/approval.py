@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.approval.
+The ``spec.config.approval`` section of an LLMClient manifest.
 
 Tool calls that a person other than the one in the chat must approve before they run, e.g. a refund, or an email to a
 customer, and who those people are. When the LLM calls such a tool, the prompt waits, with the call unanswered, until an
@@ -33,7 +33,7 @@ MAXIMUM_EXPIRES_AFTER_HOURS = 720
 
 class SAMLLMClientSpecConfigApproval(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.approval.
+    The tool calls that wait for a person's approval, and who can give it.
 
     Example::
 
@@ -51,7 +51,7 @@ class SAMLLMClientSpecConfigApproval(AbstractSAMSpecBase):
     tools: list[str] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.tools[list]. Optional. Glob patterns of the names of the tools whose every call waits "
+            "Glob patterns of the names of the tools whose every call waits "
             "for an approver, whatever resource offers them: a plugin's name, an Extension's or an MCP server's tool. "
             "Example: ['issue_refund', 'send_*']."
         ),
@@ -59,7 +59,7 @@ class SAMLLMClientSpecConfigApproval(AbstractSAMSpecBase):
     approvers: list[str] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.approvers[list]. Optional. The usernames of the users of the LLMClient's account who "
+            "The usernames of the users of the LLMClient's account who "
             "may approve or deny its calls. Without them, the account's admins may. Nobody approves their own "
             "request. Example: ['jane_doe']."
         ),
@@ -69,7 +69,7 @@ class SAMLLMClientSpecConfigApproval(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_EXPIRES_AFTER_HOURS,
         description=(
-            f"{class_identifier}.expiresAfterHours[int]. Optional. How long a request waits for an approver before it "
+            "How long a request waits for an approver before it "
             f"expires, and its call is denied. {DEFAULT_EXPIRES_AFTER_HOURS} by default, at most "
             f"{MAXIMUM_EXPIRES_AFTER_HOURS}. Example: 4."
         ),

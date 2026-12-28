@@ -1,4 +1,10 @@
-"""Which accounts the diagrams may name to a user."""
+"""
+Decides which accounts' names the diagrams may show to a user.
+
+A diagram can include a resource of another account, e.g. an LLMClient that uses a shared Secret. The user must not
+learn from it who the platform's other customers are, so :class:`NamedAccounts` returns the name of an account only to
+those who may know it.
+"""
 
 from typing import Optional
 

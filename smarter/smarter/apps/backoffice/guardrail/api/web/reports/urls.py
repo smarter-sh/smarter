@@ -1,8 +1,8 @@
 """
 URL configuration for the Guardrail reports in the web console's api.
 
-These are mounted at ``/api/web/guardrail/reports/``, from :mod:`smarter.apps.backoffice.guardrail.api.web.urls`, and the Reports
-page's Guardrails reports call them:
+These are mounted at ``/api/web/guardrail/reports/``, from :mod:`smarter.apps.backoffice.guardrail.api.web.urls`, and
+the Reports page's Guardrails reports call them:
 
 - ``summary/``: every guardrail, and its events.
 - ``detail/<guardrail id>/``: one guardrail's events, with their breakdowns.
@@ -34,10 +34,8 @@ app_name = namespace
 
 class GuardrailReportsApiWebReverseNames:
     """
-    Reverse view names for the Guardrail reports in the web console's api.
+    The url names of the Guardrail reports in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse

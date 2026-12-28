@@ -1,4 +1,4 @@
-"""PluginMeta app models."""
+"""Provides :class:`PluginDataBase`, the base class of the models of each kind of plugin's data."""
 
 from abc import abstractmethod
 from typing import Optional, Union
@@ -18,37 +18,18 @@ from .validators import validate_openai_parameters_dict
 
 class PluginDataBase(TimestampedModel):
     """
-    Abstract base class for all plugin data configuration models in the Smarter platform.
+    The base class of the models of plugins' data.
 
-    ``PluginDataBase`` defines the common interface and fields required for storing and validating
-    plugin data specifications, including parameter schemas, test values, and descriptive metadata.
-    It is not intended to be instantiated directly, but rather to be subclassed by concrete data
-    models such as :class:`PluginDataStatic`, :class:`PluginDataSql`, and :class:`PluginDataApi`,
-    each of which implements data handling for a specific plugin type (static, SQL, or API).
+    It is a table of its own, with the fields that every kind of plugin has: the plugin's metadata, a ``description`` of
+    what the plugin returns, the ``parameters`` that the LLM gives when it calls the tool, as the JSON Schema of
+    OpenAI's function calling, and ``test_values`` for them. Each kind of plugin's model adds its own.
 
-    This base class enforces a consistent structure for plugin data models by providing:
-      - A reference to the associated :class:`PluginMeta` instance, linking data configuration to plugin metadata.
-      - A ``description`` field for documenting the data returned by the plugin.
-      - A ``parameters`` field for specifying the expected input schema, validated against OpenAI-compatible conventions.
-      - A ``test_values`` field for storing example parameter values used in validation and testing.
-      - Abstract methods for returning sanitized data and the plugin's data payload, which must be implemented by subclasses.
-      - Validation methods to ensure that all parameters are covered by test values and that test values conform to the expected structure.
-
-    Subclasses are responsible for implementing the logic to return data in the appropriate format for their plugin type,
-    as well as any additional validation or preparation steps required for their data source (e.g., SQL query, API request, or static data).
-
-    This class is foundational for the plugin data architecture, ensuring that all plugin data models in the Smarter system
-    adhere to a uniform interface and validation strategy.
-
-    See also:
-
-    - :class:`PluginDataStatic`
-    - :class:`PluginDataSql`
-    - :class:`PluginDataApi`
-    - :class:`PluginMeta`
+    A subclass implements :meth:`sanitized_return_data` and :meth:`data`. Its :meth:`validate` extends the checks made
+    here, e.g. that every parameter has a test value.
     """
 
     def __str__(self) -> str:
+        """Return the plugin's owner and name."""
         plugin: PluginMeta = self.plugin
         user_profile = plugin.user_profile if self.plugin else "No User Profile"
         user_profile = str(user_profile)
@@ -91,43 +72,44 @@ class PluginDataBase(TimestampedModel):
         self, params: Optional[SmarterDictType] = None
     ) -> Union[SmarterDictType, list, str, bool, None]:
         """
-        Returns the plugin's data for the LLM.
+        Return the plugin's data for the LLM.
 
-        Each plugin type returns its own shape: a dict, a list, a string, ``False`` on failure,
-        or ``None`` if there is no data.
+        Each plugin type returns its own shape: a dict, a list, a string, ``False`` on failure, or ``None`` if there is
+        no data.
+
+        :param params: The values of the parameters, which the LLM gave.
+        :returns: The data.
+        :raises NotImplementedError: If the subclass doesn't implement it.
         """
         raise NotImplementedError
 
     @abstractmethod
     def data(self, params: Optional[SmarterDictType] = None) -> Optional[SmarterDictType]:
-        """Returns a dict of custom data return results, or ``None`` if there is no data."""
+        """
+        Return the plugin's data as a dict, or None if there is none.
+
+        :param params: The values of the parameters, which the LLM gave.
+        :returns: The data.
+        :raises NotImplementedError: If the subclass doesn't implement it.
+        """
         raise NotImplementedError
 
     def validate_all_parameters_in_test_values(self) -> None:
         """
-        Ensure that every parameter defined in ``parameters['properties']`` has a corresponding entry in ``test_values``.
+        Check that each of the ``parameters`` has a test value.
 
-        This method checks that all parameter names specified in the ``parameters`` field are present in the ``test_values`` list.
-        Each test value should be a dictionary with a ``name`` key matching a parameter name.
+        These test values are complete for the parameters ``description`` and ``max_cost``:
 
-        **Example:**
+        .. code-block:: python
 
-            .. code-block:: python
+            [
+                {"name": "description", "value": "AI"},
+                {"name": "max_cost", "value": "500.0"},
+            ]
 
-                parameters = {
-                    "properties": {
-                        "description": {"type": "string"},
-                        "max_cost": {"type": "float"}
-                    }
-                }
-                test_values = [
-                    {"name": "description", "value": "AI"},
-                    {"name": "max_cost", "value": "500.0"}
-                ]
+        Nothing is checked if the plugin has no parameters or no test values.
 
-        If any parameter is missing from ``test_values``, a :class:`SmarterValueError` is raised.
-
-        :raises SmarterValueError: If a parameter is defined in ``parameters`` but not present in ``test_values``.
+        :raises SmarterValueError: If a parameter has no test value, or either field is malformed.
         """
         if self.parameters is None or self.test_values is None:
             return None
@@ -218,7 +200,13 @@ class PluginDataBase(TimestampedModel):
         raise NotImplementedError("Subclasses must implement get_cached_data_by_plugin method.")
 
     def save(self, *args, **kwargs):
-        """Override the save method to validate the field dicts."""
+        """
+        Save the row, once it is valid.
+
+        :param args: Passed on to Django.
+        :param kwargs: Passed on to Django.
+        :raises SmarterValueError: If a field is not valid.
+        """
         self.validate()
         super().save(*args, **kwargs)
         self.get_cached_data_by_plugin(self.plugin, invalidate=True)

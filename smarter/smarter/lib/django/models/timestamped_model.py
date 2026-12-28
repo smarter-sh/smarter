@@ -1,4 +1,11 @@
-"""The abstract base model of every Smarter Django model, with timestamps, hashed ids and caching."""
+"""
+The base class of the platform's Django models.
+
+:class:`TimestampedModel` provides what every model needs: the times of its creation and last change, validation before
+each save, an identifier for URLs that doesn't look like a sequential number, and a lookup by primary key that uses the
+cache. The cache matters because a single prompt reads the same few rows many times, e.g. the LLMClient, its Provider
+and its Account.
+"""
 
 import base64
 import binascii
@@ -23,31 +30,37 @@ from smarter.lib.typing import SmarterDictType
 
 logger = logging.getSmarterLogger(__name__)
 cache_prefix = f"{__name__}."
+"""The dotted name of this module, as a prefix of cache keys."""
 
 
 # pylint: disable=W0613
 def should_log_verbose(level: int) -> bool:
     """
-    Return whether verbose logging is on, from the ``smarter_settings.verbose_logging`` setting.
+    Return whether the detailed messages of this module are logged.
+
+    It is the condition of :data:`verbose_logger`.
 
     :param level: The log level of the message, which is ignored.
-    :returns: True if verbose logging is on.
+    :returns: The value of ``smarter_settings.verbose_logging``.
     """
     return smarter_settings.verbose_logging
 
 
 verbose_logger = logging.WaffleSwitchedLoggerWrapper(logger, should_log_verbose)
+"""A logger for messages about individual lookups, which are too frequent for ordinary debugging."""
 
 
 class TimestampedModel(models.Model, SmarterHelperMixin):
     """
-    Abstract base model for all Django models in Smarter, with automatic timestamp fields and utility methods.
+    The abstract base class of Smarter's models, which provides timestamps, validation, hashed ids and cached lookups.
 
-    This class should be used as the base class for all models in the project to ensure
-    consistent tracking of creation and modification times. It adds ``created_at`` and
-    ``updated_at`` fields, and provides validation and time-difference utilities.
+    - ``created_at`` and ``updated_at`` are maintained automatically.
+    - :meth:`save` calls :meth:`validate`, which subclasses override to add validation rules. A subclass that overrides
+      :meth:`save` must call ``super().save()``.
+    - :attr:`hashed_id` and :attr:`record_locator` are encoded forms of the primary key for use in URLs.
+    - :meth:`get_cached_object` retrieves an instance through the cache.
 
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
@@ -56,61 +69,40 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
         class MyModel(TimestampedModel):
             name = models.CharField(max_length=100)
 
-        # Creating an instance
         obj = MyModel.objects.create(name="Example")
-        print(obj.created_at)  # Timestamp of creation
-        print(obj.updated_at)  # Timestamp of last update
-
-        # Checking elapsed time since last update
-        seconds = obj.elapsed_updated
-        print(f"Seconds since last update: {seconds}")
-
-    **Parameters:**
-
-    Inherits all parameters from ``django.db.models.Model``.
-
-    .. note::
-
-        - This class is abstract and will not create a database table by itself.
-        - The ``validate()`` method is a stub and should be implemented in subclasses as needed.
-        - The ``save()`` method enforces validation before saving, raising a detailed error if validation fails.
-
-    .. important::
-
-        - If you override ``save()``, ensure you call ``super().save(*args, **kwargs)`` to retain validation and timestamp behavior.
-        - The ``elapsed_updated`` property expects ``updated_at`` to be set; if not, it returns ``None``.
-        - The hashed ID methods provide a way to encode and decode object IDs for use in URLs
-          in cases where you want to avoid exposing raw database IDs.
+        print(obj.created_at)
+        print(obj.elapsed_updated)  # seconds since the last update
     """
 
     HASH_PREFIX = "r"
+    """The first character of a hashed id, which distinguishes it from other parts of a URL."""
+
     HASH_SUFFIX = "x"
+    """The last character of a hashed id."""
+
     HASH_FLOOR = 1000000
+    """The number that is added to the primary key before encoding, so that it has at least seven digits."""
+
     _hash_regex = None
-    #: Seconds that ``get_cached_object()`` caches a row, from ``smarter_settings.subsystem_cache_expiration``.
+    """The compiled expression that :meth:`hash_regex` creates on its first call."""
+
     cache_expiration: ClassVar[int] = smarter_settings.subsystem_cache_expiration
-    #: The row's primary key, which Django adds to every concrete model. Declared, without a value,
-    #: only so that type checkers know it: Django ignores a bare annotation.
+    """The time, in seconds, for which :meth:`get_cached_object` caches a row."""
     id: int
+    """
+    The primary key, which Django adds to every concrete model.
+
+    It is declared here without a value, so that type checkers know it. Django ignores such an annotation.
+    """
 
     # pylint: disable=missing-class-docstring
     class Meta:
         abstract = True
 
     created_at = models.DateTimeField(auto_now_add=True, null=True, editable=False, db_index=True)
-    """
-    Timestamp indicating when the model instance was created.
-
-    This field is automatically set to the current date and time when the instance is first created.
-    It is indexed in the database for efficient querying.
-    """
+    """The time at which the instance was created."""
     updated_at = models.DateTimeField(auto_now=True, null=True, editable=False, db_index=True)
-    """
-    Timestamp indicating when the model instance was last updated.
-
-    This field is automatically updated to the current date and time whenever the instance is saved.
-    It is indexed in the database for efficient querying.
-    """
+    """The time at which the instance was last saved."""
 
     ###########################################################################
     # public methods for internal use.
@@ -119,13 +111,10 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @classmethod
     def hash_regex(cls) -> re.Pattern:
         """
-        Returns a regex pattern that matches a hashed ID that is a whole url path segment.
+        Return the regular expression that matches a hashed id in a URL path.
 
-        The hashed ID format is defined by the ``HASH_PREFIX`` and ``HASH_SUFFIX`` class attributes,
-        with a base64-encoded string in between. A match must start at the beginning of the string
-        or after a ``/``, and end at the end of the string or before a ``/``. Without these
-        boundaries, the pattern would match inside ordinary words, e.g. ``repo-ex`` in the host
-        name ``repo-explorer``.
+        The hashed id must be a complete path segment. Otherwise, the expression would also match parts of ordinary
+        words, e.g. ``repo-ex`` in the host name ``repo-explorer``.
 
         Example:
 
@@ -135,7 +124,7 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
             pattern.search("/workbench/llm-clients/rMTAwMDAyNwx/prompt/")  # matches rMTAwMDAyNwx
             pattern.search("http://repo-explorer.example.com/")  # None
 
-        :returns: A regex pattern for matching hashed IDs.
+        :returns: The compiled regular expression.
         """
         if cls._hash_regex is None:
             prefix = re.escape(cls.HASH_PREFIX)
@@ -146,45 +135,42 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @property
     def is_billable_resource(self) -> bool:
         """
-        Indicates whether the model instance is considered a billable resource.
+        Whether the use of the resource incurs charges.
 
-        This property can be overridden in subclasses to specify which models are billable.
-        By default, it returns False, indicating that the base TimestampedModel is not billable.
+        The default is False. Subclasses override this property.
 
-        :returns: True if the instance is billable, False otherwise.
+        :returns: True if the resource is billable.
         """
         return False
 
     @cached_property
     def ready(self) -> bool:
         """
-        Check if the model instance is ready for use.
+        Whether the instance has a primary key, i.e. whether it has been saved to the database.
 
-        :returns: True if the instance is ready, False otherwise.
+        The value is stored when it is first read, so it doesn't change if the instance is saved afterwards.
+
+        :returns: True if the instance has a primary key.
         """
         return self.pk is not None
 
     @cached_property
     def hashed_id(self) -> str:
         """
-        Returns a URL-friendly hashed version of the object's ID for use in URLs and other contexts where an obscured, non-identifying, non-sequential identifier is preferred.
+        The encoded primary key, for use in URLs.
 
-        Encoding scheme:
-
-        1. Take the object's ID and add a large constant (HASH_FLOOR) to ensure it's not easily guessable.
-        2. Convert the resulting number to a string and encode it using URL-safe base64 encoding.
-        3. Remove any padding characters from the encoded string.
-        4. Add a prefix and suffix to the encoded string to create a recognizable format.
+        The value is the URL-safe base64 encoding, without padding, of the decimal number ``id + HASH_FLOOR``, enclosed
+        by ``HASH_PREFIX`` and ``HASH_SUFFIX``. It is an encoding rather than a hash, and can be decoded by anyone. It
+        must therefore not be used for access control.
 
         Example:
 
         .. code-block:: python
 
-            obj = MyModel.objects.create()
-            print(obj.id)  # e.g., 123
-            print(obj.hashed_id)  # e.g., "rc2x"
+            obj.id  # 27
+            obj.hashed_id  # "rMTAwMDAyNwx"
 
-        :returns: Hashed ID string (URL-safe, no padding).
+        :returns: The hashed id.
         """
         id_value = int(self.id) + self.HASH_FLOOR  # type: ignore[union-attr]
         id_bytes = str(id_value).encode()
@@ -197,12 +183,12 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @classmethod
     def _decode_hashed_id(cls, hashed_id: str) -> int:
         """
-        Decodes a hashed ID that has its prefix and suffix, without logging.
+        Decode a hashed id, whose prefix and suffix have already been verified.
 
-        :param hashed_id: The hashed ID string to decode (URL-safe, no padding).
-        :returns: The original object ID.
-        :raises ValueError: If the string between the prefix and suffix isn't base64-encoded
-            digits (``binascii.Error`` and ``UnicodeDecodeError`` are both ``ValueError``).
+        :param hashed_id: The hashed id.
+        :returns: The primary key.
+        :raises ValueError: If the hashed id is invalid. ``binascii.Error`` and ``UnicodeDecodeError`` are subclasses of
+            ``ValueError``.
         """
         encoded_str = hashed_id[len(cls.HASH_PREFIX) : -len(cls.HASH_SUFFIX)]
         padding = "=" * (-len(encoded_str) % 4)
@@ -215,29 +201,16 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @classmethod
     def id_from_hashed_id(cls, hashed_id: str) -> Optional[int]:
         """
-        Decodes a hashed ID back to the original object ID.
-
-        Decoding scheme:
-
-        1. Validate that the hashed ID starts with the expected prefix and ends with the expected suffix.
-        2. Remove the prefix and suffix to isolate the base64-encoded string.
-        3. Add padding if necessary to make the length of the encoded string a multiple of 4.
-        4. Decode the base64 string to get the original number as a string.
-        5. Convert the decoded string to an integer and subtract the HASH_FLOOR to get the original ID.
+        Decode a hashed id.
 
         Example:
 
         .. code-block:: python
 
-            my_record = MyModel.objects.create()
-            print(my_record.id)  # e.g., 123
-            hashed_id = my_record.hashed_id  # e.g., "rc2x"
+            MyModel.id_from_hashed_id("rMTAwMDAyNwx")  # 27
 
-            original_id = MyModel.id_from_hashed_id(hashed_id)
-            print(original_id)  # Should print the original ID (e.g., 123)
-
-        :param hashed_id: The hashed ID string to decode (URL-safe, no padding).
-        :returns: The original object ID if decoding is successful, otherwise None.
+        :param hashed_id: The hashed id.
+        :returns: The primary key, or None if the hashed id is invalid, in which case a warning is logged.
         """
         try:
             if not hashed_id.startswith(cls.HASH_PREFIX) or not hashed_id.endswith(cls.HASH_SUFFIX):
@@ -278,11 +251,10 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @classmethod
     def find_hash(cls, value: str) -> Optional[str]:
         """
-        Finds and returns the first url path segment in the given value that is a hashed ID.
+        Return the first hashed id in a URL path.
 
-        A segment counts only if it matches :meth:`hash_regex` and also decodes to an id, so a
-        path segment that merely looks like one, e.g. ``rex``, is skipped. Pass a url's path, not
-        the whole url: a host name is never a hashed ID.
+        A path segment that matches :meth:`hash_regex` but can't be decoded, e.g. ``rex``, is skipped. Pass only the
+        path of a URL, since a host name can't be a hashed id.
 
         Example:
 
@@ -291,8 +263,8 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
             MyModel.find_hash("/workbench/llm-clients/rMTAwMDAyNwx/prompt/")  # "rMTAwMDAyNwx"
             MyModel.find_hash("/api/v1/llm-clients/repo-ex/prompt/")  # None
 
-        :param value: The string to search for a hashed ID, usually a url path.
-        :returns: The first hashed ID found, otherwise None.
+        :param value: The URL path.
+        :returns: The hashed id, or None if there is none.
         """
         verbose_logger.debug(
             "Searching for hashed ID in value: %s",
@@ -331,45 +303,24 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
 
     def validate(self):
         """
-        Validate the model.
+        Validate the instance before it is saved.
 
-        .. attention::
-
-            Intended to be overridden in subclasses to provide custom validation logic.
+        The default implementation does nothing. Subclasses override it, and raise a
+        :exc:`~django.core.exceptions.ValidationError` or a :exc:`~smarter.common.exceptions.SmarterValueError` if the
+        instance is invalid.
         """
 
     def save(self, *args, **kwargs):
         """
-        Save the model instance to the database, performing validation before the actual save.
+        Validate the instance with :meth:`validate`, and save it.
 
-        This method overrides the default ``save()`` behavior of Django models to ensure that
-        the model is validated by calling :meth:`validate` before any data is written to the database.
-        If validation fails, a :exc:`django.core.exceptions.ValidationError` is raised with detailed
-        information about the error, the arguments passed, the model class, and the current field values.
+        If the validation fails, nothing is saved. The message of the exception contains the name of the model and the
+        primary key, but not the values of the fields, since these can be confidential, and the message is logged and
+        returned in API responses.
 
-        **Example**
-
-        .. code-block:: python
-
-            obj = MyModel(name="Example")
-            obj.save()  # Will call validate() before saving
-
-        .. note::
-
-            - The :meth:`validate` method is intended to be overridden in subclasses to provide custom validation logic.
-            - If :meth:`validate` raises a :exc:`ValidationError`, the save operation is aborted and the error is propagated.
-            - The error message includes the arguments, keyword arguments, model class, and current field values for easier debugging.
-
-        .. important::
-
-            - If you override this method in a subclass, always call ``super().save(*args, **kwargs)`` to retain validation and timestamp functionality.
-            - If validation fails, no data will be saved to the database.
-
-        :param args: Positional arguments, forwarded to Django's ``save()``.
-        :param kwargs: Keyword arguments, forwarded to Django's ``save()``.
-        :raises SmarterValueError: if :meth:`validate` raises any exception. Its message names the
-            model and the row's primary key, never the field values: a row can hold secrets, and
-            the message reaches logs and api error responses.
+        :param args: Positional arguments for Django's ``save()``.
+        :param kwargs: Keyword arguments for Django's ``save()``.
+        :raises SmarterValueError: If the validation fails.
         """
         model_name = self.__class__.__name__
         try:
@@ -387,17 +338,9 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @cached_property
     def record_locator(self) -> str:
         """
-        Returns a short, URL-friendly record locator derived from the object's ID.
+        A unique identifier of the instance, which consists of the name of the model and the hashed id.
 
-        Example:
-
-        .. code-block:: python
-
-            obj = MyModel.objects.create(name="Example")
-            print(obj.id)  # e.g., 123
-            print(obj.record_locator)  # e.g., "llmclient-rc2x"
-
-        :returns: Record locator string (URL-safe, no padding).
+        :returns: The record locator, e.g. ``llmclient-rMTAwMDAyNwx``.
         """
         prefix = str(self.__class__.__name__).lower()
         return f"{prefix}-{self.hashed_id}"
@@ -405,24 +348,18 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @classmethod
     def get_object_by_locator(cls, locator: str) -> Optional["TimestampedModel"]:
         """
-        Retrieves an object based on its record locator.
+        Return the instance with a given record locator.
 
         Example:
 
         .. code-block:: python
 
             obj = MyModel.objects.create()
-            print(obj.id)  # e.g., 123
-            locator = obj.record_locator # e.g., "mymodel-rc2x"
+            MyModel.get_object_by_locator(obj.record_locator) == obj  # True
 
-            retrieved_obj = MyModel.get_object_by_locator(locator)
-            print(type(retrieved_obj))  # Should be <class 'MyModel'>
-            print(retrieved_obj)  # Should be the same as obj
-
-        :param locator: The record locator string to decode and search for.
-        :returns: The model instance if found, otherwise None. A failure to decode or find the
-            object is logged, and returns None. A locator comes from the client, so a locator
-            that doesn't decode, or whose row doesn't exist, is a WARNING, not an ERROR.
+        :param locator: The record locator.
+        :returns: The instance, or None if the locator is invalid or the instance doesn't exist, in which case a warning
+            is logged.
         """
         verbose_logger.debug(
             "Attempting to retrieve object with locator: %s",
@@ -481,22 +418,10 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @property
     def elapsed_updated(self, dt=None) -> Optional[int]:
         """
-        The number of whole seconds since the model's ``updated_at`` timestamp.
+        The time since the instance was last saved, in seconds.
 
-        It is a property, so it always compares ``updated_at`` with the current time: the ``dt``
-        parameter can't be passed, and is always None. A naive ``updated_at`` is compared with
-        the naive current time, and an aware one with the current UTC time.
-
-        **Example**
-
-        .. code-block:: python
-
-            obj = MyModel.objects.get(pk=1)
-            seconds = obj.elapsed_updated
-            print(f"Seconds since last update: {seconds}")
-
-        :returns: The absolute difference in seconds between ``updated_at`` and now, or None if
-            ``updated_at`` is not set, e.g. because the object has not been saved.
+        :param dt: The time to measure from, by default now. An attribute access can't pass it, so it is always now.
+        :returns: The number of seconds, or None if the instance hasn't been saved.
         """
         utc = datetime.timezone.utc
         if not self.updated_at:
@@ -518,13 +443,12 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
 
     def to_json(self) -> SmarterDictType:
         """
-        Serialize the model instance to a JSON-compatible dictionary.
+        Convert the instance to a dictionary that can be serialized as JSON, e.g. for a log message.
 
-        This method uses the custom ``SmarterJSONEncoder`` to ensure that all fields,
-        including timestamps and any complex data types, are properly serialized.
+        Fields that aren't editable, such as the timestamps, are omitted. Foreign keys are represented by their ids.
 
-        :returns: A dictionary representation of the model instance suitable for JSON serialization.
-        :raises SmarterValueError: if the instance can't be serialized.
+        :returns: The values of the editable fields, ``record_locator`` and ``elapsed_updated``.
+        :raises SmarterValueError: If the instance can't be serialized.
         """
         try:
             data = model_to_dict(self)
@@ -545,25 +469,22 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
         cls, invalidate: Optional[bool] = False, pk: Optional[int] = None, **kwargs
     ) -> Optional[models.Model]:
         """
-        Retrieve a model instance by primary key, using caching to optimize performance.
+        Return the instance with a given primary key, from the cache if available.
 
-        This method is selectively overridden in models that inherit from TimestampedModel to provide class-specific
-        function parameters.
+        Subclasses override this method to support additional lookup parameters.
 
         **Example**
 
         .. code-block:: python
 
-            # Retrieve by primary key
             instance = MyModel.get_cached_object(pk=1)
 
-        :param invalidate: Whether to drop the cached row, and read it again from the database.
-        :param pk: The primary key of the model instance to retrieve.
-        :param kwargs: Ignored here; subclasses that override this method use them.
-        :returns: The model instance.
-        :raises NotImplementedError: if called on an abstract model class.
-        :raises ~django.core.exceptions.ObjectDoesNotExist: the model's ``DoesNotExist``, if ``pk``
-            is missing or no row has it.
+        :param invalidate: Whether to delete the cache entry first, so that the instance is read from the database.
+        :param pk: The primary key.
+        :param kwargs: Additional lookup parameters of subclasses, which this implementation ignores.
+        :returns: The instance.
+        :raises NotImplementedError: If the model is abstract.
+        :raises ~django.core.exceptions.ObjectDoesNotExist: If ``pk`` is missing, or the instance doesn't exist.
         """
 
         if cls._meta.abstract:
@@ -610,23 +531,21 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
     @classmethod
     def get_cached_objects(cls, invalidate: Optional[bool] = False, **kwargs) -> QuerySet["TimestampedModel"]:
         """
-        Return every row of the model.
+        Return all instances of the model.
 
-        Subclasses override it with filters, e.g. a user profile, and cache those results. The
-        unfiltered list is not cached: a queryset is lazy, so returning it costs nothing, while
-        caching it would store the whole table in Redis, and refill it after every save.
+        This implementation doesn't use the cache, since it would store the entire table in Redis. Subclasses override
+        it to support filters, e.g. by user profile, and cache the filtered results.
 
         **Example**
 
         .. code-block:: python
 
-            # Retrieve all instances
             instances = MyModel.get_cached_objects()
 
-        :param invalidate: Accepted for the subclasses' signature. Nothing is cached here.
-        :param kwargs: Ignored here; subclasses that override this method use them.
-        :returns: A queryset of all model instances.
-        :raises NotImplementedError: if called on an abstract model class.
+        :param invalidate: Whether to delete the cache entry first. It has no effect in this implementation.
+        :param kwargs: Filters of subclasses, which this implementation ignores.
+        :returns: The queryset.
+        :raises NotImplementedError: If the model is abstract.
         """
         if cls._meta.abstract:
             raise NotImplementedError(
@@ -638,17 +557,17 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
 
     def __str__(self) -> str:
         """
-        Return the model's class name and id, e.g. ``LLMClient(id=1)``.
+        Return the name of the model and the primary key, e.g. ``LLMClient(id=1)``.
 
-        :returns: The short description of the row.
+        :returns: The string representation.
         """
         return f"{self.__class__.__name__}(id={getattr(self, 'id', None)})"
 
     def __repr__(self) -> str:
         """
-        Return the model's class name, id and timestamps, for debugging.
+        Return the name of the model, the primary key and the timestamps.
 
-        :returns: The description of the row.
+        :returns: The string representation.
         """
         return f"<{self.__class__.__name__} id={getattr(self, 'id', None)} created_at={self.created_at} updated_at={self.updated_at}>"
 

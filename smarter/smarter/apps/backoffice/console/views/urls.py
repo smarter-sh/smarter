@@ -1,12 +1,13 @@
 """
 URL configuration of the dashboard's page, ``/dashboard/``.
 
-The single-page console serves the dashboard (:class:`~smarter.apps.core.platform.console.app.ConsoleAppView`), and
-its widgets call the console's dashboard api, ``/api/web/console/``: see :mod:`smarter.apps.backoffice.console.views.api`.
+The single-page console serves the dashboard (:class:`~smarter.apps.core.platform.console.app.ConsoleAppView`), and its
+widgets call the console's dashboard api, ``/api/web/console/``: see :mod:`smarter.apps.backoffice.console.views.api`.
 The page keeps its url name, ``dashboard:dashboard``, which the root url's redirect and the sidebar reverse.
 
-The console's CLI Activity page, ``/dashboard/cli-activity/``, and its Reports page, ``/dashboard/reports/``, are
-here too: see :mod:`smarter.apps.backoffice.console.views.cli_activity` and :mod:`smarter.apps.backoffice.console.views.reports`.
+The console's CLI Activity page, ``/dashboard/cli-activity/``, and its Reports page, ``/dashboard/reports/``, are here
+too: see :mod:`smarter.apps.backoffice.console.views.cli_activity` and
+:mod:`smarter.apps.backoffice.console.views.reports`.
 """
 
 from django.urls import path
@@ -21,7 +22,15 @@ from .reports import ReportsView
 
 
 class DashboardReverseNames:
-    """A class to hold the names of the dashboard views for easy reference throughout the codebase."""
+    """
+    The url names of the dashboard, CLI Activity and Reports pages.
+
+    .. code-block:: python
+
+        from smarter.lib.django.shortcuts import reverse
+
+        url = reverse(DashboardReverseNames.namespace, DashboardReverseNames.reports)
+    """
 
     namespace = namespace
 

@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.feedback.
+The ``spec.config.feedback`` section of an LLMClient manifest.
 
 How the people who chat with an LLMClient say whether they like an answer: with buttons beneath it, by swiping it,
 or both. Without these settings, the chat doesn't ask, and the platform accepts no likes or dislikes.
@@ -21,7 +21,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
 
 class SAMLLMClientSpecConfigFeedback(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.feedback.
+    How a person rates the LLM's answers.
 
     Example::
 
@@ -35,14 +35,13 @@ class SAMLLMClientSpecConfigFeedback(AbstractSAMSpecBase):
     buttons: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.buttons[bool]. Optional. Shows a like and a dislike button beneath each of the "
-            "LLM's answers. False by default. Example: true."
+            "Shows a like and a dislike button beneath each of the " "LLM's answers. False by default. Example: true."
         ),
     )
     swipe: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.swipe[bool]. Optional. Lets people drag one of the LLM's answers to the right to "
+            "Lets people drag one of the LLM's answers to the right to "
             "like it, or to the left to dislike it, with a finger or a pen. A mouse's drag selects text, so a device "
             "whose main pointer is a mouse shows the buttons instead. Turn on buttons too, for the people who use a "
             "screen reader on a phone. False by default. Example: true."

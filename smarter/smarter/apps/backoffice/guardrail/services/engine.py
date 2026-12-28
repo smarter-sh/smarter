@@ -16,6 +16,7 @@ find where it is in the original text.
 """
 
 import time
+import traceback
 
 from smarter.apps.backoffice.guardrail.models import Guardrail, GuardrailStrategy
 from smarter.apps.backoffice.provider.services.text_completion.contracts import (
@@ -42,7 +43,12 @@ NORMALIZING_STRATEGIES = (GuardrailStrategy.REGEX, GuardrailStrategy.KEYWORD, Gu
 
 
 def normalizes(guardrail: Guardrail) -> bool:
-    """Return whether a guardrail also matches the normalized and decoded readings of a text: the default."""
+    """
+    Return whether a guardrail also matches the normalized and decoded readings of a text.
+
+    :param guardrail: The guardrail.
+    :returns: True for a strategy of :data:`NORMALIZING_STRATEGIES`, unless the guardrail's ``normalize`` is false.
+    """
     if guardrail.strategy not in NORMALIZING_STRATEGIES:
         return False
     setting = guardrail.settings.get("normalize", True)
@@ -103,12 +109,13 @@ class GuardrailEngine:
         """
         Evaluate one guardrail against every text segment of the payload.
 
-        Any exception raised by the strategy is recorded in the outcome's ``error``, rather
-        than raised, so that one failing guardrail cannot take down the prompt.
+        Any exception raised by the strategy is recorded in the outcome's ``error``, rather than raised, so that one
+        failing guardrail cannot take down the prompt. Of an unexpected exception, only the type and the stack are
+        recorded and logged, because its message may quote the text that was screened.
 
         :param guardrail: The guardrail.
-        :param payload: A request's messages (pre stage), a chat completion (post stage) or a tool message (tool stage), as JSON.
-        :param stage: Which side of the model call the payload is.
+        :param payload: What the stage screens, as JSON, e.g. a request's messages or a chat completion.
+        :param stage: The stage, which says where the payload's text is.
         :param context: Ambient evaluation context.
         :returns: The outcome, with a finding for each segment that triggered.
         """
@@ -140,8 +147,10 @@ class GuardrailEngine:
             error = str(e)
             logger.error("Guardrail '%s' failed to evaluate: %s", guardrail.name, error)
         except Exception as e:  # pylint: disable=broad-exception-caught
-            error = f"Unexpected error: {type(e).__name__}: {e}"
-            logger.error("Guardrail '%s' raised an unexpected error: %s", guardrail.name, error, exc_info=True)
+            error = f"Unexpected error: {type(e).__name__}"
+            # the lines of the stack, without the exception's message, which a traceback would end with.
+            stack = "".join(traceback.format_tb(e.__traceback__))
+            logger.error("Guardrail '%s' failed to evaluate: %s\n%s", guardrail.name, error, stack)
         return GuardrailOutcome(
             guardrail_id=guardrail.pk,
             guardrail_name=guardrail.name,

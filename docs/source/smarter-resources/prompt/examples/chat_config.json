@@ -101,7 +101,7 @@
         },
         {
           "role": "smarter",
-          "content": "Prompt configuration: llm=openai, url=https://api.openai.com/v1/prompt/completions api_key=****IAUA model=gpt-4o-mini, temperature=0.5, max_completion_tokens=256, tool_choice=auto.",
+          "content": "Prompt configuration: llm=openai, url=https://api.openai.com/v1/chat/completions api_key=****IAUA model=gpt-4o-mini, temperature=0.5, max_completion_tokens=256, tool_choice=auto.",
           "smarter_is_new": false
         },
         {
@@ -131,7 +131,7 @@
         },
         {
           "role": "smarter",
-          "content": "Prompt configuration: llm=openai, url=https://api.openai.com/v1/prompt/completions api_key=****IAUA model=gpt-4o-mini, temperature=0.5, max_completion_tokens=256, tool_choice=auto.",
+          "content": "Prompt configuration: llm=openai, url=https://api.openai.com/v1/chat/completions api_key=****IAUA model=gpt-4o-mini, temperature=0.5, max_completion_tokens=256, tool_choice=auto.",
           "smarter_is_new": true
         },
         {

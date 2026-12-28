@@ -95,14 +95,13 @@ class AccountView(AccountViewBase):
         :returns: A redirect to the request's path followed by the new account's id; ``400`` if the body isn't a JSON
             object or the account can't be created; or ``500`` for an unexpected error.
         """
-        logger.debug("called with data: %s", request.data)
         try:
             data = request.data
             if not isinstance(data, dict):
                 raise json.JSONDecodeError(
                     f"Expected a JSON dict in request body but received {type(data)}", doc=str(data), pos=0
                 )
-            logger.debug("parsed JSON data: %s", data)
+            logger.debug("parsed a JSON body with %d fields", len(data))
         except json.JSONDecodeError as e:
             logger.error("JSON decode error: %s", str(e))
             return HttpResponseBadRequest(f"Invalid JSON data: {str(e)}")
@@ -152,7 +151,7 @@ class AccountView(AccountViewBase):
 
         # the body was parsed, and found to be a dict, above.
         data: SmarterDictType = request.data
-        logger.debug("received data: %s", data)
+        logger.debug("updating %d fields of account %s", len(data), account_id)
 
         try:
             for key, value in data.items():

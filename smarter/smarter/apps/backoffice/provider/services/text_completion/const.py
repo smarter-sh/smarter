@@ -1,53 +1,12 @@
 """
-Constants of OpenAI's api: the object types and endpoints that Smarter's validators accept, and OpenAI's models.
+OpenAI's models that Smarter knows: the chat models and the embedding models.
 
-:class:`OpenAIObjectTypes` and :class:`OpenAIEndPoint` are the values that
-:mod:`smarter.apps.backoffice.harness.validators` accepts for an object type and an
-endpoint: chat completions only, since ``openai`` 1.0 serves the rest through its own clients.
 :data:`VALID_CHAT_COMPLETION_MODELS` lists OpenAI's chat models that aren't deprecated, which a plugin manifest's
 ``spec.prompt.model`` is validated against, and which the model capability table
 (:mod:`smarter.lib.openai.model_capabilities`) describes. :data:`VALID_EMBEDDING_MODELS` lists its embedding models.
-Both lists are reviewed by hand against OpenAI's models and deprecations, as the comments above them say.
+Both lists are reviewed by hand against OpenAI's models and deprecations, and each says when it was last reviewed.
 """
 
-
-# pylint: disable=too-few-public-methods
-class OpenAIObjectTypes:
-    """The object types of OpenAI's api that Smarter accepts: the chat completion only."""
-
-    ChatCompletion = "prompt.completion"
-
-    # removed in openai>=1.0.0 - see the README at https://github.com/openai/openai-python for the API.
-    # -------------------------------------------------------------------------
-    # Embedding = "embedding"
-    # Audio = "audio"
-    # Image = "image"
-    # Models = "models"
-    # Moderation = "moderation"
-    all_object_types = [ChatCompletion]
-
-
-# pylint: disable=too-few-public-methods
-class OpenAIEndPoint:
-    """The endpoints of OpenAI's api that Smarter accepts, relative to a Provider's base url: chat completions only."""
-
-    ChatCompletion = "prompt/completions"
-
-    # removed in openai>=1.0.0 - see the README at https://github.com/openai/openai-python for the API.
-    # -------------------------------------------------------------------------
-    # Moderation = openai.Moderation.__name__  # type: ignore[assignment]
-    # Image = openai.Image.__name__  # type: ignore[assignment]
-    # Audio = openai.Audio.__name__  # type: ignore[assignment]
-    # Models = openai.Model.__name__  # type: ignore[assignment]
-    all_endpoints = [ChatCompletion]
-
-
-# OpenAI's chat models: the models that its v1/chat/completions endpoint accepts, and that are not
-# deprecated. Plugin manifests' spec.prompt.model is validated against this list. Reviewed 2026-10-04
-# against https://api.openai.com/v1/models, and https://developers.openai.com/api/docs/deprecations.
-# A model alias is removed when all of its dated snapshots are deprecated, e.g. gpt-5 and o3. Models
-# that only the Responses API serves, such as gpt-5.5-pro, and audio, image, realtime, moderation and
-# embedding models, are not chat models.
 VALID_CHAT_COMPLETION_MODELS = [
     "chat-latest",
     "gpt-4.1",
@@ -77,10 +36,20 @@ VALID_CHAT_COMPLETION_MODELS = [
     "gpt-6-sol",
     "gpt-6.1-sol",
 ]
+"""
+OpenAI's chat models: those that its v1/chat/completions endpoint accepts, and that are not deprecated.
 
-# OpenAI's embedding models that are not deprecated. Reviewed 2026-10-04, as above.
+A plugin manifest's ``spec.prompt.model`` must be one of them. A model's alias, e.g. ``gpt-5`` or ``o3``, is removed
+when all of its dated snapshots are deprecated. Models that only the Responses API serves, such as ``gpt-5.5-pro``, are
+not chat models, nor are the audio, image, realtime, moderation and embedding models.
+
+The list was last reviewed on 2026-10-04, against https://api.openai.com/v1/models and
+https://developers.openai.com/api/docs/deprecations.
+"""
+
 VALID_EMBEDDING_MODELS = [
     "text-embedding-3-large",
     "text-embedding-3-small",
     "text-embedding-ada-002",
 ]
+"""OpenAI's embedding models that are not deprecated, last reviewed on 2026-10-04."""

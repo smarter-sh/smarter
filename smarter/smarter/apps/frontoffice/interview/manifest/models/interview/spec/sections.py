@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Interview.spec's sections for a mode: quiz, order, poll and submit."""
+"""The sections of an Interview manifest's ``spec`` that belong to one mode: quiz, order, poll and submit."""
 
 from typing import ClassVar, Literal, Optional
 
@@ -20,7 +20,7 @@ from .base import MODULE_IDENTIFIER, SAMInterviewSpecPart
 
 
 class SAMInterviewSpecQuiz(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.quiz."""
+    """The passing score, attempts and time limit of a quiz."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".quiz"
 
@@ -28,15 +28,12 @@ class SAMInterviewSpecQuiz(SAMInterviewSpecPart):
         default=DEFAULT_PASSING_SCORE,
         ge=0,
         le=100,
-        description=(
-            f"{class_identifier}.passingScore[int]: the percentage of the points that passes the quiz. "
-            f"Defaults to {DEFAULT_PASSING_SCORE}."
-        ),
+        description=("The percentage of the points that passes the quiz. " f"Defaults to {DEFAULT_PASSING_SCORE}."),
     )
     showAnswers: Literal[tuple(SAMInterviewShowAnswers.all())] = Field(  # type: ignore[valid-type]
         default=SAMInterviewShowAnswers.AT_END.value,
         description=(
-            f"{class_identifier}.showAnswers[str]: when the quiz shows the right answers. "
+            "When the quiz shows the right answers. "
             f"One of: {SAMInterviewShowAnswers.all()}. Defaults to {SAMInterviewShowAnswers.AT_END.value}."
         ),
     )
@@ -45,14 +42,14 @@ class SAMInterviewSpecQuiz(SAMInterviewSpecPart):
         ge=1,
         le=MAX_ATTEMPTS,
         description=(
-            f"{class_identifier}.maxAttempts[int]: how often a signed-in person may take the quiz. An anonymous "
+            "How often a signed-in person may take the quiz. An anonymous "
             "person's attempts are not counted: see requireSignIn. Defaults to any number."
         ),
     )
     requireSignIn: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.requireSignIn[bool]: whether only a signed-in person may take the quiz, so that "
+            "Whether only a signed-in person may take the quiz, so that "
             "maxAttempts holds for everyone who takes it. An anonymous person is asked to sign in. Defaults to False."
         ),
     )
@@ -60,12 +57,12 @@ class SAMInterviewSpecQuiz(SAMInterviewSpecPart):
         default=None,
         ge=1,
         le=MAX_TIME_LIMIT_MINUTES,
-        description=f"{class_identifier}.timeLimitMinutes[int]: the minutes to finish the quiz in. Defaults to no limit.",
+        description="The number of minutes in which the person must finish the quiz. Defaults to no limit.",
     )
 
 
 class SAMInterviewSpecOrder(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.order."""
+    """The currency of an order, and the Catalog from which it is made."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".order"
 
@@ -73,7 +70,7 @@ class SAMInterviewSpecOrder(SAMInterviewSpecPart):
         default=None,
         pattern=r"^[A-Z]{3}$",
         description=(
-            f"{class_identifier}.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. "
+            "The ISO 4217 code of the prices' currency, e.g. EUR. "
             f"Defaults to {DEFAULT_CURRENCY}. An order with a catalog takes the Catalog's currency, and sets none."
         ),
     )
@@ -82,7 +79,7 @@ class SAMInterviewSpecOrder(SAMInterviewSpecPart):
         min_length=1,
         max_length=MAX_NAME_LENGTH,
         description=(
-            f"{class_identifier}.catalog[str]: the name of the Catalog that the order's cart step sells from: the "
+            "The name of the Catalog that the order's cart step sells from: the "
             "person's own, or one that is shared with their account. Smarter checks each line of the cart against "
             "it, and computes every price from it."
         ),
@@ -90,28 +87,25 @@ class SAMInterviewSpecOrder(SAMInterviewSpecPart):
 
 
 class SAMInterviewSpecPoll(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.poll."""
+    """Who sees the totals of a poll, and whether votes are anonymous."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".poll"
 
     showResults: Literal[tuple(SAMInterviewShowResults.all())] = Field(  # type: ignore[valid-type]
         default=SAMInterviewShowResults.AFTER_VOTE.value,
         description=(
-            f"{class_identifier}.showResults[str]: when the person sees the totals. "
+            "When the person sees the totals. "
             f"One of: {SAMInterviewShowResults.all()}. Defaults to {SAMInterviewShowResults.AFTER_VOTE.value}."
         ),
     )
     anonymous: bool = Field(
         default=False,
-        description=(
-            f"{class_identifier}.anonymous[bool]: whether the record of each vote leaves out who voted. "
-            "Defaults to false."
-        ),
+        description=("Whether the record of each vote leaves out who voted. " "Defaults to false."),
     )
 
 
 class SAMInterviewSpecSubmit(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.submit."""
+    """The tool that receives the answers once the person finishes."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".submit"
 
@@ -120,7 +114,7 @@ class SAMInterviewSpecSubmit(SAMInterviewSpecPart):
         min_length=1,
         max_length=MAX_NAME_LENGTH * 2,
         description=(
-            f"{class_identifier}.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's "
+            "The name of one of the LLMClient's tools, e.g. a plugin, an MCP server's "
             "tool or an extension's tool, which Smarter calls with the run's record as JSON once the person finishes. "
             "If its result is a JSON object whose status is rejected, the submission failed, and its reason is shown."
         ),
@@ -128,7 +122,7 @@ class SAMInterviewSpecSubmit(SAMInterviewSpecPart):
 
 
 class SAMInterviewSpecQuote(SAMInterviewSpecPart):
-    """Smarter API Interview Manifest Interview.spec.quote."""
+    """The tool that prices an order before the person confirms it."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".quote"
 
@@ -137,7 +131,7 @@ class SAMInterviewSpecQuote(SAMInterviewSpecPart):
         min_length=1,
         max_length=MAX_NAME_LENGTH * 2,
         description=(
-            f"{class_identifier}.tool[str]: the name of one of the LLMClient's tools, e.g. a plugin, an MCP server's "
+            "The name of one of the LLMClient's tools, e.g. a plugin, an MCP server's "
             "tool or an extension's tool, which Smarter calls with the order's record before the person confirms it. "
             "Its result is a JSON object whose status is quoted, with the charges to add to the order, e.g. delivery "
             "and taxes, each a label and an amount, or rejected, with a reason. Smarter adds the charges to the "

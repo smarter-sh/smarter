@@ -38,7 +38,11 @@ from .models import (
 
 
 class ProviderSerializer(MetaDataWithOwnershipModelSerializer):
-    """A Provider's row: its fields, owner, api key Secret's name, terms of service acceptance and manifest url."""
+    """
+    Serialize a Provider: its fields, its owner, and who accepted its terms of service.
+
+    ``api_key`` is the Secret that holds the key, by its name and never its value.
+    """
 
     user_profile = UserProfileSerializer()
     api_key = SecretMiniSerializer(read_only=True)
@@ -116,7 +120,11 @@ class ProviderSerializer(MetaDataWithOwnershipModelSerializer):
 
 
 class ProviderModelSerializer(SmarterCamelCaseSerializer):
-    """A Provider's model: its fields and capabilities, with its Provider."""
+    """
+    Serialize a Provider's model: every field, with its Provider.
+
+    The keys are in camel case, e.g. ``supportsTools``.
+    """
 
     provider = ProviderSerializer(read_only=True)
 
@@ -165,7 +173,11 @@ class ProviderModelSerializer(SmarterCamelCaseSerializer):
 
 
 class ProviderVerificationSerializer(SmarterCamelCaseSerializer):
-    """One verification of a Provider: its type, result and dates, with its Provider."""
+    """
+    Serialize one check of a Provider: its type, its result and its dates, with its Provider.
+
+    The keys are in camel case, e.g. ``isSuccessful``.
+    """
 
     provider = ProviderSerializer(read_only=True)
 
@@ -202,7 +214,11 @@ class ProviderVerificationSerializer(SmarterCamelCaseSerializer):
 
 
 class ProviderModelVerificationSerializer(SmarterCamelCaseSerializer):
-    """One verification of a Provider's model: its type, result and dates, with its model."""
+    """
+    Serialize one check of a Provider's model: its type, its result and its dates, with the model.
+
+    The keys are in camel case, e.g. ``isSuccessful``.
+    """
 
     provider_model = ProviderModelSerializer(read_only=True)
 

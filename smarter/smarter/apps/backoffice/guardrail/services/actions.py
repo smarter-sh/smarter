@@ -58,9 +58,14 @@ class ActionOutcome:
 
 def replace_matches(text: str, matches: list[GuardrailMatch], replacement: str) -> str:
     """
-    Replace each match in text, from the last to the first, so that the positions of the earlier matches remain valid.
+    Replace each match in a text, and return the new text.
 
-    ``{label}`` in the replacement is the match's label.
+    It replaces the last match first, so that the positions of the earlier ones remain valid.
+
+    :param text: The text.
+    :param matches: The matches, with their positions in ``text``. They must not overlap.
+    :param replacement: What replaces each of them. ``{label}`` in it becomes the match's label.
+    :returns: The new text.
     """
     for match in sorted(matches, key=lambda m: m.start, reverse=True):
         value = replacement.replace(LABEL_PLACEHOLDER, match.label or "")
@@ -72,6 +77,9 @@ def apply_action(*, payload: GuardrailPayload, finding: GuardrailFinding, guardr
     """
     Apply the guardrail's action to the payload, for a triggered finding.
 
+    In monitor mode the action isn't taken, only logged. The finding's rationale is not logged, because an LLM judge
+    writes it and may quote the text that it judged.
+
     :param payload: The payload, as changed by the guardrails that ran before this one.
     :param finding: The triggered finding.
     :param guardrail: The guardrail.
@@ -79,10 +87,10 @@ def apply_action(*, payload: GuardrailPayload, finding: GuardrailFinding, guardr
     """
     if guardrail.mode == GuardrailMode.MONITOR:
         logger.info(
-            "Guardrail '%s' triggered in monitor mode; action %s was not taken: %s",
+            "Guardrail '%s' triggered in monitor mode with %s match(es); action %s was not taken.",
             guardrail.name,
+            len(finding.matches),
             guardrail.action,
-            finding.rationale,
         )
         return ActionOutcome(payload, PipelineDisposition.ALLOWED, GuardrailDisposition.MONITORED)
     handler = _ACTION_HANDLERS.get(guardrail.action, _handle_flag)
@@ -91,25 +99,52 @@ def apply_action(*, payload: GuardrailPayload, finding: GuardrailFinding, guardr
 
 # pylint: disable=W0613
 def _handle_log(*, payload, finding, guardrail) -> ActionOutcome:
-    """``log``: record the event only."""
+    """
+    Record the event only, for the ``log`` action.
+
+    :param payload: The payload, which stays unchanged.
+    :param finding: Unused.
+    :param guardrail: Unused.
+    :returns: The outcome: allowed.
+    """
     return ActionOutcome(payload, PipelineDisposition.ALLOWED, GuardrailDisposition.LOGGED)
 
 
 def _handle_flag(*, payload, finding, guardrail) -> ActionOutcome:
-    """``flag``: record the event for review, and continue."""
+    """
+    Record the event for review, and continue, for the ``flag`` action.
+
+    :param payload: The payload, which stays unchanged.
+    :param finding: Unused.
+    :param guardrail: Unused.
+    :returns: The outcome: flagged.
+    """
     return ActionOutcome(payload, PipelineDisposition.FLAGGED, GuardrailDisposition.FLAGGED)
 
 
 def _handle_escalate(*, payload, finding, guardrail) -> ActionOutcome:
-    """``escalate``: record the event for human review, and continue.
+    """
+    Record the event for human review, and continue, for the ``escalate`` action.
 
-    The pipeline sends ``guardrail_escalated``.
+    The pipeline then sends the ``guardrail_escalated`` signal.
+
+    :param payload: The payload, which stays unchanged.
+    :param finding: Unused.
+    :param guardrail: Unused.
+    :returns: The outcome: escalated.
     """
     return ActionOutcome(payload, PipelineDisposition.ESCALATED, GuardrailDisposition.ESCALATED)
 
 
 def _handle_block(*, payload, finding, guardrail) -> ActionOutcome:
-    """``block``: stop, and return the guardrail's message."""
+    """
+    Stop the pipeline, for the ``block`` action.
+
+    :param payload: The payload, which stays unchanged.
+    :param finding: Unused.
+    :param guardrail: The guardrail, whose message the user gets.
+    :returns: The outcome: blocked, with the message.
+    """
     return ActionOutcome(
         payload,
         PipelineDisposition.BLOCKED,
@@ -120,7 +155,14 @@ def _handle_block(*, payload, finding, guardrail) -> ActionOutcome:
 
 
 def _handle_redact(*, payload, finding, guardrail) -> ActionOutcome:
-    """``redact``: replace every match with the guardrail's replacement."""
+    """
+    Replace every match with the guardrail's replacement, for the ``redact`` action.
+
+    :param payload: The payload.
+    :param finding: The finding, with its matches.
+    :param guardrail: The guardrail.
+    :returns: The outcome: a changed copy of the payload. A finding without matches is flagged instead.
+    """
     text = read_segment(payload, finding.segment_path or "")
     if text is None or not finding.matches:
         logger.warning("Guardrail '%s' could not redact %s; flagging instead.", guardrail.name, finding.segment_path)
@@ -134,13 +176,18 @@ def _handle_redact(*, payload, finding, guardrail) -> ActionOutcome:
 
 
 def _handle_transform(*, payload, finding, guardrail) -> ActionOutcome:
-    """
-    ``transform``: replace every match with the guardrail's replacement.
+    r"""
+    Rewrite every match, for the ``transform`` action.
 
-    For the regex strategy, the replacement is a regex replacement template, which may refer
-    to the pattern's groups, e.g. ``\\1``. A match that was found only in a normalized or decoded
-    reading of the text (see :mod:`.normalization`) is not in the text itself, so the pattern
-    can't substitute it; then each match is replaced with the replacement, as for the other strategies.
+    For the regex strategy, the replacement is a regex replacement template, which may refer to the pattern's groups,
+    e.g. ``\\1``. A match that was found only in a normalized or decoded reading of the text (see :mod:`.normalization`)
+    is not in the text itself, so the pattern can't substitute it. Then each match is replaced with the replacement, as
+    for the other strategies.
+
+    :param payload: The payload.
+    :param finding: The finding, with its matches.
+    :param guardrail: The guardrail.
+    :returns: The outcome: a changed copy of the payload. A finding without matches is flagged instead.
     """
     text = read_segment(payload, finding.segment_path or "")
     if text is None or not finding.matches or guardrail.replacement is None:
@@ -167,6 +214,10 @@ _ACTION_HANDLERS: dict[str, Callable[..., ActionOutcome]] = {
     GuardrailAction.BLOCK: _handle_block,
     GuardrailAction.ESCALATE: _handle_escalate,
 }
+"""The function that carries out each action.
+
+:func:`apply_action` flags for an action that isn't here.
+"""
 
 
 __all__ = ["ActionOutcome", "apply_action", "replace_matches"]

@@ -1,4 +1,9 @@
-"""A plugin's part in a chat: when it is selected, and what it adds to the system prompt."""
+"""
+Whether a plugin is selected for a prompt, and what it adds to the system prompt.
+
+A plugin whose selector's directive is ``always`` is selected for every prompt. Any other is selected when the person's
+messages refer to one of its search terms, which :mod:`smarter.apps.backoffice.llmtool.nlp` decides.
+"""
 
 from collections.abc import Sequence
 from typing import Optional
@@ -25,44 +30,32 @@ from .readiness import PluginReadiness
 
 
 class PluginSelection(PluginReadiness):
-    """Matches a chat with a plugin's selector, and adds the plugin's system role to the chat's system prompt."""
+    """
+    The part of a plugin that decides whether its tool is offered to the LLM.
+
+    A selected plugin also adds its own system prompt to the conversation's, with :meth:`customize_prompt`, so that the
+    LLM knows how to use the tool.
+    """
 
     def selected(
         self, user: User, input_text: Optional[str] = None, messages: Optional[Sequence[SmarterThreadMessage]] = None
     ) -> bool:
         """
-        Determine whether the plugin should be selected for a given user and input context.
+        Return whether the plugin is selected for a prompt, so that its tool is offered to the LLM.
 
-        This method evaluates plugin selection logic based on the plugin's selector directive,
-        search terms, and optionally provided input text or message history. It supports both
-        direct text matching and message-based matching, using the plugin's configured search terms.
+        A plugin that is not ready never is. One whose directive is ``always`` always is. Otherwise, it is selected if
+        one of its search terms is found, in this order:
 
-        Selection is performed as follows:
+        1. in ``input_text``;
+        2. in one of the person's own ``messages``;
+        3. in ``input_text`` as a synonym, if the waffle switch enable_plugin_thesaurus_matching is on.
 
-        - If the plugin selector directive is set to ``ALWAYS``, the plugin is automatically selected.
-        - If ``input_text`` is provided, the method checks if any search term matches the input using
-          the NLP utility ``does_refer_to``. If a match is found, the plugin is selected and a signal
-          is sent.
-        - If ``messages`` are provided, the method iterates through user messages and checks for matches
-          against the search terms. If a match is found, the plugin is selected and a signal is sent.
+        A match sends the signal ``plugin_selected``, and is remembered: the plugin stays selected.
 
-        Signals:
-
-            - ``plugin_selected`` is sent when the plugin is selected via either input text or messages.
-
-        :param user: The user for whom selection is being evaluated.
-        :type user: User
-        :param input_text: Optional input text to check for search term matches.
-        :type input_text: Optional[str]
-        :param messages: Optional list of message dictionaries to check for search term matches.
-        :type messages: Optional[list[SmarterThreadMessage]]
-        :return: True if the plugin is selected, False otherwise.
-        :rtype: bool
-
-        .. note::
-
-            This method requires the plugin to be ready. If the plugin is not ready, it will return False.
-            The method also updates the internal ``_selected`` state when a match is found.
+        :param user: The user whose prompt it is.
+        :param input_text: The person's new message, if any.
+        :param messages: The conversation's messages, if any.
+        :returns: True if the plugin is selected.
         """
 
         if not self.ready:
@@ -168,8 +161,7 @@ class PluginSelection(PluginReadiness):
         Modify the system prompt based on the plugin object.
 
         :param messages: The list of messages to customize.
-        :return: The customized list of messages.
-        :rtype: list[dict]
+        :returns: The customized list of messages.
         """
 
         if not self.ready:

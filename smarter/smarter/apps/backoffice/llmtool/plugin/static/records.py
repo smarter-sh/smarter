@@ -30,21 +30,11 @@ class StaticPluginRecords(PluginBase):
     @property
     def manifest(self) -> Optional[SAMStaticPlugin]:
         """
-        Return the Pydantic model representation of the plugin manifest.
+        Return the plugin's manifest, as its Pydantic model.
 
-        This property provides access to the plugin's manifest as a validated Pydantic model
-        (:class:`SAMStaticPlugin`). If the manifest has not been set but the plugin is in a ready state,
-        it will attempt to construct the manifest from the current plugin data using the ``to_json()`` method.
+        A plugin that was loaded from the database builds it from its rows, with :meth:`to_json`, the first time.
 
-        Returns
-        -------
-        Optional[SAMStaticPlugin]
-            The Pydantic model instance representing the plugin manifest, or ``None`` if unavailable.
-
-        Notes
-        -----
-        This property is useful for accessing structured, validated manifest data regardless of whether
-        the plugin was initialized from a manifest or from Django ORM data.
+        :returns: The manifest, or None for a plugin that has neither a manifest nor rows.
         """
         if not self._manifest and self.ready:
             # if we don't have a manifest but we do have Django ORM data then
@@ -57,32 +47,13 @@ class StaticPluginRecords(PluginBase):
     @property
     def plugin_data(self) -> Optional[PluginDataStatic]:
         """
-        Return the plugin data as a Django ORM instance.
+        Return the plugin's :class:`~smarter.apps.backoffice.llmtool.models.PluginDataStatic`.
 
-        This property provides access to the plugin's data as a Django ORM model instance
-        (:class:`PluginDataStatic`). The returned object represents the persistent state of the plugin's
-        static data in the database.
+        It is read from the cache or the database. A plugin that has a manifest, but no such row, creates the row from
+        the manifest, and saves it.
 
-        The property handles several scenarios:
-
-        - If the plugin was initialized from a manifest and is associated with a database record,
-          it will construct the ORM instance from the manifest data.
-        - If the plugin is already present in the database but not initialized from a manifest,
-          it retrieves the existing ORM instance directly.
-        - If neither a manifest nor a database record exists, it returns ``None``.
-
-        This property is useful for interacting with the plugin's data using Django's ORM features,
-        such as querying, updating, or serializing the static data.
-
-        Returns
-        -------
-        Optional[PluginDataStatic]
-            The Django ORM instance representing the plugin's static data, or ``None`` if unavailable.
-
-        Notes
-        -----
-        This property abstracts the logic for resolving the plugin's data source, ensuring that
-        consumers of the property always receive a consistent ORM object when possible.
+        :returns: The row, or None for a plugin that does not exist yet.
+        :raises PluginDataStatic.DoesNotExist: If the plugin exists, but has neither the row nor a manifest.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -132,43 +103,20 @@ class StaticPluginRecords(PluginBase):
     @property
     def plugin_data_class(self) -> Type[PluginDataStatic]:
         """
-        Return the Django ORM class used for static plugin data.
+        Return the Django model of the plugin's data.
 
-        This property provides the class object for the Django model that represents
-        the persistent storage of static plugin data. It is useful for introspection,
-        type checking, and for scenarios where you need to interact with the model class
-        directly (such as creating new instances, performing queries, or using Django's
-        ORM features programmatically).
-
-        The returned class is typically :class:`PluginDataStatic`, which defines the schema
-        for storing static data associated with this plugin type.
-
-        :return: The Django ORM class for static plugin data.
-        :rtype: Type[PluginDataStatic]
+        :returns: ``PluginDataStatic``.
         """
         return PluginDataStatic
 
     @property
     def plugin_data_serializer(self) -> PluginStaticSerializer:
         """
-        Return the serializer instance for the plugin's static data.
+        Return the serializer of the plugin's data, created on first use.
 
-        This property provides a serializer object (:class:`PluginStaticSerializer`) that is
-        initialized with the current plugin data. The serializer is responsible for converting
-        the Django ORM model instance to and from native Python datatypes, as well as validating
-        and serializing the static data for use in APIs or other interfaces.
+        Its ``data`` is the plugin's data in camelCase, for the manifest.
 
-        If the serializer has not yet been created, it will be instantiated using the current
-        plugin data. This ensures that the serializer always reflects the latest state of the
-        plugin's static data.
-
-        :return: The serializer instance for the plugin's static data, or ``None`` if the plugin data is unavailable.
-        :rtype: PluginStaticSerializer
-
-        Notes
-        -----
-        The serializer is useful for tasks such as rendering the plugin data as JSON, validating
-        incoming data, or preparing the data for use in API responses.
+        :returns: The ``PluginStaticSerializer``.
         """
         if not self._plugin_data_serializer:
             self._plugin_data_serializer = PluginStaticSerializer(self.plugin_data)
@@ -177,50 +125,20 @@ class StaticPluginRecords(PluginBase):
     @property
     def plugin_data_serializer_class(self) -> Type[PluginStaticSerializer]:
         """
-        Return the plugin data serializer class.
+        Return the class of the serializer of the plugin's data.
 
-        This property provides direct access to the serializer class used for static plugin data.
-        The serializer class is responsible for converting Django ORM model instances to and from
-        native Python datatypes, as well as validating and serializing the static data for use in
-        APIs or other interfaces.
-
-        Accessing the serializer class is useful when you need to instantiate a new serializer,
-        perform type checks, or customize serialization behavior for static plugin data.
-
-        :return: The serializer class for static plugin data.
-        :rtype: Type[PluginStaticSerializer]
-
-        Notes
-        -----
-        This property does not return an instance, but rather the class itself, allowing for
-        flexible instantiation and extension in advanced use cases.
+        :returns: ``PluginStaticSerializer``.
         """
         return PluginStaticSerializer
 
     @property
     def plugin_data_django_model(self) -> Optional[SmarterDictType]:
         """
-        Transform the Pydantic model into a Django ORM-compatible dictionary.
+        Return the values of the plugin's ``PluginDataStatic`` row, from its manifest.
 
-        This property generates a dictionary representation of the plugin's static data,
-        suitable for initializing or updating a Django ORM model instance (:class:`PluginDataStatic`).
-        The dictionary includes all fields required by the ORM model, such as the plugin reference,
-        description, and static data payload.
+        They are the PluginMeta, the description, and ``spec.data`` as ``static_data``.
 
-        The transformation is performed using the current Pydantic manifest model, if available.
-        This allows for seamless conversion between validated manifest data and the persistent
-        database representation used by Django.
-
-        Returns
-        -------
-        Optional[SmarterDictType]
-            A dictionary containing the fields necessary to create or update a
-            :class:`PluginDataStatic` ORM instance, or ``None`` if the manifest is not available.
-
-        Notes
-        -----
-        This property is useful for bridging the gap between Pydantic-based manifest validation
-        and Django ORM persistence, enabling consistent data handling across both systems.
+        :returns: The values, or None if the plugin has no manifest.
         """
         # recast the Pydantic model to the PluginDataStatic Django ORM model
         if not self._manifest:

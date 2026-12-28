@@ -1,15 +1,14 @@
 """
-Keep an app's Celery tasks from reaching a worker, for a whole test class (ADR-030, rule 10).
+Prevent unit tests from queueing Celery tasks, and verify how an app queues its tasks (ADR-030, rule 10).
 
-Celery isn't eager in tests: ``.delay()`` or ``.apply_async()`` sends a task to a real worker, which holds real
-credentials. Each app queues its tasks from one module, its ``tasks/queue.py``, so the tasks that module holds are
-every task that anything queues. :class:`QueuedTasksPatcher` patches ``delay`` and ``apply_async`` on each of them,
-on the task objects, so that a call is caught wherever it comes from, and records each call on a stand-in per task.
+Celery isn't in eager mode during tests, so ``.delay()`` would send a task to a worker, which has valid credentials.
+Each app queues its tasks exclusively in its ``tasks/queue.py`` module. :class:`QueuedTasksPatcher` patches the methods
+of the tasks in that module, and records the calls. Because it patches the task objects, it intercepts calls from any
+module.
 
-Each app's test mixin is a thin wrapper, e.g.
-:class:`smarter.apps.frontoffice.llmclient.tests.base_classes.TestLLMClientQueuedTasksMixin`: it starts the patcher in
-``setUpClass``, stops it in ``tearDownClass``, and names its own attribute, so that two apps' mixins can share a test
-class.
+Each app provides a mixin that applies the patcher to a test class, e.g.
+:class:`smarter.apps.frontoffice.llmclient.tests.base_classes.TestLLMClientQueuedTasksMixin`.
+:class:`QueueConventionTests` contains the tests of the convention.
 """
 
 import ast
@@ -35,10 +34,10 @@ else:
 
 def queued_tasks_of(queue_module: ModuleType) -> dict[str, Task]:
     """
-    Return every Celery task that an app's queue module holds, by its function's name.
+    Return the Celery tasks in the queue module of an app.
 
-    :param queue_module: The app's ``tasks/queue.py``, e.g. :mod:`smarter.apps.frontoffice.llmclient.tasks.queue`.
-    :returns: The tasks, e.g. ``{"deploy_default_api": deploy_default_api, ...}``.
+    :param queue_module: The ``tasks/queue.py`` module, e.g. :mod:`smarter.apps.frontoffice.llmclient.tasks.queue`.
+    :returns: The tasks, keyed by the name of their function.
     """
     tasks = {}
     for name, value in vars(queue_module).items():
@@ -49,10 +48,10 @@ def queued_tasks_of(queue_module: ModuleType) -> dict[str, Task]:
 
 def queued_calls(stand_in: MagicMock) -> list[SmarterDictType]:
     """
-    Return the keyword arguments of each time a task was queued, whether with ``delay`` or ``apply_async``.
+    Return the keyword arguments of each recorded call of ``delay`` and ``apply_async``.
 
-    :param stand_in: The task's stand-in, from :attr:`QueuedTasksPatcher.stand_ins`.
-    :returns: The arguments of each call, in order, e.g. ``[{"hosted_zone_id": "Z1", ...}]``.
+    :param stand_in: The mock of the task, from :attr:`QueuedTasksPatcher.stand_ins`.
+    :returns: The keyword arguments of the task for each call. Calls of ``delay`` precede those of ``apply_async``.
     """
     calls = []
     for call in stand_in.delay.call_args_list:
@@ -65,9 +64,9 @@ def queued_calls(stand_in: MagicMock) -> list[SmarterDictType]:
 
 class QueuedTasksPatcher:
     """
-    Patch ``delay`` and ``apply_async`` on every task that an app's queue module holds, and record their calls.
+    Replace ``delay`` and ``apply_async`` of an app's tasks with mocks.
 
-    :param queue_module: The app's ``tasks/queue.py``.
+    :param queue_module: The ``tasks/queue.py`` module of the app.
     """
 
     def __init__(self, queue_module: ModuleType) -> None:
@@ -78,9 +77,9 @@ class QueuedTasksPatcher:
 
     def start(self) -> dict[str, MagicMock]:
         """
-        Patch every task.
+        Patch the tasks.
 
-        :returns: The stand-ins, by task.
+        :returns: The mock of each task, keyed by the name of its function.
         """
         for name, task in queued_tasks_of(self.queue_module).items():
             stand_in = MagicMock(name=name)
@@ -93,26 +92,25 @@ class QueuedTasksPatcher:
         return self.stand_ins
 
     def stop(self) -> None:
-        """Restore every task."""
+        """Restore the tasks."""
         for patcher in reversed(self._patchers):
             patcher.stop()
         self._patchers = []
 
     def forget(self) -> None:
-        """Forget every call recorded so far."""
+        """Reset the recorded calls."""
         for stand_in in self.stand_ins.values():
             stand_in.reset_mock()
 
     def run(self, *names: str) -> int:
         """
-        Run the queued calls of some tasks now, in the test's process, as a worker would, then forget them.
+        Execute the recorded ``delay`` calls of the given tasks synchronously, then reset them.
 
-        A test that checks what a queued task saves calls this after the code under test has queued it, e.g. after
-        a prompt that asked a question: ``self._prompt_tasks_patcher.run("save_content_choice")``. The calls run in
-        the order of the names, and each task's in the order in which they were queued.
+        This allows a test to verify the effects of a queued task, e.g. with
+        ``self._prompt_tasks_patcher.run("save_content_choice")``.
 
-        :param names: The tasks, by their functions' names.
-        :returns: How many calls ran.
+        :param names: The names of the task functions, in the order in which to execute them.
+        :returns: The number of executed calls.
         """
         tasks = queued_tasks_of(self.queue_module)
         count = 0
@@ -132,23 +130,23 @@ QUEUE_METHODS = ("delay", "apply_async")
 
 QUEUE_FUNCTIONS = ("delay_through_breaker",)
 """
-The functions that queue the task they are given as their first argument.
+The functions that queue the task in their first argument.
 
-:func:`smarter.lib.celery_conf.publish.delay_through_breaker` queues a task through the broker's circuit breaker.
+See :func:`smarter.lib.celery_conf.publish.delay_through_breaker`.
 """
 
 
 def registered_task_functions(task_name_prefix: str, tasks_package: Optional[str] = None) -> list[str]:
     """
-    Return the function name of every task that Celery registered under a prefix.
+    Return the function names of the registered Celery tasks with a given prefix.
 
-    A task keeps its name when it moves to another app, so two apps' tasks may share a prefix. ``tasks_package``
-    keeps only the tasks defined in one app's tasks package.
+    Tasks retain their names when they are moved to another app, so tasks of different apps can have the same prefix.
+    Use ``tasks_package`` to select those of one app.
 
-    :param task_name_prefix: The start of the tasks' Celery names, e.g. ``smarter.apps.llmclient.tasks.``.
-    :param tasks_package: The dotted name of the package whose tasks to keep, e.g.
-        ``smarter.apps.frontoffice.llmclient.tasks``, or None for every task under the prefix.
-    :returns: The names, sorted, e.g. ``["deploy_default_api", ...]``.
+    :param task_name_prefix: The prefix of the task names, e.g. ``smarter.apps.llmclient.tasks.``.
+    :param tasks_package: The package that defines the tasks, e.g. ``smarter.apps.frontoffice.llmclient.tasks``, or None
+        for all packages.
+    :returns: The function names, sorted.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.workers.celery import app
@@ -169,14 +167,14 @@ def registered_task_functions(task_name_prefix: str, tasks_package: Optional[str
 
 def queueing_calls(path: Path) -> list[tuple[int, str]]:
     """
-    Return each call in a module that queues a Celery task, and the task it queues.
+    Return the calls in a module that queue a Celery task.
 
-    A call is ``<task>.delay(...)``, ``<task>.apply_async(...)``, or one of :data:`QUEUE_FUNCTIONS` with the task as
-    its first argument. The module is parsed, not searched, so the words ``task.delay()`` in a docstring or a comment
-    don't count, and neither does a reference to the method that isn't called, e.g. ``partial(task.delay, ...)``.
+    These are calls of ``<task>.delay()`` and ``<task>.apply_async()``, and of the :data:`QUEUE_FUNCTIONS`. The source
+    code is parsed, so occurrences in comments and docstrings are ignored. References to the methods, such as
+    ``partial(task.delay)``, aren't detected.
 
-    :param path: The module.
-    :returns: The line and the task's expression of each call, e.g. ``(42, "deploy_default_api")``.
+    :param path: The path of the module.
+    :returns: A tuple of line number and task expression for each call, e.g. ``(42, "deploy_default_api")``.
     """
     text = path.read_text(encoding="utf-8")
     tree = ast.parse(text, filename=str(path))
@@ -203,13 +201,15 @@ def calls_that_queue(
     task_names: Optional[Collection[str]] = None,
 ) -> list[str]:
     """
-    Return each call, under a directory, outside the allowed modules, the tests and the migrations, that queues a task.
+    Return the calls that queue a Celery task in the modules of a directory.
 
-    :param directory: The directory to search, e.g. an app's, or the whole ``smarter`` package.
-    :param allowed: The modules that may queue, e.g. the queue modules.
-    :param root: The directory that the returned paths are relative to.
-    :param task_names: Only the calls that queue one of these tasks, by its function's name. All of them if None.
-    :returns: ``path:line task`` of each call, e.g. ``apps/frontoffice/llmclient/receivers.py:71 deploy_default_api``.
+    Tests and migrations are excluded.
+
+    :param directory: The directory, e.g. that of an app.
+    :param allowed: The paths of modules to exclude, e.g. the queue modules.
+    :param root: The directory to which the returned paths are relative.
+    :param task_names: The function names of the tasks to search for, or None for all tasks.
+    :returns: The calls, e.g. ``apps/frontoffice/llmclient/receivers.py:71 deploy_default_api``.
     """
     found = []
     for path in sorted(directory.rglob("*.py")):
@@ -229,28 +229,28 @@ def calls_that_queue(
 
 class QueueConventionTests(_ConventionTestsBase):
     """
-    The tests that keep an app to ADR-030's rule 10: its tasks are queued by its ``tasks/queue.py``, and nothing else.
+    Verify that the tasks of an app are queued exclusively by its ``tasks/queue.py`` module (ADR-030, rule 10).
 
-    Mix it into an app's test class, after :class:`~smarter.lib.unittest.base_classes.SmarterTestBase` or a class
-    derived from it, and set the class attributes. It is not a test case itself, so it runs only where it is mixed in.
+    Use the mixin with a subclass of :class:`~smarter.lib.unittest.base_classes.SmarterTestBase`, and set the class
+    attributes.
     """
 
     queue_module: ModuleType
-    """The app's ``tasks/queue.py``."""
+    """The ``tasks/queue.py`` module of the app."""
     tasks_package: ModuleType
-    """The app's ``tasks`` package."""
+    """The ``tasks`` package of the app."""
     task_name_prefix: str
-    """The start of the app's tasks' Celery names, with its trailing dot."""
+    """The prefix of the Celery names of the app's tasks, including the trailing period."""
     queued_task_names: dict[str, str]
-    """The Celery name of each task that queue.py queues, by its function's name, which waiting messages use."""
+    """The Celery name of each task in the queue module, keyed by the name of its function."""
     not_queued: frozenset[str] = frozenset()
-    """The app's tasks that nothing queues, e.g. those that only Celery Beat sends, by name."""
+    """The function names of the tasks without a queue function, e.g. those that only Celery Beat sends."""
 
     def app_directory(self) -> Path:
         """
-        Return the app's directory, the parent of its tasks package.
+        Return the directory of the app.
 
-        :returns: The directory.
+        :returns: The path.
         """
         queue_path = Path(self.queue_module.__file__ or "").resolve()
         directory = queue_path.parent.parent
@@ -258,9 +258,9 @@ class QueueConventionTests(_ConventionTestsBase):
 
     def smarter_package(self) -> Path:
         """
-        Return the ``smarter`` package's directory, which holds every app.
+        Return the directory of the ``smarter`` package.
 
-        :returns: The directory.
+        :returns: The path.
         """
         # pylint: disable=import-outside-toplevel
         import smarter

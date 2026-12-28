@@ -1,4 +1,10 @@
-"""Constants of the dashboard page, ``/dashboard/``, and its widgets."""
+"""
+Provides the constants of the dashboard page, ``/dashboard/``.
+
+They are its url namespace, and the limits of its community widgets, which show posts of the project's blog and messages
+of its Slack channel. Both are other services, which can be slow or refuse frequent requests, so most of these constants
+say how long to cache what they return, and how long to wait for it.
+"""
 
 from smarter.common.const import VERSION
 
@@ -6,7 +12,8 @@ namespace = "dashboard"
 """The url namespace of the dashboard page and the console pages beside it, at ``/dashboard/``."""
 
 COMMUNITY_ITEMS = 4
-"""How many posts or messages each of the dashboard's community widgets shows.
+"""
+The number of posts or messages that each of the dashboard's community widgets shows.
 
 The widgets are Latest Blog Posts, Latest Releases and Latest Runtime Activity.
 """
@@ -30,11 +37,13 @@ BLOG_EXCERPT_LENGTH = 200
 """The most characters of a post's excerpt that the dashboard shows."""
 
 SLACK_ACTIVITY_CACHE_TIMEOUT = 15 * 60
-"""Seconds that the Slack channel's newest messages are cached: 15 minutes.
+"""
+Seconds that the Slack channel's newest messages are cached: 15 minutes.
 
 That is longer than :data:`SLACK_ACTIVITY_REFRESH_INTERVAL`, since
-:func:`smarter.apps.backoffice.console.tasks.community.refresh_slack_activity` replaces them at each refresh. They expire only
-when the worker or Celery Beat stops, so that Latest Runtime Activity never shows messages that are hours old.
+:func:`~smarter.apps.backoffice.console.tasks.community.refresh_slack_activity` replaces them at each refresh. They
+expire only when the worker or Celery Beat stops, so that Latest Runtime Activity never shows messages that are hours
+old.
 """
 
 SLACK_ACTIVITY_REFRESH_INTERVAL = 5 * 60

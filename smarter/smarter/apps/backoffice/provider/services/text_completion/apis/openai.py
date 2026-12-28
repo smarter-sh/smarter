@@ -1,11 +1,11 @@
 """
-The api of OpenAI's v1/chat/completions, which most LLM providers offer: Smarter's own format, sent as it is.
+The api of OpenAI's v1/chat/completions, which most LLM providers offer and whose format is Smarter's own.
 
-Smarter's requests and answers are already in this api's format (ADR-045), so :class:`OpenAIChatCompletionsApi`
-sends a request as it is, with the ``openai`` package, and describes the package's errors for the harness.
+Smarter's requests and answers are already in this api's format (ADR-045), so :class:`OpenAIChatCompletionsApi` sends a
+request as it is, with the ``openai`` package, and describes the package's errors for the harness.
 
-The harness sends its requests through the package's module-level client, ``openai.chat.completions.create()``.
-A caller that sets a timeout or retries of its own, e.g. a guardrail's LLM judge, gets a client of its own instead,
+The harness sends its requests through the package's module-level client, ``openai.chat.completions.create()``. A caller
+that sets a timeout or retries of its own, e.g. a guardrail's LLM judge, gets a client of its own instead,
 :meth:`OpenAIChatCompletionsApi.client`, since the module-level client's options are shared by every request of the
 process. That client also serves the endpoints that only OpenAI's api has, e.g. a guardrail's embeddings.
 """
@@ -64,6 +64,18 @@ class OpenAIChatCompletionsApi(ProviderApi):
                 **self.client_options(),
             )
         return self._client
+
+    @property
+    def request_url(self) -> Optional[str]:
+        """
+        Return the url of the Provider's chat completions, e.g. ``https://api.openai.com/v1/chat/completions``.
+
+        :returns: The url, or None without a base url, when the SDK uses its own.
+        """
+        if not self.base_url:
+            return None
+        root_url = self.base_url.rstrip("/")
+        return f"{root_url}/chat/completions"
 
     def complete(self, completions_kwargs: SmarterDictType) -> ChatCompletion:
         """

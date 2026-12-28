@@ -1,4 +1,15 @@
-"""Cache settings: Redis's connection options, the caches, ``@cache_results`` and the session store."""
+"""
+Cache settings: the connection to Redis, the caches, ``@cache_results`` and the user sessions.
+
+Every request reads the session, and most read cached resources, so the whole platform depends on Redis. Most of these
+settings determine what happens when Redis is slow, restarts or is unreachable: commands time out, dead connections are
+detected, and a circuit breaker skips the cache until Redis responds again.
+
+Each use has its own Redis database, so that clearing one doesn't affect the others: the Celery broker has database 0,
+the cache 1, and the sessions 2.
+
+The url of the server is that of the local environment. :mod:`smarter.settings.base_aws` replaces it.
+"""
 
 import django
 
@@ -99,19 +110,14 @@ CACHES = {
         "OPTIONS": CACHE_OPTIONS,
     },
 }
-
 """
-The Django cache configuration for Smarter, using Redis as the cache backend.
+The caches, both of which are in Redis.
 
-``default`` holds the application's cached objects, in Redis database 1. ``sessions``
-holds user sessions, in database 2 of the same server, so that ``cache.clear()``, e.g.
-from ``manage.py reset_cache``, doesn't log anyone out. See :data:`SESSION_CACHE_ALIAS`.
+``default`` contains cached resources and results, in database 1. ``sessions`` contains the user sessions, in database 2
+of the same server, so that ``cache.clear()``, e.g. in ``manage.py reset_cache``, doesn't sign users out. See
+:data:`SESSION_CACHE_ALIAS`.
 
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#caches
-- https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml
-- https://artifacthub.io/packages/helm/project-smarter/smarter
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#caches
 """
 
 CACHE_RESULTS = {
@@ -134,20 +140,18 @@ is described in :mod:`cache_results.conf`, the settings of the cache-results pac
 
 SESSION_ENGINE = "django.contrib.sessions.backends.cache"
 """
-The Django session engine configuration for Smarter, using the cache backend.
+Store the user sessions in the cache, i.e. in Redis.
 
-(Redis) for session storage. Storing sessions in Redis will preserve user sessions
-across multiple web server instances in a load-balanced environment, and also
-insulates from sessions being lost due to redeployments or restarts of web server.
+All web server processes share the sessions, and a session outlives the restart or the replacement of a pod.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-engine
 """
 
 SESSION_CACHE_ALIAS = "sessions"
 """
-The cache that holds user sessions: its own Redis database, apart from the application's.
+The cache that contains the user sessions.
 
-cached objects, so that clearing the ``default`` cache doesn't log users out.
+It has a Redis database of its own, so that clearing the ``default`` cache doesn't sign users out. See :data:`CACHES`.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#session-cache-alias
 """

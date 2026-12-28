@@ -1,23 +1,20 @@
 """
-The execution of an ApiPlugin's request, from its resolved :class:`ApiToolCall`, and of a SqlPlugin's query, from its resolved :class:`SqlToolCall`.
+The execution of the requests that ApiPlugins make, and of the queries that SqlPlugins run.
 
-:meth:`ApiConnection.execute_query <smarter.apps.backoffice.connection.models.ApiConnection.execute_query>`
-resolves each request in the app, into an :class:`ApiToolCall`: the full url, and the headers with the
-connection's ``Authorization`` already added from its Smarter Secret. The tool runner
-(:mod:`smarter.apps.backoffice.llmtool.runner`) executes it with :func:`execute_api_call`, which reads no
-database, so the same call can run in the app's process today, or in a worker without credentials
-(ADR-038).
+:meth:`ApiConnection.execute_query <smarter.apps.backoffice.connection.models.ApiConnection.execute_query>` resolves
+each request in the app, into an :class:`ApiToolCall`: the full url, and the headers with the connection's
+``Authorization`` already added from its Smarter Secret. The tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`)
+executes it with :func:`execute_api_call`, which reads no database, so the same call can run in the app's process today,
+or in a worker without credentials (ADR-038).
 
-The request is made with :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`: plain http and any port
-are permitted, but every url, the first and each redirect's, must resolve to public addresses only,
-except loopback hosts in the local environment. A redirect to another origin drops the
-``Authorization`` header.
+The request is made with :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`: plain http and any port are
+permitted, but every url, the first and each redirect's, must resolve to public addresses only, except loopback hosts in
+the local environment. A redirect to another origin drops the ``Authorization`` header.
 
-:meth:`SqlConnection.execute_query <smarter.apps.backoffice.connection.models.SqlConnection.execute_query>`
-resolves each query into a :class:`SqlToolCall`: the database's settings, with its password decrypted,
-the SSH tunnel's, if any, with its password and known host keys, and the final SQL. The tool runner
-executes it with :func:`execute_sql_call`, which opens the tunnel, connects, runs the query and closes
-both, without the app's database.
+:meth:`SqlConnection.execute_query <smarter.apps.backoffice.connection.models.SqlConnection.execute_query>` resolves
+each query into a :class:`SqlToolCall`: the database's settings, with its password decrypted, the SSH tunnel's, if any,
+with its password and known host keys, and the final SQL. The tool runner executes it with :func:`execute_sql_call`,
+which opens the tunnel, connects, runs the query and closes both, without the app's database.
 """
 
 from http import HTTPStatus
@@ -269,8 +266,9 @@ def query_database(call: SqlToolCall, host: str, port: int) -> ToolCallResult:
     :param call: The call.
     :param host: The host to connect to.
     :param port: Its port.
-    :returns: The rows, or the :class:`SqlChange` of a call that writes, as JSON; a result with ``is_error`` and the database's message when the query
-        fails; or a result with a ``failure`` when the database can't be reached or refuses the login.
+    :returns: The rows as JSON, or the :class:`SqlChange` of a call that writes. If the query fails, the result has
+        ``is_error`` and the database's message. If the database can't be reached or refuses the login, the result has a
+        ``failure``.
     """
     try:
         settings = database_settings(call, host, port)

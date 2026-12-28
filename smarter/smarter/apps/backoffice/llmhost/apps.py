@@ -1,4 +1,8 @@
-"""Django Config for the LLMHost app."""
+"""
+Registers the llmhost app with Django, and its two brokers with Smarter.
+
+The app is enabled by the ``app_llmhost_enable`` setting. While it is off, its kinds and its pages aren't available.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _

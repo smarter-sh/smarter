@@ -1,4 +1,10 @@
-"""The web console's models."""
+"""
+Defines the web console's only model, :class:`OnboardingHint`, and the choices of its fields.
+
+The onboarding hints point a new user to where to go next, and each must show only once. Storing what the user has seen
+in the database, rather than in the browser, keeps that true when they sign in on another computer. See
+:mod:`smarter.apps.backoffice.console.dashboard.views.onboarding`, whose api reads and writes the rows.
+"""
 
 from django.contrib.auth.models import User
 from django.db import models
@@ -16,18 +22,36 @@ class OnboardingHints(models.TextChoices):
     """
 
     SIDEBAR_LLMCLIENTS = "sidebar_llmclients", "The sidebar's LLM Clients link"
+    """Points to the sidebar's link to the list of LLMClients."""
+
     LLMCLIENT_WEATHER = "llmclient_weather", "The Get Weather LLMClient in the list of LLMClients"
+    """Points to the Get Weather example in the list of LLMClients."""
+
     WORKBENCH_TOUR = "workbench_tour", "The guided tour of the Prompt Engineer's Workbench"
+    """Offers the guided tour of the Prompt Engineer's Workbench."""
+
     APP_BUILDER_TOUR = "app_builder_tour", "The guided tour of App Builder"
+    """Offers the guided tour of App Builder."""
 
 
 class OnboardingOutcomes(models.TextChoices):
-    """What the user did with an onboarding hint, which then never shows by itself again."""
+    """
+    What the user did with an onboarding hint.
+
+    Any of them ends the hint: it never shows by itself again.
+    """
 
     CLICKED = "clicked", "Clicked what the hint pointed to"
+    """The user followed the hint to what it points to."""
+
     DISMISSED = "dismissed", "Dismissed the hint"
+    """The user closed the hint."""
+
     COMPLETED = "completed", "Completed the tour"
+    """The user finished the tour that the hint offers."""
+
     VISITED = "visited", "Was already where the hint points to"
+    """The user was already on the page that the hint points to."""
 
 
 class OnboardingHint(TimestampedModel):
@@ -47,7 +71,7 @@ class OnboardingHint(TimestampedModel):
     outcome = models.CharField(max_length=32, choices=OnboardingOutcomes)
 
     class Meta:
-        """Metadata for the model."""
+        """The names in the Django admin, and one row for each hint of a user."""
 
         verbose_name = "Onboarding Hint"
         verbose_name_plural = "Onboarding Hints"
@@ -56,4 +80,5 @@ class OnboardingHint(TimestampedModel):
         ]
 
     def __str__(self) -> str:
+        """Return the user, the hint and its outcome."""
         return f"{self.user}: {self.hint} ({self.outcome})"

@@ -1,4 +1,9 @@
-"""The Secrets' REST reads, under ``/api/v1/secrets/``: their metadata, never their values."""
+"""
+Describes the operations under ``/api/v1/secrets/`` for the OpenAPI document.
+
+They are a list and a retrieve of the Secrets of the user's accounts. Their responses hold a Secret's metadata, e.g. its
+name, and never its value. A Secret is created and changed by applying its manifest, with the cli api.
+"""
 
 from smarter_types import SAMKinds
 
@@ -22,12 +27,11 @@ SECRETS = ApiFamily(
 
 def secret_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Secrets' REST reads, relative to the server's ``/api/v1``.
+    Return the Secrets' REST reads, relative to the server's ``/api/v1``.
 
     A Secret's value is never returned.
 
     :returns: The paths, e.g. ``{"/secrets/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = SECRETS
     return {

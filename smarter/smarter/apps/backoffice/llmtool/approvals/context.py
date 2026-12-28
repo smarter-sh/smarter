@@ -85,7 +85,7 @@ class ApprovalDecision:
 
     @property
     def allows(self) -> bool:
-        """Whether the call runs."""
+        """Return whether the call runs."""
         allows = self.status == APPROVED
         return allows
 

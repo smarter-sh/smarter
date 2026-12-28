@@ -1,16 +1,13 @@
 """
-URL configuration for the usage reports of an MCPClient in the web console's api.
-
-These are mounted at ``/api/web/mcpclient/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
+The urls of the usage reports of an MCPClient, mounted at ``/api/web/mcpclient/reports/``.
 
 - ``summary/``: the usage of every one of the MCPClients that the user may read.
 - ``usage/<mcpclient_id>/``: the usage report of an MCPClient.
 - ``history/<mcpclient_id>/``: a page of its requests, newest first.
 
-These reports are read on demand; none is part of a scheduled distribution.
-
-These endpoints are part of Smarter's Django-React integration. See
-:doc:`/smarter-framework/developer-reference/react-integration`.
+These reports are read on demand; none is part of a scheduled distribution. Their query strings and answers are in
+:mod:`smarter.apps.core.account.reports.engine.views`. The single-page console calls them with the browser's Django
+session. See :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
 from django.urls import path
@@ -31,10 +28,8 @@ app_name = namespace
 
 class MCPClientReportsApiWebReverseNames:
     """
-    Reverse view names for the usage reports of an MCPClient in the web console's api.
+    The url names of the usage reports of an MCPClient in the web console's api, for ``reverse()``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

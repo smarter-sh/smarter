@@ -46,16 +46,16 @@ class SAMAuthTokenSpecConfig(AbstractSAMSpecBase):
 
     isActive: bool = Field(
         default=False,
-        description=f"{class_identifier}.isActive[bool]. Required. Whether the {MANIFEST_KIND} is activated.",
+        description="Whether the API key works. A request with an inactive key is refused.",
     )
     username: str = Field(
         ...,
-        description=f"{class_identifier}.username[str]. The Smarter username to which this {MANIFEST_KIND} is attached.",
+        description="The username of the key's owner. The key acts with the owner's permissions.",
     )
     allowedNetworks: list[str] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.allowedNetworks[list]. Optional. The networks, as CIDR ranges such as "
+            "The networks, as CIDR ranges such as "
             "203.0.113.0/24 or 2001:db8::/32, that the key may be used from. A request from any other address "
             "is refused with 403. Empty for anywhere."
         ),
@@ -92,5 +92,5 @@ class SAMAuthTokenSpec(AbstractSAMSpecBase):
 
     config: SAMAuthTokenSpecConfig = Field(
         ...,
-        description=(f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."),
+        description="The owner of the API key, whether it works, and the networks from which it can be used.",
     )

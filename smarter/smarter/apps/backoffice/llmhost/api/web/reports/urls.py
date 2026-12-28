@@ -1,8 +1,8 @@
 """
 URL configuration for the LLMHosts report in the web console's api.
 
-It is mounted at ``/api/web/llmhost/reports/``, from :mod:`smarter.apps.backoffice.llmhost.api.web.urls`, and the Reports page's
-LLMHosts report calls it:
+It is mounted at ``/api/web/llmhost/reports/``, from :mod:`smarter.apps.backoffice.llmhost.api.web.urls`, and the
+Reports page's LLMHosts report calls it:
 
 - ``summary/``: the LLMHosts and LLMHostComputes, and what they did and cost over a range of days.
 
@@ -28,8 +28,6 @@ class LLMHostReportsApiWebReverseNames:
     """
     Reverse view names for the LLMHosts report in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse

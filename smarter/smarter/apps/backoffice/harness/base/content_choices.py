@@ -1,5 +1,5 @@
 """
-Pause a prompt while the person answers a question of the LLM's that has options to pick from.
+Pause a prompt while the person answers one of the LLM's questions that offers options.
 
 :mod:`smarter.apps.backoffice.prompt.content_choices` describes the questions, and the tools with which the LLM asks
 them. When the LLM calls one, the harness first answers the other tool calls of the same round, and then pauses. The
@@ -128,7 +128,7 @@ class ContentChoicesMixin(ToolCallsMixin):
 
     def model_can_ask(self) -> bool:
         """
-        Return whether the prompt's model can be offered the question tools, at no cost to what its owner asked for.
+        Return whether the prompt's model can be offered the question tools without losing its reasoning.
 
         Some reasoning models don't reason in a request that offers tools. If the LLMClient's manifest sets a
         ``defaultReasoningEffort``, and the prompt has no other tools, the model keeps reasoning, and asks its questions

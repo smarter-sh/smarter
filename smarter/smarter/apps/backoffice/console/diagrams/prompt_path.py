@@ -2,8 +2,8 @@
 What happens to a prompt: the guardrails that it passes on its way to the model, and the reply on its way back.
 
 :func:`prompt_path` describes it for an LLMClient, and for a Proxy. It asks the
-:class:`~smarter.apps.backoffice.guardrail.services.pipeline.GuardrailPipeline` that screens their prompts which guardrails run,
-and in which order.
+:class:`~smarter.apps.backoffice.guardrail.services.pipeline.GuardrailPipeline` that screens their prompts which
+guardrails run, and in which order.
 
 :func:`try_text` runs those guardrails on a text of the user's, as a dry run: nothing is recorded for review, and the
 text goes nowhere but to the models of the guardrails that use one, whose calls are charged as ever.

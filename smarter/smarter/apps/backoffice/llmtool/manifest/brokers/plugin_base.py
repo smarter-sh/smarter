@@ -1,9 +1,14 @@
 # pylint: disable=W0718,C0302
-"""Smarter API SqlPlugin Manifest handler."""
+"""
+The base class of the brokers of every kind of plugin.
+
+A plugin has rows in several tables. :class:`SAMPluginBaseBroker` finds them, converts those that every kind has into
+sections of a manifest, and carries out the parts of the cli's commands that don't depend on the kind. The subclass of
+each kind adds the kind's own data.
+"""
 
 from typing import List, Optional, Type, Union
 
-from django.core import serializers
 from django.db.models import Q, QuerySet
 from django.forms.models import model_to_dict
 from django.http import HttpRequest
@@ -62,10 +67,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     """
-    Smarter API Plugin Manifest Broker.
+    The base class of the brokers of the kinds of plugin.
 
-    This class is responsible for
-    common tasks including portions of the apply().
+    It provides:
+
+    - the lookup of a plugin by name: the user's own first, then the account admin's, then the Smarter admin's;
+    - the conversion of the plugin's metadata, prompt settings, selector and status from the database to the manifest;
+    - the ``get`` command, and the common parts of ``apply`` and ``delete``;
+    - what the plugin uses, and what uses it, for the dependency checks.
+
+    A subclass sets ``plugin_class``, and implements :attr:`plugin_data` and the conversion of its own data.
     """
 
     _plugin: Optional[PluginBase] = None
@@ -115,7 +126,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         )
 
     def plugin_init(self) -> None:
-        """Initialize the plugin model instance."""
+        """Reset the broker's plugin, metadata, prompt settings, status and manifest, so that they are read again."""
         self._plugin = None
         self._plugin_meta = None
         self._plugin_prompt = None
@@ -149,12 +160,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     @property
     def formatted_class_name(self) -> str:
-        """
-        Return the formatted class name for logging purposes.
-
-        :return: The formatted class name.
-        :rtype: str
-        """
+        """Return the class name, formatted for the log."""
         class_name = f"{__name__}.{SAMPluginBaseBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -163,8 +169,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         """
         Return the Django ORM model instance for the broker.
 
-        :return: The Django ORM model instance for the broker.
-        :rtype: Optional[TimestampedModel]
+        :returns: The Django ORM model instance for the broker.
         """
         if self._orm_instance:
             return self._orm_instance
@@ -217,9 +222,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             self._orm_instance = PluginDataBase.objects.get(plugin=self.plugin_meta)
         if self._orm_instance:
             logger.debug(
-                "retrieved %s instance: %s for %s owned by %s",
+                "retrieved %s instance: id %s for %s owned by %s",
                 PluginDataBase.__name__,
-                serializers.serialize("json", [self._orm_instance]),  # type: ignore
+                self._orm_instance.pk,
                 self.name,
                 self.user_profile,
             )
@@ -337,15 +342,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @property
     def ready(self) -> bool:
         """
-        Check if the broker is ready for operations.
+        Return whether the broker has a manifest, or an existing plugin, to work on.
 
-        This property determines whether the broker has been properly initialized
-        and is ready to perform its functions. A broker is considered ready if
-        it has a valid manifest loaded, either from raw data, a manifest dict, or
-        existing Django ORM models.
-
-        :returns: ``True`` if the broker is ready, ``False`` otherwise.
-        :rtype: bool
+        :returns: True if it does. The signal ``broker_ready`` is then sent.
         """
         retval = super().ready
         if not retval:
@@ -412,47 +411,10 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @property
     def plugin(self) -> Optional[PluginBase]:
         """
-        Smarter API Plugin Manifest Broker.
+        Return the plugin, creating it on first use from the client's manifest, or else from the plugin's metadata.
 
-        This abstract base class provides shared functionality for plugin brokers, including common logic for applying manifest data to Django ORM models. Subclasses must implement the `plugin_data` property to specify the concrete plugin data model.
-
-        Responsibilities include:
-
-        - Handling common tasks for plugin brokers, such as updating metadata and synchronizing manifest data.
-        - Providing a standardized `apply()` method to copy manifest data to the database, with validation and logging.
-        - Mapping manifest model metadata to the correct plugin class via `PluginController`.
-
-        :param plugin: The plugin instance mapped from manifest metadata. May be set by subclasses or via `PluginController`.
-        :type plugin: Optional[PluginBase]
-        :param plugin_meta: The plugin metadata ORM instance. May be set by subclasses or resolved by name/account.
-        :type plugin_meta: Optional[PluginMeta]
-        :param plugin_data: The plugin data ORM instance. Must be implemented by subclasses.
-        :type plugin_data: Optional[PluginDataBase]
-
-        .. attention::
-
-            The `PluginController` is used to map manifest metadata to the correct plugin class instance.
-
-        .. error::
-            Any error during manifest application, plugin resolution, or database update is logged and may raise an exception.
-
-        .. seealso::
-
-            :class:`AbstractBroker`
-            :class:`PluginBase`
-            :class:`PluginMeta`
-            :class:`PluginDataBase`
-            :class:`PluginController`
-
-        **Example usage**::
-
-            class MyPluginBroker(SAMPluginBaseBroker):
-                @property
-                def plugin_data(self):
-                    return MyPluginData.objects.get(...)
-
-            broker = MyPluginBroker(...)
-            broker.apply(request, manifest_data=manifest_dict)
+        :returns: The plugin, an instance of its kind's class, or None if it cannot be created.
+        :raises SAMBrokerError: If the broker has no user, or no user profile.
         """
         if self._plugin:
             return self._plugin
@@ -488,8 +450,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             )
         else:
             logger.warning(
-                "could not resolve plugin. manifest=%s, plugin_meta=%s, name=%s, user_profile=%s.",
-                manifest,
+                "could not resolve plugin. has manifest: %s, plugin_meta=%s, name=%s, user_profile=%s.",
+                bool(manifest),
                 self._plugin_meta,
                 self.name,
                 self.user_profile,
@@ -501,10 +463,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         """Return the LLMClients that use a plugin, and the Catalogs that are loaded from it.
 
         :param instance: The PluginMeta.
-        :type instance: PluginMeta
-        :return: The LLMClients that list the plugin in their ``spec.plugins``, and the Catalogs whose
+        :returns: The LLMClients that list the plugin in their ``spec.plugins``, and the Catalogs whose
             ``spec.source.plugin`` finds it.
-        :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -528,9 +488,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         api key, and a FileLibraryPlugin its FileStore, or the Secrets that open its files' source.
 
         :param instance: The plugin's PluginMeta.
-        :type instance: PluginMeta
-        :return: Its Provider, Connection, FileStore and Secrets, of those that it has.
-        :rtype: SAMDependents
+        :returns: Its Provider, Connection, FileStore and Secrets, of those that it has.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.connection.models import (
@@ -596,10 +554,10 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     @property
     def dependency_tree_instance(self) -> Optional[PluginMeta]:
-        """The plugin's PluginMeta, which the resources that use the plugin refer to.
+        """
+        Return the plugin's PluginMeta, which the resources that use the plugin refer to.
 
-        :return: The PluginMeta, or None if the plugin does not exist.
-        :rtype: Optional[PluginMeta]
+        :returns: The PluginMeta, or None if the plugin does not exist.
         """
         return self.plugin_meta
 
@@ -607,42 +565,17 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     def dependencies(self) -> List[SAMDependency]:
         """Return brokers for the LLMClients that use this plugin.
 
-        :return: A broker for each LLMClient that lists this plugin in its ``spec.plugins``.
-        :rtype: List[SAMDependency]
+        :returns: A broker for each LLMClient that lists this plugin in its ``spec.plugins``.
         """
         return self.dependency_brokers_for(self.plugin_meta)
 
     @property
     def plugin_meta(self) -> Optional[PluginMeta]:
         """
-        Retrieve the `PluginMeta` ORM instance associated with this broker.
+        Return the plugin's metadata, or None if there is no such plugin that the user may read.
 
-        This property returns the plugin metadata object for the current plugin, resolving it by `name` and `account` if not already cached. If the metadata cannot be found, `None` is returned.
-
-        :return: The `PluginMeta` instance for this broker, or `None` if unavailable.
-        :rtype: Optional[PluginMeta]
-
-        .. note::
-
-            The metadata is cached after the first successful lookup for efficient repeated access.
-
-        .. warning::
-
-            If the plugin metadata does not exist in the database, no exception is raised; `None` is returned.
-
-        .. seealso::
-
-            :class:`PluginMeta`
-            :meth:`SAMPluginBaseBroker.plugin`
-            :meth:`SAMPluginBaseBroker.plugin_data`
-
-        **Example usage**::
-
-            meta = broker.plugin_meta
-            if meta:
-                print(meta.name, meta.account)
-            else:
-                print("No plugin metadata found.")
+        The account's plugins, and those shared with the user, are found by name. The getter never creates a row:
+        ``apply`` creates a new plugin, with its selector, prompt settings and data, in one transaction.
         """
         if self._plugin_meta:
             return self._plugin_meta
@@ -666,12 +599,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @plugin_meta.setter
     def plugin_meta(self, value: PluginMeta) -> None:
         """
-        Reset the broker's cached plugin, PluginMeta, prompt and status, and take its account and user from a PluginMeta.
+        Reset the plugin, its metadata, prompt settings and status, and act for the account of another plugin's owner.
 
-        The cached PluginMeta is cleared too, not set to ``value``, so the getter looks it up
-        again. The user is the account's admin user.
-
-        :param value: The PluginMeta, or None to only reset the cached state.
+        :param value: The other plugin's metadata, or None to only reset them.
         """
         logger.debug(
             "setter called - setting PluginMeta to %s",
@@ -693,7 +623,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @property
     def plugin_data(self) -> Optional[PluginDataBase]:
         """
-        The plugin's data model, e.g. its PluginDataSql.
+        Return the plugin's data model, e.g. its PluginDataSql.
 
         Subclasses implement it.
 
@@ -703,29 +633,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     @property
     def SerializerClass(self) -> Type[PluginSerializer]:
-        """
-        Returns the serializer class for the broker.
-
-        This property provides the serializer class definition used by the broker
-        for serializing and deserializing plugin data. It returns the `PluginSerializer`
-        class, which is specifically designed to handle static plugin data serialization.
-
-        :return: The serializer class definition for the broker.
-        :rtype: Type[PluginSerializer]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMStaticPluginBroker()
-            serializer_class = broker.SerializerClass
-            print(serializer_class.__name__)
-            # Output: "PluginSerializer"
-
-        .. seealso::
-
-            - `PluginSerializer` for static plugin data serialization.
-        """
+        """Return the serializer of the ``get`` command, ``PluginSerializer``."""
         return PluginSerializer
 
     # --------------------------------------------------------------------------
@@ -733,23 +641,10 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     # --------------------------------------------------------------------------
     def plugin_status_pydantic(self) -> Optional[SAMPluginCommonStatus]:
         """
-        Get the plugin status as a Pydantic model.
+        Return the manifest's ``status``: the account, its admin's username, the record locator, and the dates.
 
-        This method retrieves the plugin status from the Django ORM model and converts it into a Pydantic model (`SAMPluginCommonStatus`). It ensures that the status information is properly formatted for use in manifest serialization and API responses.
-
-        :return: The plugin status as a Pydantic model.
-        :rtype: SAMPluginCommonStatus
-
-        .. seealso::
-
-            :class:`SAMPluginCommonStatus`
-            :meth:`SAMPluginBaseBroker.plugin_meta`
-            :meth:`SAMPluginBaseBroker.plugin`
-
-        **Example usage**::
-
-            status = broker.plugin_status_pydantic()
-            print(status.active, status.last_updated)
+        :returns: The status, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the account has no admin user.
         """
         if self._plugin_status:
             return self._plugin_status
@@ -775,31 +670,10 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     def plugin_metadata_orm2pydantic(self) -> SAMPluginCommonMetadata:
         """
-        Convert plugin metadata from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's PluginMeta into the manifest's ``metadata``.
 
-        This method transforms the plugin metadata, typically retrieved as a dictionary from the Django ORM (`PluginMeta`), into a Pydantic model (`SAMPluginCommonMetadata`). It ensures the metadata is properly camel-cased and validated for use in manifest serialization and API responses.
-
-        :return: The plugin metadata as a Pydantic model.
-        :rtype: SAMPluginCommonMetadata
-
-        :raises SAMPluginBrokerError:
-            If the plugin metadata or plugin instance is not found, or if conversion fails.
-
-        .. error::
-
-            Any error during conversion, such as missing metadata or invalid format, is wrapped and raised as :class:`SAMPluginBrokerError`.
-
-        .. seealso::
-
-            :class:`PluginMeta`
-            :class:`SAMPluginCommonMetadata`
-            :meth:`SAMPluginBaseBroker.plugin_meta`
-            :meth:`SAMPluginBaseBroker.plugin`
-
-        **Example usage**::
-
-            metadata = broker.plugin_metadata_orm2pydantic()
-            print(metadata.name, metadata.description)
+        :returns: The metadata.
+        :raises SAMPluginBrokerError: If the plugin does not exist, or its metadata cannot be converted.
         """
         logger.debug(
             "called for kind=%s, name=%s user=%s",
@@ -830,11 +704,6 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                     thing=self.kind,
                     command=command,
                 )
-            logger.debug(
-                "PluginMeta %s %s",
-                self.kind,
-                metadata_dict,
-            )
             metadata = SAMPluginCommonMetadata(**metadata_dict)
             return metadata
         except PluginMeta.DoesNotExist as e:
@@ -848,38 +717,12 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     def plugin_data_orm2pydantic(self) -> Union[SmarterDictType, BaseModel, None]:
         """
-        Convert plugin data from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's data into a section of the manifest.
 
-        This method transforms plugin data, typically retrieved as a dictionary from the Django ORM (`plugin_data`), into a format suitable for Pydantic manifest models. It handles conversion of nested structures, such as parameters, and ensures all fields are properly camel-cased and validated.
+        The brokers of SQL and API plugins override it.
 
-        :return: The plugin data as a dictionary formatted for Pydantic manifest models. Subclasses
-            may return their Pydantic data model instead, e.g. ``ApiData``, or None if there is no plugin.
-        :rtype: Union[SmarterDictType, BaseModel, None]
-
-        :raises SAMPluginBrokerError:
-            If the plugin or plugin data is not found, or if conversion fails.
-
-        .. note::
-
-            - This method automatically converts parameter definitions from a dict-of-dicts to a list of dicts, merging required flags for each property.
-            - The conversion process expects the plugin data to follow the expected ORM structure. Unexpected formats may result in errors.
-
-        .. error::
-
-            Any error during conversion, such as missing plugin data or invalid format, is wrapped and raised as :class:`SAMPluginBrokerError`.
-
-        .. seealso::
-
-            :class:`PluginDataBase`
-            :meth:`SAMPluginBaseBroker.plugin_data`
-            :meth:`SAMPluginBaseBroker.plugin`
-            :class:`SAMPluginSpecCommonData`
-            :class:`SmarterJournalCliCommands`
-
-        **Example usage**::
-
-            data = broker.plugin_data_orm2pydantic()
-            print(data["parameters"])
+        :returns: The data.
+        :raises SAMPluginBrokerError: If the plugin or its data does not exist, or cannot be converted.
         """
         logger.debug(
             "called for kind=%s, name=%s user=%s",
@@ -909,59 +752,13 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                 command=command,
             )
 
-        # pylint: disable=W0105
-        """
-        before transform, ['parameters']['properties'] is a dict of dicts
-            {
-                'id': 4171,
-                'plugin': 4519,
-                'description': 'This SQL query retrieves the Django user record for the username provided.\n',
-                'parameters': {
-                    'type': 'object',
-                    'required': ['username'],
-                    'properties': {
-                        'unit': {'enum': ['Celsius', 'Fahrenheit'], 'type': 'string', 'description': 'The temperature unit to use.'},
-                        'username': {'type': 'string', 'description': 'The username to query.'}
-                        },
-                    'additionalProperties': False
-                },
-                'plugindatabasePtr': 4171,
-                'connection': 955,
-                'sqlQuery': "SELECT * FROM auth_user WHERE username = '{username}';\n",
-                'testValues': [{'name': 'username', 'value': 'admin'}, {'name': 'unit', 'value': 'Celsius'}],
-                'limit': 10
-            }
-
-            after transform, ['parameters']['properties'] becomes a list of dicts where each dict has a 'name' key
-            and the value is the original dict, e.g., and, the requirements list is re-merged into the properties dicts
-            as the 'required' key (true, false) in each dict:
-
-            {
-            'id': 4171,
-            'plugin': 4519,
-            'description': 'This SQL query retrieves the Django user record for the username provided.\n',
-            'parameters': [
-                {
-                    'name': 'unit',
-                    'enum': ['Celsius', 'Fahrenheit'],
-                    'type': 'string',
-                    'required': false
-                    'description': 'The temperature unit to use.'
-                },
-                {
-                    'name': 'username',
-                    'type': 'string',
-                    'required': true
-                    'description': 'The username to query.'
-                }
-            ],
-            'plugindatabasePtr': 4171,
-            'connection': 955,
-            'sqlQuery': "SELECT * FROM auth_user WHERE username = '{username}';\n",
-            'testValues': [{'name': 'username', 'value': 'admin'}, {'name': 'unit', 'value': 'Celsius'}],
-            'limit': 10
-            }
-        """
+        # The row's parameters are a JSON Schema, whose properties are a dict:
+        #
+        #   {"properties": {"unit": {"type": "string"}}, "required": ["unit"]}
+        #
+        # The manifest's are a list, each with its name, and whether it is required:
+        #
+        #   [{"name": "unit", "type": "string", "required": true}]
         if SAMPluginSpecCommonData.PARAMETERS.value in plugin_data:
             parameters = plugin_data[SAMPluginSpecCommonData.PARAMETERS.value]
             if (
@@ -984,16 +781,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
     @property
     def plugin_prompt_orm(self) -> Optional[PluginPrompt]:
         """
-        Retrieve the `PluginPrompt` ORM instance associated with this broker.
+        Return the plugin's prompt settings, from the cache or the database.
 
-        This property returns the plugin prompt object for the current plugin metadata. If the prompt cannot be found, `None` is returned.
-
-        :return: The `PluginPrompt` instance for this broker, or `None` if unavailable.
-        :rtype: Optional[PluginPrompt]
-
-        .. note::
-
-            The prompt is retrieved based on the associated `PluginMeta`.
+        :returns: The settings, or None if the plugin, or its settings, does not exist.
         """
         if self._plugin_prompt:
             return self._plugin_prompt
@@ -1017,30 +807,10 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     def plugin_prompt_orm2pydantic(self) -> SAMPluginCommonSpecPrompt:
         """
-        Convert plugin prompt data from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's prompt settings into the manifest's ``spec.prompt``.
 
-        This method transforms the plugin prompt data, typically retrieved as a dictionary from the Django ORM (`PluginPrompt`), into a Pydantic model (`SAMPluginCommonSpecPrompt`). It ensures the prompt data is properly camel-cased and validated for use in manifest serialization and API responses.
-
-        :return: The plugin prompt data as a Pydantic model.
-        :rtype: SAMPluginCommonSpecPrompt
-        :raises SAMPluginBrokerError:
-            If the plugin prompt or plugin instance is not found, or if conversion fails.
-
-        .. error::
-
-            Any error during conversion, such as missing prompt data or invalid format, is wrapped and raised as :class:`SAMPluginBrokerError`.
-
-        .. seealso::
-
-            :class:`PluginPrompt`
-            :class:`SAMPluginCommonSpecPrompt`
-            :meth:`SAMPluginBaseBroker.plugin_prompt`
-            :meth:`SAMPluginBaseBroker.plugin`
-
-        **Example usage**::
-
-            prompt = broker.plugin_prompt_orm2pydantic()
-            print(prompt.template, prompt.variables)
+        :returns: The prompt settings.
+        :raises SAMPluginBrokerError: If the plugin or its settings do not exist, or cannot be converted.
         """
         logger.debug(
             "called for kind=%s, name=%s user=%s",
@@ -1087,30 +857,10 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     def plugin_selector_orm2pydantic(self) -> SAMPluginCommonSpecSelector:
         """
-        Convert plugin selector data from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's selector into the manifest's ``spec.selector``.
 
-        This method transforms the plugin selector data, typically retrieved as a dictionary from the Django ORM (`PluginSelector`), into a Pydantic model (`SAMPluginCommonSpecSelector`). It ensures the selector data is properly camel-cased and validated for use in manifest serialization and API responses.
-
-        :return: The plugin selector data as a Pydantic model.
-        :rtype: SAMPluginCommonSpecSelector
-
-        :raises SAMPluginBrokerError:
-            If the plugin selector, plugin metadata, or plugin instance is not found, or if conversion fails.
-
-        .. error::
-            Any error during conversion, such as missing selector data or invalid format, is wrapped and raised as :class:`SAMPluginBrokerError`.
-
-        .. seealso::
-
-            :class:`PluginSelector`
-            :class:`SAMPluginCommonSpecSelector`
-            :meth:`SAMPluginBaseBroker.plugin`
-            :meth:`SAMPluginBaseBroker.plugin_meta`
-
-        **Example usage**::
-
-            selector = broker.plugin_selector_orm2pydantic()
-            print(selector.type, selector.options)
+        :returns: The selector.
+        :raises SAMPluginBrokerError: If the plugin or its selector does not exist, or cannot be converted.
         """
         command = SmarterJournalCliCommands("describe")
         logger.debug(
@@ -1143,11 +893,6 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                     thing=self.kind,
                     command=command,
                 )
-            logger.debug(
-                "PluginSelector %s %s",
-                self.kind,
-                plugin_selector_dict,
-            )
             plugin_selector = SAMPluginCommonSpecSelector(**plugin_selector_dict)
             return plugin_selector
         except PluginSelector.DoesNotExist as e:
@@ -1160,7 +905,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             raise SAMPluginBrokerError(message=str(e), thing=self.kind, command=command) from e
 
     def cache_invalidations(self) -> None:
-        """Invalidate relevant cache entries for the plugin metadata and data."""
+        """Clear the cached copies of the plugin's metadata, and those that every broker clears."""
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         if self.plugin_meta:
             PluginMeta.get_cached_object(invalidate=True, pk=self.plugin_meta.id)  # type: ignore
@@ -1168,36 +913,17 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> Optional[SmarterJournaledJsonResponse]:
         """
-        Apply the manifest to the Django ORM model and persist changes to the database.
+        Check that the requesting user is the broker's user.
 
-        This method copies the manifest data to the corresponding Django ORM model and saves the model instance. Logging is performed to record the invocation and parameters.
+        The broker of each kind of plugin creates or updates the plugin itself.
 
-        :param request: The HTTP request initiating the manifest application.
-        :type request: HttpRequest
-        :param args: Additional positional arguments passed to the method.
-        :type args: tuple
-        :param kwargs: Additional keyword arguments, typically including manifest data.
-        :type kwargs: dict
-        :return: Optionally returns a `SmarterJournaledJsonResponse` if the operation produces a journaled response, otherwise `None`.
-        :rtype: Optional[SmarterJournaledJsonResponse]
-
-        .. attention::
-
-            - Any error during manifest application, such as validation failure or database error, will be logged and may raise a `SAMPluginBrokerError`.
-
-        .. seealso::
-
-            :meth:`AbstractBroker.apply`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SAMPluginBrokerError`
-
-        **Example usage**::
-
-            response = broker.apply(request, manifest_data=manifest_dict)
-            if response:
-                print(response.status, response.data)
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: None.
+        :raises SAMBrokerError: If the plugin belongs to another user.
         """
-        logger.debug("called %s with args: %s, kwargs: %s", request, args, kwargs)
+        logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
 
         if request.user != self.user:
             raise SAMBrokerError(
@@ -1209,40 +935,13 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
 
     def get(self, request: "HttpRequest", *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return a JSON response with a list of SQL plugins for this account.
+        Return the account's plugins of this broker's kind that the user may read.
 
-        This method queries the database for all SQL plugins associated with the current account,
-        optionally filtered by name, and returns a structured JSON response containing their serialized
-        representations. Each plugin is validated by round-tripping through the Pydantic model.
-
-        :param request: The HTTP request object.
-        :type request: "HttpRequest"
-        :param args: Additional positional arguments (unused).
-        :param kwargs: Additional keyword arguments, such as filter criteria (e.g., ``name``).
-        :return: A `SmarterJournaledJsonResponse` containing a list of SQL plugin manifests and metadata.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.get(request, name="my_plugin")
-            print(response.data)
-
-        :raises SAMPluginBrokerError:
-            If a plugin cannot be serialized or validated
-            during the retrieval process.
-
-        .. seealso::
-            :class:`PluginMeta`
-            :class:`PluginSerializer`
-            :class:`SAMSqlPlugin`
-            :class:`SmarterJournaledJsonResponse`
-            :class:`SmarterJournalCliCommands`
-            :class:`SAMKeys`
-            :class:`SAMMetadataKeys`
-            :class:`SCLIResponseGet`
-            :class:`SCLIResponseGetData`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The command's options: ``name``, to return one, and an annotation selector.
+        :returns: The plugins, with the titles of their columns.
+        :raises SAMPluginBrokerError: If a plugin cannot be serialized.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
 

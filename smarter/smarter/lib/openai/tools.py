@@ -1,15 +1,13 @@
 """
-Function tools whose parameters are a Pydantic model's JSON Schema.
+Generate the definitions of function tools from Pydantic models.
 
-A function tool tells the LLM the name, purpose and arguments of a function that it may call. Its ``parameters`` are a
-JSON Schema. When Smarter answers the call itself, as it does an order's cart tools, the arguments are validated by a
-Pydantic model, and :func:`function_tool` builds the tool's ``parameters`` from that same model. The LLM is therefore
-told exactly what the code accepts, and a field that is added to the model reaches the tool without a second edit.
+The ``parameters`` of a function tool are a JSON Schema. For the tools that Smarter implements itself, such as the cart
+tools of an order, a Pydantic model validates the arguments of a tool call. :func:`function_tool` generates the
+``parameters`` from the same model, so the definition always matches the validation.
 
-Pydantic writes a nested model once, under the schema's ``$defs``, and refers to it with ``{"$ref":
-"#/$defs/<Model>"}``. Some providers refuse a ``$ref`` in a tool's parameters, so :func:`inline_refs` replaces each
-reference with the definition that it names, and drops ``$defs``. A model that refers to itself, directly or through
-another, would never finish inlining, so it is refused.
+Pydantic writes the schemas of nested models under ``$defs`` and refers to them with ``$ref``. Some providers don't
+support ``$ref`` in tool parameters, so :func:`inline_refs` replaces each reference with its definition. Recursive
+models can't be inlined and raise an error.
 
 For example, ``function_tool("smarter_cart_remove_line", "Removes a line of the cart.", CartLineRemoval)`` returns:
 
@@ -38,27 +36,27 @@ from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 DEFS_KEY = "$defs"
-"""The key under which Pydantic writes the definitions of a schema's nested models."""
+"""The key of a JSON Schema's definitions."""
 
 REF_KEY = "$ref"
-"""The key of a reference to one of those definitions."""
+"""The key of a reference to a definition."""
 
 REF_PREFIX = "#/$defs/"
-"""What a reference starts with, before the definition's name."""
+"""The prefix of a reference, which precedes the name of the definition."""
 
 DROPPED_KEYS = ("title",)
-"""Keys that Pydantic adds to every schema, which only add tokens to the LLM's request."""
+"""Keys that are omitted from the schema because they only increase the number of tokens."""
 
 
 def inline_refs(schema: object, definitions: SmarterDictType, seen: tuple[str, ...] = ()) -> object:
     """
-    Return a JSON Schema, or a part of one, with every ``$ref`` replaced by the definition that it names.
+    Return a copy of a JSON Schema in which every ``$ref`` is replaced by its definition.
 
-    :param schema: The schema, or one of its values: a dict, a list, or anything else, which is returned as it is.
-    :param definitions: The schema's ``$defs``.
-    :param seen: The names of the definitions that are being inlined around this part, to catch a loop.
-    :returns: A copy, with no ``$ref``, no ``$defs`` and no ``title``.
-    :raises ValueError: If a definition refers to itself, or a reference names no definition.
+    :param schema: The schema, or any value within one. Values other than dicts and lists are returned unchanged.
+    :param definitions: The ``$defs`` of the schema.
+    :param seen: The names of the enclosing definitions, by which recursion is detected.
+    :returns: The copy, without ``$ref``, ``$defs`` and ``title``.
+    :raises ValueError: If a definition is recursive, or a reference has no definition.
     """
     if isinstance(schema, list):
         items = []
@@ -79,14 +77,14 @@ def inline_refs(schema: object, definitions: SmarterDictType, seen: tuple[str, .
 
 def inline_reference(schema: SmarterDictType, definitions: SmarterDictType, seen: tuple[str, ...]) -> object:
     """
-    Return the definition that a ``{"$ref": ...}`` names, inlined, with the reference's other keys.
+    Return the definition to which a ``$ref`` refers, with its own references inlined.
 
-    :param schema: The part of the schema that holds the reference, e.g. ``{"$ref": "#/$defs/CartPick"}``. A reference
-        may sit beside other keys, e.g. a description, which are kept, and win over the definition's.
-    :param definitions: The schema's ``$defs``.
-    :param seen: The names of the definitions that are being inlined around it.
-    :returns: The definition, with its own references inlined.
-    :raises ValueError: If the definition refers to itself, or the reference names no definition.
+    :param schema: The part of the schema that contains the reference, e.g. ``{"$ref": "#/$defs/CartPick"}``. Other keys
+        beside the reference, such as a description, override those of the definition.
+    :param definitions: The ``$defs`` of the schema.
+    :param seen: The names of the enclosing definitions.
+    :returns: The definition.
+    :raises ValueError: If the definition is recursive, or doesn't exist.
     """
     reference = str(schema[REF_KEY])
     # a reference is the text "#/$defs/" followed by the definition's name, e.g. "#/$defs/CartPick".
@@ -107,10 +105,11 @@ def inline_reference(schema: SmarterDictType, definitions: SmarterDictType, seen
 
 def model_parameters(model: type[BaseModel]) -> SmarterDictType:
     """
-    Return a Pydantic model's JSON Schema, as a function tool's ``parameters``.
+    Return the JSON Schema of a Pydantic model as the ``parameters`` of a function tool.
 
-    :param model: The model that validates the function's arguments.
-    :returns: Its schema, with every nested model inlined, and no titles.
+    :param model: The model that validates the arguments of the function.
+    :returns: The schema, without references and titles.
+    :raises ValueError: If the model is recursive, or its schema isn't an object.
     """
     schema = model.model_json_schema()
     definitions = schema.get(DEFS_KEY, {})
@@ -122,12 +121,12 @@ def model_parameters(model: type[BaseModel]) -> SmarterDictType:
 
 def function_tool(name: str, description: str, model: type[BaseModel]) -> SmarterDictType:
     """
-    Return a function tool, as the OpenAI api expects it, whose arguments a Pydantic model validates.
+    Return the definition of a function tool.
 
-    :param name: The function's name, which the LLM calls it by.
-    :param description: What the function does, and when to call it, which the LLM reads.
-    :param model: The model of its arguments.
-    :returns: The tool: see the module's docstring.
+    :param name: The name of the function.
+    :param description: The description of the function, from which the LLM determines when to call it.
+    :param model: The model that validates the arguments of the function.
+    :returns: The tool definition.
     """
     tool = {
         "type": "function",
@@ -142,10 +141,10 @@ def function_tool(name: str, description: str, model: type[BaseModel]) -> Smarte
 
 def function_name_of(tool: SmarterDictType) -> str:
     """
-    Return the name of a function tool's function, which the LLM calls it by.
+    Return the name of a function tool's function.
 
-    :param tool: A function tool, as the OpenAI api expects it: ``{"type": "function", "function": {"name": ...}}``.
-    :returns: The function's name.
+    :param tool: The tool definition.
+    :returns: The name.
     """
     function = tool["function"]
     name = str(function["name"])
@@ -154,11 +153,11 @@ def function_name_of(tool: SmarterDictType) -> str:
 
 def arguments_of(arguments: Union[SmarterDictType, str, None]) -> SmarterDictType:
     """
-    Return a tool call's arguments as a dict.
+    Return the arguments of a tool call as a dict.
 
-    :param arguments: The arguments, as a dict, as the JSON text of one, or None.
-    :returns: The dict, which is empty for no arguments.
-    :raises ValueError: If the text is not a JSON object.
+    :param arguments: The arguments, as a dict or as JSON text, or None.
+    :returns: The arguments, or an empty dict if there are none.
+    :raises ValueError: If the text isn't a JSON object.
     """
     if arguments is None:
         return {}
@@ -174,10 +173,11 @@ def arguments_of(arguments: Union[SmarterDictType, str, None]) -> SmarterDictTyp
 
 def validation_errors(error: ValidationError) -> list[str]:
     """
-    Return what is wrong with a tool call's arguments, one line per problem, for the LLM.
+    Return the errors of invalid tool call arguments as messages for the LLM.
 
-    :param error: Pydantic's error.
-    :returns: Each problem, with the field that it is in, e.g. ``quantity: Input should be greater than or equal to 1``.
+    :param error: The validation error.
+    :returns: One message per error, prefixed with the field, e.g.
+        ``quantity: Input should be greater than or equal to 1``.
     """
     errors = []
     for problem in error.errors():

@@ -2,12 +2,12 @@
 The user of an authenticated chat session, as the LLM's tools know them.
 
 An application that embeds an LLMClient's chat can tell Smarter who its signed-in user is
-(:mod:`smarter.apps.frontoffice.llmclient.end_users`). The LLM's tools may then need to know too, e.g. to look up the user's own
-grades. This module carries the verified user from the prompt api to the tools:
+(:mod:`smarter.apps.frontoffice.llmclient.end_users`). The LLM's tools may then need to know too, e.g. to look up the
+user's own grades. This module carries the verified user from the prompt api to the tools:
 
 1. The prompt api sets the user, for the length of the prompt, with :func:`end_user_context`.
-2. The harness leaves out every tool that needs to know the user when there is none, so an anonymous visitor's LLM
-   never learns that the tool exists.
+2. The harness leaves out every tool that needs to know the user when there is none, so an anonymous visitor's LLM never
+   learns that the tool exists.
 3. Each kind of tool gets the user's id in its own way:
 
    - a SqlPlugin or an ApiPlugin whose manifest contains :data:`USER_ID_PLACEHOLDER`: Smarter replaces it
@@ -18,8 +18,8 @@ grades. This module carries the verified user from the prompt api to the tools:
 The LLM never sees the id, and never supplies it: whatever it passes for the reserved parameter is dropped. So a visitor
 who talks the LLM into asking for somebody else's data still gets their own.
 
-A result that may depend on the user is cached with the user's key, :attr:`EndUser.key`, as part of its cache key. The id
-itself is never stored, logged, or part of a cache key: logs show the placeholder in its place, and
+A result that may depend on the user is cached with the user's key, :attr:`EndUser.key`, as part of its cache key. The
+id itself is never stored, logged, or part of a cache key: logs show the placeholder in its place, and
 :func:`redact_user_id` removes it from the messages of databases and apis.
 """
 

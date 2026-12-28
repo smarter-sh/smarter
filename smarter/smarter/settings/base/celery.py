@@ -1,4 +1,16 @@
-"""Celery settings: the Redis broker, its transport options, RedBeat, and the workers' limits."""
+"""
+Celery settings: the broker, the schedule and the limits of the workers.
+
+Smarter does slow work, such as deploying an LLMClient or writing the journal, in Celery tasks, so that a request
+doesn't wait for it. The web server publishes a task to a queue in Redis, and a worker executes it. Celery Beat
+publishes the periodic tasks, and RedBeat stores their schedule in Redis.
+
+Redis can restart or move to another node at any time. Many of these settings ensure that the workers and Beat then
+reconnect by themselves. Each docstring describes the failure that the setting prevents.
+
+:mod:`smarter.lib.celery_conf` creates the Celery app, which reads all settings that begin with ``CELERY_``.
+:doc:`ADR-030 </adr/030-task-queues>` describes the queues.
+"""
 
 import sys
 
@@ -6,24 +18,19 @@ from smarter.common.conf import smarter_settings
 
 from .cache import CACHE_SOCKET_TIMEOUT, REDIS_HEALTH_CHECK_INTERVAL, local_redis_server
 
-# to disable redis/celery in collectstatic
 if "collectstatic" in sys.argv:
     CELERY_TASK_ALWAYS_EAGER = True
+    """Execute tasks immediately instead of queueing them, because ``collectstatic`` can run without Redis."""
 
-# Default Celery Configuration
 CELERY_BROKER_URL = f"{local_redis_server}/0"
 """
-The Celery broker URL for Smarter, using Redis as the message broker.
+The url of the Celery broker, which is database 0 of the Redis server.
 
-The broker uses Redis database 0, the cache database 1 and sessions database 2. They
-must differ: ``cache.clear()``, e.g. from ``manage.py reset_cache``, runs ``FLUSHDB`` on
-the cache's database, which would also delete the Celery queues and the RedBeat schedule.
+The cache has database 1, and the sessions have database 2. The databases must differ, because ``cache.clear()``, e.g.
+in ``manage.py reset_cache``, deletes everything in the database of the cache. The queues and the RedBeat schedule would
+otherwise be deleted too.
 
-See:
-
-- https://docs.celeryq.dev/en/stable/getting-started/brokers/redis.html
-- https://github.com/smarter-sh/smarter/blob/main/docker-compose.yml
-- https://artifacthub.io/packages/helm/project-smarter/smarter
+See: https://docs.celeryq.dev/en/stable/getting-started/backends-and-brokers/redis.html
 """
 
 CELERY_BROKER_TRANSPORT_OPTIONS: dict[str, int | str] = {
@@ -42,9 +49,9 @@ logs nothing, and runs no task until it is restarted (issue #940). ``socket_time
 into an error that kombu handles by reconnecting. It must stay above the ``BRPOP`` timeout, 1 second
 by default. TCP keepalive and the health check find dead connections sooner.
 
-It is also the longest that publishing a task waits for Redis, e.g. while Redis drops packets, so it
-is :data:`~smarter.settings.base.cache.CACHE_SOCKET_TIMEOUT`, the cache's own limit, not 30 seconds: the app server queues tasks
-on a request's path, which then waits that long (issue #1096). See
+It is also the longest that publishing a task waits for Redis, e.g. while Redis drops packets, so it is
+:data:`~smarter.settings.base.cache.CACHE_SOCKET_TIMEOUT`, the cache's own limit, not 30 seconds: the app server queues
+tasks on a request's path, which then waits that long (issue #1096). See
 :func:`smarter.lib.celery_conf.publish.delay_through_breaker`.
 
 See: https://docs.celeryq.dev/en/stable/userguide/configuration.html#broker-transport-options
@@ -173,10 +180,9 @@ See: https://docs.celeryq.dev/en/stable/userguide/optimizing.html#prefetch-limit
 
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 """
-A Celery setting that prevents Celery workers from hijacking the root logger.
+Keep Celery from replacing the handlers of the root logger.
 
-This is set to False
-to allow Celery logs to be integrated with the overall Smarter logging configuration without interference.
+The workers thus log in the format of :data:`smarter.settings.base.logs.LOGGING`, like all other processes.
 
 See: https://docs.celeryq.dev/en/stable/userguide/configuration.html#std:setting-worker_hijack_root_logger
 """

@@ -1,4 +1,8 @@
-"""Constants for the guardrail app."""
+"""
+Provides the names of the guardrail app: its url namespace, its display name, and the prefix of its tasks' names.
+
+The limits and defaults of a manifest are in :mod:`smarter.apps.backoffice.guardrail.manifest.models.guardrail.const`.
+"""
 
 import os
 
@@ -12,6 +16,7 @@ Translated where it is shown.
 """
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The absolute path of the app's folder."""
 
 TASK_NAME_PREFIX = "smarter.apps.guardrail.tasks"
 """

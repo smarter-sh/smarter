@@ -37,13 +37,13 @@ value, or the list shows stale rows. See :mod:`smarter.apps.core.account.api.web
 CUSTOM_DOMAIN_LISTVIEW_CACHE_MODELS = (
     "customdomain.CustomDomain",
     "customdomain.CustomDomainDNS",
-    "llmclient.LLMClient",
 )
 """
-The models whose rows the Custom Domain list shows: the domain, its DNS records, and the LLMClient that uses it.
+The app's models whose rows the Custom Domain list shows: the domain and its DNS records.
 
-Saving or deleting a row of any of them invalidates the list's cached pages. A model that is added to the list's
-serializer must be added here, or the list shows its old data until the cache expires.
+Saving or deleting a row of any of them invalidates the list's cached pages. The LLMClient app connects
+its own model, because the list also shows the LLMClient that uses a domain. A model that is added to the list's
+serializer must be connected in the same way, or the list shows its old data until the cache expires.
 """
 
 TASK_NAME_PREFIX = "smarter.apps.customdomain.tasks"

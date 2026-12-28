@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'prompt' config view."""
+"""
+The cli api's ``prompt/config`` command: return the configuration of a chat with an LLMClient.
+
+Its path is ``/api/v1/cli/prompt/config/<name>/``, and ``smarter chat config`` calls it. The configuration is what
+Smarter Chat needs to show the LLMClient: its settings, its session key, and the conversation so far.
+"""
 
 from typing import TYPE_CHECKING, Optional
 
@@ -9,6 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from smarter.apps.backoffice.prompt.views.detailviews import PromptConfigView
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
+from smarter.common.utils import mask_identifier
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -24,31 +30,17 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class ApiV1CliPromptConfigApiView(ApiV1CliPromptBaseApiView):
     """
-    Smarter API command-line interface 'prompt' config view.
+    Return an LLMClient's prompt configuration, and remember its session key.
 
-    Returns
-    the configuration dict used to configure the React prompt component.
-
-    This is a passthrough view that generates its response via PromptConfigView.
-    PromptConfigView.post() is called with an optional session_key added to the
-    json request body. If the session_key is provided then it is used to
-    generate the response. If the session_key is not provided then PromptConfigView
-    will generate a new session_key and return it in the response.
-
-    In either case, the session_key that is returned will be cached for 24 hours
-    using the cache_key property. Note that reused session_keys will be recached
-    indefinitely.
-
-    The cache_key is a combination of the class name, the prompt name and a client
-    UID created from the machine mac address and its hostname.
-
-    See docs.smarter.sh's example chat configuration for an example response to
-    this request.
+    The response is that of :class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptConfigView`, which starts a
+    conversation if the request has no session key. The key is cached for 24 hours, for the user, the LLMClient and the
+    computer (``uid``), so that a ``prompt`` command that follows continues the same conversation. The documentation has
+    an example of the response, in ``docs/source/smarter-resources/prompt/``.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         return f"{inherited_class}.{ApiV1CliPromptConfigApiView.__name__}[{id(self)}]"
 
@@ -63,11 +55,9 @@ class ApiV1CliPromptConfigApiView(ApiV1CliPromptBaseApiView):
         :raises APIV1CLIViewError: when the response is not a JSON object whose ``data`` is an object.
         """
         logger.debug(
-            "called for prompt %s with %s, args %s, kwargs %s",
+            "called for prompt %s with the parameters %s",
             name,
-            request.GET,
-            args,
-            kwargs,
+            sorted(request.GET),
         )
 
         uid: Optional[str] = self.uid
@@ -75,8 +65,8 @@ class ApiV1CliPromptConfigApiView(ApiV1CliPromptBaseApiView):
         logger.debug(
             "view for prompt %s and client %s and session_key %s request user %s self.user %s account %s",
             name,
-            uid,
-            session_key,
+            mask_identifier(uid),
+            mask_identifier(session_key),
             request.user,
             self.user,
             self.account,

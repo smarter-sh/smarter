@@ -164,16 +164,16 @@ def provider_dependents(provider: MetaDataWithOwnershipModel) -> "SAMDependents"
     :param provider: The Provider.
     :returns: The kinds and resources that use it.
     """
-    # the provider app imports the account app, so its broker and model are looked up by name.
+    # the provider app imports the account app, so its broker and model come from the registry.
     provider_broker: Any = registry.get_broker(SAMKinds.PROVIDER.value)
-    provider_model = apps.get_model("provider", "Provider")
+    provider_model = registry.get_model(SAMKinds.PROVIDER.value)
 
     retval: "SAMDependents" = []
     for kind, rows in provider_broker.dependents(provider):
         if kind in LINKS_TO_A_PROVIDER:
             retval.append((kind, rows))
     name = provider.name or ""
-    same_name = provider_model.objects.filter(name__iexact=name, is_active=True)
+    same_name = provider_model._default_manager.filter(name__iexact=name, is_active=True)
     if not same_name.filter(user_profile__account__account_number=SMARTER_ACCOUNT_NUMBER).exists():
         retval.extend(provider_broker.dependents_by_name(name))
     return retval

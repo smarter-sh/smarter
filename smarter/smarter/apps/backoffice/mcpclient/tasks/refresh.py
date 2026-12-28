@@ -1,13 +1,15 @@
 """
 Celery tasks that refresh MCPClients' catalogs.
 
-- :func:`refresh_mcpclient` connects to one MCPClient's MCP server, refreshes its cached catalog, and records the
-  result in the MCPClient's status. It is queued whenever an MCPClient is saved.
+- :func:`refresh_mcpclient` connects to one MCPClient's MCP server, refreshes its cached catalog, and records the result
+  in the MCPClient's status. It is queued whenever an MCPClient is saved.
 - :func:`refresh_mcpclients` refreshes every active MCPClient. Celery Beat runs it hourly.
 
-A server that cannot be reached is recorded in the MCPClient's status. It is not an error of the task, so the tasks
-do not retry. It is logged once, by the ``mcpclient_connection_failed`` receiver, as a warning when the MCPClient
-begins failing and at INFO while it stays failing (issue #1211). Each is queued by a function of :mod:`smarter.apps.backoffice.mcpclient.tasks.queue`, never with ``.delay()``
+A server that cannot be reached is recorded in the MCPClient's status. It is not an error of the task, so the tasks do
+not retry. It is logged once, by the ``mcpclient_connection_failed`` receiver, as a warning when the MCPClient begins
+failing and at INFO while it stays failing (issue #1211).
+
+Each task is queued by a function of :mod:`smarter.apps.backoffice.mcpclient.tasks.queue`, never with ``.delay()``
 (ADR-030, rule 10), or sent by Celery Beat.
 """
 
@@ -36,8 +38,7 @@ def refresh_mcpclient(mcpclient_id: int) -> Optional[str]:
     Connect to an MCPClient's MCP server, refresh its catalog, and record the result.
 
     :param mcpclient_id: The id of the MCPClient.
-    :returns: The MCPClient's connection status, or ``None`` if it does not exist.
-    :rtype: Optional[str]
+    :returns: The MCPClient's connection status, or None if it does not exist.
     """
     mcpclient = MCPClient.objects.select_related("credentials").filter(pk=mcpclient_id).first()
     if mcpclient is None:
@@ -73,14 +74,12 @@ def refresh_mcpclient(mcpclient_id: int) -> Optional[str]:
 @app.task(name=f"{TASK_NAME_PREFIX}.refresh_mcpclients", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def refresh_mcpclients() -> int:
     """
-    Queue :func:`refresh_mcpclient` for every active MCPClient that has an endpoint, with.
+    Queue :func:`refresh_mcpclient` for every active MCPClient that has an endpoint.
 
+    Celery Beat runs it hourly. It queues each one with
     :func:`~smarter.apps.backoffice.mcpclient.tasks.queue.queue_refresh_mcpclient`.
 
-    Celery Beat runs it hourly.
-
     :returns: The number of MCPClients queued.
-    :rtype: int
     """
     from . import queue  # pylint: disable=import-outside-toplevel
 

@@ -1,4 +1,10 @@
-"""A fetched page, its error, and the helpers that normalize its url and decode and truncate its text."""
+"""
+Provides :class:`FetchedPage`, a page that was read, :class:`WebFetchError`, and the helpers for its url and text.
+
+- :func:`normalize_url`: the url to read;
+- :func:`decode`: a response's text;
+- :func:`truncate`: the text, cut to the plugin's limit.
+"""
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -49,6 +55,8 @@ def normalize_url(url: str) -> str:
     """
     Normalize a URL to read: upgrade http to https, and remove the fragment.
 
+    :param url: The URL.
+    :returns: The normalized URL.
     :raises WebFetchError: If the value is not an http(s) URL with a host, or is too long.
     """
     if not isinstance(url, str) or not url.strip():

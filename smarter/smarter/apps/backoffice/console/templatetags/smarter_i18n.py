@@ -1,9 +1,18 @@
-"""Django template filters for the web console's internationalization."""
+"""
+Provides the Django template filters for the platform's translated pages.
+
+.. code-block:: html+django
+
+    {% load i18n smarter_i18n %}
+    {% get_current_language as LANGUAGE_CODE %}
+    <meta property="og:locale" content="{{ LANGUAGE_CODE|to_locale }}">
+"""
 
 from django import template
 from django.utils import translation
 
 register = template.Library()
+"""The library to which Django adds this module's filters."""
 
 
 @register.filter

@@ -66,6 +66,11 @@ READY = "event: ready\ndata: {}\n\n"
 """The event that confirms that the subscription is active, so that subsequent events will be delivered."""
 
 KEEPALIVE = ": keepalive\n\n"
+"""
+A comment in the Server-Sent Events format, which browsers ignore.
+
+It is sent while there are no events, so that proxies don't close an idle connection.
+"""
 
 
 def event_stream_response(frames: AsyncIterator[str]) -> StreamingHttpResponse:

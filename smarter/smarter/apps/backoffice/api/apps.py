@@ -1,4 +1,9 @@
-"""Django app configuration of the API app."""
+"""
+The Django app configuration of the API app.
+
+Django reads it when the platform starts. The API app holds the platform's api, under ``/api/``: the versioned public
+api, ``/api/v1/``, and the web console's own api, ``/api/web/``.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -11,9 +16,11 @@ from .const import namespace, presentation_app_name
 
 
 class ApiConfig(SmarterAppConfig):
-    """Django app configuration of the API app.
+    """
+    Register the API app with Django, and give the core apps the console's session function.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    ``ready_modules`` is imported when the app is ready: it registers Smarter's own system checks. See
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"

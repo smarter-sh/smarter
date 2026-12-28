@@ -67,7 +67,10 @@ GOOGLE_TYPE_PREFIX = "application/vnd.google-apps."
 """The start of the content types of Google's own formats, which have no bytes to download."""
 
 PDF = "application/pdf"
+"""The content type of a PDF."""
+
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+"""The content type of an Excel workbook."""
 
 EXPORTS: dict[str, tuple[str, str]] = {
     "application/vnd.google-apps.document": (PDF, "pdf"),
@@ -295,7 +298,8 @@ class GoogleDrive(CloudDrive):
 
         :param file_id: Google Drive's id of the file.
         :returns: The file, open for reading.
-        :raises SmarterCloudDriveFileTooLargeError: If it is larger than :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
+        :raises SmarterCloudDriveFileTooLargeError: If it is larger than
+            :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
         :raises SmarterCloudDriveError: If Google refuses, e.g. the file is no longer shared.
         """
         client = self.http_client()

@@ -4,22 +4,22 @@ The latency report: how long requests to Smarter took.
 :func:`build_latency_report` reports the typical request of a range of days, the median, and its slow end, the 95th and
 99th percentiles, by period, resource, command and LLM, with the slowest requests of all.
 
-A request's time is its journal entry's ``duration_ms`` (:class:`~smarter.apps.core.journal.models.SAMJournal`): until its
-response was ready, or, for a Proxy's, until the provider's response ended. So:
+A request's time is its journal entry's ``duration_ms`` (:class:`~smarter.apps.core.journal.models.SAMJournal`): until
+its response was ready, or, for a Proxy's, until the provider's response ended. So:
 
 - the journal is written only while the ``ENABLE_JOURNAL`` switch is on, and kept for
   ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months;
 - an entry from before the time was recorded has none: it is counted as ``untimed``, and is in no percentile.
 
-Prompts and commands are separate reports, because an LLM takes seconds and a command milliseconds. The percentiles
-are of the requests that succeeded: a refused one is answered at once, and would make a failing service look fast. The
+Prompts and commands are separate reports, because an LLM takes seconds and a command milliseconds. The percentiles are
+of the requests that succeeded: a refused one is answered at once, and would make a failing service look fast. The
 slowest requests include those that failed, e.g. a provider's timeout.
 
-A percentile is the nearest-rank one: the time of the request that stands at that rank. The database ranks the
-requests, with window functions, so that only the ranked rows are read.
+A percentile is the nearest-rank one: the time of the request that stands at that rank. The database ranks the requests,
+with window functions, so that only the ranked rows are read.
 
-Who sees which requests follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`. The report has names, counts and
-times, never what a user, or an LLM, wrote.
+Who sees which requests follows :func:`~smarter.apps.core.account.reports.scope.usage_scope`. The report has names,
+counts and times, never what a user, or an LLM, wrote.
 """
 
 from datetime import date
@@ -74,6 +74,7 @@ PROVIDER_PREFIX = "provider-"
 """What a Provider's record locator starts with."""
 
 IS_TIMED = Q(duration_ms__isnull=False)
+"""The condition of the requests whose time was recorded."""
 
 Group = tuple[object, ...]
 """A group's value of each of the columns that the requests are grouped by; empty for all of the requests."""
@@ -84,7 +85,7 @@ Group = tuple[object, ...]
 ###############################################################################
 def request_charge(column: str, only_providers: bool = False) -> Coalesce:
     """
-    A column of the first LLM call that a request was charged for.
+    Return a database expression for a column of the first LLM call that a request was charged for.
 
     :param column: The charge's column, e.g. ``model``.
     :param only_providers: Whether to read the charge of the Provider that answered, not the first of any resource.
@@ -119,7 +120,7 @@ def entries_of_kind(entries: QuerySet[SAMJournal], kind: LatencyKind) -> QuerySe
 ###############################################################################
 def nearest_rank(percentile: int, size: int) -> int:
     """
-    The rank of a percentile among some requests, the fastest being the first.
+    Return the rank of a percentile among some requests, the fastest being the first.
 
     :param percentile: The percentile, e.g. 95.
     :param size: How many requests there are.
@@ -131,7 +132,7 @@ def nearest_rank(percentile: int, size: int) -> int:
 
 def percentile_rows(entries: QuerySet[SAMJournal], columns: tuple[str, ...]) -> list[SmarterDictType]:
     """
-    The requests that stand at the ranks of :data:`PERCENTILES` in each group.
+    Return the requests that stand at the ranks of :data:`PERCENTILES` in each group.
 
     :param entries: The entries.
     :param columns: What the requests are grouped by, or empty for one group.
@@ -156,7 +157,7 @@ def percentile_rows(entries: QuerySet[SAMJournal], columns: tuple[str, ...]) -> 
 
 def latency_by(entries: QuerySet[SAMJournal], *columns: str) -> dict[Group, SmarterDictType]:
     """
-    How long the requests of each group took.
+    Return how long the requests of each group took.
 
     :param entries: The entries.
     :param columns: What the requests are grouped by, or none for one group of all of them.
@@ -184,7 +185,12 @@ def latency_by(entries: QuerySet[SAMJournal], *columns: str) -> dict[Group, Smar
 
 
 def slowest_first(times: LatencyTimes) -> tuple[int, int]:
-    """The sort key of a breakdown: by its 95th percentile, those without one last, then by its requests."""
+    """
+    Return the sort key that puts the slowest rows of a breakdown first.
+
+    :param times: The row.
+    :returns: The negated 95th percentile, then the negated number of requests. A row without a percentile sorts last.
+    """
     p95 = times.p95_ms
     if p95 is None:
         p95 = -1
@@ -197,7 +203,7 @@ def slowest_first(times: LatencyTimes) -> tuple[int, int]:
 ###############################################################################
 def period_times(entries: QuerySet[SAMJournal], granularity: Granularity, starts: list[date]) -> list[LatencyPeriod]:
     """
-    How long the requests of each period took.
+    Return how long the requests of each period took.
 
     :param entries: The entries.
     :param granularity: The periods' length.
@@ -213,7 +219,7 @@ def period_times(entries: QuerySet[SAMJournal], granularity: Granularity, starts
 
 def resource_times(entries: QuerySet[SAMJournal]) -> list[LatencyResource]:
     """
-    How long the requests to each resource took.
+    Return how long the requests to each resource took.
 
     :param entries: The entries.
     :returns: The resources, the slowest first. The requests that name none have an empty kind.
@@ -232,7 +238,7 @@ def resource_times(entries: QuerySet[SAMJournal]) -> list[LatencyResource]:
 
 def command_times(entries: QuerySet[SAMJournal]) -> list[LatencyCommand]:
     """
-    How long each command of each kind of resource took.
+    Return how long each command of each kind of resource took.
 
     :param entries: The entries.
     :returns: The commands, the slowest first.
@@ -247,7 +253,7 @@ def command_times(entries: QuerySet[SAMJournal]) -> list[LatencyCommand]:
 
 def model_times(prompts: QuerySet[SAMJournal]) -> list[LatencyModel]:
     """
-    How long the prompts that each LLM answered took.
+    Return how long the prompts that each LLM answered took.
 
     :param prompts: The entries, with their ``model`` and ``provider_locator``.
     :returns: The LLMs, the slowest first.
@@ -265,10 +271,11 @@ def model_times(prompts: QuerySet[SAMJournal]) -> list[LatencyModel]:
 
 def slowest_requests(entries: QuerySet[SAMJournal]) -> list[SlowRequest]:
     """
-    The slowest requests, failed ones included.
+    Return the slowest requests, failed ones included.
 
     :param entries: The entries.
-    :returns: At most :data:`~smarter.apps.core.account.api.web.reports.contract.MAX_SLOWEST_REQUESTS`, the slowest first.
+    :returns: At most :data:`~smarter.apps.core.account.api.web.reports.contract.MAX_SLOWEST_REQUESTS`, the slowest
+        first.
     """
     slowest = entries.filter(IS_TIMED).order_by("-duration_ms", "-created_at", "key")[:MAX_SLOWEST_REQUESTS]
     keys = list(slowest.values_list("key", flat=True))
@@ -314,7 +321,7 @@ def slowest_requests(entries: QuerySet[SAMJournal]) -> list[SlowRequest]:
 
 def build_latency_report(user_profile: UserProfile, query: LatencyQuery) -> LatencyReport:
     """
-    How long the requests of a range of days took.
+    Build the latency report: how long the requests of a range of days took.
 
     :param user_profile: The signed-in user's profile.
     :param query: The report's query.

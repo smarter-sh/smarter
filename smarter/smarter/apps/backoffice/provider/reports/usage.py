@@ -1,11 +1,11 @@
 """
 A Provider's usage reports: every call that Smarter made to it, its tokens and cost, per day, week, month or year.
 
-They are built from charges (:mod:`smarter.apps.core.account.reports.charges`). Every model call that an LLMClient makes,
-every request that a Proxy forwards, and every guardrail's own LLM call, is charged to its Provider, and to the
+They are built from charges (:mod:`smarter.apps.core.account.reports.charges`). Every model call that an LLMClient
+makes, every request that a Proxy forwards, and every guardrail's own LLM call, is charged to its Provider, and to the
 user, account, Smarter API key and LLMClient, Proxy or Guardrail that made it, with the key of the request's journal
-entry. The Provider's charges are the report's rows; their siblings say who made each call. One report answers each
-of the Reports tab's questions:
+entry. The Provider's charges are the report's rows; their siblings say who made each call. One report answers each of
+the Reports tab's questions:
 
 - the trend over time, and its detail, one row per period: :attr:`ProviderUsageReport.periods`;
 - the same for one user, or one Smarter API key: the ``user`` and ``api_key`` filters;
@@ -15,13 +15,14 @@ of the Reports tab's questions:
   (:mod:`smarter.apps.backoffice.provider.billing`).
 
 A superuser's report, unfiltered, counts every charge that the Provider ever had, from
-:class:`~smarter.apps.core.account.models.AggregatedCharges` too, as budgets do: calls made while the journal was off, and
-calls older than the journal's lifespan, are in its totals and periods, though no breakdown can name who made them.
+:class:`~smarter.apps.core.account.models.AggregatedCharges` too, as budgets do: calls made while the journal was off,
+and calls older than the journal's lifespan, are in its totals and periods, though no breakdown can name who made them.
 Every other report, and every breakdown, counts the journaled calls whose charges are kept.
 
 A user sees the calls of their own account only, unless they are a superuser, and only their own calls, unless they
-administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Built-in Providers are shared with every
-account, so no account ever sees another account's users. Periods are in UTC: :mod:`smarter.lib.reports.periods`.
+administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Built-in Providers are shared
+with every account, so no account ever sees another account's users. Periods are in UTC:
+:mod:`smarter.lib.reports.periods`.
 """
 
 from datetime import date, timedelta

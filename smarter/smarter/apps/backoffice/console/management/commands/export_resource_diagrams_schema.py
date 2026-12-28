@@ -1,4 +1,9 @@
-"""Write the JSON Schema of the web console's resource diagrams' contract."""
+"""
+``manage.py export_resource_diagrams_schema``: write the JSON Schema of the web console's diagrams.
+
+Run it with ``make resource-diagrams-contract`` after changing :mod:`smarter.apps.backoffice.console.diagrams.contract`,
+and commit the file. The console generates its TypeScript types from it, and a test fails while it is out of date.
+"""
 
 from smarter.apps.backoffice.console.diagrams.contract import (
     SCHEMA_PATH,
@@ -8,7 +13,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_resource_diagrams_schema command."""
+    """
+    Write ``resource-diagrams.schema.json``, beside the models that it describes.
+
+    It takes no options, and prints the path that it wrote.
+    """
 
     help = (
         "Write the JSON Schema of the web console's diagrams of a resource (what happens to a prompt, which budget "

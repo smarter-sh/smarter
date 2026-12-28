@@ -1,4 +1,4 @@
-"""PluginSelector model for defining plugin selection strategies within the Smarter platform."""
+"""Provides :class:`PluginSelector`, which says when a plugin's tool is offered to the LLM, and its serializer."""
 
 from typing import Union
 
@@ -22,24 +22,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class PluginSelector(TimestampedModel):
     """
-    Stores plugin selection strategies for a Smarter plugin.
+    When a plugin's tool is offered to the LLM: ``spec.selector`` of its manifest.
 
-    The ``PluginSelector`` model defines how and when a plugin is included in the prompt sent to the LLM (Large Language Model). Each instance is linked to a :class:`PluginMeta` object, representing the plugin whose selection logic is being configured.
-
-    The primary function of this model is to specify a selection directive, ``search_terms`` or ``always``, that determines the conditions under which the plugin should be activated. For example, when the directive is ``search_terms``, the ``search_terms`` field contains a list of keywords or phrases (in JSON format). If any of these terms are detected in the user's prompt, Smarter will prioritize loading and invoking the associated plugin. This enables context-aware, dynamic plugin routing based on user intent.
-
-    ``PluginSelector`` works in concert with other models in this module:
-      - It references :class:`PluginMeta` to associate selection logic with a specific plugin.
-      - It is audited by :class:`PluginSelectorHistory`, which records each activation event, the triggering search term, and relevant user prompt context for analytics and debugging.
-      - It complements :class:`PluginPrompt`, which customizes the LLM prompt for each plugin, allowing for both selection and prompt configuration to be managed independently.
-
-    By supporting multiple selection strategies, this model enables flexible, intelligent plugin discovery and orchestration within the Smarter platform. It is essential for implementing advanced plugin routing, ensuring that the most relevant plugins are surfaced to the LLM based on user input and system configuration.
-
-    See also:
-
-    - :class:`PluginMeta`
-    - :class:`PluginSelectorHistory`
-    - :class:`smarter.apps.backoffice.llmtool.manifest.enum.SAMPluginCommonSpecSelectorKeyDirectiveValues`
+    The directive ``always`` offers it in every prompt. ``search_terms`` offers it when the person's message contains
+    one of the ``search_terms``, which keeps the tools of a prompt few. :class:`PluginSelectorHistory` records each time
+    that a plugin was selected.
     """
 
     SELECT_DIRECTIVES = [
@@ -52,6 +39,7 @@ class PluginSelector(TimestampedModel):
             SAMPluginCommonSpecSelectorKeyDirectiveValues.ALWAYS.value,
         ),
     ]
+    """The directives, as the choices of the ``directive`` field."""
 
     plugin = models.OneToOneField(PluginMeta, on_delete=models.CASCADE, related_name="plugin_selector_plugin")
     directive = models.CharField(
@@ -69,6 +57,7 @@ class PluginSelector(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """Return the directive, and the first 50 characters of the search terms."""
         search_terms = json.dumps(self.search_terms)[:50]
         return f"{str(self.directive)} - {search_terms}"
 
@@ -88,14 +77,12 @@ class PluginSelector(TimestampedModel):
         cls, plugin: PluginMeta, invalidate: bool = False
     ) -> Union["PluginSelector", None]:
         """
-        Return a single instance of PluginSelector by plugin.
+        Return the PluginSelector of a plugin, from the cache if it is there.
 
-        This method caches the results to improve performance.
-
-        :param plugin: The plugin whose selector should be retrieved.
-        :type plugin: PluginMeta
-        :return: A PluginSelector instance if found, otherwise None.
-        :rtype: Union[PluginSelector, None]
+        :param plugin: The plugin's metadata.
+        :param invalidate: Clear the cached copy, and read it again.
+        :returns: The PluginSelector.
+        :raises PluginSelector.DoesNotExist: If the plugin has none.
         """
 
         @cache_results()
@@ -121,7 +108,7 @@ class PluginSelector(TimestampedModel):
 
 
 class PluginSelectorSerializer(serializers.ModelSerializer):
-    """Serializer for the PluginSelector model."""
+    """The serializer of a :class:`PluginSelector`, with all of its fields."""
 
     # pylint: disable=C0115
     class Meta:

@@ -19,7 +19,12 @@ TERMINAL_MAX_SIZE = 1000
 
 
 class TerminalInputMessage(BaseModel):
-    """Keystrokes, or pasted text, for the shell."""
+    """
+    The browser's message with input for the shell: keystrokes, or pasted text.
+
+    The browser may also send input as a binary message, without this envelope. See
+    :meth:`.consumers.TerminalConsumer.receive`.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -28,7 +33,11 @@ class TerminalInputMessage(BaseModel):
 
 
 class TerminalResizeMessage(BaseModel):
-    """The browser's terminal changed size, so the shell's terminal does too."""
+    """
+    The browser's message that its terminal changed size.
+
+    The shell's terminal takes the same size, so that full screen programs such as ``vim`` redraw to fit.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -48,12 +57,10 @@ terminal_client_message: TypeAdapter[Union[TerminalInputMessage, TerminalResizeM
 
 class TerminalSessionMessage(BaseModel):
     """
-    The shell started.
+    The server's first message of every session, which says that the shell started.
 
-    The first message of every session.
-
-    The browser shows where the shell runs, and how long the session can last, in the banner that
-    it prints above the shell's prompt.
+    The browser shows where the shell runs, and how long the session can last, in the banner that it prints above the
+    shell's prompt.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -68,9 +75,10 @@ class TerminalSessionMessage(BaseModel):
 
 
 class TerminalExitMessage(BaseModel):
-    """The session ended.
+    """
+    The server's last message of a session, which says why it ended.
 
-    The last message of every session that started.
+    It is also sent, with the reason ``failed``, when the shell could not be started.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -86,7 +94,11 @@ class TerminalExitMessage(BaseModel):
 
 
 class TerminalTicket(BaseModel):
-    """The ticket api's response: a single use ticket, and the WebSocket to redeem it at."""
+    """
+    The response of the ticket api: a ticket, and the WebSocket that takes it.
+
+    A ticket opens one WebSocket, for the user who asked for it. See :mod:`.tickets`.
+    """
 
     model_config = ConfigDict(extra="forbid")
 

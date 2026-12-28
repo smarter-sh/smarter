@@ -1,20 +1,9 @@
 """
-smarter.common.utils.version
-=============================
+Determine the version of the platform for display.
 
-Utility functions for version management.
-
-This module provides helpers for retrieving and normalizing semantic version
-numbers for the smarter project. It ensures compatibility with PyPI versioning
-requirements and strips unsupported suffixes from version strings.
-
-Functions
----------
-- get_semantic_version: Returns the normalized semantic version string.
-
-Notes
------
-- PyPI does not allow version numbers with dashes, 'v' prefixes, or 'next' suffixes.
+semantic-release writes the version to ``smarter/__version__.py`` when it creates a release. The web console, the api
+and the log show it, so that users and operators know which release they are using.
+:attr:`smarter_settings.version <smarter.common.conf.settings.Settings>` provides it to the rest of the code.
 """
 
 import re
@@ -26,23 +15,19 @@ from smarter.common.const import VERSION
 @cache
 def get_semantic_version() -> str:
     """
-    Return the semantic version number.
+    Return the version of the platform, without the suffix of a ``next`` prerelease.
 
-    Example valid values of __version__.py are:
-    0.1.17
-    0.1.17-alpha.1
-    0.1.17-beta.1
-    0.1.17-next.1
-    0.1.17-next.2
-    0.1.17-next.123456
-    0.1.17-next-major.1
-    0.1.17-next-major.2
-    0.1.17-next-major.123456
+    The suffix is only relevant to the release process. Alpha and beta suffixes are preserved, because these versions
+    are deployed.
 
-    Note:
-    - pypi does not allow semantic version numbers to contain a dash.
-    - pypi does not allow semantic version numbers to contain a 'v' prefix.
-    - pypi does not allow semantic version numbers to contain a 'next' suffix.
+    .. code-block:: python
+
+        # smarter/__version__.py        get_semantic_version()
+        # "1.4.0"                       "1.4.0"
+        # "1.4.0-next.2"                "1.4.0"
+        # "1.4.0-alpha.1"               "1.4.0-alpha.1"
+
+    :returns: The version, or ``unknown`` if ``smarter/__version__.py`` doesn't contain one.
     """
     if not isinstance(VERSION, dict):
         return "unknown"

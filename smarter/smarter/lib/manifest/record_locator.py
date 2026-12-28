@@ -1,13 +1,11 @@
 """
-Record locators: the identifier of one row of a Smarter resource.
+Record locators, which identify a single object of any Smarter resource.
 
-A record locator identifies one row of a Smarter resource, e.g. ``llmclient-rMTAwMDAxMwx``: the
-lower-cased name of its Django model class, a hyphen, and the row's hashed id. A manifest returns it
-as ``status.recordLocator``. See
-:attr:`smarter.lib.django.models.timestamped_model.TimestampedModel.record_locator`.
+A record locator consists of the lowercase name of the Django model, a hyphen, and the hashed id of the object, e.g.
+``llmclient-rMTAwMDAxMwx``. Manifests contain it as ``status.recordLocator``.
 
-The web console's pages of a resource are built from its record locator by
-:mod:`smarter.apps.backoffice.console.console_pages`.
+See also :attr:`smarter.lib.django.models.timestamped_model.TimestampedModel.record_locator`, and
+:mod:`smarter.apps.backoffice.console.console_pages`, which determines the web console's pages for a record locator.
 """
 
 import functools
@@ -18,10 +16,10 @@ from django.db import models
 
 def record_locator_prefix(model_class: type) -> str:
     """
-    The prefix of a model's record locators: the lower-cased name of its class, e.g. ``llmclient``.
+    Return the prefix of a model's record locators.
 
-    :param model_class: The Django model class, e.g. :class:`smarter.apps.frontoffice.llmclient.models.LLMClient`.
-    :returns: The prefix, without the hyphen.
+    :param model_class: The Django model, e.g. :class:`smarter.apps.frontoffice.llmclient.models.LLMClient`.
+    :returns: The lowercase name of the class, e.g. ``llmclient``.
     """
     return model_class.__name__.lower()
 
@@ -29,14 +27,13 @@ def record_locator_prefix(model_class: type) -> str:
 @functools.cache
 def models_by_record_locator_prefix() -> dict[str, type[models.Model]]:
     """
-    Return each Django model that has record locators, by the prefix of its record locators.
+    Return the Django models that have record locators.
 
-    A model has record locators when it has ``get_object_by_locator()``, as every
-    :class:`~smarter.lib.django.models.timestamped_model.TimestampedModel` has. The installed models don't
-    change while the process runs, so the map is computed once per process. Callers must not change it.
+    These are the models with a ``get_object_by_locator()`` method, which
+    :class:`~smarter.lib.django.models.timestamped_model.TimestampedModel` defines. The result is cached for the
+    lifetime of the process, and must not be modified.
 
-    :returns: The models, e.g. ``{"guardrail": Guardrail, ...}``.
-    :rtype: dict[str, type[models.Model]]
+    :returns: The models, keyed by the prefix of their record locators.
     """
     retval: dict[str, type[models.Model]] = {}
     for model in apps.get_models():
@@ -48,19 +45,19 @@ def models_by_record_locator_prefix() -> dict[str, type[models.Model]]:
 
 def parse_record_locator(record_locator: str) -> tuple[str, str]:
     """
-    Split a record locator into its prefix and the rest, usually a hashed id.
+    Split a record locator into its prefix and identifier.
 
     .. code-block:: python
 
         parse_record_locator("llmclient-rMTAwMDAxMwx")
         # ('llmclient', 'rMTAwMDAxMwx')
 
-    The prefix is everything before the first hyphen, because a model's class name has none, and
-    the rest may have some, e.g. the ``key_id`` of an api key.
+    The record locator is split at the first hyphen, because an identifier such as the ``key_id`` of an API key can
+    contain hyphens.
 
     :param record_locator: The record locator.
-    :returns: The prefix and the rest.
-    :raises ValueError: If the record locator has no prefix, or nothing after it.
+    :returns: A tuple of the prefix and the identifier.
+    :raises ValueError: If either part is missing.
     """
     prefix, _, rest = (record_locator or "").partition("-")
     if not prefix or not rest:

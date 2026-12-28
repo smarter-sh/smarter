@@ -1,10 +1,12 @@
 """
-OAuth 2.0 authorization of a FileLibraryPlugin of a cloud drive that signs in with OAuth, e.g. Dropbox (ADR-040, rule 6).
+OAuth 2.0 authorization of a FileLibraryPlugin that reads a cloud drive, e.g. Dropbox.
 
-A person with access to the plugin's folder authorizes Smarter to read it, through the operator's own OAuth app at
-the provider, e.g. Dropbox or Microsoft Entra ID, whose client id the manifest names, with the Smarter Secret of its
-client secret. The provider's endpoints are fixed and well known, so there is no discovery and no dynamic
-registration, unlike an MCPClient's (:mod:`smarter.apps.backoffice.mcpclient.oauth`): each drive's
+See rule 6 of ADR-040.
+
+A person with access to the plugin's folder authorizes Smarter to read it, through the operator's own OAuth app at the
+provider, e.g. Dropbox or Microsoft Entra ID, whose client id the manifest names, with the Smarter Secret of its client
+secret. The provider's endpoints are fixed and well known, so there is no discovery and no dynamic registration, unlike
+an MCPClient's (:mod:`smarter.apps.backoffice.mcpclient.oauth`): each drive's
 :class:`~smarter.apps.backoffice.llmtool.plugin.file.drives.base.CloudDrive` class returns them from its
 ``oauth_endpoints()``, so a new drive that signs in with OAuth needs nothing here.
 
@@ -13,13 +15,13 @@ registration, unlike an MCPClient's (:mod:`smarter.apps.backoffice.mcpclient.oau
    Dropbox. The caller keeps the pending authorization in the user's session.
 2. The person approves at the provider, which redirects to the platform's callback url, ``/llm-tools/oauth/callback/``.
    :func:`complete_authorization` exchanges the code, with the code verifier and the client secret, for tokens.
-3. :func:`current_access_token` returns the access token before each request to the drive, and refreshes it first
-   when it is about to expire, under a cache lock.
+3. :func:`current_access_token` returns the access token before each request to the drive, and refreshes it first when
+   it is about to expire, under a cache lock.
 
-The tokens are two Smarter Secrets of the plugin's owner that Smarter creates, named after the plugin, and the
-plugin's ``oauth_access_token`` and ``oauth_refresh_token`` point to them. The pending authorization, the token
-request, the storage and the refresh lock are those of :mod:`smarter.apps.core.secret.oauth`, which MCPClient uses
-too. No token, code, code verifier or client secret is ever logged.
+The tokens are two Smarter Secrets of the plugin's owner that Smarter creates, named after the plugin, and the plugin's
+``oauth_access_token`` and ``oauth_refresh_token`` point to them. The pending authorization, the token request, the
+storage and the refresh lock are those of :mod:`smarter.apps.core.secret.oauth`, which MCPClient uses too. No token,
+code, code verifier or client secret is ever logged.
 """
 
 import secrets

@@ -1,20 +1,16 @@
 # pylint: disable=W0613
 """
-Smarter.apps.backoffice.console.dashboard.views.budgets
-=======================================================
+The api of the dashboard's budget charts, which compare budgets with actual spending.
 
-API views for budget versus actual charts in the Smarter dashboard.
+- :class:`BudgetsView`: the status of every budget that the user may see, now: each limit, the spending against it, and
+  whether the resource is locked.
+- :class:`BudgetSeriesView`: the budget and the actual spending of each of the last billing periods of a resource, e.g.
+  the last 12 months.
+- :class:`BudgetChartView`: the budgets that the Budget vs Actual chart offers, which are fewer: those that probably
+  interest the user. See :func:`charted_constraints`.
 
-- :class:`BudgetsView`: the status of every budget that the user may see, now: each limit, the
-  spending against it, and whether the resource is locked.
-- :class:`BudgetSeriesView`: the budget versus the actual spending of each of the last billing
-  periods of a resource, e.g. the last 12 months.
-
-- :class:`BudgetChartView`: the budgets that the Budget vs Actual chart offers, which are fewer: those
-  that probably interest the user. See :func:`charted_constraints`.
-
-A user sees the budgets attached to themselves, and to the resources they own. Staff also see
-those of their account, its members, and their resources. Superusers see every budget.
+A user sees the budgets attached to themselves, and to the resources they own. Staff also see those of their account,
+its members, and their resources. Superusers see every budget.
 """
 
 from datetime import datetime, timedelta
@@ -43,7 +39,10 @@ from smarter.lib.typing import SmarterDictType
 logger = logging.getSmarterLogger(__name__)
 
 DEFAULT_PERIODS = 12
+"""The number of billing periods of a series, if the request doesn't say."""
+
 MAX_PERIODS = 120
+"""The most billing periods that a request may ask for."""
 
 RECENT_ACTIVITY_DAYS = 30
 """How far back a resource's spending makes its budget interesting, for the budgets that the chart offers."""
@@ -53,14 +52,20 @@ MAX_CHARTED_BUDGETS = 10
 
 UNCHARTED_PREFIXES = frozenset({record_locator_prefix(PluginMeta)})
 """
-The record locator prefixes of resources whose budgets the chart never offers: a plugin's budget is a detail of the.
+The record locator prefixes of the resources whose budgets the chart never offers: the plugins'.
 
-LLMClient that calls it, whose own budget is the one of interest. The Budgets page still lists them.
+A plugin's budget is a detail of the LLMClient that calls it, whose own budget is the one of interest. The Budgets page
+still lists them.
 """
 
 
 def _jsonable(data: SmarterDictType) -> SmarterDictType:
-    """Decimals as numbers, for charts."""
+    """
+    Replace the decimal numbers of a dictionary with floating point ones, which JSON and the charts can use.
+
+    :param data: The dictionary.
+    :returns: A copy of it.
+    """
     return {key: float(value) if isinstance(value, Decimal) else value for key, value in data.items()}
 
 
@@ -86,7 +91,7 @@ class BudgetsView(SmarterAuthenticatedWebView):
 
 def recent_spending(constraint: ResourceConstraint, now: datetime) -> Decimal:
     """
-    What a budget's resource spent in the last :data:`RECENT_ACTIVITY_DAYS` days, in the budget's unit.
+    Return what a budget's resource spent in the last :data:`RECENT_ACTIVITY_DAYS` days, in the budget's unit.
 
     A resource that used tokens at no cost, e.g. on a free model, spent nothing against a budget in dollars.
 
@@ -122,7 +127,7 @@ def share_of_limit(constraint: ResourceConstraint, spending: Decimal) -> Decimal
 
 def account_member_locators(user_profile: UserProfile) -> set[str]:
     """
-    The record locators of the UserProfiles of a user's account.
+    Return the record locators of the UserProfiles of a user's account.
 
     :param user_profile: The UserProfile of a user of the account.
     :returns: The record locators of every UserProfile of the account, the user's own included.
@@ -136,7 +141,7 @@ def account_member_locators(user_profile: UserProfile) -> set[str]:
 
 def charted_constraints(user_profile: UserProfile) -> list[ResourceConstraint]:
     """
-    The active budgets that the Budget vs Actual chart offers a user: those that probably interest them.
+    Return the active budgets that the Budget vs Actual chart offers a user: those that probably interest them.
 
     A budget interests a staff user or a superuser when its resource spent against it, in its unit, in the last
     :data:`RECENT_ACTIVITY_DAYS` days. Those are listed the most used first, as a share of their limits, and at most
@@ -189,11 +194,11 @@ def charted_constraints(user_profile: UserProfile) -> list[ResourceConstraint]:
 
 def charted_status(constraint: ResourceConstraint) -> SmarterDictType:
     """
-    A budget's status, as the chart offers it: with the kind and name of its resource, for its label.
+    Return a budget's status, as the chart offers it: with the kind and name of its resource, for its label.
 
     :param constraint: The budget's constraint.
-    :returns: :meth:`ResourceConstraint.status`, with ``resource_kind`` and ``resource_name``, which are None
-        for a resource that no longer exists.
+    :returns: :meth:`ResourceConstraint.status`, with ``resource_kind`` and ``resource_name``, which are None for a
+        resource that no longer exists.
     """
     status = _jsonable(constraint.status())
     resource = resolve_resource(constraint.resource_locator)

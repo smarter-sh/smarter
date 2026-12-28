@@ -28,25 +28,32 @@ CLI_URLCONF = "smarter.apps.backoffice.api.v1.cli.urls"
 """The module of the cli api's url patterns."""
 
 TAG_MANIFESTS = "manifests"
+"""The tag of the commands that read and write resources, e.g. ``apply`` and ``get``."""
+
 TAG_DEPLOYMENT = "deployment"
+"""The tag of the commands of deployable resources: ``deploy``, ``undeploy`` and ``logs``."""
+
 TAG_PLATFORM = "platform"
+"""The tag of the commands about the platform itself, e.g. ``status`` and ``whoami``."""
 
 CLI_TAGS = [
     OpenApiTag(name=TAG_MANIFESTS, description="Resources, and the manifests that declare them."),
     OpenApiTag(name=TAG_DEPLOYMENT, description="Deployable resources, e.g. LLMClients."),
     OpenApiTag(name=TAG_PLATFORM, description="The platform, and the api key's user."),
 ]
-"""The tags of the cli api's commands, but its chat commands', which are the chat api's."""
+"""
+The tags of the cli api's commands.
+
+The prompt commands have the chat api's tag, :data:`~smarter.apps.backoffice.api.v1.contract.openapi.chat.TAG_CHAT`.
+"""
 
 
 def cli_path(command: str) -> str:
     """
-    The path of a cli command, relative to the server's ``/api/v1``.
+    Return the path of a cli command, relative to the server's ``/api/v1``.
 
     :param command: The command's path, relative to :data:`CLI_PREFIX`, e.g. ``get/{kind}/``.
-    :type command: str
     :returns: e.g. ``/cli/get/{kind}/``.
-    :rtype: str
     """
     return f"{CLI_PREFIX}{command}"
 
@@ -58,6 +65,7 @@ KIND_PARAMETER = OpenApiParameter(
     description="The resource's kind, as it is written in a manifest, e.g. Guardrail. Case-insensitive.",
     schema_=ref("SAMKind"),
 )
+"""The ``{kind}`` path parameter of the commands that act on a kind of resource."""
 
 
 NAME_PARAMETER = OpenApiParameter(
@@ -67,6 +75,7 @@ NAME_PARAMETER = OpenApiParameter(
     description="The resource's name, its manifest's metadata.name.",
     schema_={"type": "string"},
 )
+"""The required ``name`` query parameter of the commands that act on one resource, e.g. ``describe``."""
 
 
 NAME_FILTER_PARAMETER = OpenApiParameter(
@@ -76,6 +85,7 @@ NAME_FILTER_PARAMETER = OpenApiParameter(
     description="Only the resource with this name. Other query parameters are passed to the kind's broker as criteria.",
     schema_={"type": "string"},
 )
+"""The optional ``name`` query parameter of ``get``, which limits the list to one resource."""
 
 
 LLMCLIENT_PARAMETER = OpenApiParameter(
@@ -85,6 +95,7 @@ LLMCLIENT_PARAMETER = OpenApiParameter(
     description="The LLMClient's name.",
     schema_={"type": "string"},
 )
+"""The ``{name}`` path parameter of the prompt commands: the LLMClient's name."""
 
 
 UID_PARAMETER = OpenApiParameter(
@@ -95,6 +106,7 @@ UID_PARAMETER = OpenApiParameter(
     "session under it, so that a later prompt continues the same chat.",
     schema_={"type": "string"},
 )
+"""The ``uid`` query parameter of the prompt commands, which identifies the client whose chat session is continued."""
 
 
 NEW_SESSION_PARAMETER = OpenApiParameter(
@@ -104,6 +116,7 @@ NEW_SESSION_PARAMETER = OpenApiParameter(
     description="true starts a new chat session, rather than continuing the client's last one.",
     schema_={"type": "string", "enum": ["true", "false"], "default": "false"},
 )
+"""The ``new_session`` query parameter of the prompt commands, which starts a new chat session."""
 
 
 PROMPT_BODY = OpenApiRequestBody(
@@ -111,6 +124,7 @@ PROMPT_BODY = OpenApiRequestBody(
     required=True,
     content={"application/json": OpenApiMediaType(schema_=ref(CliApiPromptBody.__name__))},
 )
+"""The request body of ``prompt``: the user's message."""
 
 
 REMOVE_PARAMETER = OpenApiParameter(
@@ -120,6 +134,8 @@ REMOVE_PARAMETER = OpenApiParameter(
     description="Remove this document, and its chunks: its id, or its name, e.g. its file name or url.",
     schema_={"type": "string"},
 )
+"""The ``remove`` query parameter of ``documents``, which names the document to remove."""
+
 DOCUMENTS_BODY = OpenApiRequestBody(
     description="Documents to add. Without them, and without remove, the command lists the documents.",
     required=False,
@@ -145,6 +161,8 @@ DOCUMENTS_BODY = OpenApiRequestBody(
         ),
     },
 )
+"""The optional request body of ``documents``: a form with the files, the url or the text to add."""
+
 MANIFEST_BODY = OpenApiRequestBody(
     description="A SAM manifest, as YAML or as JSON.",
     required=True,
@@ -153,6 +171,7 @@ MANIFEST_BODY = OpenApiRequestBody(
         "application/json": OpenApiMediaType(schema_=ref("SAMManifest")),
     },
 )
+"""The request body of ``apply`` and ``validate``: a manifest, as YAML or as JSON."""
 
 
 def operation(
@@ -167,26 +186,17 @@ def operation(
     security: Optional[list[dict[str, list[str]]]] = None,
 ) -> OpenApiOperation:
     """
-    A cli command: an operation whose successful response is ``200``, and whose other responses are journaled errors.
+    Return the operation of a cli command, whose success is a ``200`` and whose errors are journaled.
 
     :param operation_id: The operation's id, e.g. apply.
-    :type operation_id: str
     :param summary: A one-line summary.
-    :type summary: str
     :param description: A description.
-    :type description: str
     :param tag: The operation's tag.
-    :type tag: str
     :param response: The successful response's schema, in ``components.schemas``.
-    :type response: str
     :param parameters: The operation's parameters.
-    :type parameters: Optional[list[OpenApiParameter]]
     :param request_body: The operation's request body.
-    :type request_body: Optional[OpenApiRequestBody]
     :param security: The operation's security, e.g. :data:`PUBLIC`, or None for the document's.
-    :type security: Optional[list[dict[str, list[str]]]]
     :returns: The operation.
-    :rtype: OpenApiOperation
     """
     return OpenApiOperation(
         operationId=operation_id,
@@ -209,10 +219,9 @@ def operation(
 
 def cli_paths() -> dict[str, OpenApiPathItem]:
     """
-    The cli api's paths, relative to the server's ``/api/v1``, by the url names of their routes.
+    Return the cli api's paths, relative to the server's ``/api/v1``, by the url names of their routes.
 
     :returns: The paths, e.g. ``{"/cli/apply/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     by_name = [KIND_PARAMETER, NAME_PARAMETER]
     commands = {

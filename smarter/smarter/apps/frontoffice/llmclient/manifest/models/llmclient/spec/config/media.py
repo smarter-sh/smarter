@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.media.
+The ``spec.config.media`` section of an LLMClient manifest.
 
 Images, speech, transcription and attachments. ``images`` lets the LLM create an image, or edit one that the person uploaded or
 that it created earlier; ``speech`` lets it read a text aloud; ``transcription`` adds a microphone to the chat,
@@ -64,7 +64,7 @@ A higher quality takes longer, and costs more tokens.
 
 class SAMLLMClientSpecConfigMediaImages(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.media.images.
+    The model, size and quality of the images that the LLM creates.
 
     Example::
 
@@ -81,7 +81,7 @@ class SAMLLMClientSpecConfigMediaImages(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
         description=(
-            f"{class_identifier}.provider[str]. Optional. The Provider that creates the images, one that speaks "
+            "The Provider that creates the images, one that speaks "
             "OpenAI's api. The LLMClient's own provider by default. Example: 'openai'."
         ),
     )
@@ -89,22 +89,19 @@ class SAMLLMClientSpecConfigMediaImages(AbstractSAMSpecBase):
         default=DEFAULT_IMAGE_MODEL,
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
-        description=(
-            f"{class_identifier}.model[str]. Optional. The image model, one that the provider lists. "
-            f"Example: '{DEFAULT_IMAGE_MODEL}'."
-        ),
+        description=("The image model, one that the provider lists. " f"Example: '{DEFAULT_IMAGE_MODEL}'."),
     )
     size: ImageSize = Field(
         default="1024x1024",
         description=(
-            f"{class_identifier}.size[str]. Optional. The size of every image: 1024x1024, 1536x1024 (landscape), "
+            "The size of every image: 1024x1024, 1536x1024 (landscape), "
             "1024x1536 (portrait), or auto, the model's choice. Example: '1024x1024'."
         ),
     )
     quality: ImageQuality = Field(
         default="low",
         description=(
-            f"{class_identifier}.quality[str]. Optional. The quality of every image: low, medium, high, or auto. "
+            "The quality of every image: low, medium, high, or auto. "
             "A higher quality takes longer, and costs more. Example: 'low'."
         ),
     )
@@ -112,7 +109,7 @@ class SAMLLMClientSpecConfigMediaImages(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigMediaSpeech(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.media.speech.
+    The model and voice that read a text aloud.
 
     Example::
 
@@ -128,7 +125,7 @@ class SAMLLMClientSpecConfigMediaSpeech(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
         description=(
-            f"{class_identifier}.provider[str]. Optional. The Provider that reads the texts aloud, one that speaks "
+            "The Provider that reads the texts aloud, one that speaks "
             "OpenAI's api. The LLMClient's own provider by default. Example: 'openai'."
         ),
     )
@@ -137,23 +134,20 @@ class SAMLLMClientSpecConfigMediaSpeech(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
         description=(
-            f"{class_identifier}.model[str]. Optional. A chat model that answers with audio, one that the provider "
-            f"lists. Example: '{DEFAULT_SPEECH_MODEL}'."
+            "A chat model that answers with audio, one that the provider " f"lists. Example: '{DEFAULT_SPEECH_MODEL}'."
         ),
     )
     voice: str = Field(
         default=DEFAULT_VOICE,
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
-        description=(
-            f"{class_identifier}.voice[str]. Optional. The voice, one of the model's. Example: '{DEFAULT_VOICE}'."
-        ),
+        description=(f"The voice, one of the model's. Example: '{DEFAULT_VOICE}'."),
     )
 
 
 class SAMLLMClientSpecConfigMediaTranscription(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.media.transcription.
+    The model that converts a person's speech to text.
 
     It adds a microphone to the chat. The person's recording is turned into text, which they can read and change
     before they send it.
@@ -171,7 +165,7 @@ class SAMLLMClientSpecConfigMediaTranscription(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
         description=(
-            f"{class_identifier}.provider[str]. Optional. The Provider that transcribes the recordings, one that "
+            "The Provider that transcribes the recordings, one that "
             "speaks OpenAI's api. The LLMClient's own provider by default. Example: 'openai'."
         ),
     )
@@ -180,15 +174,14 @@ class SAMLLMClientSpecConfigMediaTranscription(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAXIMUM_NAME_LENGTH,
         description=(
-            f"{class_identifier}.model[str]. Optional. The transcription model, one that the provider lists. "
-            f"Example: '{DEFAULT_TRANSCRIPTION_MODEL}'."
+            "The transcription model, one that the provider lists. " f"Example: '{DEFAULT_TRANSCRIPTION_MODEL}'."
         ),
     )
 
 
 class SAMLLMClientSpecConfigMediaAttachments(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.media.attachments.
+    The files that a person can attach to a message.
 
     It lets the person attach files to their messages. The LLM sees an image, which takes a model that reads images, and
     reads the text of a document: a PDF, an office document, an email, or any file of text, e.g. a CSV, SQL or Python
@@ -207,7 +200,7 @@ class SAMLLMClientSpecConfigMediaAttachments(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_ATTACHMENTS_PER_CONVERSATION,
         description=(
-            f"{class_identifier}.maxPerConversation[int]. Optional. How many files the person may attach in one "
+            "How many files the person may attach in one "
             f"conversation. {DEFAULT_ATTACHMENTS_PER_CONVERSATION} by default, at most "
             f"{MAXIMUM_ATTACHMENTS_PER_CONVERSATION}. Example: 50."
         ),
@@ -216,7 +209,7 @@ class SAMLLMClientSpecConfigMediaAttachments(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.media.
+    The images, speech, transcription and attachments of a chat.
 
     Example::
 
@@ -236,28 +229,22 @@ class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
     images: Optional[SAMLLMClientSpecConfigMediaImages] = Field(
         default=None,
         description=(
-            f"{class_identifier}.images[object]. Optional. Lets the LLM create an image, or edit an image that the "
+            "Lets the LLM create an image, or edit an image that the "
             "person uploaded or that it created, from a description that it writes."
         ),
     )
     speech: Optional[SAMLLMClientSpecConfigMediaSpeech] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.speech[object]. Optional. Lets the LLM read a text that it writes aloud, as a "
-            "recording that the chat plays."
-        ),
+        description=("Lets the LLM read a text that it writes aloud, as a " "recording that the chat plays."),
     )
     transcription: Optional[SAMLLMClientSpecConfigMediaTranscription] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.transcription[object]. Optional. Adds a microphone to the chat, whose recording "
-            "becomes the text of the person's message."
-        ),
+        description=("Adds a microphone to the chat, whose recording " "becomes the text of the person's message."),
     )
     attachments: Optional[SAMLLMClientSpecConfigMediaAttachments] = Field(
         default=None,
         description=(
-            f"{class_identifier}.attachments[object]. Optional. Lets the person attach files to their messages: "
+            "Lets the person attach files to their messages: "
             "images, which the LLM sees, and documents and recordings, whose text it reads."
         ),
     )
@@ -266,7 +253,7 @@ class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_MAXIMUM_PER_CONVERSATION,
         description=(
-            f"{class_identifier}.maxPerConversation[int]. Optional. How many images and recordings the LLM may make "
+            "How many images and recordings the LLM may make "
             f"in one conversation, of every kind together. A call past it is refused. Transcriptions and attachments don't count. "
             f"{DEFAULT_MAXIMUM_PER_CONVERSATION} by default, at most {MAXIMUM_MAXIMUM_PER_CONVERSATION}. Example: 5."
         ),

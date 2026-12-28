@@ -57,12 +57,18 @@ from .utils import prompt_id
 
 
 def should_log(level):
-    """Return whether the receivers write to the log: while the RECEIVER_LOGGING waffle switch is on."""
+    """
+    Return whether the receivers write to the log: while the ``RECEIVER_LOGGING`` waffle switch is on.
+
+    :param level: The level of the log entry, unused.
+    :returns: True if the switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 logger_level = logger.getEffectiveLevel()
+"""The logger's effective level when this module was imported."""
 
 
 def iteration_summary(iteration_data: Optional[SmarterDictType]) -> Optional[SmarterDictType]:
@@ -145,10 +151,18 @@ def handle_chat_completion_response_received(
     **kwargs,
 ):
     """
-    Handle prompt completion called signal.
+    Log a response of the LLM, and at DEBUG the request and the response themselves.
 
-    This is the primary
-    source data for the web console dashboard server logs.
+    The web console's server logs show these entries. The request and the response contain the conversation, so they are
+    written at DEBUG only.
+
+    :param sender: The object that sent the signal.
+    :param prompt: The prompt.
+    :param iteration: The number of the request that the response answers.
+    :param request: The request's body.
+    :param response: The LLM's response.
+    :param messages: The conversation's messages, unused.
+    :param kwargs: Other signal arguments, unused.
     """
     sender_name = get_sender_name(sender)
 
@@ -353,7 +367,12 @@ def handle_chat_response_failure(
 
 @receiver(llm_provider_initialized, dispatch_uid="llm_provider_initialized")
 def handle_chat_provider_initialized(sender, **kwargs):
-    """Handle prompt provider initialized signal."""
+    """
+    Log, at DEBUG, that a harness was created, with its Provider's name and base url.
+
+    :param sender: The harness.
+    :param kwargs: Other signal arguments, unused.
+    """
 
     logger.debug(
         "with name: %s, base_url: %s",

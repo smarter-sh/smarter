@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from smarter.apps.backoffice.provider.api.web.reports.usage_contract import (
     ProviderBilledApiKey,
 )
+from smarter.apps.backoffice.provider.const import ANTHROPIC_VERSION
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
@@ -39,11 +40,15 @@ from .base import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
 
 VENDOR = "anthropic"
+"""The name of the vendor whose billing this module reads."""
+
 BASE_URL = "https://api.anthropic.com/v1/organizations"
-ANTHROPIC_VERSION = "2023-06-01"
+"""The base url of Anthropic's Admin api."""
+
 PAGE_LIMIT = 31
 """Daily buckets per page: the most that the reports allow."""
 CENTS_PER_DOLLAR = Decimal(100)
+"""Converts the cost report's amounts, which are in cents, to dollars."""
 
 
 class AnthropicModel(BaseModel):
@@ -53,7 +58,12 @@ class AnthropicModel(BaseModel):
 
 
 class AnthropicCostResult(AnthropicModel):
-    """One result of a cost bucket: ``amount`` in cents, as a decimal string."""
+    """
+    One cost of one day, for one description and workspace.
+
+    ``amount`` is in cents, as a decimal string, e.g. ``"123.45"``. ``description`` says what was billed, and
+    ``workspace_id`` is None for the organization's default workspace.
+    """
 
     amount: str = "0"
     description: Optional[str] = None
@@ -68,7 +78,11 @@ class AnthropicCostBucket(AnthropicModel):
 
 
 class AnthropicCostPage(AnthropicModel):
-    """A page of cost buckets."""
+    """
+    One page of the cost report, with one bucket per day.
+
+    ``has_more`` says whether there is another page, which is requested with ``next_page``.
+    """
 
     data: list[AnthropicCostBucket] = Field(default_factory=list)
     has_more: bool = False
@@ -83,7 +97,11 @@ class AnthropicCacheCreation(AnthropicModel):
 
 
 class AnthropicUsageResult(AnthropicModel):
-    """One result of a messages usage bucket."""
+    """
+    The tokens that one API key used in one day, in one workspace.
+
+    Input tokens are reported in three parts, which :attr:`input_tokens` adds up.
+    """
 
     uncached_input_tokens: int = 0
     cache_read_input_tokens: int = 0
@@ -107,7 +125,11 @@ class AnthropicUsageBucket(AnthropicModel):
 
 
 class AnthropicUsagePage(AnthropicModel):
-    """A page of messages usage buckets."""
+    """
+    One page of the messages usage report, with one bucket per day.
+
+    ``has_more`` says whether there is another page, which is requested with ``next_page``.
+    """
 
     data: list[AnthropicUsageBucket] = Field(default_factory=list)
     has_more: bool = False
@@ -115,7 +137,12 @@ class AnthropicUsagePage(AnthropicModel):
 
 
 class AnthropicApiKey(AnthropicModel):
-    """One of the organization's API keys."""
+    """
+    One of the organization's API keys, without the key itself.
+
+    ``partial_key_hint`` shows only the key's start and end, by which :func:`~.base.key_matches_hint` recognizes the
+    Provider's own key.
+    """
 
     id: str
     name: Optional[str] = None
@@ -123,7 +150,11 @@ class AnthropicApiKey(AnthropicModel):
 
 
 class AnthropicApiKeyList(AnthropicModel):
-    """A page of the organization's API keys."""
+    """
+    One page of the list of the organization's API keys.
+
+    ``has_more`` says whether there is another page, which starts after ``last_id``.
+    """
 
     data: list[AnthropicApiKey] = Field(default_factory=list)
     has_more: bool = False
@@ -195,7 +226,13 @@ def dollars(amount: str) -> Decimal:
 
 
 def report_range_params(start: date, end: date) -> SmarterDictType:
-    """The query string of a report's range of days, in daily buckets."""
+    """
+    Return the query string of a report over a range of days, in daily buckets.
+
+    :param start: The range's first day.
+    :param end: The range's last day.
+    :returns: The query parameters, whose times are in UTC.
+    """
     retval: SmarterDictType = {
         "starting_at": range_start(start).isoformat(),
         "ending_at": range_end(end).isoformat(),

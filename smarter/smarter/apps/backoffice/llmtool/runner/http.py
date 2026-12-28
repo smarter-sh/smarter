@@ -34,15 +34,16 @@ HTTP_TOOL_CALL_KIND: Final = "http"
 
 class HttpToolCall(ToolCall):
     """
-    A safe HTTP request, resolved for execution: the arguments of :func:`~smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`.
+    A safe HTTP request, resolved for execution.
 
-    ``content`` is a raw request body, in base64 so that any bytes survive the trip as JSON, e.g. an LLM
-    provider's request (:mod:`smarter.apps.backoffice.provider.egress`). Empty sends ``json_body``, if any.
+    Its fields are the arguments of :func:`~smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`.
+
+    ``content`` is a raw request body, in base64 so that any bytes survive the trip as JSON, e.g. an LLM provider's
+    request (:mod:`smarter.apps.backoffice.provider.egress`). Empty sends ``json_body``, if any.
 
     .. warning::
 
-        ``headers`` may hold an api key. It is excluded from ``repr()``. Never log the call's
-        ``model_dump()``.
+        ``headers`` may hold an api key. It is excluded from ``repr()``. Never log the call's ``model_dump()``.
     """
 
     kind: Literal["http"] = HTTP_TOOL_CALL_KIND
@@ -154,13 +155,27 @@ def fetch_with_runner(
     permit_local_loopback: bool = False,
 ) -> safe_http.SafeResponse:
     """
-    Make a safe HTTP request through the tool runner: :func:`~smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, as an :class:`HttpToolCall`.
+    Make a safe HTTP request through the tool runner.
+
+    The request is an :class:`HttpToolCall`, which the runner makes with :func:`~smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`.
 
     Its arguments are ``fetch``'s, but for ``redirect_policy``, which can't travel with a call.
 
+    :param url: The url.
+    :param method: The HTTP method.
+    :param headers: The request's headers.
+    :param params: The url's parameters.
+    :param json_body: The request's body, as JSON.
+    :param content: The request's body, as bytes.
+    :param timeout: How long the request may take, in seconds.
+    :param max_bytes: The largest response that is read.
+    :param max_redirects: How many redirects are followed.
+    :param accept_status: Which response statuses are accepted.
+    :param require_https: Whether only https urls are permitted.
+    :param permit_local_loopback: Whether the platform's own loopback address is permitted, on a developer's computer.
     :returns: The response.
-    :raises SafeHttpError: As ``fetch`` does: if a url is not permitted, the request fails or times
-        out, the response status is not accepted, or the response is too large.
+    :raises SafeHttpError: As ``fetch`` does: if a url is not permitted, the request fails or times out, the response
+        status is not accepted, or the response is too large.
     """
     encoded_content = ""
     if content:

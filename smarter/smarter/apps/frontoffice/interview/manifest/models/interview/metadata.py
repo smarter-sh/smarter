@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Interview.metadata."""
+"""The ``metadata`` section of an Interview manifest."""
 
 import os
 from typing import ClassVar
@@ -14,6 +14,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMInterviewMetadata(AbstractSAMMetadataBase):
-    """Smarter API Interview Manifest - Metadata class."""
+    """The ``metadata`` of an Interview.
+
+    An LLMClient refers to the interview by its ``name``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

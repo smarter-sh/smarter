@@ -1,4 +1,9 @@
-"""PluginDataApi model for storing API-based plugin data configuration."""
+"""
+Provides :class:`PluginDataApi`, the request that an ApiPlugin sends.
+
+Its manifest's broker writes it, and the plugin's class, in :mod:`smarter.apps.backoffice.llmtool.plugin`, reads it when
+the LLM calls the plugin's tool.
+"""
 
 import re
 from typing import Optional, Self, Union
@@ -31,51 +36,52 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class PluginDataApi(PluginDataBase):
     """
-    Stores API-based data configuration for a Smarter plugin.
+    The request that an ApiPlugin's tool sends to a REST api, through an ApiConnection.
 
-    This model is used to store the connection endpoint details for a REST API remote data source.
-    It defines the API connection, endpoint, parameters, headers, body, test values, and result limits.
-    The model provides methods for preparing and executing API requests, as well as validating
-    the structure of parameters, headers, and test values.
+    It has the endpoint's path, the HTTP method, the url's parameters, the headers and the body. Each may have
+    placeholders, e.g. ``{username}``, for the values of the plugin's ``parameters``, which the LLM gives. A placeholder
+    that isn't a parameter is refused when the plugin is saved.
 
-    ``PluginDataApi`` is a concrete subclass of :class:`PluginDataBase` and is referenced by :class:`PluginMeta`
-    to provide the data payload for API-type plugins. It is tightly integrated with :class:`ApiConnection` for
-    managing API connectivity and request execution, and supports advanced features such as parameterized endpoints,
-    dynamic placeholder validation, and flexible request construction.
-
-    This model is responsible for:
-      - Storing the API endpoint path, HTTP method, parameter schema, headers, and request body.
-      - Validating that all placeholders in the endpoint are defined in the parameters.
-      - Ensuring that test values, headers, and URL parameters are provided and conform to the expected structure.
-      - Preparing and executing API requests with runtime parameters, including safe substitution of placeholders.
-      - Enforcing result limits to prevent excessive data retrieval.
-      - Providing methods for returning sanitized API responses for use in LLM responses.
-
-    Typical use cases include plugins that need to retrieve or send data to external REST APIs,
-    integrate with third-party services, or expose organizational APIs to the Smarter LLM platform.
-
-    See also:
-
-    - :class:`PluginDataBase`
-    - :class:`ApiConnection`
-    - :class:`PluginMeta`
+    The model sends no request itself. :class:`~smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin` does, through the
+    tool worker (ADR-038).
     """
 
     # pylint: disable=C0115
     class DataTypes:
-        """The names of the Python data types of an api plugin's values."""
+        """
+        The names of the Python types that a value of an ApiPlugin can have.
+
+        They are how the plugin's manifest and rows name a type, not JSON Schema's names.
+        """
 
         INT = "int"
+        """A whole number."""
+
         FLOAT = "float"
+        """A number."""
+
         STR = "str"
+        """Text."""
+
         BOOL = "bool"
+        """True or false."""
+
         LIST = "list"
+        """A list."""
+
         DICT = "dict"
+        """An object."""
+
         NULL = "null"
+        """No value."""
 
         @classmethod
         def all(cls) -> list:
-            """Return every data type."""
+            """
+            Return every type.
+
+            :returns: The names.
+            """
             return [cls.INT, cls.FLOAT, cls.STR, cls.BOOL, cls.LIST, cls.DICT, cls.NULL]
 
     connection = models.ForeignKey(
@@ -147,12 +153,14 @@ class PluginDataApi(PluginDataBase):
 
     def sanitized_return_data(self, params: Optional[SmarterDictType] = None) -> Union[SmarterDictType, bool]:
         """
-        An ApiPlugin's data is its api's response, which the plugin's tool call fetches.
+        Raise an error: an ApiPlugin's data is its api's response, which its tool call fetches.
 
-        The call goes through the tool runner (:class:`~smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin`, ADR-038), which checks
-        the url and holds no credential of the platform's. This model makes no request of its own: a request made here
-        would bypass both.
+        The call goes through the tool runner (:class:`~smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin`, ADR-038),
+        which checks the url and holds no credential of the platform's. This model makes no request of its own: a
+        request made here would bypass both.
 
+        :param params: Unused.
+        :returns: Never.
         :raises NotImplementedError: Always.
         """
         raise NotImplementedError(
@@ -245,7 +253,9 @@ class PluginDataApi(PluginDataBase):
 
     def validate(self) -> bool:
         """
-        Validate the test values, that each parameter has one, that each placeholder is a parameter, and the endpoint, url params, headers and body.
+        Validate the request, its parameters and its test values.
+
+        Each parameter needs a test value, and each placeholder of the endpoint must be a parameter.
 
         :returns: True.
         :raises SmarterValueError: If any of them is not valid.
@@ -261,7 +271,13 @@ class PluginDataApi(PluginDataBase):
         return True
 
     def save(self, *args, **kwargs):
-        """Override the save method to validate the field dicts."""
+        """
+        Save the row, once it is valid.
+
+        :param args: Passed on to Django.
+        :param kwargs: Passed on to Django.
+        :raises SmarterValueError: If a field is not valid.
+        """
         self.validate()
         super().save(*args, **kwargs)
         self.get_cached_data_by_plugin(self.plugin, invalidate=True)
@@ -269,14 +285,12 @@ class PluginDataApi(PluginDataBase):
     @classmethod
     def get_cached_data_by_plugin(cls, plugin: PluginMeta, invalidate: bool = False) -> Union["PluginDataApi", None]:
         """
-        Return a single instance of PluginDataApi by plugin.
+        Return the PluginDataApi of a plugin, from the cache if it is there.
 
-        This method caches the results to improve performance.
-
-        :param plugin: The plugin whose data should be retrieved.
-        :type plugin: PluginMeta
-        :return: A PluginDataApi instance if found, otherwise None.
-        :rtype: Union[PluginDataApi, None]
+        :param plugin: The plugin's metadata.
+        :param invalidate: Clear the cached copy, and read it again.
+        :returns: The PluginDataApi.
+        :raises PluginDataApi.DoesNotExist: If the plugin has none.
         """
 
         # mypy types cls.objects inside a nested function as an unbound Self, so
@@ -315,27 +329,15 @@ class PluginDataApi(PluginDataBase):
         **kwargs,
     ) -> Optional[Self]:
         """
-        Retrieve a model instance by primary key, using caching to optimize performance.
+        Return a ``PluginDataApi``, by its id or its plugin, from the cache if it is there.
 
-        This method is selectively overridden in models that inherit from MetaDataModel to provide class-specific
-        function parameters.
-
-        Example usage:
-
-        .. code-block:: python
-
-            # Retrieve by primary key
-            instance = MyModel.get_cached_object(pk=1)
-
-        :param invalidate: If True, invalidate the cache for this query before retrieving the object.
-        :type invalidate: bool
-        :param pk: The primary key of the model instance to retrieve.
-        :type pk: int
-        :param plugin: The PluginMeta instance associated with the data to retrieve.
-        :type plugin: PluginMeta
-
-        :returns: The model instance if found, otherwise None.
-        :rtype: Optional[PluginDataApi]
+        :param args: Passed on to the base class.
+        :param invalidate: Clear the cached copy, and read it again.
+        :param pk: The row's id.
+        :param plugin: The plugin's metadata.
+        :param kwargs: Passed on to the base class.
+        :returns: The row.
+        :raises PluginDataApi.DoesNotExist: If there is no such row.
         """
         # pylint: disable=W0621
         logger.debug(

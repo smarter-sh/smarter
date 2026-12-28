@@ -1,76 +1,31 @@
 """
-Publish log records to Redis channels and streams, for real-time log streaming.
+Publish log records to Redis, for the real-time log streams of the web console.
 
-This module provides a custom logging handler for publishing log records to Redis channels,
-enabling real-time log streaming for distributed systems. It is designed to work with context-aware
-job IDs, allowing logs to be associated with specific jobs or tasks (such as Celery tasks), as well as
-to a global log channel for system-wide log aggregation.
+:class:`RedisLogHandler` adds each log record to a queue. A background thread, :func:`redis_worker`, publishes the
+queued records in batches, so that logging never waits for Redis. Each record is published to a global channel, and, if
+it was logged during a user's request, to a channel of that user. For each channel, the most recent records are also
+kept in a Redis stream, which expires.
 
-This handler is used for the Terminal Emulator real-time log view in the Smarter
-web console.
+The context variables :obj:`user_id_context`, :obj:`request_id_context` and :obj:`session_key_context` associate a
+record with the user, request and chat during which it was logged.
+:class:`~smarter.lib.logging.middleware.SmarterRequestLogContextMiddleware` sets them.
 
-**Main Components:**
+If the queue is full, or Redis is unavailable, records are dropped. The remaining records are published when the process
+exits.
 
-- ``smarter.lib.logging.redis_log_handler.RedisLogHandler``: A custom logging handler that publishes log records to Redis channels, supporting both job-specific and global log streams.
-- ``smarter.lib.logging.redis_log_handler.job_id_factory``: Utility function to generate unique job IDs for associating logs with specific jobs or tasks.
-- ``smarter.lib.logging.redis_log_handler.user_id_context``: Context variable for the current user channel (a user context such as ``User.ada``, or a job id) within the logging context.
-- ``smarter.lib.logging.redis_log_handler.request_id_context``: Context variable for the current request's id, which each published log record carries, so that a log stream can be narrowed to one request.
-- ``smarter.lib.logging.redis_log_handler.GLOBAL_LOG_CHANNEL``: The Redis channel name used for publishing all logs globally.
-
-**Features:**
-
-- Asynchronous log publishing to Redis using a background worker thread and batching for efficiency.
-- Support for both job-specific and global log channels.
-- Graceful shutdown and log flushing on process exit.
-- Handles dropped logs if the internal queue is full, with periodic reporting.
-
-**Example Usage:**
+**Example:**
 
 .. code-block:: python
 
-        #
-        # configure the Django logging to use the RedisLogHandler
-        #
-        LOGGING = {
-            "handlers": {
-                "default": {
-                    "level": smarter_settings.log_level_name,
-                    "class": "logging.StreamHandler",
-                    "formatter": "timestamped",
-                },
-                "redis": {
-                    "level": smarter_settings.log_level_name,
-                    "class": "smarter.lib.logging.RedisLogHandler",  # <--- Use the RedisLogHandler
-                    "formatter": "timestamped",
-                },
-            }
-
-.. attention::
-
-    The following is technically possible but not a recommended practice.
-    It demonstrates how to manually configure logging to use the RedisLogHandler
-    outside of a Django settings context, such as in a standalone script or a
-    Celery task. In most cases, it's better to configure logging through the
-    Django settings for consistency and maintainability.
-
-.. code-block:: python
-
-    #
-    # manually configure logging to use RedisLogHandler
-    # NOTE: this is technically possible but not a great idea.
-    #
-    from smarter.lib import logging
-    from smarter.lib.logging.redis_log_handler import RedisLogHandler, user_id_context, job_id_factory
-
-    # Set the current job ID (typically in a Celery task or similar context)
-    user_id_context.set(job_id_factory("task"))
-
-    # Configure the logger
-    logger = logging.getSmarterLogger("my_logger")
-    logger.setLevel(logging.INFO)
-    logger.addHandler(RedisLogHandler())
-
-    logger.info("This log will be published to Redis.")
+    LOGGING = {
+        "handlers": {
+            "redis": {
+                "level": smarter_settings.log_level_name,
+                "class": "smarter.lib.logging.RedisLogHandler",
+                "formatter": "standard",
+            },
+        },
+    }
 """
 
 import atexit
@@ -98,70 +53,102 @@ if TYPE_CHECKING:
     from redis import Redis
 
 CONTEXT_NAME = "user_id"
+"""The name of :data:`user_id_context`."""
+
 REQUEST_ID_CONTEXT_NAME = "request_id"
+"""The name of :data:`request_id_context`."""
+
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 """
-The form of a request id: up to 64 letters, digits, underscores and hyphens.
+The format of a request id: 1 to 64 letters, digits, underscores and hyphens.
 
-A request id is sent by the browser, in the ``X-Smarter-RequestId`` header, so it is validated
-before it is attached to log records. See :func:`valid_request_id`.
+The browser sends the request id in the ``X-Smarter-RequestId`` header, so it is validated before it is added to log
+records.
 """
 SESSION_KEY_CONTEXT_NAME = "session_key"
+"""The name of :data:`session_key_context`."""
+
 SESSION_KEY_PATTERN = re.compile(r"^[a-fA-F0-9]{64}$")
 """
-The form of a chat session key: 64 hexadecimal digits.
+The format of a chat session key: 64 hexadecimal digits.
 
-A session key arrives in a request, e.g. as the ``session_key`` query parameter of a request to
-an LLMClient's api, so it is validated before it is attached to log records. See
-:func:`valid_session_key`.
+The client sends the session key, e.g. as a query parameter, so it is validated before it is added to log records.
 """
 CHANNEL_PREFIX = "logs"
+"""The first part of the name of every pub/sub channel, e.g. ``logs`` in ``logs:global``."""
+
 GLOBAL_LOG_CHANNEL = "global"
+"""The name of the channel to which every log record is published."""
+
 MAX_BATCH = 100
+"""The maximum number of records that the worker publishes at once."""
+
 MAX_QUEUE_SIZE = 10000
+"""The maximum number of records that wait to be published.
+
+If the queue is full, new records are dropped.
+"""
+
 LOG_QUEUE_TIMEOUT = 0.05
+"""The time, in seconds, for which the worker waits for the first record of a batch."""
+
 WORKER_QUEUE_TIMEOUT = 1.00
+"""The time, in seconds, for which the process waits for the worker to finish when it exits."""
 
 USER_STREAM_TTL_SECONDS = (
     1 * 60 * 60
 )  # 1 hour for user/job-specific streams, which are expected to be consumed and then expire
+"""The time after which the stream of a user or job expires, in seconds (one hour)."""
+
 GLOBAL_STREAM_TTL_SECONDS = (
     24 * 60 * 60
 )  # 24 hours for the global stream, which is more of a firehose and may be consumed by multiple clients with different latencies
+"""The time after which the stream of the global channel expires, in seconds (24 hours)."""
 
 logger = WaffleSwitchedLoggerWrapper(logging.getLogger(__name__))
 
 
 class LogQueueItem(TypedDict):
-    """One log record waiting in :data:`log_queue` to be published."""
+    """
+    A log record that waits in :data:`log_queue` until the worker publishes it.
 
-    #: The pubsub channel to publish to, e.g. ``logs:global``.
+    The queue separates logging from Redis, so that a slow connection to Redis doesn't delay the code that logs.
+    """
+
     channel: str
-    #: The record, as compact JSON.
+    """The pubsub channel to publish to, e.g. ``logs:global``."""
     data: str
+    """The record, as compact JSON."""
 
 
 _redis_client: Optional["Redis"] = None
-"""The Redis connection that log records are published to, opened by :func:`get_redis_cache` on first use."""
+"""The Redis connection, which :func:`get_redis_cache` opens on first use."""
 _redis_unconfigured_logged = False
-"""Whether :func:`get_redis_cache` has said that Redis isn't configured, so that it says so once."""
+"""Whether :func:`get_redis_cache` has logged that Redis isn't configured."""
 _publish_state = {"failing": False}
-"""Whether the last :func:`flush` failed, so that a Redis outage is logged once, not once per batch."""
+"""Whether the most recent :func:`flush` failed, so that an outage is logged once instead of once per batch."""
 user_id_context: ContextVar[str | None] = ContextVar(CONTEXT_NAME, default=None)
-request_id_context: ContextVar[str | None] = ContextVar(REQUEST_ID_CONTEXT_NAME, default=None)
-session_key_context: ContextVar[str | None] = ContextVar(SESSION_KEY_CONTEXT_NAME, default=None)
-log_queue: "queue.Queue[Optional[LogQueueItem]]" = queue.Queue(maxsize=MAX_QUEUE_SIZE)
-"""The records waiting for :func:`redis_worker` to publish them.
+"""The user whose request is being processed, as :func:`get_user_context` represents it, or None outside of a request."""
 
-None is the shutdown sentinel.
+request_id_context: ContextVar[str | None] = ContextVar(REQUEST_ID_CONTEXT_NAME, default=None)
+"""The id of the request that is being processed, from the :data:`~smarter.lib.logging.middleware.REQUEST_ID_HEADER`."""
+
+session_key_context: ContextVar[str | None] = ContextVar(SESSION_KEY_CONTEXT_NAME, default=None)
+"""The session key of the chat whose request is being processed."""
+
+log_queue: "queue.Queue[Optional[LogQueueItem]]" = queue.Queue(maxsize=MAX_QUEUE_SIZE)
+"""
+The log records that are waiting to be published by :func:`redis_worker`.
+
+The value None signals the worker to stop.
 """
 
 
 def redis_is_ready() -> bool:
     """
-    Check if the Redis cache is ready to accept connections.
+    Return whether Redis is configured and accepts connections.
 
-    :returns: True if Redis is configured and answers a ping, else False.
+    :returns: True if Redis responds to a ping.
     """
     cache = get_redis_cache()
     if cache is None:
@@ -176,27 +163,20 @@ def redis_is_ready() -> bool:
 
 def job_id_factory(prefix: str = "job") -> str:
     """
-    Factory method to generate a unique job ID.
+    Return a new job id, ``<prefix>_<uuid>``.
 
-    This method creates a unique identifier for jobs or tasks, using
-    a specified prefix and a random UUID. The resulting ID is
-    formatted as "{prefix}_{uuid}". This is used primarily for
-    managing subscriptions to Server-Sent Events (SSE) channels,
-    for ensuring that each subscription has a unique identifier.
-
-    :param prefix: The prefix to use for the job ID (default is "job").
-    :returns: A unique job ID string.
+    :param prefix: The prefix.
+    :returns: The job id.
     """
     return f"{prefix}_{str(uuid.uuid4())}"
 
 
 def valid_request_id(request_id: Optional[str]) -> Optional[str]:
     """
-    Return a request id if it has the form of one, or else None.
+    Return a request id if it matches :data:`REQUEST_ID_PATTERN`.
 
-    :param request_id: A request id, e.g. the value of a request's ``X-Smarter-RequestId`` header.
-    :returns: The request id, stripped, or None if it is missing or does not match
-        :data:`REQUEST_ID_PATTERN`.
+    :param request_id: The request id, e.g. the value of an ``X-Smarter-RequestId`` header.
+    :returns: The request id without surrounding whitespace, or None if it is missing or invalid.
     """
     if not request_id:
         return None
@@ -208,12 +188,10 @@ def valid_request_id(request_id: Optional[str]) -> Optional[str]:
 
 def valid_session_key(session_key: Optional[str]) -> Optional[str]:
     """
-    Return a chat session key if it has the form of one, or else None.
+    Return a chat session key if it matches :data:`SESSION_KEY_PATTERN`.
 
-    :param session_key: A chat session key, e.g. the ``session_key`` query parameter of a
-        request to an LLMClient's api.
-    :returns: The session key, stripped, or None if it is missing or does not match
-        :data:`SESSION_KEY_PATTERN`.
+    :param session_key: The session key, e.g. the value of a ``session_key`` query parameter.
+    :returns: The session key without surrounding whitespace, or None if it is missing or invalid.
     """
     if not session_key:
         return None
@@ -225,9 +203,9 @@ def valid_session_key(session_key: Optional[str]) -> Optional[str]:
 
 def build_channel(name: str) -> str:
     """
-    Build a normalized Redis pubsub channel name.
+    Return the name of a pub/sub channel.
 
-    :param name: The channel's name, e.g. a user context such as ``User.ada``.
+    :param name: The name without its prefix, e.g. a user context such as ``User.ada``.
     :returns: The channel, ``logs:<name>``.
     """
     channel = f"{CHANNEL_PREFIX}:{name}"
@@ -235,18 +213,18 @@ def build_channel(name: str) -> str:
 
 
 GLOBAL_CHANNEL = build_channel(GLOBAL_LOG_CHANNEL)
-"""The pubsub channel that every log record is published to."""
+"""The pub/sub channel to which every log record is published."""
 
 POD_NAME = os.getenv("HOSTNAME")
-"""The name of the pod (or container) that this process runs in, added to every published record."""
+"""The name of the pod or container in which the process runs, which is included in each published record."""
 
 
 def stream_key(channel: str) -> str:
     """
-    Build the Redis stream key for a pubsub channel.
+    Return the key of the Redis stream that stores the recent records of a channel.
 
     :param channel: The channel.
-    :returns: The stream key, ``stream:<channel>``.
+    :returns: The key, ``stream:<channel>``.
     """
     key = f"stream:{channel}"
     return key
@@ -254,10 +232,10 @@ def stream_key(channel: str) -> str:
 
 def stream_ttl_seconds(channel: str) -> int | None:
     """
-    Return how long a channel's stream is kept after its last record.
+    Return the time to live of a channel's stream, which is renewed whenever records are added.
 
     :param channel: The channel.
-    :returns: :data:`GLOBAL_STREAM_TTL_SECONDS` for the global channel, else :data:`USER_STREAM_TTL_SECONDS`.
+    :returns: :data:`GLOBAL_STREAM_TTL_SECONDS` for the global channel, otherwise :data:`USER_STREAM_TTL_SECONDS`.
     """
     if channel == GLOBAL_CHANNEL:
         return GLOBAL_STREAM_TTL_SECONDS
@@ -266,12 +244,9 @@ def stream_ttl_seconds(channel: str) -> int | None:
 
 def get_user_channel() -> str:
     """
-    Return the current user channel suffix from context, or a new job id if there is none.
+    Return the user context of the current request.
 
-    The user channel is expected to be a stable user identity string (for example
-    ``User.123``) and is reused across requests for that same user.
-
-    :returns: The user channel suffix, or a unique ``job_<uuid>``.
+    :returns: The value of :obj:`user_id_context`, or a new job id if it isn't set.
     """
     user_id = user_id_context.get()
     if user_id:
@@ -281,14 +256,12 @@ def get_user_channel() -> str:
 
 def get_user_context(user: object) -> str:
     """
-    Build the user context for logging, ``<ClassName>.<username>``, e.g. ``User.ada``.
+    Return the user context of a user, ``<ClassName>.<username>``.
 
-    The middleware stores this value in :obj:`user_id_context`, and :class:`RedisLogHandler`
-    publishes each record to the channel built from it, so that a user's log stream holds only
-    the records logged while that user's requests were handled.
+    The user context names the channel to which the records logged during the user's requests are published.
 
-    :param user: The user, e.g. a Django ``User`` or ``AnonymousUser``. An object without a
-        ``username`` attribute is identified by ``str(user)``.
+    :param user: The user, e.g. a Django ``User`` or ``AnonymousUser``. An object without a ``username`` attribute is
+        identified by ``str(user)``.
     :returns: The user context, e.g. ``User.ada``.
     """
     if hasattr(user, "username"):
@@ -304,18 +277,13 @@ _T = TypeVar("_T")
 
 def bind_log_context(func: Callable[_P, _T]) -> Callable[_P, _T]:
     """
-    Return a function that calls ``func`` in the current log context.
+    Return a function that calls ``func`` with the current values of the logging context variables.
 
-    The log context is the user channel in :obj:`user_id_context`, the request id in
-    :obj:`request_id_context` and the chat session key in :obj:`session_key_context`, which
-    :class:`smarter.lib.logging.middleware.SmarterRequestLogContextMiddleware` sets for the
-    duration of a request. Work that runs after the middleware returns, e.g. a streaming
-    response's generator, runs without them, so its log records reach neither the user's log
-    stream nor the request's. Bind such work while the request is being handled.
+    The middleware resets the context variables when it returns, so code that runs later, e.g. the generator of a
+    streaming response, would log without them. Bind such code while the request is being handled.
 
-    :param func: The function to call in the current log context.
-    :returns: A function that sets the log context, calls ``func`` and restores the log context
-        that it found.
+    :param func: The function to bind.
+    :returns: A function that sets the context variables, calls ``func``, and restores their previous values.
     """
     user_id = user_id_context.get()
     request_id = request_id_context.get()
@@ -339,12 +307,10 @@ def get_redis_cache() -> Optional["Redis"]:
     """
     Return the Redis connection of Django's default cache, opening it on first use.
 
-    Early in a process's startup, e.g. while a management command bootstraps, Django's
-    cache may not be configured yet. Then nothing is cached, so that a later call can
-    still connect, and the caller skips publishing. That is logged once per process,
-    because this runs on every flush, and the warning would itself be queued for one.
+    Early in the startup of a process, Django's cache may not be configured yet. This is logged only once per process,
+    because the function is called for every batch of records.
 
-    :returns: The Redis connection, or None if Django's cache isn't configured yet.
+    :returns: The connection, or None if Django's cache isn't configured yet.
     """
     global _redis_client, _redis_unconfigured_logged  # pylint: disable=global-statement
 
@@ -363,19 +329,12 @@ def get_redis_cache() -> Optional["Redis"]:
 
 def flush(buffer: list[LogQueueItem]) -> None:
     """
-    Flushes the buffer of log entries to Redis.
+    Publish a batch of log records to their channels, and add them to the streams of the channels.
 
-    This function takes a list of log entries (buffer) and publishes each
-    entry to its corresponding Redis channel using a pipeline for
-    efficiency. After publishing, it marks each entry as done in the
-    log queue.
+    The commands are sent in one pipeline. If it fails, the batch is dropped. Only the first of consecutive failures is
+    logged, because the log record of a failure is itself published by this function.
 
-    Redis isn't pinged first: that would cost a round trip per batch. When Redis is down,
-    ``pipe.execute()`` fails, the batch is dropped, and the failure is logged once, until a
-    batch is published again. Logging it on every batch would loop, because the exception's
-    own log record is queued for the next batch.
-
-    :param buffer: List of log entries to be published.
+    :param buffer: The records.
     """
     cache = get_redis_cache()
     if cache is None:
@@ -417,13 +376,12 @@ def flush(buffer: list[LogQueueItem]) -> None:
 
 def next_batch(timeout: float = LOG_QUEUE_TIMEOUT) -> tuple[list[LogQueueItem], bool]:
     """
-    Take the next batch of log entries from the queue.
+    Remove the next batch of records from the queue.
 
-    Waits up to ``timeout`` seconds for one entry, then takes whatever else is
-    already queued, without waiting, up to ``MAX_BATCH`` entries.
+    Waits for the first record, then takes the records that are already queued, up to :data:`MAX_BATCH`.
 
-    :param timeout: Seconds to wait for the first entry.
-    :returns: The batch, which may be empty, and whether the shutdown sentinel (None) was taken.
+    :param timeout: The number of seconds to wait for the first record.
+    :returns: A tuple of the batch, which may be empty, and whether the worker should stop.
     """
     buffer: list[LogQueueItem] = []
     try:
@@ -445,10 +403,10 @@ def next_batch(timeout: float = LOG_QUEUE_TIMEOUT) -> tuple[list[LogQueueItem], 
 
 def purge_log_context(context: str) -> None:
     """
-    Delete the Redis stream for a specific logging context.
+    Delete the Redis stream of a logging context.
 
-    :param context: The logging context, e.g. a user context such as ``User.ada``.
-    :raises RuntimeError: if Redis is not configured.
+    :param context: The logging context, e.g. ``User.ada``.
+    :raises RuntimeError: If Redis isn't configured.
     """
     cache = get_redis_cache()
     if cache is None:
@@ -460,15 +418,10 @@ def purge_log_context(context: str) -> None:
 
 def redis_worker() -> None:
     """
-    Process log entries from the queue continuously, and publish them to Redis channels.
+    Publish the queued log records until the queue signals the worker to stop.
 
-    This function runs in a separate thread and handles batching of log entries for efficiency.
-
-    The worker takes everything that is queued, up to MAX_BATCH entries (see
-    :func:`next_batch`), and publishes it to Redis in one pipeline. If the
-    queue is empty, it waits briefly before checking again. The worker also
-    listens for a sentinel value (None) to gracefully shut down when the
-    process is exiting.
+    This is the target of :data:`worker_thread`. Each batch of records, from :func:`next_batch`, is published by
+    :func:`flush`.
     """
 
     logger.debug("Starting Redis log worker thread.")
@@ -490,12 +443,9 @@ worker_thread.start()
 
 def shutdown() -> None:
     """
-    Gracefully shuts down the Redis log worker thread.
+    Stop the worker thread after it has published the remaining records.
 
-    This function attempts to signal the worker thread to exit by
-    placing a sentinel value (None) in the log queue. It then waits
-    for the worker thread to finish processing any remaining log
-    entries, with a timeout of 1 second.
+    Registered with :mod:`atexit`. Waits up to :data:`WORKER_QUEUE_TIMEOUT` seconds for the thread to finish.
     """
     if not worker_thread.is_alive():
         return
@@ -515,48 +465,31 @@ atexit.register(shutdown)
 
 class RedisLogHandler(logging.Handler):
     """
-    Custom logging handler that publishes log records to Redis channels for real-time log streaming.
+    Publish log records to Redis pub/sub channels.
 
-    This handler supports both job-specific and global log channels:
-
-    - If a job ID is present in the :obj:`user_id_context` context variable, the log record is published to
-        the Redis channel ``logs:{user_id}``, where ``{user_id}`` is the unique identifier for the job or task.
-    - All log records are also published to the global channel defined by :obj:`GLOBAL_LOG_CHANNEL` (``logs:global``),
-        which can be used for system-wide log aggregation or UI log feeds.
-
-    The handler is designed to be used in distributed or asynchronous environments (e.g., Celery tasks),
-    where each job or task can have its own log stream. Log records are enqueued and published asynchronously
-    by a background worker thread for efficiency and non-blocking behavior.
-
-    If the internal log queue is full, log records may be dropped. The number of dropped logs is tracked by
-    the class variable :attr:`dropped_logs`, and a message is printed every 100 dropped logs.
-
-    **See also:**
-
-    - :func:`job_id_factory`: generates unique job IDs.
-    - :obj:`user_id_context`: the context variable for the current user channel.
-    - :data:`GLOBAL_LOG_CHANNEL`: the name of the global Redis log channel.
+    Each record is published to :data:`GLOBAL_CHANNEL`. If :obj:`user_id_context` is set, the record is also published
+    to the user's channel, ``logs:<user context>``. Records are added to :data:`log_queue` and published by
+    :func:`redis_worker`. If the queue is full, the record is dropped.
     """
 
     dropped_logs = 0
-    """How many log records were not published because :data:`log_queue` was full, in this process."""
+    """The number of records that this process has dropped because :data:`log_queue` was full."""
 
     publishing_enabled: Optional[bool] = None
     """
-    Whether log records are published at all: ``smarter_settings.app_console_server_logs_enable``.
+    The cached value of ``smarter_settings.app_console_server_logs_enable``, or None if it hasn't been read yet.
 
-    When it is off, the dashboard refuses to stream logs, so publishing them would only cost
-    Redis commands. It is read on the first record, once Django's settings exist, and kept.
+    If the setting is off, the web console doesn't stream logs, so they aren't published.
     """
 
     def is_publishing_enabled(self) -> bool:
         """
         Return whether log records are published to Redis.
 
-        The setting is read once, on the first record after Smarter's settings can be
-        imported. A record logged before then is not published.
+        The setting is read when the first record is emitted after Smarter's settings can be imported. Records emitted
+        before then aren't published.
 
-        :returns: ``smarter_settings.app_console_server_logs_enable``.
+        :returns: The value of ``smarter_settings.app_console_server_logs_enable``.
         """
         if self.publishing_enabled is not None:
             return self.publishing_enabled
@@ -574,18 +507,13 @@ class RedisLogHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         """
-        Emit a log record.
+        Add a log record to the queue, for the global channel and the user's channel.
 
-        This method formats the log record and publishes it to the appropriate Redis channels.
-        While a user channel is set in :obj:`user_id_context`, the record is published to it. Every
-        record is also published to the global log channel. While a request id is set in
-        :obj:`request_id_context`, the record carries it as ``request_id``, and while a chat session
-        key is set in :obj:`session_key_context`, as ``session_key``.
+        The published record is a JSON object with the formatted message, level, timestamp, logger and pod, and, if they
+        are set, the ``request_id`` and ``session_key`` of the logging context. A record that is logged without a user
+        context, e.g. by a Celery task, is published only to the global channel.
 
-        A record logged outside any user's context, e.g. by a Celery task or at startup, goes to the
-        global channel only: no one can subscribe to a channel made up for one record.
-
-        :param record: The log record to be emitted.
+        :param record: The log record.
         """
         if not self.is_publishing_enabled():
             return

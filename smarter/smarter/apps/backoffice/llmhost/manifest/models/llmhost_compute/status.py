@@ -1,4 +1,9 @@
-"""Smarter API Manifest - LLMHostCompute.status."""
+"""
+The read-only ``status`` section of an LLMHostCompute manifest.
+
+The ``describe`` command returns it, as of the last reconcile of the node group. Smarter ignores the section in a
+manifest that is applied.
+"""
 
 import datetime
 import os
@@ -14,11 +19,12 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``LLMHostCompute.status``."""
 
 
 class SAMLLMHostComputeStatus(AbstractSAMStatusBase):
     """
-    Smarter API LLMHostCompute Manifest - Status class.
+    The state of the node group of an LLMHostCompute.
 
     Read only. Besides ownership, it reports the node group, as of its most recent reconcile.
     """
@@ -26,30 +32,28 @@ class SAMLLMHostComputeStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
     nodeGroupName: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.nodeGroupName: the cloud's name of the node group. Read only."
+        default=None, description="The name of the node group in the cloud. Read only."
     )
     nodeGroupStatus: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.nodeGroupStatus: e.g. absent, CREATING or ACTIVE. Read only.",
+        description="The state of the node group, e.g. absent, CREATING or ACTIVE. Read only.",
     )
     desiredNodes: Optional[int] = Field(
-        default=None, description=f"{class_identifier}.desiredNodes: the node group's desired size. Read only."
+        default=None, description="The number of nodes that the node group should have. Read only."
     )
     readyNodes: Optional[int] = Field(
-        default=None, description=f"{class_identifier}.readyNodes: the nodes that have joined the cluster. Read only."
+        default=None, description="The number of nodes that have joined the cluster. Read only."
     )
-    llmhosts: Optional[int] = Field(
-        default=None, description=f"{class_identifier}.llmhosts: the LLMHosts that run on it. Read only."
-    )
+    llmhosts: Optional[int] = Field(default=None, description="The LLMHosts that run on this compute. Read only.")
     message: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.message: the result of the last reconcile. Read only."
+        default=None, description="The outcome of the last time that Smarter updated the node group. Read only."
     )
     lastReconciledAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.lastReconciledAt: when it was last reconciled. Read only."
+        default=None, description="When Smarter last updated the node group. Read only."
     )

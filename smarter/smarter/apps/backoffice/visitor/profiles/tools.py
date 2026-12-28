@@ -89,7 +89,7 @@ def tool_trait(function_name: str, parameter: str) -> str:
 
 def is_ranked(tool_call: PromptToolCall, ranked_tools: list[str]) -> bool:
     """
-    Whether a tool call's parameters count in a profile.
+    Return whether a tool call's parameters count in a profile.
 
     :param tool_call: The call.
     :param ranked_tools: The manifest's ``rankedTools``.

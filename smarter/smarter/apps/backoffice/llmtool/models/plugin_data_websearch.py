@@ -49,7 +49,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 def choices(enum) -> list[tuple[str, str]]:
-    """Return Django model field choices for a SmarterEnumAbstract."""
+    """
+    Return Django model field choices for a SmarterEnumAbstract.
+
+    :param enum: The enumeration.
+    :returns: A pair per value, whose label is the value itself.
+    """
     return [(value, value) for value in enum.all()]
 
 
@@ -150,12 +155,12 @@ class PluginDataWebsearch(PluginDataBase):
 
     @property
     def search_enabled(self) -> bool:
-        """Whether the plugin can search the web."""
+        """Return whether the plugin can search the web."""
         return bool(self.search_provider)
 
     @property
     def operations(self) -> list[str]:
-        """The operations that the plugin performs."""
+        """Return the operations that the plugin performs."""
         retval = []
         if self.search_enabled:
             retval.append(WebsearchOperation.SEARCH.value)
@@ -165,12 +170,12 @@ class PluginDataWebsearch(PluginDataBase):
 
     @property
     def domain_policy(self) -> DomainPolicy:
-        """The plugin's domain policy."""
+        """Return the plugin's domain policy."""
         return DomainPolicy.create(allowed=self.allowed_domains, blocked=self.blocked_domains)
 
     @property
     def return_data_keys(self) -> list[str]:
-        """The operations that the plugin performs."""
+        """Return the operations that the plugin performs."""
         return self.operations
 
     def api_key(self) -> Optional[str]:
@@ -180,7 +185,7 @@ class PluginDataWebsearch(PluginDataBase):
         The Secret is read from the database, rather than from this instance, which may be a
         cached copy that predates the Secret's deletion.
 
-        :return: The api key, or None if web search is disabled or the Secret is unavailable.
+        :returns: The api key, or None if web search is disabled or the Secret is unavailable.
         """
         secret_id = self.search_api_key_id  # type: ignore[attr-defined]
         if not self.search_enabled or not secret_id:
@@ -199,6 +204,7 @@ class PluginDataWebsearch(PluginDataBase):
         """
         Validate the configuration.
 
+        :returns: True.
         :raises SmarterValueError: If neither operation is enabled, a value is out of range,
             web search is enabled without an api key, or a domain is invalid.
         """
@@ -244,7 +250,7 @@ class PluginDataWebsearch(PluginDataBase):
         Return the configuration of the plugin, without the api key.
 
         :param params: Optional parameters for future extensibility (currently unused).
-        :return: The configuration.
+        :returns: The configuration.
         """
         return {
             "operations": self.operations,
@@ -259,6 +265,9 @@ class PluginDataWebsearch(PluginDataBase):
 
         The results of web searches and web page fetches are returned by
         :py:meth:`smarter.apps.backoffice.llmtool.plugin.web.websearch.WebsearchPlugin.tool_call_fetch_plugin_response`.
+
+        :param params: Unused.
+        :returns: The configuration.
         """
         return self.data(params)
 
@@ -268,7 +277,7 @@ class PluginDataWebsearch(PluginDataBase):
 
         The api key is rendered as the name of its Secret, never its value.
 
-        :return: The manifest section, in camelCase.
+        :returns: The manifest section, in camelCase.
         """
         retval: SmarterDictType = {
             "allowedDomains": self.allowed_domains or None,
@@ -302,7 +311,7 @@ class PluginDataWebsearch(PluginDataBase):
 
         :param plugin: The plugin whose data should be retrieved.
         :param invalidate: If True, invalidate the cache before retrieving.
-        :return: The PluginDataWebsearch instance.
+        :returns: The PluginDataWebsearch instance.
         :raises PluginDataWebsearch.DoesNotExist: If the plugin has no websearch data.
         """
 

@@ -1,5 +1,11 @@
 # pylint: disable=W0613
-"""Django signal receivers of the lifecycle of every plugin: create, clone, update, delete, select and call."""
+"""
+Logs the lifecycle of every plugin, and records the plugins that are selected.
+
+A plugin that is selected for a prompt is also recorded, by a Celery task, as a
+:class:`~smarter.apps.backoffice.llmtool.models.PluginSelectorHistory`. The signals are in
+:mod:`smarter.apps.backoffice.llmtool.signals.plugin`.
+"""
 
 from typing import Optional, Union
 
@@ -10,8 +16,7 @@ from smarter.apps.backoffice.llmtool.tasks.queue import (
     queue_create_plugin_selector_history,
 )
 from smarter.apps.core.manifest.broker import AbstractBroker
-from smarter.common.helpers.console_helpers import SmarterFormattedText
-from smarter.lib import json, logging
+from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
@@ -39,61 +44,43 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(plugin_created, dispatch_uid="plugin_created")
 def handle_plugin_created(sender, plugin: PluginBase, **kwargs):
     """
-    Handle plugin created signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a plugin was created, and for whom.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
     """
 
     logger.info("%s for %s", plugin.name, plugin.user_profile)
-    logger.debug(
-        "%s data: %s",
-        plugin.name,
-        SmarterFormattedText.json(plugin.data) if plugin.data else None,
-    )
 
 
 @receiver(plugin_cloned, dispatch_uid="plugin_cloned")
 def handle_plugin_cloned(sender, plugin: PluginBase, **kwargs):
     """
-    Handle plugin cloned signal.
-
-    Logs it at INFO.
-
-    :param sender: The class that sent the signal.
-    :param plugin: The plugin.
-    """
-
-    logger.info("%s data: %s", plugin.name, plugin.data)
-
-
-@receiver(plugin_updated, dispatch_uid="plugin_updated")
-def handle_plugin_updated(sender, plugin: PluginBase, **kwargs):
-    """
-    Handle plugin updated signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a plugin was cloned, and for whom.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
     """
 
     logger.info("%s for %s", plugin.name, plugin.user_profile)
-    logger.debug(
-        "%s data: %s",
-        plugin.name,
-        SmarterFormattedText.json(plugin.data) if plugin.data else None,
-    )
+
+
+@receiver(plugin_updated, dispatch_uid="plugin_updated")
+def handle_plugin_updated(sender, plugin: PluginBase, **kwargs):
+    """
+    Log, at INFO, that a plugin was updated, and for whom.
+
+    :param sender: The class that sent the signal.
+    :param plugin: The plugin.
+    """
+
+    logger.info("%s for %s", plugin.name, plugin.user_profile)
 
 
 @receiver(plugin_deleting, dispatch_uid="plugin_deleting")
 def handle_plugin_deleting(sender, plugin, plugin_meta: PluginMeta, **kwargs):
     """
-    Handle plugin deleting signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a plugin is about to be deleted.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -108,9 +95,7 @@ def handle_plugin_deleting(sender, plugin, plugin_meta: PluginMeta, **kwargs):
 @receiver(plugin_deleted, dispatch_uid="plugin_deleted")
 def handle_plugin_deleted(sender, plugin: PluginBase, plugin_name: str, **kwargs):
     """
-    Handle plugin deleted signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a plugin was deleted.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -123,9 +108,7 @@ def handle_plugin_deleted(sender, plugin: PluginBase, plugin_name: str, **kwargs
 @receiver(plugin_called, dispatch_uid="plugin_called")
 def handle_plugin_called(sender, plugin: PluginBase, **kwargs):
     """
-    Handle plugin called signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an LLM called a plugin's tool.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
@@ -140,14 +123,14 @@ def handle_plugin_called(sender, plugin: PluginBase, **kwargs):
 @receiver(plugin_responded, dispatch_uid="plugin_responded")
 def handle_plugin_responded(sender, plugin: PluginBase, **kwargs):
     """
-    Handle plugin responded signal.
+    Log, at INFO, that a plugin's tool returned a result, with its length.
 
-    Logs the plugin's name, the inquiry type and the result's length at INFO, and the whole
-    result at DEBUG only: a tool's result can hold customer data, or a credential in a url.
+    The result itself is not logged, because it can hold customer data, or a credential in a url.
 
     :param sender: The class that sent the signal.
     :param plugin: The plugin.
-    :param kwargs: The signal's other arguments, of which ``inquiry_type``, ``response``, ``inquiry_return`` are logged.
+    :param kwargs: The signal's other arguments, of which ``inquiry_type``, and the length of ``response`` or
+        ``inquiry_return``, are logged.
     """
 
     inquiry_type: Optional[str] = kwargs.get("inquiry_type")
@@ -162,26 +145,17 @@ def handle_plugin_responded(sender, plugin: PluginBase, **kwargs):
         characters,
     )
 
-    try:
-        inquiry_return = json.loads(inquiry_return) if isinstance(inquiry_return, str) else inquiry_return
-    except (TypeError, json.JSONDecodeError):
-        pass
-
-    # DEBUG: the result can hold customer data, or a credential in a url.
-    logger.debug(
-        "%s inquiry_return: %s",
-        plugin.name,
-        SmarterFormattedText.json(inquiry_return) if isinstance(inquiry_return, (dict, list)) else inquiry_return,
-    )
-
 
 @receiver(plugin_ready, dispatch_uid="plugin_ready")
 def handle_plugin_ready(sender, plugin: PluginBase, **kwargs):
     """
-    Handle plugin ready signal.
+    Log, at DEBUG, that a plugin is ready.
 
-    DEBUG, not INFO: the signal is sent each time :meth:`PluginBase.ready` passes, which
-    happens several times for every prompt that uses the plugin.
+    The level is DEBUG because the signal is sent each time :meth:`PluginBase.ready` passes, which happens several times
+    for every prompt that uses the plugin.
+
+    :param sender: The class that sent the signal.
+    :param plugin: The plugin.
     """
 
     logger.debug("%s", plugin.name)
@@ -189,7 +163,16 @@ def handle_plugin_ready(sender, plugin: PluginBase, **kwargs):
 
 @receiver(plugin_selected, dispatch_uid="plugin_selected")
 def handle_plugin_selected(sender, *args, **kwargs):
-    """Handle plugin selected signal."""
+    """
+    Log, at INFO, that a plugin was selected for a prompt, and queue the record of it.
+
+    The prompt itself is not logged, because it is a person's conversation. A Celery task writes the record, a
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginSelectorHistory`; without the plugin's id, a warning is logged
+    instead.
+
+    :param sender: What sent the signal.
+    :param kwargs: The signal's arguments: ``plugin``, ``user``, ``input_text``, ``messages`` and ``search_term``.
+    """
     # plugin: PluginBase, user, messages: list[dict], search_term: str, messages: list[dict] = None
     input_text: Optional[str] = kwargs.get("input_text")
     plugin: Optional[PluginBase] = kwargs.get("plugin")
@@ -198,14 +181,11 @@ def handle_plugin_selected(sender, *args, **kwargs):
     search_term: str = kwargs.get("search_term", "")
     user_id: int = user.id if user else None  # type: ignore
 
-    prompt = input_text if input_text else SmarterFormattedText.json(messages)
     logger.info(
         "%s search_term: %s",
         plugin.name if plugin else "Unknown Plugin",
         search_term,
     )
-    # DEBUG: the prompt is the user's conversation.
-    logger.debug("prompt(s): %s", prompt)
     if plugin is None or plugin.id is None:
         logger.warning(
             "received without a plugin id. Plugin selector history is not recorded.",
@@ -224,32 +204,32 @@ def handle_plugin_selected(sender, *args, **kwargs):
 @receiver(search_term_matched, dispatch_uid="search_term_matched")
 def handle_search_term_matched(sender, prompt: str, search_term: str, method: str, matched_text=None, **kwargs):
     """
-    Handle search term matched signal.
+    Log, at INFO, that a prompt refers to a search term, and how it matched.
 
-    Logs it at INFO.
+    Neither the prompt nor its matched text is logged, because they are a person's conversation.
 
     :param sender: The class that sent the signal.
-    :param prompt: The user's prompt, which is logged at DEBUG only, because it is the user's conversation.
+    :param prompt: The person's prompt.
     :param search_term: The plugin's search term that matched.
     :param method: How it matched, e.g. ``thesaurus``.
     :param matched_text: The text of the prompt that matched, if any.
     """
     logger.info(
-        "search_term: %s method: %s matched_text: %s",
+        "search_term: %s method: %s",
         search_term,
         method,
-        matched_text,
     )
-    # DEBUG: the prompt is the user's conversation.
-    logger.debug("prompt: %s", prompt)
 
 
 @receiver(broker_ready, dispatch_uid="broker_ready")
 def handle_broker_ready(sender, broker: AbstractBroker, **kwargs):
     """
-    Log that a broker is ready.
+    Log, at DEBUG, that a manifest broker is ready.
 
-    Brokers of every kind send this signal, so the message names the broker's class, e.g.
-    ``SAMGuardrailBroker``.
+    Brokers of every kind send this signal, so the message names the broker's class, e.g. ``SAMGuardrailBroker``.
+
+    :param sender: The broker's class.
+    :param broker: The broker.
+    :param kwargs: Other signal arguments, unused.
     """
     logger.debug("%s %s for %s is ready.", sender.__name__, broker.kind, broker.name)

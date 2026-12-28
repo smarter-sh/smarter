@@ -1,21 +1,20 @@
 """
-The endpoint that browsers send Content Security Policy violation reports to.
+The endpoint that receives Content Security Policy violation reports from browsers.
 
-Django's ``ContentSecurityPolicyMiddleware`` sends the policy (``SECURE_CSP_REPORT_ONLY``), whose
-``report-uri`` is :data:`CSP_REPORT_PATH` on the platform's host. Each browser that sees a violation
-posts a report there, in one of two shapes: ``application/csp-report``, one ``{"csp-report": {...}}``
-object with kebab-case keys, or ``application/reports+json``, a list of Reporting API reports whose
-``body`` has camelCase keys. :class:`CspViolation` reads both.
+Django's ``ContentSecurityPolicyMiddleware`` sends the policy (``SECURE_CSP_REPORT_ONLY``), whose ``report-uri``
+directive is :data:`CSP_REPORT_PATH` on the platform's host. Browsers send reports in one of two formats, both of which
+:class:`CspViolation` supports:
 
-:class:`CspReportView` logs each distinct violation once an hour, at WARNING, so that a policy that is
-about to be enforced can be checked in the pods' logs. The endpoint is public, so it bounds its work:
-it reads at most :data:`MAX_REPORT_BYTES` and :data:`MAX_REPORTS_PER_REQUEST` reports, and logs a
-violation it has already logged within the hour only once.
+- ``application/csp-report``: a ``{"csp-report": {...}}`` object with kebab-case keys.
+- ``application/reports+json``: a list of Reporting API reports, each with a ``body`` that has camelCase keys.
 
-A report can carry secrets and personal data: a password reset link's token in the page's url, a
-signed url in the blocked one, the text a person typed in the script sample. So the log names the page
-by its url's name, the blocked resource by its origin, and the script by its path, and never logs the
-sample, the referrer, the policy or the sender's address.
+:class:`CspReportView` logs each distinct violation at WARNING level, at most once per hour, so that a policy can be
+evaluated before it is enforced. The endpoint is public. It therefore limits the size of the request body
+(:data:`MAX_REPORT_BYTES`) and the number of reports per request (:data:`MAX_REPORTS_PER_REQUEST`).
+
+A report can contain secrets and personal data, such as the token in a password reset link, a signed URL, or text that a
+user entered. The log therefore identifies the page by the name of its URL pattern, the blocked resource by its origin,
+and the script by its path. The code sample, the referrer, the policy and the client's address are never logged.
 """
 
 import hashlib
@@ -37,32 +36,34 @@ from smarter.lib.cache.exceptions import CACHE_EXCEPTIONS
 logger = logging.getSmarterLogger(__name__)
 
 CSP_REPORT_PATH = "/csp-report/"
-"""The path of the report endpoint, which the policy's ``report-uri`` names on the platform's host."""
+"""The path of the endpoint, to which the policy's ``report-uri`` directive refers."""
 
 MAX_REPORT_BYTES = 64 * 1024
-"""The largest request body that the endpoint reads.
+"""
+The maximum size of a request body, in bytes.
 
-A browser's report is a few kilobytes.
+A typical report is a few kilobytes.
 """
 
 MAX_REPORTS_PER_REQUEST = 20
-"""How many reports of one ``application/reports+json`` request the endpoint reads."""
+"""The maximum number of reports that are processed from an ``application/reports+json`` request."""
 
 DEDUPLICATION_SECONDS = 60 * 60
-"""How long the endpoint remembers a violation it has logged, so that it logs it only once."""
+"""The period in which a repeated violation isn't logged again, in seconds."""
 
 CACHE_KEY_PREFIX = "smarter.lib.django.csp.violation."
+"""The prefix of the cache keys that record the violations that have been logged, which is followed by a digest."""
 
 MAX_VALUE_LENGTH = 200
-"""The longest value the log shows, after it has been reduced to an origin, a path or a name."""
+"""The maximum length of a value in the log, in characters."""
 
 
 class CspViolation(BaseModel):
     """
-    One violation, from either report shape.
+    A Content Security Policy violation, in either report format.
 
-    Browsers send more fields than these. They are ignored on purpose: ``script-sample`` and
-    ``sample`` hold the text of the page, ``referrer`` a url, ``original-policy`` the whole policy.
+    Other fields are ignored because they can contain sensitive data: ``script-sample`` and ``sample`` contain text from
+    the page, ``referrer`` a URL, and ``original-policy`` the entire policy.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -79,10 +80,10 @@ class CspViolation(BaseModel):
 
 def truncated(value: str) -> str:
     """
-    Return ``value``, cut to :data:`MAX_VALUE_LENGTH` characters.
+    Truncate a value to :data:`MAX_VALUE_LENGTH` characters.
 
-    :param value: A value for the log.
-    :returns: The value, or its start followed by ``...``.
+    :param value: The value to log.
+    :returns: The value. If it was truncated, it ends with ``...``.
     """
     if len(value) <= MAX_VALUE_LENGTH:
         return value
@@ -92,11 +93,11 @@ def truncated(value: str) -> str:
 
 def blocked_origin(blocked_uri: str) -> str:
     """
-    Return what was blocked, without the path or query of its url.
+    Return the origin of a blocked resource, without its path or query string.
 
-    :param blocked_uri: The report's blocked uri: a url, or a keyword such as ``inline`` or ``eval``.
-    :returns: The url's ``scheme://host``, its scheme alone for a url without a host
-        (``data``, ``blob``), or the keyword.
+    :param blocked_uri: The blocked URI of the report: a URL, or a keyword such as ``inline`` or ``eval``.
+    :returns: The origin as ``scheme://host``, only the scheme for a URL without a host (``data``, ``blob``), or the
+        keyword.
     """
     parts = urlsplit(blocked_uri)
     if parts.netloc:
@@ -109,10 +110,10 @@ def blocked_origin(blocked_uri: str) -> str:
 
 def source_path(source_file: str) -> str:
     """
-    Return the script that caused the violation, without its query or fragment.
+    Return the URL of the script that caused a violation, without its query string and fragment.
 
-    :param source_file: The report's source file, a url.
-    :returns: Its ``scheme://host/path``, or an empty string.
+    :param source_file: The source file of the report, a URL.
+    :returns: The URL as ``scheme://host/path``, or an empty string if it has no host.
     """
     parts = urlsplit(source_file)
     if not parts.netloc:
@@ -123,13 +124,13 @@ def source_path(source_file: str) -> str:
 
 def document_name(document_uri: str) -> str:
     """
-    Return the page on which the violation happened, by the name of its url.
+    Return the host of a page and the name of its URL pattern.
 
-    A page's path can hold a secret, e.g. a password reset link's token, so it isn't logged.
+    The path isn't included because it can contain a secret, such as the token in a password reset link.
 
-    :param document_uri: The report's document uri, a url.
-    :returns: ``host`` and the url's name, e.g. ``platform.example.com login_view``, or ``host``
-        alone when the platform's urlconf doesn't know the path.
+    :param document_uri: The document URI of the report.
+    :returns: The host and the name, e.g. ``platform.example.com login_view``, or only the host if the path doesn't
+        match a URL pattern of the platform.
     """
     parts = urlsplit(document_uri)
     host = truncated(parts.netloc)
@@ -142,11 +143,11 @@ def document_name(document_uri: str) -> str:
 
 def raw_violations_in(data: object) -> list[object]:
     """
-    Return the violation objects of a parsed report body, before they are validated.
+    Extract the unvalidated violations from the parsed body of a report request.
 
-    :param data: The parsed body: a ``{"csp-report": {...}}`` object, or a list of Reporting API reports.
-    :returns: The ``csp-report`` object, or the ``body`` of each ``csp-violation`` report, at most
-        :data:`MAX_REPORTS_PER_REQUEST`; an empty list for anything else.
+    :param data: The parsed body: a ``{"csp-report": {...}}`` object or a list of Reporting API reports.
+    :returns: The ``csp-report`` object, or the ``body`` of each ``csp-violation`` report among the first
+        :data:`MAX_REPORTS_PER_REQUEST` reports. The list is empty if the body has any other format.
     """
     retval: list[object] = []
     if isinstance(data, dict):
@@ -165,11 +166,11 @@ def raw_violations_in(data: object) -> list[object]:
 
 def violations_in(body: bytes) -> list[CspViolation]:
     """
-    Return the violations in a report request's body, in either shape.
+    Parse the violations in the body of a report request, in either format.
 
-    :param body: The request's body.
-    :returns: The violations, at most :data:`MAX_REPORTS_PER_REQUEST`, or an empty list for a body
-        that isn't a report.
+    :param body: The request body.
+    :returns: The valid violations, at most :data:`MAX_REPORTS_PER_REQUEST`. The list is empty if the body isn't a
+        report.
     """
     try:
         data = json.loads(body)
@@ -191,10 +192,10 @@ def violations_in(body: bytes) -> list[CspViolation]:
 
 def log_violation(violation: CspViolation) -> bool:
     """
-    Log a violation at WARNING, unless it was logged within :data:`DEDUPLICATION_SECONDS`.
+    Log a violation at WARNING level, unless it was already logged in the last :data:`DEDUPLICATION_SECONDS` seconds.
 
     :param violation: The violation.
-    :returns: True if it was logged.
+    :returns: True if the violation was logged.
     """
     directive = truncated(violation.effective_directive)
     blocked = blocked_origin(violation.blocked_uri)
@@ -233,20 +234,20 @@ def log_violation(violation: CspViolation) -> bool:
 @method_decorator(csrf_exempt, name="dispatch")
 class CspReportView(View):
     """
-    Receive the browsers' Content Security Policy violation reports, and log them.
+    A public view that logs the Content Security Policy violations that browsers report.
 
-    It answers 204 to any report, read or not, so that a sender learns nothing, and 413 to a body
-    over :data:`MAX_REPORT_BYTES`.
+    It responds with ``204`` whether or not the body is a valid report.
     """
 
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        Log the violations in the request's body.
+        Log the violations in the request body.
 
-        :param request: The browser's report request.
-        :returns: 204, or 413 for a body that is too large.
+        :param request: The HTTP request.
+        :returns: ``204``; ``400`` if the ``Content-Length`` header isn't a number; or ``413`` if the body is larger
+            than :data:`MAX_REPORT_BYTES`.
         """
         content_length = request.META.get("CONTENT_LENGTH") or "0"
         if not content_length.isdigit():

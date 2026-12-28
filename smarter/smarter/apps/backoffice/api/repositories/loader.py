@@ -1,12 +1,12 @@
 """
 Load a GitHub repository of Smarter manifests: find them, order them by their dependencies, and apply them.
 
-:class:`RepositoryLoader` holds everything that loading a repository does, one manifest at a time, and two
-callers use it:
+:class:`RepositoryLoader` holds everything that loading a repository does, one manifest at a time, and two callers use
+it:
 
 - ``manage.py load_from_github``, whose command is a :class:`RepositoryLoader` with arguments: see
-  :mod:`smarter.apps.frontoffice.platform_admin.management.commands.load_from_github`. ``manage.py initialize_platform`` and
-  ``manage.py initialize_account`` load the example manifests and Stackademy with it.
+  :mod:`smarter.apps.frontoffice.platform_admin.management.commands.load_from_github`. ``manage.py initialize_platform``
+  and ``manage.py initialize_account`` load the example manifests and Stackademy with it.
 - The web console's Apply page, which applies a repository as a user may: see
   :mod:`smarter.apps.backoffice.api.repositories.apply`.
 
@@ -71,7 +71,7 @@ logger = logging.getSmarterLogger(__name__)
 MANIFEST_EXTENSIONS = (".yaml", ".yml", TEMPLATE_EXTENSION)
 """The extensions of the files that may hold a manifest.
 
-Other files, e.g. a README, are ignored.
+Any other file, e.g. a README, is ignored.
 """
 SMARTER_API_VERSION_LINE = re.compile(r"""^\s*apiVersion:\s*["']?smarter\.sh/""", re.MULTILINE)
 """A line that declares a Smarter manifest's ``apiVersion``, found in a file that isn't valid YAML."""
@@ -107,7 +107,12 @@ def load_ignore_spec(local_path: str) -> Optional[pathspec.GitIgnoreSpec]:
 
 @dataclass(frozen=True)
 class RepositoryManifest:
-    """A manifest of the repository: its file, relative to the repository's root, and its content."""
+    """
+    One manifest of a repository: its file, its kind and name, and its content.
+
+    :meth:`RepositoryLoader.find_manifests` returns one for each manifest that it finds. A Smarter manifest that can't
+    be read is one too, with its :attr:`error`, so that it is reported as a failure rather than ignored.
+    """
 
     path: str
     """The file, relative to the repository's root, e.g. ``plugins/sql/stackademy-sql.yaml``."""
@@ -120,26 +125,32 @@ class RepositoryManifest:
     manifest: SmarterDictType
     """The manifest, with a template's placeholders filled in."""
     error: Optional[str] = None
-    """Why the file can't be applied, e.g. it is a Smarter manifest that isn't valid YAML, or None.
+    """
+    Why the file can't be applied, e.g. because it is not valid YAML, or None if it can be.
 
-    Such a manifest fails when it is applied, with this error, and the others are applied.
+    A manifest with an error fails, with this message, when it is applied. The others are applied.
     """
 
     @property
     def rank(self) -> int:
-        """The position of the manifest's kind in :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`."""
+        """
+        Return the position of the manifest's kind in the order in which kinds are applied.
+
+        See :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`.
+
+        :returns: The position. A kind with a lower one is applied first.
+        """
         return SAMKinds.apply_rank(self.kind)
 
     @property
     def asks(self) -> list[str]:
         """
-        The names of the LLMClients that an LLMClient's manifest lists in ``spec.config.agents``.
+        Return the names of the LLMClients that an LLMClient's manifest lists in ``spec.config.agents``.
 
-        The manifest is read as it is in the file, before it is validated, so anything unexpected gives no
-        names: applying it reports the error.
+        The manifest is read as it is in the file, before it is validated. If a part of it is missing, or isn't what it
+        should be, the list is empty, and applying the manifest reports the error.
 
-        :returns: The names, or an empty list for another kind, or an LLMClient that asks none.
-        :rtype: list[str]
+        :returns: The names, or an empty list for another kind, or for an LLMClient that asks no other.
         """
         names: list[str] = []
         if self.kind != SAMKinds.LLM_CLIENT.value:
@@ -174,7 +185,6 @@ def agent_depths(manifests: list[RepositoryManifest]) -> dict[str, int]:
 
     :param manifests: The repository's manifests.
     :returns: Each LLMClient's depth, by its file, relative to the repository's root.
-    :rtype: dict[str, int]
     """
     asks_by_name: dict[str, list[str]] = {}
     for item in manifests:
@@ -204,15 +214,16 @@ def agent_depths(manifests: list[RepositoryManifest]) -> dict[str, int]:
 
 def yaml_error_message(error: yaml.YAMLError) -> str:
     """
-    Return a parser's error in one line, with where in the file it is.
+    Describe a YAML error in one line, with its line and column in the file.
 
-    e.g. ``line 51, column 40: while parsing a block mapping, expected <block end>, but found '<scalar>'``.
+    PyYAML's own message spans several lines, and quotes the file. This one is, for example:
 
-    PyYAML's own message spans several lines, and quotes the file.
+    .. code-block:: text
+
+        line 51, column 40: while parsing a block mapping, expected <block end>, but found '<scalar>'
 
     :param error: The parser's error.
     :returns: The message.
-    :rtype: str
     """
     if not isinstance(error, yaml.MarkedYAMLError):
         message = " ".join(str(error).split())
@@ -234,14 +245,15 @@ def yaml_error_message(error: yaml.YAMLError) -> str:
 
 def template_error_message(error: Exception) -> str:
     """
-    Return why a manifest template's placeholders can't be filled in, in one line.
+    Describe in one line why a manifest template's placeholders can't be filled in.
 
-    e.g. ``it names the placeholder ${domain}, which has no value``.
+    .. code-block:: text
 
-    :param error: The error of :func:`~smarter.lib.manifest.template.render_manifest_template`: a ``KeyError``
-        for a placeholder that has no value, or a ``ValueError`` for a ``$`` that isn't a placeholder.
+        it names the placeholder ${domain}, which has no value
+
+    :param error: The error of :func:`~smarter.lib.manifest.template.render_manifest_template`: a ``KeyError`` for a
+        placeholder that has no value, or a ``ValueError`` for a ``$`` that isn't a placeholder.
     :returns: The message.
-    :rtype: str
     """
     if isinstance(error, KeyError) and error.args:
         name = error.args[0]
@@ -254,17 +266,16 @@ def template_error_message(error: Exception) -> str:
 # pylint: disable=E1101
 class RepositoryLoader(SmarterCommand):
     """
-    Find, order and apply the manifests of a repository's clone, as a user, through the same brokers as the ``apply`` api.
+    Finds, orders and applies the manifests of a repository's clone, through the brokers of the ``apply`` api.
 
-    It is a management command class, without arguments or a ``handle()``, because it reports its progress the
-    way a command does, to ``self.stdout`` and ``self.stderr``, in the command's styles. ``manage.py
-    load_from_github`` writes it to the console; the Apply page captures it for each manifest.
+    It is a management command class, without arguments or a ``handle()``, because it reports its progress the way a
+    command does, to ``self.stdout`` and ``self.stderr``, in the command's styles. ``manage.py load_from_github`` writes
+    it to the console; the Apply page captures it for each manifest.
 
-    The repository's folders are only for people: the manifests are applied in the order of their kinds'
-    dependencies, :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`, so that a Connection
-    exists before the plugin that uses it, a plugin before the LLMClient that lists it, and so on. Within a kind,
-    they are applied in the order of their paths. See the command's docstring for what is skipped, kept and
-    annotated.
+    The repository's folders are only for people: the manifests are applied in the order of their kinds' dependencies,
+    :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`, so that a Connection exists before the
+    plugin that uses it, a plugin before the LLMClient that lists it, and so on. Within a kind, they are applied in the
+    order of their paths. See the command's docstring for what is skipped, kept and annotated.
     """
 
     UNVERIFIED_DNS_STATUSES = (
@@ -275,15 +286,25 @@ class RepositoryLoader(SmarterCommand):
 
     _url: Optional[str] = None
     user_profile: Optional[UserProfile] = None
+    """The user who applies the manifests, or None before the caller sets it."""
+
     owners_config: Optional[RepositoryOwnersConfig] = None
     """The repository's ``owners.yaml``, or None if it has none."""
     verbose: bool = False
-    skip_missing_references: bool = False
-    commit: Optional[str] = None
-    client_error_log_level: int = std_logging.WARNING
-    """The level at which :meth:`apply` logs a manifest that failed by the client's error, e.g. a permission or.
+    """Whether to report every manifest in detail, including those of kinds that the caller didn't include."""
 
-    validation error: one that the cli api answers with a 4xx. Any other failure is logged at ERROR.
+    skip_missing_references: bool = False
+    """Whether to skip a manifest that names a resource that doesn't exist, instead of failing it."""
+
+    commit: Optional[str] = None
+    """The commit of the clone, from :meth:`head_commit`, or None if it is not known."""
+
+    client_error_log_level: int = std_logging.WARNING
+    """
+    The level at which :meth:`log_failure` logs a manifest that failed by the client's error: WARNING.
+
+    Such an error, e.g. a permission or validation error, is one that the cli api answers with a 4xx status. Any other
+    failure is logged at ERROR.
     """
     """The commit of the clone, from :meth:`head_commit`, or None if it is not known."""
     skipped: set[str]
@@ -292,13 +313,24 @@ class RepositoryLoader(SmarterCommand):
     """Each LLMClient's place among the repository's LLMClients, by file, from :func:`agent_depths`."""
 
     def __init__(self, *args, **kwargs):
+        """
+        Create a loader, with no skipped manifest yet.
+
+        :param args: The arguments of :class:`~smarter.lib.django.management.base.SmarterCommand`.
+        :param kwargs: The keyword arguments of :class:`~smarter.lib.django.management.base.SmarterCommand`.
+        """
         super().__init__(*args, **kwargs)
         self.skipped = set()
         self.agent_depths = {}
 
     @property
     def url(self) -> str:
-        """The repository's url."""
+        """
+        Return the repository's url.
+
+        :returns: The url.
+        :raises SmarterValueError: If no url was set.
+        """
         if not self._url:
             raise SmarterValueError("URL is required.")
         return self._url
@@ -309,6 +341,7 @@ class RepositoryLoader(SmarterCommand):
         Set the repository's url, after validating it.
 
         :param value: The url.
+        :raises SmarterValueError: If it is not a valid url.
         """
         SmarterValidator.validate_url(value)
         self._url = value
@@ -332,7 +365,6 @@ class RepositoryLoader(SmarterCommand):
         :param local_path: The repository's clone.
         :returns: The commit's full SHA, or None if git can't tell, in which case the resources are
             annotated without it.
-        :rtype: Optional[str]
         """
         try:
             result = subprocess.run(
@@ -349,17 +381,20 @@ class RepositoryLoader(SmarterCommand):
 
     @property
     def source_repository(self) -> str:
-        """The repository's url, without a trailing slash or ``.git``, as resources are annotated with it."""
+        """
+        Return the repository's url in the form that resources are annotated with: without a trailing slash or ``.git``.
+
+        :returns: The url, e.g. ``https://github.com/smarter-sh/stackademy``.
+        """
         url = self.url.rstrip("/")
         return url[: -len(".git")] if url.endswith(".git") else url
 
     def source_annotations(self, path: str) -> AnnotationsMap:
         """
-        Return the annotations that say where a resource came from.
+        Return the annotations that record where a resource came from.
 
         :param path: The manifest's file, relative to the repository's root.
-        :returns: The repository, the file and, if it is known, the commit.
-        :rtype: AnnotationsMap
+        :returns: The annotations: the repository, the file and, if it is known, the commit.
         """
         retval: AnnotationsMap = {SOURCE_REPOSITORY_ANNOTATION: self.source_repository, SOURCE_PATH_ANNOTATION: path}
         if self.commit:
@@ -368,16 +403,14 @@ class RepositoryLoader(SmarterCommand):
 
     def add_source_annotations(self, manifest: SmarterDictType, path: str) -> SmarterDictType:
         """
-        Return a copy of a manifest whose annotations also say where it came from.
+        Return a copy of a manifest with annotations that record where it came from.
 
-        The manifest's own annotations are kept, in either form that SAM accepts, and returned as a
-        map. A manifest whose annotations are invalid is returned unchanged, so that applying it
-        reports them.
+        The manifest's own annotations are kept, in either form that SAM accepts, and returned as a map. A manifest
+        whose annotations are invalid is returned unchanged, so that applying it reports them.
 
         :param manifest: The manifest.
         :param path: Its file, relative to the repository's root.
         :returns: The manifest, with :meth:`source_annotations` added to ``metadata.annotations``.
-        :rtype: SmarterDictType
         """
         manifest = copy.deepcopy(manifest)
         metadata = manifest.get("metadata")
@@ -403,7 +436,6 @@ class RepositoryLoader(SmarterCommand):
         :param stage: ``pre`` or ``post``.
         :param user_profile: The owner of the resources, whose account and username the scripts receive.
         :returns: A description of each script that failed.
-        :rtype: list[str]
         """
         if config is None:
             return []
@@ -432,7 +464,6 @@ class RepositoryLoader(SmarterCommand):
         :param local_path: The repository's clone.
         :returns: The manifests, sorted by :meth:`SAMKinds.apply_order() <smarter_types.kinds.SAMKinds.apply_order>`,
             then, for LLMClients, after the LLMClients that they ask, then by path.
-        :rtype: list[RepositoryManifest]
         """
         retval: list[RepositoryManifest] = []
         ignore_spec = load_ignore_spec(local_path)
@@ -471,7 +502,6 @@ class RepositoryLoader(SmarterCommand):
         :param path: The file, relative to the repository's root.
         :param filespec: The file's absolute path in the clone.
         :returns: The manifest, or None if the file is skipped.
-        :rtype: Optional[RepositoryManifest]
         """
         with open(filespec, encoding="utf-8") as f:
             text = f.read()
@@ -509,7 +539,6 @@ class RepositoryLoader(SmarterCommand):
         :param error: The parser's error.
         :returns: The manifest, with its :attr:`~RepositoryManifest.error`, or None if the file has no Smarter
             ``apiVersion`` line.
-        :rtype: Optional[RepositoryManifest]
         """
         if SMARTER_API_VERSION_LINE.search(text) is None:
             self.stdout.write(self.style.WARNING(f"Skipped {path}: it is not valid YAML, nor a Smarter manifest."))
@@ -534,7 +563,6 @@ class RepositoryLoader(SmarterCommand):
         :param error: The error of :func:`~smarter.lib.manifest.template.render_manifest_template`.
         :returns: The manifest, with its :attr:`~RepositoryManifest.error`, or None if the template has no Smarter
             ``apiVersion`` line.
-        :rtype: Optional[RepositoryManifest]
         """
         if SMARTER_API_VERSION_LINE.search(text) is None:
             self.stdout.write(self.style.WARNING(f"Skipped {path}: it is a template, but not of a Smarter manifest."))
@@ -546,14 +574,13 @@ class RepositoryLoader(SmarterCommand):
     @staticmethod
     def broken_manifest(path: str, filespec: str, text: str, error: str) -> RepositoryManifest:
         """
-        Return a Smarter manifest that can't be read as a manifest that fails, with the kind that its ``kind`` line names.
+        Return an unreadable Smarter manifest as one that fails, with the kind that its ``kind`` line names.
 
         :param path: The file, relative to the repository's root.
         :param filespec: The file's absolute path in the clone.
         :param text: The file's content.
         :param error: Why it can't be applied.
         :returns: The manifest, with its :attr:`~RepositoryManifest.error`.
-        :rtype: RepositoryManifest
         """
         kind = ""
         match = KIND_LINE.search(text)
@@ -575,7 +602,6 @@ class RepositoryLoader(SmarterCommand):
         :param item: The manifest.
         :returns: ``(rank, 0 or 1, depth, path)``: 1 for an owned manifest moved after the Users, and the
             depth of an LLMClient's ``agents``, or 0.
-        :rtype: tuple[int, int, int, str]
         """
         user_rank = SAMKinds.apply_rank(SAMKinds.USER)
         depth = self.agent_depths.get(item.path, 0)
@@ -598,7 +624,6 @@ class RepositoryLoader(SmarterCommand):
         :param included: Apply only these kinds, or every kind if it is empty.
         :param excluded: Skip these kinds.
         :returns: The manifests to apply, in the same order.
-        :rtype: list[RepositoryManifest]
         """
         # a manifest, or the caller, may use a deprecated name of a kind, e.g. Plugin for a StaticPlugin.
         included_kinds = {current_kind(kind) for kind in included}
@@ -629,7 +654,6 @@ class RepositoryLoader(SmarterCommand):
         :param manifest: The manifest to apply instead of the file's, e.g. a template's, filled in.
 
         :returns: The error, or ``None`` if the manifest was applied or skipped.
-        :rtype: Optional[str]
         """
         if manifest is None and filespec.endswith(TEMPLATE_EXTENSION):
             with open(filespec, encoding="utf-8") as f:
@@ -721,7 +745,6 @@ class RepositoryLoader(SmarterCommand):
         :param manifest: The LLMClient manifest.
         :param user_profile: The owner of the LLMClient.
         :returns: The manifest, with ``spec.config.prompt.deployed`` set.
-        :rtype: SmarterDictType
         """
         manifest = copy.deepcopy(manifest)
         name = manifest.get("metadata", {}).get("name")
@@ -739,7 +762,6 @@ class RepositoryLoader(SmarterCommand):
 
         :param slugs: The extensions that the manifest lists.
         :returns: Those that are not installed.
-        :rtype: list[str]
         """
         installed = set(
             Extension.objects.filter(slug__in=slugs, installed_version__isnull=False).values_list("slug", flat=True)
@@ -748,14 +770,13 @@ class RepositoryLoader(SmarterCommand):
 
     def is_existing_detached_budget(self, item: RepositoryManifest) -> bool:
         """
-        Whether a manifest is of a Budget that exists, and lists no resources.
+        Return whether a manifest is of a Budget that already exists, and lists no resources.
 
-        Such a Budget is left as it is: applying its manifest would detach it from the resources that a
-        superuser has attached it to since it was created.
+        Such a Budget is left as it is: applying its manifest would detach it from the resources that a superuser has
+        attached it to since it was created.
 
         :param item: The manifest.
-        :returns: True if it is to be skipped.
-        :rtype: bool
+        :returns: True if the manifest is to be skipped.
         """
         if item.kind != SAMKinds.BUDGET.value:
             return False
@@ -776,7 +797,6 @@ class RepositoryLoader(SmarterCommand):
         :param name: The LLMClient's name.
         :param user_profile: Its owner.
         :returns: False if the LLMClient does not exist, or failed to deploy.
-        :rtype: bool
         """
         try:
             llmclient = LLMClient.objects.get(user_profile=user_profile, name=name)
@@ -815,7 +835,6 @@ class RepositoryLoader(SmarterCommand):
         :param user_profile: The owner of the resources.
         :param deploy: Deploy each LLMClient that is not deployed.
         :returns: A description of each manifest that failed to apply or deploy.
-        :rtype: list[str]
         """
         failed: list[str] = []
         for item in manifests:
@@ -833,16 +852,16 @@ class RepositoryLoader(SmarterCommand):
         """
         Return the profile that applies a manifest: its folder's owner in ``owners.yaml``, else ``user_profile``.
 
-        Account and User manifests are always applied by ``user_profile``: they declare the organization that owns
-        the rest. An owned folder's manifests are applied only when the repository is loaded into the Smarter account,
-        and skipped otherwise, e.g. by ``initialize_account``: they belong to their owner, not to that account. See
+        Account and User manifests are always applied by ``user_profile``: they declare the organization that owns the
+        rest. An owned folder's manifests are applied only when the repository is loaded into the Smarter account, and
+        skipped otherwise, e.g. by ``initialize_account``: they belong to their owner, not to that account. See
         :mod:`smarter.apps.backoffice.api.repositories.owners`.
 
         :param item: The manifest.
         :param user_profile: ``load_from_github``'s own user.
         :returns: The profile to apply it as, or None to skip it.
-        :rtype: Optional[UserProfile]
-        :raises SmarterValueError: If its owner doesn't exist, or doesn't belong to the account that ``owners.yaml`` names.
+        :raises SmarterValueError: If its owner doesn't exist, or doesn't belong to the account that ``owners.yaml``
+            names.
         """
         if self.owners_config is None:
             return user_profile
@@ -876,7 +895,6 @@ class RepositoryLoader(SmarterCommand):
         :param manifest: The LLMClient manifest.
         :param user_profile: Its owner.
         :returns: The reason, or None.
-        :rtype: Optional[str]
         """
         if self.is_staff_only(manifest):
             return "it is staff-only."
@@ -895,7 +913,6 @@ class RepositoryLoader(SmarterCommand):
         :param item: The manifest.
         :param user_profile: Its owner.
         :returns: The sentence that the command writes, or None.
-        :rtype: Optional[str]
         """
         if not kind_is_enabled(item.kind):
             return f"Skipped {item.path}: {item.kind} manifests are disabled on this platform."
@@ -918,7 +935,6 @@ class RepositoryLoader(SmarterCommand):
         :param user_profile: Its owner: ``load_from_github``'s own user, or its folder's owner in ``owners.yaml``.
         :param deploy: Deploy an LLMClient that is not deployed.
         :returns: A description of the failure, if it failed to apply or deploy, else nothing.
-        :rtype: list[str]
         """
         failed: list[str] = []
         if item.error is not None:
@@ -961,7 +977,6 @@ class RepositoryLoader(SmarterCommand):
         :param manifest: The manifest as it was applied.
         :param user_profile: Its owner.
         :returns: A description of the failure, if it failed to deploy, else nothing.
-        :rtype: list[str]
         """
         failed: list[str] = []
         reason = self.deploy_skipped_reason(manifest, user_profile)

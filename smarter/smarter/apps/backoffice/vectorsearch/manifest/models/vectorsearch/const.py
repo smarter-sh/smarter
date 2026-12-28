@@ -1,4 +1,4 @@
-"""Smarter API Vectorsearch Manifest Constants."""
+"""Constants of the Vectorsearch manifest."""
 
 from smarter_types import SAMKinds
 

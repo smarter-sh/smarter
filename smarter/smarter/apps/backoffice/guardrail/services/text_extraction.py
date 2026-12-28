@@ -1,25 +1,23 @@
 """
-Extract the text that guardrails scan from a chat completion request or response, and write guardrails' changes back.
+Extracts the text that guardrails scan from a message, and writes guardrails' changes back to it.
 
-Each stage screens an openai type, as JSON, so that a change can be written back to its place:
+Each stage screens a different object, as JSON:
 
-- Input guardrails scan a request's messages (:data:`~openai.types.chat.ChatCompletionMessageParam`),
-  and of them the **latest user message**: what the user just said. They do not scan the
-  LLMClient's own system prompt, which would make e.g. a prompt injection guardrail trigger on
-  the operator's instructions, nor the earlier turns of the conversation, which were scanned
-  when they were new.
+- Input guardrails scan the **latest user message** of a request's messages. They do not scan the LLMClient's own system
+  prompt, which would make e.g. a prompt injection guardrail trigger on the operator's instructions, nor the earlier
+  turns of the conversation, which were scanned when they were new.
 - Output guardrails scan each choice's message content, and refusal, of a response
   (:class:`~openai.types.chat.ChatCompletion`).
-- Tool guardrails scan a tool's result (:class:`~openai.types.chat.ChatCompletionToolMessageParam`),
-  before it is added to the conversation.
-- Definition guardrails scan what an MCP server says about a tool (:class:`mcp.types.Tool`): its title
-  and description, and each title and description in its input schema, e.g.
-  ``inputSchema.properties.city.description``; or the server's instructions (``instructions``).
+- Tool guardrails scan a tool's result (:class:`~openai.types.chat.ChatCompletionToolMessageParam`), before it is added
+  to the conversation.
+- Definition guardrails scan what an MCP server says about a tool (:class:`mcp.types.Tool`): its title and description,
+  and each title and description in its input schema, e.g. ``inputSchema.properties.city.description``; or the server's
+  instructions (``instructions``).
+- Arguments guardrails scan each string in the arguments of a tool call, at any depth.
 
-A message's content may be a text, or a list of parts, of which the text parts are scanned.
-Each segment has a path, e.g. ``[3].content`` or ``[3].content[0].text`` in a request's
-messages, or ``choices[0].message.content`` in a response, so that redactions can be written
-back to the right place.
+A message's content may be a text, or a list of parts, of which the text parts are scanned. Each segment of text has a
+path, e.g. ``[3].content`` in a request's messages, or ``choices[0].message.content`` in a response, so that a redaction
+can be written back to the right place.
 """
 
 import copy
@@ -93,7 +91,12 @@ def content_segments(content: Any, path: str) -> list[TextSegment]:
 
 
 def latest_user_message_index(messages: list[ChatCompletionMessageParam]) -> int | None:
-    """Return the index of the latest message whose role is user, or ``None``."""
+    """
+    Return the index of the latest message whose role is user.
+
+    :param messages: The request's messages.
+    :returns: The index, or None if there is no such message.
+    """
     for i in range(len(messages) - 1, -1, -1):
         message = messages[i]
         if (
@@ -105,7 +108,12 @@ def latest_user_message_index(messages: list[ChatCompletionMessageParam]) -> int
 
 
 def extract_pre_segments(payload: GuardrailPayload) -> list[TextSegment]:
-    """Return the segments of the latest user message of a request's messages."""
+    """
+    Return the text segments of the latest user message.
+
+    :param payload: A request's messages.
+    :returns: The segments, or none if there is no user message.
+    """
     if not isinstance(payload, list):
         return []
     messages = cast(list[ChatCompletionMessageParam], payload)
@@ -117,7 +125,12 @@ def extract_pre_segments(payload: GuardrailPayload) -> list[TextSegment]:
 
 
 def extract_post_segments(payload: GuardrailPayload) -> list[TextSegment]:
-    """Return the segments of each choice's message content, and refusal, of a chat completion."""
+    """
+    Return the text segments of a chat completion: each choice's message content, and refusal.
+
+    :param payload: The chat completion.
+    :returns: The segments.
+    """
     if not isinstance(payload, dict):
         return []
     completion = ChatCompletion.model_validate(payload)
@@ -131,7 +144,12 @@ def extract_post_segments(payload: GuardrailPayload) -> list[TextSegment]:
 
 
 def extract_tool_segments(payload: GuardrailPayload) -> list[TextSegment]:
-    """Return the segments of a tool message's content."""
+    """
+    Return the text segments of a tool message's content.
+
+    :param payload: The tool message.
+    :returns: The segments.
+    """
     if not isinstance(payload, dict):
         return []
     message = cast(ChatCompletionToolMessageParam, payload)
@@ -172,7 +190,12 @@ def schema_segments(node: Any, path: str) -> list[TextSegment]:
 
 
 def extract_definition_segments(payload: GuardrailPayload) -> list[TextSegment]:
-    """Return the segments of a tool's definition, or of a server's instructions."""
+    """
+    Return the text segments of a tool's definition, or of a server's instructions.
+
+    :param payload: The definition, or ``{"instructions": ...}``.
+    :returns: The segments.
+    """
     if not isinstance(payload, dict):
         return []
     segments: list[TextSegment] = []
@@ -189,10 +212,10 @@ def extract_definition_segments(payload: GuardrailPayload) -> list[TextSegment]:
 
 def is_path_key(key: Any) -> bool:
     """
-    Whether a JSON object's key can be part of a segment's path.
+    Return whether a JSON object's key can be part of a segment's path.
 
-    A key that holds a dot or a bracket, e.g. a property named ``a.b``, would make a path that doesn't resolve
-    back to its place, so a redaction couldn't be written back.
+    A key that holds a dot or a bracket, e.g. a property named ``a.b``, would make a path that doesn't resolve back to
+    its place, so a redaction couldn't be written back.
 
     :param key: The key.
     :returns: True for a string without a dot or a bracket.
@@ -232,9 +255,12 @@ def value_segments(node: Any, path: str) -> list[TextSegment]:
 
 def extract_arguments_segments(payload: GuardrailPayload) -> list[TextSegment]:
     """
-    Return the segments of a tool call's arguments: each string value, at any depth, e.g. ``filters[0].city``.
+    Return the text segments of a tool call's arguments: each string value, at any depth.
 
     Numbers and booleans aren't text, and aren't scanned.
+
+    :param payload: The arguments.
+    :returns: The segments, whose paths are e.g. ``filters[0].city``.
     """
     if not isinstance(payload, dict):
         return []
@@ -244,9 +270,12 @@ def extract_arguments_segments(payload: GuardrailPayload) -> list[TextSegment]:
 
 def write_segment(payload: PayloadT, path: str, new_text: str) -> PayloadT:
     """
-    Return a deep copy of the payload, with the text at ``path`` replaced.
+    Return a copy of the payload, with the text at a path replaced.
 
-    If ``path`` does not resolve, the copy is returned unchanged.
+    :param payload: The payload, which is not changed.
+    :param path: The path of a segment.
+    :param new_text: The new text.
+    :returns: The copy. It is unchanged if ``path`` does not resolve.
     """
     updated = copy.deepcopy(payload)
     node, key = resolve_path(updated, path)
@@ -275,10 +304,12 @@ def read_segment(payload: GuardrailPayload, path: str) -> str | None:
 
 def resolve_path(payload: Any, path: str) -> tuple[Any, Optional[Union[str, int]]]:
     """
-    Walk a ``[0].content`` or ``choices[0].message.content``-style path to its final container.
+    Find the container of the field that a path names, so that the field can be read or replaced.
 
-    :returns: ``(container, key)``, such that ``container[key]`` is the field that ``path``
-        names, or ``(None, None)`` if the path does not resolve.
+    :param payload: The payload.
+    :param path: A path, e.g. ``choices[0].message.content``.
+    :returns: ``(container, key)``, such that ``container[key]`` is the field, or ``(None, None)`` if the path does not
+        resolve.
     """
     tokens = tokenize(path)
     if not tokens:
@@ -293,7 +324,16 @@ def resolve_path(payload: Any, path: str) -> tuple[Any, Optional[Union[str, int]
 
 
 def tokenize(path: str) -> list[Union[str, int]]:
-    """Split a dotted, bracketed path into its keys and indices, e.g. ``a[0].b`` into ``["a", 0, "b"]``."""
+    """
+    Split a path into its keys and indices.
+
+    .. code-block:: python
+
+        tokenize("a[0].b")  # ["a", 0, "b"]
+
+    :param path: The path.
+    :returns: The keys, as strings, and the indices, as integers.
+    """
     tokens: list[Union[str, int]] = []
     for part in path.split("."):
         name, _, rest = part.partition("[")

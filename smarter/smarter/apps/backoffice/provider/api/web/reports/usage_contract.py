@@ -1,19 +1,20 @@
 """
 The contract of a Provider's usage reports: the JSON of their api, as Pydantic models.
 
-A Provider's Reports tab in the web console reports every call that Smarter made to the Provider: an LLMClient's
-model calls, the requests that a Proxy forwarded to it, and the guardrails' own LLM calls. It shows their tokens
-and cost per day, week, month or year, for everyone that the user may see, one user, or one Smarter API key. For a
-superuser it also compares them with what the provider itself billed, from the provider's own usage and cost api
-(:attr:`ProviderUsageReport.billing`). Its api, :mod:`smarter.apps.backoffice.provider.api.web.reports.usage`, builds every
-response from these models. The JSON is camelCase.
+A Provider's Reports tab in the web console reports every call that Smarter made to the Provider: an LLMClient's model
+calls, the requests that a Proxy forwarded to it, and the guardrails' own LLM calls. It shows their tokens and cost per
+day, week, month or year, for everyone that the user may see, one user, or one Smarter API key. For a superuser it also
+compares them with what the provider itself billed, from the provider's own usage and cost api
+(:attr:`ProviderUsageReport.billing`). Its api, :mod:`smarter.apps.backoffice.provider.api.web.reports.usage`, builds
+every response from these models. The JSON is camelCase.
 
-The Reports page's Model costs reports are in it too: every model of every Provider (:class:`ModelCostsReport`), and
-one model (:class:`ModelCostDetailReport`), whose api is :mod:`smarter.apps.backoffice.provider.api.web.reports.model_costs`.
+The Reports page's Model costs reports are in it too: every model of every Provider (:class:`ModelCostsReport`), and one
+model (:class:`ModelCostDetailReport`), whose api is
+:mod:`smarter.apps.backoffice.provider.api.web.reports.model_costs`.
 
-``manage.py export_provider_usage_schema`` writes the models' JSON Schema to ``provider-usage.schema.json``, beside
-this module, from which the web console generates its TypeScript types (``make provider-usage-contract``). A test
-fails if the committed schema is out of date.
+``manage.py export_provider_usage_schema`` writes the models' JSON Schema to ``provider-usage.schema.json``, beside this
+module, from which the web console generates its TypeScript types (``make provider-usage-contract``). A test fails if
+the committed schema is out of date.
 """
 
 from datetime import date, datetime
@@ -36,6 +37,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "provider-usage.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("provider-usage.schema.json")
+"""The ``$id`` of the contract's JSON Schema."""
 
 
 CallSource = Literal["llmclient", "proxy", "guardrail"]
@@ -366,7 +368,11 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (ProviderUsageQuery, ModelCostsQue
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12), with one definition, in ``$defs``, per model.
+
+    :returns: The schema of the api's requests and responses.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -381,7 +387,12 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``provider-usage.schema.json``."""
+    """
+    Return the contract's JSON Schema as the text of the committed file, ``provider-usage.schema.json``.
+
+    :returns: The schema, indented, with its keys sorted, so that a change of the contract is a small difference in the
+        file.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

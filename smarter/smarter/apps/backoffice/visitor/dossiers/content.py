@@ -8,8 +8,8 @@ in Markdown's image syntax, each once even when the answer shows it twice. Chart
 is ``mermaid``. The text is what is left.
 
 :func:`content_key` gives each piece the hash that identifies it in the LLMClient's dossiers, so that the same text,
-image or chart, voted on in any session by anyone, finds the same dossier and is analyzed once. An image is identified by
-its url, so the same picture at two urls is two pieces of content.
+image or chart, voted on in any session by anyone, finds the same dossier and is analyzed once. An image is identified
+by its url, so the same picture at two urls is two pieces of content.
 
 Nothing here reads the database or calls an LLM.
 """

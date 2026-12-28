@@ -71,14 +71,13 @@ from .schemas import cli_schemas
 @functools.cache
 def openapi_document() -> OpenApiDocument:
     """
-    The Smarter api's OpenAPI document.
+    Return the Smarter api's OpenAPI document.
 
-    It is generated from the platform's Pydantic models and the families' constants, which don't
-    change while the process runs, so it is built once per process: the contract tests read it for
-    every response that they validate. Callers must not change the document that it returns.
+    It is generated from the platform's Pydantic models and the families' constants, which don't change while the
+    process runs, so it is built once per process: the contract tests read it for every response that they validate.
+    Callers must not change the document that it returns.
 
     :returns: The document.
-    :rtype: OpenApiDocument
     """
     schemas, _ = cli_schemas()
     return OpenApiDocument(
@@ -168,10 +167,9 @@ def openapi_document() -> OpenApiDocument:
 
 def openapi_json() -> str:
     """
-    The Smarter api's OpenAPI document, as the text of ``openapi.json``.
+    Return the Smarter api's OpenAPI document, as the text of ``openapi.json``.
 
     :returns: The document, as indented JSON, with a final newline.
-    :rtype: str
     """
     document = openapi_document().model_dump(mode="json")
     return json.dumps(document, indent=2, sort_keys=True) + "\n"
@@ -182,9 +180,7 @@ def write_openapi(path: str = OPENAPI_PATH) -> str:
     Write the Smarter api's OpenAPI document.
 
     :param path: The file to write. Defaults to ``openapi.json``, beside this module.
-    :type path: str
     :returns: The path that was written.
-    :rtype: str
     """
     with open(path, "w", encoding="utf-8") as file:
         file.write(openapi_json())

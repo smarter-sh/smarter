@@ -1,19 +1,19 @@
 """
 The profile of the visitor whom a prompt is answering, loaded once per prompt, for everything that personalizes it.
 
-A visitor's profile is their :class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` rows, which the worker counts after
-each of their votes. Three parts of a prompt read it: the system prompt's summary
+A visitor's profile is their :class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` rows, which the worker
+counts after each of their votes. Three parts of a prompt read it: the system prompt's summary
 (:mod:`~smarter.apps.backoffice.visitor.personalization.summary`), the ranking of image search results
-(:mod:`~smarter.apps.backoffice.visitor.personalization.images`), and the answer cache, which a profiled visitor's first message
-skips, because the answer is meant for them alone.
+(:mod:`~smarter.apps.backoffice.visitor.personalization.images`), and the answer cache, which a profiled visitor's first
+message skips, because the answer is meant for them alone.
 
 The LLMClient api view loads it with :func:`load_visitor_profile`, once, before the prompt runs, and holds it for the
 prompt in a context variable with :func:`visitor_profile_context`, as it holds the signed-in user for the tools
 (:mod:`smarter.apps.backoffice.llmtool.end_user`). Code that runs while the prompt is answered reads it with
 :func:`current_visitor_profile`, without being handed the prompt, which an image search tool never is.
 
-A prompt has no profile when its session names no visitor, when the person withdrew their consent, or when the LLMClient's
-owner turned profiles off: a profile that was learned stays unused until profiles are on again.
+A prompt has no profile when its session names no visitor, when the person withdrew their consent, or when the
+LLMClient's owner turned profiles off: a profile that was learned stays unused until profiles are on again.
 """
 
 import contextlib
@@ -45,7 +45,12 @@ class Preference:
 
     @property
     def net(self) -> int:
-        """Likes less dislikes: positive for a value they lean toward, negative for one they lean away from."""
+        """
+        Return how far the visitor leans on the value: its likes minus its dislikes.
+
+        :returns: A positive number for a value that they lean toward, a negative one for a value that they lean away
+            from.
+        """
         return self.likes - self.dislikes
 
 
@@ -65,7 +70,7 @@ class VisitorProfile:
 
     def is_empty(self) -> bool:
         """
-        Whether the profile has learned nothing yet: a visitor who agreed, but hasn't voted.
+        Return whether the profile has learned nothing yet, as for a visitor who agreed but hasn't voted.
 
         :returns: True if there are no preferences.
         """
@@ -94,7 +99,16 @@ def visitor_profile_context(profile: Optional[VisitorProfile]) -> Generator[None
     """
     Hold a visitor's profile for the prompt that runs inside the ``with`` block.
 
+    The previous profile is restored when the block ends, also after an exception. For example:
+
+    .. code-block:: python
+
+        profile = load_visitor_profile(prompt)
+        with visitor_profile_context(profile):
+            current_visitor_profile()  # profile
+
     :param profile: The profile, or None for a prompt that profiles nobody.
+    :yields: Nothing.
     """
     token = _visitor_profile.set(profile)
     try:

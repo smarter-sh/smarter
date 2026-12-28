@@ -1,4 +1,8 @@
-"""An ImageSearchPlugin's example manifest."""
+"""
+An ImageSearchPlugin's example manifest.
+
+``smarter manifest`` prints it, and the api contract publishes it.
+"""
 
 from datetime import datetime
 from typing import Optional
@@ -39,20 +43,21 @@ from .records import ImageSearchPluginRecords
 
 
 class ImageSearchPluginExample(ImageSearchPluginRecords):
-    """An ImageSearchPlugin's example manifest."""
+    """
+    The part of an ImageSearchPlugin that has its example manifest.
+
+    It is built from the manifest's Pydantic models, so it is always valid.
+    """
 
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Use Pydantic models to generate an example manifest for an ImageSearchPlugin.
+        Return an example manifest of an ImageSearchPlugin, as JSON-compatible data.
 
-        :param kwargs: Optional keyword arguments to customize the example manifest.
-        :return: An example manifest as a dictionary.
+        More examples are in ``smarter/plugins/image-search/`` of https://github.com/smarter-sh/example-manifests.
 
-        See Also:
-
-        - :class:`SAMImageSearchPlugin`
-        - ``smarter/plugins/image-search/`` in https://github.com/smarter-sh/example-manifests for more examples.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         metadata = SAMPluginCommonMetadata(
             name="safe_image_search",

@@ -4,7 +4,10 @@ from unittest.mock import patch
 
 from django.apps import AppConfig, apps
 
-from smarter.apps.core.platform.app_config import SmarterAppConfig
+from smarter.apps.core.platform.app_config import (
+    SmarterAppConfig,
+    all_tool_locator_prefixes,
+)
 from smarter.apps.core.platform.sam.apps import (
     SAM_APPS,
     app_env_name,
@@ -12,6 +15,7 @@ from smarter.apps.core.platform.sam.apps import (
     app_setting,
 )
 from smarter.apps.core.platform.sam.tests.flags import disabled_sam_apps
+from smarter.lib.manifest.record_locator import models_by_record_locator_prefix
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
 SMARTER_APPS_MODULE = "smarter.apps.core.platform.app_config"
@@ -49,6 +53,16 @@ class TestSmarterAppConfig(SmarterTestBase):
                 self.assertIsInstance(app_config, SmarterAppConfig)
                 self.assertIsNot(type(app_config), SmarterAppConfig)
                 self.assertTrue(str(app_config.verbose_name).startswith("Smarter "))
+
+    def test_all_tool_locator_prefixes(self):
+        """The usage reports find a tool call's charge by the prefixes that the apps of the tools declare."""
+        self.assertCountEqual(all_tool_locator_prefixes(), ["pluginmeta", "extension", "mcpclient", "vectorsearch"])
+
+    def test_tool_locator_prefixes_belong_to_models(self):
+        """Every prefix is that of a model's record locators, so that a renamed model can't leave it stale."""
+        for prefix in all_tool_locator_prefixes():
+            with self.subTest(prefix=prefix):
+                self.assertIn(prefix, models_by_record_locator_prefix())
 
     def test_every_sam_app_has_its_flag(self):
         """Test that each SAM app's AppConfig names its feature flag, and the core apps have none."""

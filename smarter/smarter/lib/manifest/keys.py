@@ -1,10 +1,9 @@
 """
-Find the keys of a manifest that its Pydantic model does not define, e.g. misspellings.
+Detect keys in a manifest that its Pydantic model doesn't define.
 
-The manifest models ignore keys that they do not define, because brokers also build them from
-Django ORM records, whose dicts have other fields. A manifest that a client sends, however,
-must not have any: a misspelled key would otherwise be silently ignored. Brokers therefore
-check the client's manifest with :func:`unknown_keys` before they use it.
+The manifest models ignore undefined keys, because the brokers also create them from dicts of Django objects, which have
+additional fields. In a manifest that a client sends, an undefined key is an error, typically a misspelling, so the
+brokers validate such manifests with :func:`unknown_keys`.
 """
 
 import types
@@ -18,11 +17,10 @@ from smarter.lib.typing import SmarterDictType
 
 def _models_of(annotation: Any) -> Optional[list[type[BaseModel]]]:
     """
-    The Pydantic models of a field's type, e.g. ``Optional[List[Spec]]`` is ``[Spec]``.
+    Return the Pydantic models in a type annotation, e.g. ``[Spec]`` for ``Optional[list[Spec]]``.
 
-    :param annotation: The field's type annotation.
-    :returns: The models, or None if a value of the type may be anything else, e.g. a dict or a
-        str, whose keys are therefore not checked.
+    :param annotation: The type annotation of a field.
+    :returns: The models, or None if the annotation permits other values, such as a dict or string.
     """
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return [annotation]
@@ -50,10 +48,10 @@ def _models_of(annotation: Any) -> Optional[list[type[BaseModel]]]:
 
 def _field_names(model: type[BaseModel]) -> SmarterDictType:
     """
-    The keys that the model accepts, i.e. its field names and aliases, and their types.
+    Return the keys that a model accepts, including aliases.
 
     :param model: The Pydantic model.
-    :returns: Each key's type annotation, by key.
+    :returns: The type annotation of each key.
     """
     retval: SmarterDictType = {}
     for name, field in model.model_fields.items():
@@ -66,15 +64,15 @@ def _field_names(model: type[BaseModel]) -> SmarterDictType:
 
 def unknown_keys(models: Union[type[BaseModel], list[type[BaseModel]]], data: Any, path: str = "") -> list[str]:
     """
-    The dotted paths of the keys in the data that none of the models define, e.g. ``spec.config.temperatura``.
+    Return the keys in a manifest that its model doesn't define.
 
-    Nested models, including those in lists and Optional fields, are checked too. A value whose
-    type is not a model, e.g. a dict of annotations, may have any keys.
+    Nested models are validated recursively, including those in lists. The keys of a value whose type isn't a model,
+    e.g. the annotations, aren't validated.
 
-    :param models: The Pydantic model of the data, or the models that it may be one of.
+    :param models: The Pydantic model of the data, or a list of alternative models.
     :param data: The manifest, or a part of it.
-    :param path: The dotted path of the data in the manifest.
-    :returns: The dotted paths of the unknown keys, or an empty list.
+    :param path: The dotted path of ``data`` within the manifest.
+    :returns: The dotted paths of the undefined keys, e.g. ``spec.config.temperatura``.
     """
     if isinstance(data, list):
         retval = []

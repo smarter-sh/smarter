@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'describe' view."""
+"""
+The cli api's ``describe`` command, ``/api/v1/cli/describe/<kind>/?name=<name>``: return a resource as a manifest.
+
+It is what ``smarter describe <kind> <name>`` calls.
+"""
 
 from smarter.lib import logging
 
@@ -10,20 +14,15 @@ logger = logging.getSmarterLogger(__name__)
 
 class ApiV1CliDescribeApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'describe' command in the Smarter command-line interface (CLI).
+    Return a resource as a manifest, with the broker of its kind.
 
-    The 'describe' command is a Smarter Brokered and Journaled operation that is used with all Smarter resources.
-
-    The client making the HTTP request to this endpoint is expected to be the Smarter CLI, which is written in Golang and available on Windows, macOS, and Linux.
-
-    The response from this endpoint is a JSON object containing the resource manifest.
-
-    This class is a child of the Django Rest Framework View.
+    The manifest is the resource's current state, in the form that ``apply`` accepts, plus a ``status`` section that
+    ``apply`` ignores. So a user can describe a resource, edit the manifest, and apply it again.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliDescribeApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"

@@ -1,46 +1,23 @@
 # pylint: disable=W0613,W0212
 """
-Cache management utilities for MCPClient objects.
+The caches of the mcpclient app: the MCPClients of a user, and the catalogs of MCP servers.
 
-This module provides functions for efficient type-annotated retrieval and
-caching of MCPClient querysets. It includes utilities to:
+**MCPClients of a user.** Three querysets are cached for each user profile: the MCPClients that the user owns, those
+that are shared with them, and those that they can read, which are both. Each has a function that returns it, e.g.
+:func:`get_cached_mcpclients_available_to_user_profile`, and one that drops it.
+:func:`invalidate_all_cached_mcpclients_for_user_profile` drops all three.
 
-- Retrieve and cache MCPClients owned by a user profile
-- Retrieve and cache MCPClients shared with a user profile
-- Retrieve and cache MCPClients available to a user profile (owned or shared)
-- Invalidate caches for owned, shared, and available MCPClients
-- Invalidate all MCPClient-related caches for a user profile
+**Catalogs.** A server's catalog, i.e. its tools, instructions and capabilities, is cached for the MCPClient's
+``cache_ttl`` seconds, so that prompts do not connect to the server to list its tools. The cache key includes
+:attr:`MCPClient.fingerprint <smarter.apps.backoffice.mcpclient.models.MCPClient.fingerprint>`, so that changing how the
+MCPClient connects, or what it allows, invalidates its catalog. A failure to connect is cached for
+:data:`FAILURE_CACHE_TTL` seconds, so that an unreachable server does not delay every prompt by its timeout. See
+:func:`get_cached_catalog`.
 
-Functions:
-
-    - get_cached_mcpclients_owned_by_user_profile(user_profile)
-    - invalidate_cached_mcpclients_owned_by_user_profile(user_profile)
-    - get_cached_mcpclients_shared_with_user_profile(user_profile)
-    - invalidate_cached_mcpclients_shared_with_user_profile(user_profile)
-    - get_cached_mcpclients_available_to_user_profile(user_profile)
-    - invalidate_cached_mcpclients_available_to_user_profile(user_profile)
-    - invalidate_all_cached_mcpclients_for_user_profile(user_profile)
-    - get_cached_catalog(mcpclient, refresh=False)
-    - invalidate_cached_catalog(mcpclient)
-
-MCP server catalogs, i.e. each server's tools, instructions and capabilities, are cached
-for the MCPClient's ``cache_ttl`` seconds, so that prompts do not connect to the server
-to list its tools. The cache key includes :attr:`MCPClient.fingerprint`, so that changing
-how the MCPClient connects, or what it allows, invalidates its catalog. A failure to
-connect is cached for :data:`FAILURE_CACHE_TTL` seconds, so that an unreachable server
-does not delay every prompt by its timeout.
-
-The results of tool calls that the MCP server marks read-only (its ``readOnlyHint``), and
-of resource reads, are cached for ``cache_ttl`` seconds too, by the call and its arguments,
-with :func:`smarter.lib.cache.tool_results.cached_tool_call`. Other tools may change
-something on every call, so their calls are never cached.
-
-Dependencies:
-
-    - Django ORM
-    - cache_results.cache_results
-    - smarter.apps.core.account.models.user_profile.UserProfile
-    - smarter.apps.backoffice.mcpclient.models.MCPClient
+**Results.** The toolkit caches the results of resource reads, and of the tools that the MCP server marks read-only (its
+``readOnlyHint``), for ``cache_ttl`` seconds too, by the call and its arguments, with
+:func:`smarter.lib.cache.tool_results.cached_tool_call`. Other tools may change something on every call, so their calls
+are never cached.
 """
 
 from typing import Callable
@@ -72,6 +49,12 @@ logger = logging.getSmarterLogger(
 
 @cache_results()
 def _get_cached_mcpclients_owned_by_user_profile(user_profile_id: int) -> models.QuerySet[MCPClient]:
+    """
+    Return the MCPClients that a user owns, cached by the user profile's id.
+
+    :param user_profile_id: The user profile's id.
+    :returns: The MCPClients.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = MCPClient.objects.owned_by(user_profile.user)  # type: ignore
     return retval
@@ -79,28 +62,10 @@ def _get_cached_mcpclients_owned_by_user_profile(user_profile_id: int) -> models
 
 def get_cached_mcpclients_owned_by_user_profile(user_profile: UserProfile) -> models.QuerySet[MCPClient]:
     """
-    Retrieve the MCPClients owned by the given UserProfile, using caching to optimize performance.
+    Return the MCPClients that a user owns, from the cache if possible.
 
-    This function returns a queryset of MCPClient objects that are owned by the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose owned MCPClients should be retrieved.
-    :type user_profile: UserProfile
-
-    :returns: A Django queryset containing the MCPClient objects owned by the user.
-    :rtype: QuerySet[MCPClient]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> mcpclients = get_cached_mcpclients_owned_by_user_profile(user_profile)
-        >>> for bot in mcpclients:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_mcpclients_owned_by_user_profile` - Invalidate the cache for owned MCPClients of a user profile.
+    :param user_profile: The user profile.
+    :returns: The MCPClients.
     """
 
     return _get_cached_mcpclients_owned_by_user_profile(user_profile.id)  # type: ignore
@@ -119,6 +84,12 @@ def invalidate_cached_mcpclients_owned_by_user_profile(user_profile: UserProfile
 
 @cache_results()
 def _get_cached_mcpclients_shared_with_user_profile(user_profile_id: int) -> models.QuerySet[MCPClient]:
+    """
+    Return the MCPClients that others share with a user, cached by the user profile's id.
+
+    :param user_profile_id: The user profile's id.
+    :returns: The MCPClients.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = MCPClient.objects.shared_with(user_profile.user)  # type: ignore
     return retval
@@ -126,27 +97,10 @@ def _get_cached_mcpclients_shared_with_user_profile(user_profile_id: int) -> mod
 
 def get_cached_mcpclients_shared_with_user_profile(user_profile: UserProfile) -> models.QuerySet[MCPClient]:
     """
-    Retrieve the MCPClients shared with the given UserProfile, using caching to optimize performance.
+    Return the MCPClients that others share with a user, from the cache if possible.
 
-    This function returns a queryset of MCPClient objects that are shared with the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose shared MCPClients should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the MCPClient objects shared with the user.
-    :rtype: QuerySet[MCPClient]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> shared_mcpclients = get_cached_mcpclients_shared_with_user_profile(user_profile)
-        >>> for bot in shared_mcpclients:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_mcpclients_shared_with_user_profile` - Invalidate the cache for shared MCPClients of a user profile.
+    :param user_profile: The user profile.
+    :returns: The MCPClients.
     """
 
     return _get_cached_mcpclients_shared_with_user_profile(user_profile.id)  # type: ignore
@@ -165,6 +119,12 @@ def invalidate_cached_mcpclients_shared_with_user_profile(user_profile: UserProf
 
 @cache_results()
 def _get_cached_mcpclients_available_to_user_profile(user_profile_id) -> models.QuerySet[MCPClient]:
+    """
+    Return the MCPClients that a user can read, their own and those shared with them, cached by the user profile's id.
+
+    :param user_profile_id: The user profile's id.
+    :returns: The MCPClients.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = MCPClient.objects.with_read_permission_for(user_profile.user)  # type: ignore
     return retval
@@ -172,28 +132,16 @@ def _get_cached_mcpclients_available_to_user_profile(user_profile_id) -> models.
 
 def get_cached_mcpclients_available_to_user_profile(user_profile: UserProfile) -> models.QuerySet[MCPClient]:
     """
-    Retrieve the MCPClients available to the given UserProfile, using caching to optimize performance.
+    Return the MCPClients that a user can read, their own and those shared with them, from the cache if possible.
 
-    This function returns a queryset of MCPClient objects that are available to the specified user profile,
-    which may include both owned and shared MCPClients. The results are cached to reduce database queries
-    and improve performance. If the cache is invalidated, the queryset is fetched from the database again
-    and re-cached.
-
-    :param user_profile: The user profile whose available MCPClients should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the MCPClient objects available to the user.
-    :rtype: QuerySet[MCPClient]
+    The dashboard counts the user's MCPClients with it.
 
     .. code-block:: python
 
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> available_mcpclients = get_cached_mcpclients_available_to_user_profile(user_profile)
-        >>> for bot in available_mcpclients:
-        ...     print(bot.name)
+        count = get_cached_mcpclients_available_to_user_profile(user_profile=user_profile).count()
 
-    .. seealso::
-
-        - :func:`invalidate_cached_mcpclients_available_to_user_profile` - Invalidate the cache for available MCPClients of a user profile.
+    :param user_profile: The user profile.
+    :returns: The MCPClients.
     """
 
     return _get_cached_mcpclients_available_to_user_profile(user_profile.id)  # type: ignore
@@ -212,27 +160,11 @@ def invalidate_cached_mcpclients_available_to_user_profile(user_profile: UserPro
 
 def invalidate_all_cached_mcpclients_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate all cached MCPClient querysets related to the given UserProfile.
+    Drop a user profile's three cached querysets of MCPClients: owned, shared and available.
 
-    This function invalidates the caches for all MCPClient querysets that are related to the specified user profile,
-    including owned, shared, and available MCPClients. This is useful when a change occurs that may
-    affect any of these querysets, ensuring that subsequent calls will fetch fresh data from the database.
+    Call it after a change to an MCPClient that the user can read, e.g. when it is applied, renamed or deleted.
 
-    :param user_profile: The user profile for which to invalidate cached MCPClient querysets.
-    :type user_profile: UserProfile
-    :returns: None
-    :rtype: None
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> invalidate_all_cached_mcpclients_for_user_profile(user_profile)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_mcpclients_owned_by_user_profile` - Invalidate the cache for owned MCPClients of a user profile.
-        - :func:`invalidate_cached_mcpclients_shared_with_user_profile` - Invalidate the cache for shared MCPClients of a user profile.
-        - :func:`invalidate_cached_mcpclients_available_to_user_profile` - Invalidate the cache for available MCPClients of a user profile.
+    :param user_profile: The user profile whose cached querysets are dropped.
     """
     invalidate_cached_mcpclients_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_mcpclients_shared_with_user_profile(user_profile=user_profile)
@@ -316,16 +248,16 @@ def connect(mcpclient: MCPClient) -> MCPServerCatalog:
     """
     Connect to an MCPClient's server, through the tool runner, and return its catalog, without caching.
 
-    The result is recorded in the MCPClient's status fields, and
+    The result is recorded in the MCPClient's status fields, the catalog's definitions are pinned
+    (:func:`~smarter.apps.backoffice.mcpclient.pins.sync_pins`), and
     :data:`~smarter.apps.backoffice.mcpclient.signals.mcpclient_connected` or
     :data:`~smarter.apps.backoffice.mcpclient.signals.mcpclient_connection_failed` is sent. A failure says whether the
     MCPClient was already failing (``repeated``), so that only the first of a run of failures is a warning.
 
     :param mcpclient: The MCPClient.
     :returns: The catalog.
-    :rtype: MCPServerCatalog
     :raises SmarterMCPClientConnectionError: If the server cannot be reached.
-    :raises SmarterMCPClientConfigurationError: If the MCPClient is misconfigured.
+    :raises SmarterMCPClientConfigurationError: If the MCPClient is misconfigured, which is not recorded.
     """
     was_failing = mcpclient.status == MCPConnectionStatus.ERROR
     label = catalog_call_label(mcpclient, known_failing=was_failing)
@@ -391,17 +323,14 @@ def get_cached_catalog(mcpclient: MCPClient, refresh: bool = False) -> MCPServer
     """
     Return an MCPClient's catalog: its MCP server's tools, instructions and capabilities.
 
-    The catalog is cached for the MCPClient's ``cache_ttl`` seconds. On a cache miss,
-    Smarter connects to the server, records the result in the MCPClient's status fields,
-    and sends :data:`~smarter.apps.backoffice.mcpclient.signals.mcpclient_connected` or
-    :data:`~smarter.apps.backoffice.mcpclient.signals.mcpclient_connection_failed`.
+    The catalog is cached for the MCPClient's ``cache_ttl`` seconds. On a cache miss, :func:`connect` connects to the
+    server and records the result. With a ``cache_ttl`` of 0, every call connects.
 
     :param mcpclient: The MCPClient.
     :param refresh: Connect to the server even if the catalog, or a recent failure, is cached.
     :returns: The catalog.
-    :rtype: MCPServerCatalog
-    :raises SmarterMCPClientConnectionError: If the server cannot be reached, now or, unless
-        ``refresh``, within the last :data:`FAILURE_CACHE_TTL` seconds.
+    :raises SmarterMCPClientConnectionError: If the server cannot be reached, now or, unless ``refresh``, within the
+        last :data:`FAILURE_CACHE_TTL` seconds.
     :raises SmarterMCPClientConfigurationError: If the MCPClient is misconfigured.
     """
     if not mcpclient.cache_ttl:

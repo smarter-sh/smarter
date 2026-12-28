@@ -5,19 +5,20 @@ The web console's Guardrail reports api.
   days. Its query string is :class:`~smarter.apps.backoffice.guardrail.api.web.reports.contract.GuardrailSummaryQuery`:
   ``start`` and ``end`` (ISO dates).
 - ``GET /api/web/guardrail/reports/detail/<guardrail id>/``: one guardrail's events by day or week, with their
-  breakdowns. Its query string is :class:`~smarter.apps.backoffice.guardrail.api.web.reports.contract.GuardrailDetailQuery`:
-  ``granularity`` (day or week), ``start`` and ``end``.
+  breakdowns. Its query string is
+  :class:`~smarter.apps.backoffice.guardrail.api.web.reports.contract.GuardrailDetailQuery`: ``granularity`` (day or
+  week), ``start`` and ``end``.
 - ``GET /api/web/guardrail/reports/events/``: a page of events, newest first. Its query string is
-  :class:`~smarter.apps.backoffice.guardrail.api.web.reports.contract.GuardrailEventsQuery`: ``guardrail``, ``deletedGuardrail``,
-  ``llmclient``, ``proxy``, ``category``, ``disposition``, ``review`` (awaiting or reviewed), ``before`` (the previous
-  page's ``nextCursor``) and ``limit``.
+  :class:`~smarter.apps.backoffice.guardrail.api.web.reports.contract.GuardrailEventsQuery`: ``guardrail``,
+  ``deletedGuardrail``, ``llmclient``, ``proxy``, ``category``, ``disposition``, ``review`` (awaiting or reviewed),
+  ``before`` (the previous page's ``nextCursor``) and ``limit``.
 - ``POST /api/web/guardrail/reports/events/review/``: mark events as reviewed. Its JSON body is
   :class:`~smarter.apps.backoffice.guardrail.api.web.reports.contract.GuardrailReviewRequest`: ``{"eventIds": [1, 2]}``.
 
-Which events a user sees is decided by :func:`~smarter.apps.backoffice.guardrail.services.visibility.visible_events`, and which
-they may review by :func:`~smarter.apps.backoffice.guardrail.services.visibility.reviewable_events`: those of the accounts that
-they administer, or all of them for a superuser. Anyone else's review is a 403. An event excerpts a prompt, so nothing of one is
-ever logged.
+Which events a user sees is decided by :func:`~smarter.apps.backoffice.guardrail.services.visibility.visible_events`,
+and which they may review by :func:`~smarter.apps.backoffice.guardrail.services.visibility.reviewable_events`: those of
+the accounts that they administer, or all of them for a superuser. Anyone else's review is a 403. An event excerpts a
+prompt, so nothing of one is ever logged.
 """
 
 from http import HTTPStatus
@@ -64,7 +65,11 @@ REVIEW_FORBIDDEN = "Only an account's administrator may mark its guardrail event
 
 
 def invalid_range() -> JsonResponse:
-    """The answer to a range that can't be reported: 400, with :data:`INVALID_RANGE`."""
+    """
+    Return the answer to a range that can't be reported.
+
+    :returns: A 400, with :data:`INVALID_RANGE`.
+    """
     retval = JsonResponse({"error": INVALID_RANGE}, status=HTTPStatus.BAD_REQUEST)
     return retval
 

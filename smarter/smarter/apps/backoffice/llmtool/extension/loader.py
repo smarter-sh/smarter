@@ -55,15 +55,25 @@ NAMESPACE = "smarter_extensions"
 MARKER = ".smarter-extension-sha256"
 """The file, in a materialized extension's directory, that holds the sha256 of the archive it came from."""
 SHA_PREFIX_LENGTH = 12
+"""How many characters of an archive's sha256 are part of its module's and its directory's names."""
 
 
 def extensions_root() -> Path:
-    """The directory into which extension archives are extracted."""
+    """
+    Return the directory into which extension archives are extracted.
+
+    :returns: The directory, in the system's temporary directory.
+    """
     return Path(tempfile.gettempdir()) / "smarter-extensions"
 
 
 def identifier(text: str) -> str:
-    """Return ``text`` as a Python identifier, e.g. ``1.2.0`` as ``1_2_0``."""
+    """
+    Return ``text`` as a Python identifier, e.g. ``1.2.0`` as ``1_2_0``.
+
+    :param text: The text.
+    :returns: The text, with an underscore for each character that an identifier can't have.
+    """
     return re.sub(r"[^A-Za-z0-9_]", "_", text)
 
 
@@ -94,6 +104,8 @@ class LoadedExtension:
         Return the object that an entry point, ``<module>:<attribute>``, names.
 
         :param entry: e.g. ``weather.tools:GetWeather``.
+        :returns: The object.
+        :raises SmarterExtensionLoadError: If the module has no such attribute.
         """
         module_path, attribute = entry.split(":", 1)
         package = self.manifest.smarter.package
@@ -161,7 +173,11 @@ def materialize(archive: ExtensionArchive) -> Path:
 
 
 def ensure_namespace(module_name: str) -> None:
-    """Create the empty parent packages of ``module_name`` in ``sys.modules``, if they do not exist."""
+    """
+    Create the empty parent packages of ``module_name`` in ``sys.modules``, if they do not exist.
+
+    :param module_name: The dotted name of a module.
+    """
     parts = module_name.split(".")
     for i in range(1, len(parts)):
         name = ".".join(parts[:i])
@@ -198,7 +214,11 @@ def import_package(module_name: str, package_dir: Path) -> types.ModuleType:
 
 
 def forget_modules(module_name: str) -> None:
-    """Remove a package and its submodules from ``sys.modules``."""
+    """
+    Remove a package and its submodules from ``sys.modules``.
+
+    :param module_name: The package's dotted name.
+    """
     for name in [name for name in sys.modules if name == module_name or name.startswith(module_name + ".")]:
         del sys.modules[name]
 

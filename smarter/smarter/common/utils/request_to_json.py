@@ -1,28 +1,13 @@
 """
-Smarter.common.utils.request_to_json
-====================================
+Convert a Django request to a dictionary that can be logged as JSON.
 
-Utility for converting Django ASGIRequest objects to JSON-serializable dictionaries.
+A Django request can't be serialized directly. :func:`request_to_json` extracts the parts that explain what a client
+asked for: the HTTP method, the url and the body. The receivers in :mod:`smarter.apps.backoffice.harness.receivers` use
+it to log each prompt, which the web console displays in its Server Logs window.
 
-This module provides the ``request_to_json`` function, which extracts relevant information from a Django
-ASGIRequest object (such as HTTP method, URL, and JSON body) and returns it as a dictionary suitable for
-serialization. If a dictionary or list is provided, it is returned as-is.
-
-**Example usage:**
-
-.. code-block:: python
-
-    from smarter.common.utils import request_to_json
-    from django.core.handlers.asgi import ASGIRequest
-
-    # Example with ASGIRequest
-    request = ASGIRequest(...)
-    data = request_to_json(request)
-    print(data)
-
-    # Example with dictionary
-    data = request_to_json({"foo": "bar"})
-    print(data)  # Output: {'foo': 'bar'}
+Headers and cookies are omitted, because they contain credentials. The body isn't filtered, and contains the user's
+conversation in the case of a prompt, so it should be logged only at DEBUG level. The journal uses
+:mod:`smarter.lib.django.http.serializers` instead, which removes sensitive data.
 """
 
 from typing import Any, Optional, TypedDict, Union
@@ -36,49 +21,40 @@ from smarter.lib.typing import SmarterDictType
 
 
 class RequestData(TypedDict):
-    """TypedDict representing the relevant data extracted from a request object."""
+    """
+    The method, url and body of a request, as :func:`request_to_json` returns them.
+
+    It is a ``TypedDict``, so its instances are ordinary dictionaries that can be serialized as JSON.
+    """
 
     method: str
+    """The HTTP method, e.g. ``POST``."""
+
     url: str
+    """The absolute url, including the query string."""
+
     body: Optional[Union[SmarterDictType, list[Any]]]
+    """The parsed JSON body, or None if the request has none."""
 
 
 def request_to_json(
     request: ASGIRequest | SmarterDictType | list,
 ) -> Union[RequestData, ASGIRequest, SmarterDictType, list]:
     """
-    Convert a Django ASGIRequest object, dictionary, or list to a JSON-serializable dictionary or list.
-
-    This function is primarily intended to extract relevant information from a Django ASGIRequest object
-    (such as HTTP method, URL, and JSON body) and return it as a dictionary suitable for serialization.
-    If a dictionary or list is provided, it is returned as-is.
-
-    :param request: The request object to convert. Can be a Django ASGIRequest, a dictionary, or a list.
-    :type request: ASGIRequest | dict | list
-
-    :return: A JSON-serializable dictionary or list representing the request data.
-    :rtype: SmarterDictType | list[Any]
-
-    .. note::
-        - If the request is an ASGIRequest, the function attempts to decode and parse the request body as JSON.
-        - If the body cannot be parsed as JSON, the 'body' field will be set to None.
-        - If the input is already a dictionary or list, it is returned unchanged.
-
-    **Example usage:**
+    Extract the method, url and JSON body of a request.
 
     .. code-block:: python
 
-        from smarter.common.utils import request_to_json
-        from django.core.handlers.asgi import ASGIRequest
+        request_to_json(request)
+        # {"method": "POST", "url": "https://example.com/chat/", "body": {"messages": [...]}}
 
-        # Example with ASGIRequest
-        request = ASGIRequest(...)
-        data = request_to_json(request)
-        print(data)
+    Some clients encode the body twice, so that it is a JSON string that contains a JSON document. In this case, the
+    inner document is returned.
 
-        # Example with dictionary
-        data = request_to_json({"foo": "bar"})
-        print(data)  # Output: {'foo': 'bar'}
+    :param request: A Django request. A dictionary or list, e.g. a request that was already converted, is returned
+        unchanged.
+    :returns: The data of the request. Its ``body`` is None if the body is empty or isn't valid JSON.
+    :raises SmarterValueError: If the value is neither a request, a dictionary nor a list.
     """
 
     # any Django request: ASGIRequest in production, WSGIRequest under the test client and runserver

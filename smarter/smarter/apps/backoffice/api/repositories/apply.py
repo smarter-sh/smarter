@@ -69,12 +69,12 @@ GITHUB_REPOSITORY_URL = re.compile(
 """The url of a public GitHub repository: ``https://github.com/<owner>/<repo>``, perhaps ending in ``.git``."""
 
 REPOSITORY_APPLIES_PER_DAY = 20
-"""The most batch applies that a user may start in 24 hours."""
+"""The most batch applies that a user may start in any 24 hours."""
 
 MAX_MANIFESTS = 300
 """The most manifests that a batch apply applies.
 
-A repository with more fails, before applying any.
+A repository with more fails, before any is applied.
 """
 
 CLONE_TIMEOUT_SECONDS = 120
@@ -94,7 +94,6 @@ def normalize_repository_url(url: str) -> str:
 
     :param url: The url that the user gave, e.g. ``https://github.com/smarter-sh/stackademy.git``.
     :returns: e.g. ``https://github.com/smarter-sh/stackademy``.
-    :rtype: str
     :raises RepositoryApplyRefusedError: If it isn't the url of a repository on GitHub.
     """
     url = url.strip()
@@ -119,7 +118,6 @@ def tail(text: str, limit: int = MAX_OUTPUT_CHARACTERS) -> str:
     :param text: The text.
     :param limit: The most characters.
     :returns: The text, or its end, after an ellipsis.
-    :rtype: str
     """
     if len(text) <= limit:
         return text
@@ -137,7 +135,6 @@ def without_location(failure: str, item: RepositoryManifest) -> str:
     :param failure: The failure.
     :param item: Its manifest.
     :returns: e.g. ``ValueError: ...``.
-    :rtype: str
     """
     for prefix in (f"{item.path}: ", f"{os.path.basename(item.path)}: "):
         if failure.startswith(prefix):
@@ -148,27 +145,28 @@ def without_location(failure: str, item: RepositoryManifest) -> str:
 # pylint: disable=too-many-ancestors
 class RepositoryApplyLoader(RepositoryLoader):
     """
-    The :class:`~smarter.apps.backoffice.api.repositories.loader.RepositoryLoader`, as a web user may run it: see the module's docstring.
+    Applies a repository's manifests as a web user may: see the module's docstring.
 
-    It finds, orders and applies the manifests with the loader's own methods, and records each one's
-    result in a :class:`~smarter.apps.backoffice.api.models.RepositoryApplyManifest`, rather than writing it to
-    the console.
+    It finds, orders and applies the manifests with the loader's own methods, and records each one's result in a
+    :class:`~smarter.apps.backoffice.api.models.RepositoryApplyManifest`, rather than writing it to the console.
     """
 
     applied: bool = False
     """Whether the last manifest was applied: :meth:`apply` sets it."""
 
     client_error_log_level: int = std_logging.INFO
-    """A manifest that the user's batch apply fails by their own error is logged at INFO: the Apply page shows it to.
+    """
+    The log level of a manifest that fails by the user's own error: INFO.
 
-    them, and it needs nothing of an operator.
+    The Apply page shows the error to the user, and an operator has nothing to do about it.
     """
 
     def __init__(self, url: Optional[str], user_profile: UserProfile):
         """
         Prepare to apply manifests as a user.
 
-        :param url: The repository's url, or None for manifests that come from somewhere else, e.g. an App Builder project.
+        :param url: The repository's url, or None for manifests that come from somewhere else, e.g. an App Builder
+            project.
         :param user_profile: The user who owns the resources.
         """
         super().__init__(no_color=True)
@@ -183,7 +181,6 @@ class RepositoryApplyLoader(RepositoryLoader):
         Send what the command writes to a new buffer, and return the buffer.
 
         :returns: The buffer.
-        :rtype: io.StringIO
         """
         buffer = io.StringIO()
         self.stdout = OutputWrapper(buffer)
@@ -240,13 +237,12 @@ class RepositoryApplyLoader(RepositoryLoader):
 
     def apply(self, filespec: str, user_profile: UserProfile, manifest: Optional[str] = None) -> Optional[str]:
         """
-        Apply one manifest, with :meth:`RepositoryLoader.apply() <smarter.apps.backoffice.api.repositories.loader.RepositoryLoader.apply>`, and remember whether it was.
+        Apply one manifest, and remember whether it was applied.
 
         :param filespec: The manifest's path.
         :param user_profile: The owner of the resource.
         :param manifest: The manifest to apply instead of the file's.
         :returns: The error, or ``None`` if the manifest was applied.
-        :rtype: Optional[str]
         """
         error = super().apply(filespec, user_profile, manifest=manifest)
         self.applied = error is None
@@ -258,7 +254,6 @@ class RepositoryApplyLoader(RepositoryLoader):
 
         :param item: The manifest.
         :returns: The reason, or None if it isn't in such a folder.
-        :rtype: Optional[str]
         """
         if self.owners_config is None:
             return None
@@ -276,7 +271,6 @@ class RepositoryApplyLoader(RepositoryLoader):
 
         :param item: The manifest.
         :returns: Its status, why it failed or was skipped, and what applying it printed.
-        :rtype: tuple[str, str, str]
         """
         reason = self.skipped_for_owner(item)
         if reason is not None:
@@ -317,7 +311,11 @@ class RepositoryApplyApiModel(BaseModel):
 
 
 class RepositoryApplyManifestResponse(RepositoryApplyApiModel):
-    """One manifest of a batch apply, and what became of it."""
+    """
+    One manifest of a batch apply, in the responses of the web console's api.
+
+    It is a :class:`~smarter.apps.backoffice.api.models.RepositoryApplyManifest`, plus the url of its file on GitHub.
+    """
 
     position: int = Field(..., ge=0, description="Its place in the order of application, from 0.")
     path: str = Field(..., description="Its file, relative to the repository's root.")
@@ -353,7 +351,12 @@ class RepositoryApplyManifestResponse(RepositoryApplyApiModel):
 
 
 class RepositoryApplyResponse(RepositoryApplyApiModel):
-    """A batch apply's progress, as the Apply page reads it."""
+    """
+    A batch apply and its progress, in the responses of the web console's api, which the Apply page polls.
+
+    It is a :class:`~smarter.apps.backoffice.api.models.RepositoryApply`, plus its manifests and how many are in each
+    state. A run that was abandoned is reported as failed.
+    """
 
     id: int = Field(..., description="The run's id.")
     url: str = Field(..., description="The repository's url.")

@@ -29,6 +29,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "tool-call-approvals.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("tool-call-approvals.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 MAXIMUM_REASON_LENGTH = 1000
 """The longest note that an approver may give with a decision, which the LLM is told."""
@@ -52,7 +53,11 @@ class ToolCallApprovalsModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """
+        Return the model as the api returns it.
+
+        :returns: The model's fields, as JSON.
+        """
         return self.model_dump(mode="json")
 
 
@@ -137,7 +142,11 @@ RESPONSE_MODELS: tuple[type[ToolCallApprovalsModel], ...] = (
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     _, schema = models_json_schema(
         [(model, "serialization") for model in RESPONSE_MODELS],
         title="Smarter tool call approvals api contract",
@@ -150,7 +159,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``tool-call-approvals.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``tool-call-approvals.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

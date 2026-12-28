@@ -1,4 +1,9 @@
-"""Helper class to map to/from Pydantic manifest model, Plugin and Django ORM models."""
+"""
+Maps the kinds of plugin to their classes, and creates a plugin from its manifest, its PluginMeta or its name.
+
+:class:`PluginController` is how code that doesn't know a plugin's kind, e.g. the harness and the REST api, gets the
+plugin. The tables here have one entry for each kind of plugin: a new kind is added to each of them.
+"""
 
 from functools import cached_property
 from typing import Dict, Optional, Union
@@ -45,6 +50,8 @@ VALID_MANIFEST_KINDS = [
     SAMKinds.IMAGE_SEARCH_PLUGIN.value,
     SAMKinds.FILE_LIBRARY_PLUGIN.value,
 ]
+"""The kinds of manifest that the controller accepts: every kind of plugin, and the deprecated kind Plugin."""
+
 PluginType = (
     type[ApiPlugin]
     | type[SqlPlugin]
@@ -89,6 +96,7 @@ PLUGIN_MAP: dict[str, PluginType] = {
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: ImageSearchPlugin,
     SAMKinds.FILE_LIBRARY_PLUGIN.value: FileLibraryPlugin,
 }
+"""The plugin class of each kind of plugin."""
 
 
 def build_plugin_meta_class_map() -> dict[str, PluginType]:
@@ -107,6 +115,8 @@ def build_plugin_meta_class_map() -> dict[str, PluginType]:
 
 
 PLUGIN_META_CLASS_MAP: dict[str, PluginType] = build_plugin_meta_class_map()
+"""The plugin class of each ``metadata.pluginClass``, which a PluginMeta stores."""
+
 SAM_MAP: dict[str, SAMPluginType] = {
     SAMKinds.API_PLUGIN.value: SAMApiPlugin,
     SAMKinds.SQL_PLUGIN.value: SAMSqlPlugin,
@@ -117,68 +127,27 @@ SAM_MAP: dict[str, SAMPluginType] = {
     SAMKinds.IMAGE_SEARCH_PLUGIN.value: SAMImageSearchPlugin,
     SAMKinds.FILE_LIBRARY_PLUGIN.value: SAMFileLibraryPlugin,
 }
+"""The manifest's Pydantic model of each kind of plugin."""
 
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PLUGIN_LOGGING])
 
 
 class SAMPluginControllerError(SAMException):
-    """Base exception for Smarter API Plugin Controller handling."""
+    """Raised when a plugin can't be created from what the controller was given."""
 
 
 class PluginController(AbstractController):
     """
-    Provides a unified interface for mapping between Pydantic manifest models, plugin implementations, and Django ORM models within the Smarter platform.
+    Creates a plugin of the right class from its manifest, its PluginMeta or its name.
 
-    The PluginController is responsible for orchestrating the instantiation and management of plugin
-    objects based on manifest data, plugin metadata, or plugin names. It supports dynamic loading of
-    plugin classes, validation of manifest kinds, and ensures that only valid plugin configurations
-    are accepted. This controller acts as a bridge between the declarative plugin manifests (often
-    defined in YAML or JSON), the underlying plugin Python classes, and the persistent plugin metadata
-    stored in the database.
-
-    **Key Responsibilities**
-
-    - Validates and processes plugin manifest data, ensuring compatibility with supported plugin kinds.
-    - Dynamically selects and instantiates the appropriate plugin class (API, SQL, or Static) based on manifest or metadata.
-    - Maintains references to the manifest, plugin instance, and plugin metadata for coordinated access.
-    - Integrates with user and account context to support multi-tenant plugin management.
-    - Provides error handling for invalid or ambiguous plugin initialization scenarios.
-
-    **Model Relationships**
-
-    - Utilizes :class:`smarter.apps.backoffice.llmtool.models.PluginMeta` for persistent plugin metadata.
-    - Interacts with Pydantic manifest models such as :class:`smarter.apps.backoffice.llmtool.manifest.models.api_plugin.model.SAMApiPlugin`,
-      :class:`smarter.apps.backoffice.llmtool.manifest.models.sql_plugin.model.SAMSqlPlugin`, and
-      :class:`smarter.apps.backoffice.llmtool.manifest.models.static_plugin.model.SAMStaticPlugin`.
-    - Supports plugin implementations including :class:`smarter.apps.backoffice.llmtool.plugin.api.ApiPlugin`,
-      :class:`smarter.apps.backoffice.llmtool.plugin.database.SqlPlugin`, and :class:`smarter.apps.backoffice.llmtool.plugin.static.StaticPlugin`.
-
-    **Usage Example**
+    The manifest's ``kind``, or the PluginMeta's plugin class, chooses the class. When the controller has both a stored
+    PluginMeta and a manifest, the plugin is loaded from the PluginMeta.
 
     .. code-block:: python
 
-        # Initialize a PluginController with manifest data
-        my_user_profile = UserProfile.get_cached_object(user=admin_user)
-        controller = PluginController(
-            manifest=my_manifest,
-            user_profile=my_user_profile
-        )
-        plugin_instance = controller.plugin
-
-        # Initialize with plugin metadata
-        my_plugin_meta = PluginMeta.objects.get(id=plugin_id)
-        controller = PluginController(
-            plugin_meta=my_plugin_meta,
-            user_profile=my_user_profile
-        )
-        plugin_instance = controller.plugin
-
-    **Notes**
-
-    - Only one of `manifest`, `plugin_meta`, or `name` should be provided during initialization.
-    - The controller enforces validation of manifest kinds and plugin class compatibility.
-    - Logging and error handling are integrated using the Smarter platform's logging and exception infrastructure.
+        controller = PluginController(user_profile=user_profile, plugin_meta=plugin_meta)
+        plugin = controller.plugin
     """
 
     _manifest: SAMPlugins = None
@@ -196,12 +165,11 @@ class PluginController(AbstractController):
     ):
         super().__init__(user_profile, **kwargs)
         logger.debug(
-            "called with user_profile: %s, manifest: %s, plugin_meta: %s, name: %s, kwargs: %s",
+            "called with user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",
             user_profile,
-            manifest,
+            bool(manifest),
             plugin_meta,
             name,
-            kwargs,
         )
         if (bool(manifest) and bool(plugin_meta)) or (not bool(manifest) and not bool(plugin_meta) and not bool(name)):
             raise SAMPluginControllerError(
@@ -234,21 +202,19 @@ class PluginController(AbstractController):
 
         if self.ready:
             logger.debug(
-                "initialized with account: %s, user: %s, user_profile: %s, manifest: %s, plugin_meta: %s, name: %s",
+                "initialized with account: %s, user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",
                 self.account,
-                self.user,
                 self.user_profile,
-                self.manifest,
+                bool(self.manifest),
                 self.plugin_meta,
                 self.name,
             )
         else:
             logger.warning(
-                "initialized but not ready. account: %s, user: %s, user_profile: %s, manifest: %s, plugin_meta: %s, name: %s",
+                "initialized but not ready. account: %s, user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",
                 self.account,
-                self.user,
                 self.user_profile,
-                self.manifest,
+                bool(self.manifest),
                 self.plugin_meta,
                 self.name,
             )
@@ -283,7 +249,7 @@ class PluginController(AbstractController):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the class name, formatted for the log."""
         class_name = f"{__name__}.{PluginController.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -292,12 +258,12 @@ class PluginController(AbstractController):
     ###########################################################################
     @property
     def manifest(self) -> Optional[SAMPluginCommon]:
-        """The plugin's manifest, if the controller was given one, or loaded one from its plugin."""
+        """Return the plugin's manifest, if the controller was given one, or loaded one from its plugin."""
         return self._manifest  # type: ignore
 
     @property
     def name(self) -> Optional[str]:
-        """The plugin's name, from the manifest's metadata, if not given."""
+        """Return the plugin's name: the one given, else that of the manifest's metadata."""
         if self._name:
             return self._name
         if self.manifest:
@@ -307,10 +273,10 @@ class PluginController(AbstractController):
     @property
     def plugin_meta(self) -> Optional[PluginMeta]:
         """
-        The plugin's PluginMeta, looked up by the user profile, the manifest's name and its plugin class, and cached.
+        Return the plugin's PluginMeta, found by its owner, name and class, and cached.
 
-        :returns: The PluginMeta, or None if there is none, or its owner is not a valid resource
-            owner for the user profile.
+        :returns: The PluginMeta, or None if there is none, or its owner is not a valid resource owner for the user
+            profile.
         """
         if not self._plugin_meta and self.user_profile and self.name and self.manifest:
             try:
@@ -344,7 +310,7 @@ class PluginController(AbstractController):
 
     @property
     def plugin_class(self) -> Optional[str]:
-        """Returns the plugin class of the manifest's kind, from smarter-types' table of plugins."""
+        """Return the plugin class of the manifest's kind, from smarter-types' table of plugins."""
         if not self.manifest or not self.manifest.kind:
             return None
         try:
@@ -355,7 +321,8 @@ class PluginController(AbstractController):
 
     @property
     def plugin(self) -> Plugins:
-        """The plugin.
+        """
+        Return the plugin.
 
         See :attr:`obj`.
         """
@@ -379,7 +346,7 @@ class PluginController(AbstractController):
     @property
     def obj(self) -> Plugins:
         """
-        The plugin, created and cached on first use: from the PluginMeta if the controller has one, else from the manifest.
+        Return the plugin, created on first use from the PluginMeta if there is one, else from the manifest.
 
         :returns: The plugin, or None if there is neither, or the PluginMeta has no user profile to act as.
         :raises SAMPluginControllerError: If the PluginMeta's plugin class is not supported.

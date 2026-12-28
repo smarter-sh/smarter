@@ -26,6 +26,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "resource-diagrams.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("resource-diagrams.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 MAX_TRIED_TEXT = 4000
 """The most characters of a text that the user tries."""
@@ -66,7 +67,11 @@ class DiagramModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the view sends it."""
+        """
+        Return the model as the view sends it.
+
+        :returns: The fields that JSON can hold, with camelCase names.
+        """
         return self.model_dump(mode="json")
 
 
@@ -250,7 +255,11 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (TriedText,)
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS + REQUEST_MODELS]
     _, schema = models_json_schema(
         models,  # type: ignore[arg-type]
@@ -265,7 +274,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``resource-diagrams.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``resource-diagrams.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

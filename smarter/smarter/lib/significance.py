@@ -1,35 +1,32 @@
 """
-Tests of statistical significance, for the reports of A/B tests, with Python's standard library alone.
+Tests of statistical significance for the reports of A/B tests, implemented with the standard library.
 
-A test answers one question: if the two things being compared were in fact equally good, how likely is a difference
-at least as large as the one that was seen? That probability is the test's p-value. A small one, below
-:data:`SIGNIFICANCE_LEVEL`, means that the difference is unlikely to be chance.
+Each function returns a p-value: the probability of a difference at least as large as the observed one, if there is no
+real difference. A result below :data:`SIGNIFICANCE_LEVEL` is considered significant.
 
-- :func:`sign_test_p_value` compares two things that people picked between, one pick at a time: a side-by-side test's
-  pairs of answers. :func:`sign_test_with_ties_p_value` counts the picks that preferred neither thing too, as half a
-  pick for each: a side-by-side test's "both", "neither" and "no opinion".
-- :func:`mann_whitney_p_value` compares two groups of votes, each a like, a "no opinion" or a dislike, each from its own
-  group of people: a split test's votes on the control's answers and on a variant's.
-- :func:`two_proportion_p_value` compares two rates, each from its own group of people.
+- :func:`sign_test_p_value` evaluates paired choices between two alternatives, as in a side-by-side test.
+- :func:`sign_test_with_ties_p_value` also takes choices without a preference into account.
+- :func:`mann_whitney_p_value` compares the votes (dislike, no opinion or like) of two independent groups, as in a split
+  test.
+- :func:`two_proportion_p_value` compares the rates of two independent groups.
 """
 
 import math
 
 SIGNIFICANCE_LEVEL = 0.05
-"""The p-value below which a difference is taken to be real: a 1 in 20 chance that it is not."""
+"""The p-value below which a difference is considered significant."""
 
 
 def sign_test_p_value(wins: int, losses: int) -> float:
     """
-    Return the two-sided p-value of a sign test: how likely a split at least this uneven is, if each pick were a coin's.
+    Return the two-sided p-value of an exact sign test.
 
-    toss.
+    The null hypothesis is that each choice is equally likely to favor either alternative. Choices without a preference
+    must be excluded by the caller.
 
-    Picks that preferred neither, or both, say nothing about which is better, and are left out by the caller.
-
-    :param wins: How many picks preferred the first thing.
-    :param losses: How many preferred the second.
-    :returns: The p-value, from 0 to 1. It is 1 without any picks.
+    :param wins: The number of choices in favor of the first alternative.
+    :param losses: The number of choices in favor of the second alternative.
+    :returns: The p-value, or 1 if there are no choices.
     """
     picks = wins + losses
     if picks == 0:
@@ -49,15 +46,15 @@ def sign_test_p_value(wins: int, losses: int) -> float:
 
 def two_proportion_p_value(successes_a: int, total_a: int, successes_b: int, total_b: int) -> float:
     """
-    Return the two-sided p-value of a two-proportion z-test: how likely a difference between two rates at least this.
+    Return the two-sided p-value of a two-proportion z-test.
 
-    large is, if both groups had the same rate.
+    The null hypothesis is that both groups have the same success rate.
 
-    :param successes_a: How many of the first group succeeded, e.g. the likes of the control's answers.
-    :param total_a: The size of the first group, e.g. the control's likes and dislikes.
-    :param successes_b: How many of the second group succeeded.
+    :param successes_a: The number of successes in the first group, e.g. likes.
+    :param total_a: The size of the first group.
+    :param successes_b: The number of successes in the second group.
     :param total_b: The size of the second group.
-    :returns: The p-value, from 0 to 1. It is 1 when either group is empty, or every answer of both is the same.
+    :returns: The p-value, or 1 if a group is empty or all outcomes of both groups are the same.
     """
     if total_a == 0 or total_b == 0:
         return 1.0
@@ -78,15 +75,14 @@ def sign_test_with_ties_p_value(wins: int, losses: int, ties: int) -> float:
     """
     Return the two-sided p-value of a sign test in which a tie counts as half a win and half a loss.
 
-    A tie, a pick that preferred neither thing, weighs as much as any other pick: it makes the split nearer to even,
-    and so a difference harder to call. Without ties, this is :func:`sign_test_p_value`. With them, it is the normal
-    approximation of the same binomial test, whose statistic is the wins less the losses, ``(wins - losses) / sqrt(n)``
-    standard deviations from 0, where ``n`` counts every pick, ties included.
+    Ties reduce the significance of a difference. Without ties, the result is that of :func:`sign_test_p_value`.
+    Otherwise, it is calculated with the normal approximation, whose test statistic is ``(wins - losses) / sqrt(n)``,
+    where ``n`` is the total number of choices, including ties.
 
-    :param wins: How many picks preferred the first thing.
-    :param losses: How many preferred the second.
-    :param ties: How many preferred neither.
-    :returns: The p-value, from 0 to 1. It is 1 without any picks.
+    :param wins: The number of choices in favor of the first alternative.
+    :param losses: The number of choices in favor of the second alternative.
+    :param ties: The number of choices without a preference.
+    :returns: The p-value, or 1 if there are no choices.
     """
     if ties == 0:
         return sign_test_p_value(wins, losses)
@@ -99,18 +95,18 @@ def sign_test_with_ties_p_value(wins: int, losses: int, ties: int) -> float:
 
 def mann_whitney_p_value(counts_a: tuple[int, ...], counts_b: tuple[int, ...]) -> float:
     """
-    Return the two-sided p-value of a Mann-Whitney U test of two groups of ordered votes, given as counts.
+    Return the two-sided p-value of a Mann-Whitney U test of two groups of ordinal votes.
 
-    The test asks whether a vote of one group tends to be higher than a vote of the other, e.g. whether the variant's
-    answers get better votes than the control's. It needs no assumption about how far apart the votes are, only their
-    order: a dislike, then "no opinion", then a like. Votes of the same value are ties, and share the average of their
-    ranks, which the variance corrects for. It uses the normal approximation, which is close for the hundred or more
-    votes per group that a verdict needs.
+    The null hypothesis is that a vote of one group is equally likely to be higher or lower than a vote of the other.
+    The test depends only on the order of the values: dislike, no opinion, like. The p-value is calculated with the
+    normal approximation, with a correction for ties, which is accurate for groups of the size that a report requires
+    for a verdict.
 
-    :param counts_a: The first group's votes of each value, lowest value first, e.g. ``(dislikes, neutrals, likes)``.
-    :param counts_b: The second group's, in the same order.
-    :returns: The p-value, from 0 to 1. It is 1 when either group is empty, or every vote of both is the same.
-    :raises ValueError: If the groups don't have the same number of values.
+    :param counts_a: The number of votes for each value in the first group, in ascending order of the values, e.g.
+        ``(dislikes, neutrals, likes)``.
+    :param counts_b: The number of votes for each value in the second group, in the same order.
+    :returns: The p-value, or 1 if a group is empty or all votes of both groups are the same.
+    :raises ValueError: If the groups have different numbers of values.
     """
     if len(counts_a) != len(counts_b):
         raise ValueError("Both groups must count the same values.")

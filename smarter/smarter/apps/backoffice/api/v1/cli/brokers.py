@@ -1,20 +1,11 @@
 # pylint: disable=W0613
 """
-Smarter API command-line interface Brokers.
+How the cli api finds the broker of a kind of resource.
 
-These are the broker classes
-that implement the broker service pattern for an underlying object. Brokers
-receive a Yaml manifest representation of a model, convert this to a Pydantic
-model, and then instantiate the appropriate Python class that performs
-the necessary operations to facilitate cli requests that include:
-
-    - delete
-    - deploy
-    - describe
-    - get
-    - logs
-    - manifest
-    - undeploy
+A broker is the class that carries out the cli's commands for one kind: it validates the kind's manifest, and creates,
+describes, lists, deploys or deletes its resources. Each app registers the brokers of its own kinds in
+:mod:`smarter.apps.core.platform.sam.registry`, and :class:`Brokers` reads them from there, so that the api knows no
+app's broker by name.
 """
 
 from typing import Optional, Type
@@ -37,59 +28,25 @@ logger = logging.getSmarterLogger(
 
 class Brokers:
     """
-    The Broker service pattern for the Smarter Broker Model.
+    Finds the broker class of a kind, by the kind's name in any case, or in a url.
 
-    This class provides the mapping and logic for selecting the correct Broker
-    implementation based on the manifest ``Kind``. Brokers are used throughout
-    the ``api/v1/cli`` interface to process Smarter YAML manifests and to
-    facilitate common CLI operations, including:
+    .. code-block:: python
 
-        - ``apply``
-        - ``delete``
-        - ``deploy``
-        - ``describe``
-        - ``get``
-        - ``manifest``
-        - ``example``
-        - ``status``
-        - ``undeploy``
-        - ``logs``
-        - ``schema``
-
-    Each Broker is responsible for brokering the correct implementation class
-    for a given operation by analyzing the manifest's ``Kind`` field. This
-    enables a unified interface for handling different resource types in the
-    Smarter platform.
-
-    Key Methods
-    -----------
-    get_broker(kind: str) -> Optional[Type[AbstractBroker]]:
-        Returns the Broker class definition for the given manifest kind.
-        The lookup is case-insensitive.
-
-    Usage
-    -----
-    Brokers are primarily used for processing Smarter YAML manifests in CLI
-    workflows. By calling :meth:`get_broker`, you can retrieve the appropriate
-    Broker class to handle a specific resource type.
-
-    Example
-    -------
-    >>> broker_cls = Brokers.get_broker("Account")
-    >>> broker = broker_cls()
-    >>> broker.describe(...)
+        broker_class = Brokers.get_broker("LLMClient")
+        broker = broker_class(request=request, user_profile=user_profile, kind="LLMClient", name="my-client")
+        response = broker.describe(request)
     """
 
     NOT_OWNED_RESOURCES: tuple[str, ...] = NOT_OWNED_RESOURCES
     """The kinds whose rows have an owner, but aren't resources that the owner manages.
 
-    See :func:`owned_models`.
+    See :meth:`owned_models`.
     """
 
     @classmethod
     def owned_models(cls) -> tuple[tuple[Optional[str], Type[MetaDataWithOwnershipModel]], ...]:
         """
-        The models of every kind of resource that a user owns.
+        Return the models of every kind of resource that a user owns.
 
         See :func:`smarter.apps.core.identity.manifest.brokers.owned.owned_models`.
 
@@ -123,9 +80,18 @@ class Brokers:
     @classmethod
     def get_broker_kind(cls, kind: str) -> Optional[str]:
         """
-        Case insensitive broker kind getter.
+        Return a kind's name as Smarter spells it, from the name in any case, singular or plural.
 
-        Returns the kind, as SAMKinds spells it, of the registered broker for the given kind.
+        .. code-block:: python
+
+            Brokers.get_broker_kind("llmclients")   # "LLMClient"
+            Brokers.get_broker_kind("sql_plugin")   # "SqlPlugin"
+            Brokers.get_broker_kind("unknown")      # None
+
+        A plural is recognized only by its final ``s``, so ``proxies`` is not found.
+
+        :param kind: The name.
+        :returns: The kind, or None if no broker is registered for it.
         """
         if not kind:
             return None
@@ -147,20 +113,24 @@ class Brokers:
 
     @classmethod
     def all_brokers(cls) -> list[str]:
-        """The kinds of every registered broker."""
+        """
+        Return the kinds that have a broker.
+
+        :returns: The kinds, e.g. ``["Account", "ApiConnection", ...]``.
+        """
         return registry.registered_kinds()
 
     @classmethod
     def from_url(cls, url) -> Optional[str]:
         """
-        Returns the kind of broker from the given URL.
+        Return the kind that a url of the api names, for a request that doesn't state it elsewhere.
 
-        This is used to
-        determine the broker to use when the kind is not provided in the
-        request.
+        .. code-block:: python
 
-        example: http://localhost:9357/api/v1/cli/example_manifest/account/
-        returns: "Account"
+            Brokers.from_url("http://localhost:9357/api/v1/cli/example_manifest/account/")   # "Account"
+
+        :param url: The url.
+        :returns: The kind, or None, with a warning in the log if the url is the api's but has no kind.
         """
         parsed_url = urlparse(url)
         if parsed_url:

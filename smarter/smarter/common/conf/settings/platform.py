@@ -1,5 +1,26 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
-"""The settings that identify a Smarter platform: its environment, root domain and subdomain."""
+"""
+Identify the platform: its environment, its domain and the kind of pod that runs the process.
+
+One code base serves several environments, e.g. ``local``, ``alpha`` and ``prod``, and one Docker image serves several
+kinds of pod, e.g. the web server and the Celery workers. The settings in this module state which of them the current
+process is. Most other settings depend on them:
+
+- :attr:`PlatformSettings.environment` and :attr:`PlatformSettings.platform_root_domain` determine the domains, urls and
+  names of cloud resources. See :mod:`smarter.common.conf.settings.domains`.
+- :attr:`PlatformSettings.service_type` determines which credentials a process may have, and whether it uses the
+  database and AWS. See :mod:`smarter.common.conf.credentials`.
+
+An operator of a new platform sets at least these values:
+
+.. code-block:: console
+
+    SMARTER_ENVIRONMENT=prod
+    SMARTER_PLATFORM_ROOT_DOMAIN=example.com
+    SMARTER_PLATFORM_SUBDOMAIN=console
+
+The web console is then located at ``https://console.example.com/``.
+"""
 
 import re
 from functools import cached_property
@@ -16,12 +37,24 @@ from smarter.common.conf.util import (
 from smarter.common.const import SmarterEnvironments, SmarterKubernetesPodKinds
 from smarter.common.exceptions import SmarterConfigurationError
 
-# One DNS label: lowercase letters, digits and hyphens, neither first nor last a hyphen.
 DNS_LABEL_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+"""Matches one DNS label: up to 63 lower case letters, digits and hyphens, without a hyphen at the beginning or end."""
 
 
 class PlatformSettings(BaseModel):
-    """The platform's identity: its environment, root domain, platform subdomain, and shared resources."""
+    """
+    Declare the environment, the domain and the kind of pod, and the resources that all apps share.
+
+    The groups of settings that depend on these fields inherit this class, e.g.
+    :class:`~smarter.common.conf.settings.domains.DomainSettings`. In other code, use ``smarter_settings``:
+
+    .. code-block:: python
+
+        from smarter.common.conf import smarter_settings
+
+        if smarter_settings.environment_is_local:
+            ...
+    """
 
     subsystem_logging_loki_url: str = Field(
         "",
@@ -30,14 +63,17 @@ class PlatformSettings(BaseModel):
         title="Loki URL",
     )
     """
-    The base url of the `Loki <https://grafana.com/oss/loki/>`__ that stores the last six months of the platform's pod logs.
+    The url of the Loki server that stores the logs of the platform's pods.
 
-    The Helm chart runs Loki in the platform's namespace, and sets this to its Service, e.g.
-    ``http://smarter-loki:3100``. The MCPServer's staff-only log tools query it, through
-    :data:`smarter.apps.core.infrastructure.services.infrastructure` ``.logs``. While it is empty, e.g. in
-    local development, the log tools say that there is no log store.
+    `Loki <https://grafana.com/oss/loki/>`__ preserves the logs for six months, whereas Kubernetes deletes the log of a
+    pod with the pod. The Helm chart sets this url to the Loki Service in the namespace of the platform. The staff-only
+    log tools of the MCPServer query it through :data:`smarter.apps.core.infrastructure.services.infrastructure`
+    ``.logs``. If it is empty, as in local development, these tools report that no log store exists.
+
+    Environment variable: ``SMARTER_SUBSYSTEM_LOGGING_LOKI_URL``
+
     :type: str
-    :default: ``""``
+    :default: An empty string
     :raises SmarterConfigurationError: If the value is not an http or https url.
     """
 
@@ -48,15 +84,14 @@ class PlatformSettings(BaseModel):
         title="Overrides File",
     )
     """
-    The path of the overrides file: a YAML mapping of Django setting names to values, which.
+    The path of a YAML file whose values override Django settings.
 
-    overwrite every value in ``smarter.settings``.
+    The file maps the names of settings in ``smarter.settings`` to values. It allows an operator to change any Django
+    setting without building an image. :mod:`smarter.settings.utils.overrides` reads it on startup, if it exists. In
+    docker-compose, the path is that of the repository's ``overrides/`` folder. The Helm chart mounts no file, and
+    specifies overrides as ``DJANGO_*`` variables in its ``env``.
 
-    :mod:`smarter.settings.utils.overrides` reads the file, from this same environment variable, before
-    ``smarter_settings`` is used for anything else. A missing file is not an error: there are no
-    overrides from a file. Locally, Docker Compose mounts ``overrides/`` from the repository's root
-    here. The Helm chart mounts no file: on Kubernetes, the deployment's overrides are
-    ``DJANGO_*`` variables in the chart's ``env``.
+    Environment variable: ``SMARTER_OVERRIDES_FILE``
 
     :type: str
     :default: ``"/home/smarter_user/overrides/settings.yaml"``
@@ -69,15 +104,16 @@ class PlatformSettings(BaseModel):
         title="Bootstrap Secrets Folder",
     )
     """
-    The folder from which ``manage.py initialize_bootstrap_secrets`` creates Smarter Secrets, one per file.
+    The folder from which ``manage.py initialize_bootstrap_secrets`` creates Smarter Secrets.
 
-    Each file is named after its Secret, e.g. ``openai_api_key``, and holds its value (issue #1099).
+    Each file has the name of a Secret, e.g. ``openai_api_key``, and contains its value. The Secrets contain the api
+    keys of the built-in Providers, the search services and the managed vector databases. The folder is optional.
 
-    This is how a built-in Provider's, a search service's or a managed vector database's key reaches the platform,
-    rather than as an environment variable: the key's only source is then its Smarter Secret, which every service
-    reads. The Helm chart mounts the Kubernetes Secret ``smarter-bootstrap-secrets`` here, in the init Job only.
-    Locally, docker-compose mounts the repository's ``bootstrap-secrets/`` here, in ``smarter-api`` only, which
-    ``make bootstrap-secrets`` fills from ``.env``. A missing folder is not an error: there is nothing to create.
+    The Helm chart mounts the Kubernetes Secret ``smarter-bootstrap-secrets`` at this path, only in the init Job.
+    docker-compose mounts the repository's ``bootstrap-secrets/`` folder, only in ``smarter-api``.
+    ``make bootstrap-secrets`` creates its files from ``.env``.
+
+    Environment variable: ``SMARTER_BOOTSTRAP_SECRETS_DIR``
 
     :type: str
     :default: ``"/home/smarter_user/bootstrap-secrets"``
@@ -91,27 +127,30 @@ class PlatformSettings(BaseModel):
         title="Service Type",
     )
     """
-    The kind of pod this process runs in: one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`, e.g. ``api`` or ``worker-extensions``.
+    The kind of pod in which the process runs, e.g. ``api`` or ``worker-extensions``.
 
-    The Helm chart sets ``SERVICE_TYPE`` on every pod, and docker-compose on every service. It isn't a secret.
-    ``smarter_settings`` names the kind when it reports that it is READY, with the checks that it made for
-    that kind, and refuses to start a pod whose kind contradicts what it can see for itself, e.g. a
-    ``worker-extensions`` pod with a database (:meth:`~smarter.common.conf.settings.Settings.check_service_type`).
-    Unset, e.g. in a local script or a ``manage.py`` shell, the kind is unknown, and is reported so.
+    The Helm chart sets it in every pod, and docker-compose in every service. On startup, the platform verifies that the
+    kind is consistent with the environment of the process, e.g. that a ``worker-extensions`` pod has no database. See
+    :meth:`~smarter.common.conf.settings.Settings.check_service_type`. In a local script or ``manage.py shell``, it
+    isn't set, and the kind is unknown.
+
+    Environment variable: ``SERVICE_TYPE``
 
     :type: Optional[str]
-    :default: None, an unknown kind.
-    :raises SmarterConfigurationError: If the value is not one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`.
+    :default: None
+    :raises SmarterConfigurationError: If the value is not one of
+        :attr:`SmarterKubernetesPodKinds.all <smarter.common.const.SmarterKubernetesPodKinds.all>`.
     """
 
     @before_field_validator("service_type")
     def validate_service_type(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate ``service_type``: one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`, trimmed and in lower case, or None.
+        Convert :attr:`service_type` to lower case, and verify that it is a known kind of pod.
 
-        :param v: The kind, or empty.
-        :returns: The kind, or None.
-        :raises SmarterConfigurationError: If the value is not one of :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`.
+        :param v: The value.
+        :returns: The kind in lower case, or None if the value is empty.
+        :raises SmarterConfigurationError: If the value is not one of
+            :attr:`SmarterKubernetesPodKinds.all <smarter.common.const.SmarterKubernetesPodKinds.all>`.
         """
         if v in THE_EMPTY_SET:
             return None
@@ -125,13 +164,12 @@ class PlatformSettings(BaseModel):
 
     @before_field_validator("subsystem_logging_loki_url")
     def validate_subsystem_logging_loki_url(cls, v: Optional[str]) -> str:
-        """Validates the 'loki_url' field: an http or https url without a trailing slash, or empty.
+        """
+        Remove a trailing slash from :attr:`subsystem_logging_loki_url`, and verify its scheme.
 
-        Args:
-            v (Optional[str]): the url.
-
-        Returns:
-            str: The validated url.
+        :param v: The value.
+        :returns: The url without a trailing slash, or an empty string.
+        :raises SmarterConfigurationError: If the value is not an http or https url.
         """
         if v is None or str(v).strip() == "":
             return ""
@@ -147,26 +185,29 @@ class PlatformSettings(BaseModel):
         title="Deployment Environment",
     )
     """
-    The deployment environment for the platform.
+    The environment in which the platform runs, e.g. ``local``, ``alpha`` or ``prod``.
 
-    This setting indicates the environment in which the platform is running,
-    such as development, staging, or production. It can be used to adjust
-    behavior and configurations based on the environment.
+    It is one of :attr:`SmarterEnvironments.all <smarter.common.const.SmarterEnvironments.all>`. The domains, urls,
+    bucket names and Kubernetes namespace of the platform depend on it. In the ``local`` environment, credentials have
+    defaults that match docker-compose. In all others, missing credentials prevent the platform from starting.
+
+    Environment variable: ``SMARTER_ENVIRONMENT``
 
     :type: str
     :default: ``SmarterEnvironments.LOCAL``
-    :raises SmarterConfigurationError: If the value is not a valid environment name from SmarterEnvironments.all
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("environment")
     def validate_environment(cls, v: Optional[str]) -> str:
-        """Validates the `environment` field.
+        """
+        Replace an empty :attr:`environment` with the default.
 
-        Args:
-            v (Optional[str]): The environment value to validate.
+        The name itself is not verified.
 
-        Returns:
-            Optional[str]: The validated environment.
+        :param v: The value.
+        :returns: The environment, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "environment")
@@ -180,6 +221,17 @@ class PlatformSettings(BaseModel):
         examples=["platform", "ubc"],
         title="Platform Subdomain",
     )
+    """
+    The subdomain of the platform within the root domain, e.g. ``console`` for ``console.example.com``.
+
+    It allows the root domain to serve something else, e.g. the website of the organization. It is also part of the
+    domain of the api, ``api.console.example.com``, and of the Kubernetes namespace.
+
+    Environment variable: ``SMARTER_PLATFORM_SUBDOMAIN``
+
+    :type: Optional[str]
+    :default: ``"platform"``
+    """
 
     platform_region_subdomain: Optional[str] = Field(
         None,
@@ -191,29 +243,27 @@ class PlatformSettings(BaseModel):
         title="Platform Region Subdomain",
     )
     """
-    The AWS region in front of :attr:`platform_subdomain` in the platform's domain.
+    The AWS region that precedes :attr:`platform_subdomain` in the domain of the platform.
 
-    A multi-tenant installation runs in several AWS regions, one per region, after the AWS
-    console's own convention: ``ca-central-1.console.smarter.sh``,
-    ``us-east-2.console.smarter.sh``. Each of them sets ``platform_subdomain`` to ``console`` and
-    this setting to its region. The region is part of every host name the platform derives from
-    its domain (the web console, the api, the CDN, deployed LLMClients, the email sender), but not
-    of the Kubernetes namespace, which stays ``smarter-console-prod``. Set it with
-    ``SMARTER_PLATFORM_REGION_SUBDOMAIN``.
+    It distinguishes the installations of a platform that runs in several AWS regions, e.g.
+    ``ca-central-1.console.example.com`` and ``us-east-2.console.example.com``. It is part of the domains of the web
+    console, the api, the CDN, LLMClients and the sender of email, but not of the Kubernetes namespace.
+
+    Environment variable: ``SMARTER_PLATFORM_REGION_SUBDOMAIN``
 
     :type: Optional[str]
-    :default: ``None``: the platform is at ``<platform_subdomain>.<platform_root_domain>``
-    :raises SmarterConfigurationError: If the value is not a DNS label, e.g. ``us-east-2``.
+    :default: None, for the domain ``<platform_subdomain>.<platform_root_domain>``
+    :raises SmarterConfigurationError: If the value is not a DNS label in lower case.
     """
 
     @before_field_validator("platform_region_subdomain")
     def validate_platform_region_subdomain(cls, v: Optional[str]) -> Optional[str]:
         """
-        Validate the region subdomain: empty, or one DNS label.
+        Verify that :attr:`platform_region_subdomain` can be part of a domain.
 
-        :param v: The value to validate.
-        :returns: The region subdomain, or ``None`` when it is empty.
-        :raises SmarterConfigurationError: If the value is not a lowercase DNS label.
+        :param v: The value.
+        :returns: The region, or None if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a DNS label in lower case.
         """
         if v in THE_EMPTY_SET:
             return None
@@ -234,26 +284,27 @@ class PlatformSettings(BaseModel):
         title="Journal Retention Months",
     )
     """
-    How many months the SAM journal keeps an entry, and the token charges of its request.
+    The number of months to keep the entries of the SAM journal, and the charges of their requests.
 
-    Celery Beat runs :func:`smarter.apps.core.journal.tasks.retention.prune_journal_entries` every day. It deletes the
-    journal entries that are older than this, and the :class:`~smarter.apps.core.account.models.Charge` rows of their
-    requests, which the usage reports of Providers and Proxies join to the journal. A charge without a journal entry,
-    e.g. while the journal is off, is aggregated and deleted every hour, as it always was. Read from
-    ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``.
+    :func:`smarter.apps.core.journal.tasks.retention.prune_journal_entries` runs once a day, and deletes the older
+    entries and their :class:`~smarter.apps.core.account.models.Charge` rows. The usage reports of Providers and Proxies
+    depend on both. Charges without a journal entry are aggregated and deleted every hour.
+
+    Environment variable: ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS``
 
     :type: int
-    :default: ``12``
+    :default: 12
     :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 
     @before_field_validator("platform_journal_retention_months")
     def parse_platform_journal_retention_months(cls, v: Optional[Union[int, str]]) -> int:
         """
-        Validate ``platform_journal_retention_months``.
+        Convert :attr:`platform_journal_retention_months` to an integer of at least 1.
 
-        :param v: The number of months, or a string of it. Empty means the default.
-        :returns: The number of months.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a positive integer.
         """
         return parse_int_setting(
             "platform_journal_retention_months",
@@ -269,29 +320,26 @@ class PlatformSettings(BaseModel):
         title="Root Domain",
     )
     """
-    The root domain for the platform.
+    The domain of the organization, from which the platform's domains, urls and email addresses are derived.
 
-    This setting specifies the primary domain name used by the platform.
-    It is used for constructing URLs, email addresses, and other domain-related
-    configurations.
+    Its DNS must be managed by the cloud provider of the platform, because the platform creates DNS records for
+    LLMClients. The default is reserved for documentation, so a deployed platform logs a warning if it is unchanged.
+
+    Environment variable: ``SMARTER_PLATFORM_ROOT_DOMAIN``
 
     :type: str
     :default: ``"example.com"``
-    :raises SmarterConfigurationError: If the value is not a valid domain name.
+    :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("platform_root_domain")
     def validate_platform_root_domain(cls, v: Optional[str]) -> str:
         """
-        Validates the `root_domain` field.
+        Replace an empty :attr:`platform_root_domain` with the default.
 
-        If the value is not set, returns the default root domain.
-
-        Args:
-            v (Optional[str]): The root domain value to validate.
-
-        Returns:
-            str: The validated root domain.
+        :param v: The value.
+        :returns: The domain, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_root_domain")
@@ -308,25 +356,25 @@ class PlatformSettings(BaseModel):
         title="Settings Output",
     )
     """
-    If True, enables verbose output of Smarter run-time settings during Django startup.
+    Whether to output the settings when Django starts, for debugging.
 
-    This will generate a multi-line header in new terminal windows launched from
-    Kubernetes pods running Smarter services.
+    The output also appears in a new terminal in a pod.
+
+    Environment variable: ``SMARTER_PLATFORM_SETTINGS_OUTPUT``
 
     :type: bool
-    :default: ``False``
-    :raises SmarterConfigurationError: If the value is not a boolean.
+    :default: False
+    :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
     """
 
     @before_field_validator("platform_settings_output")
     def validate_platform_settings_output(cls, v: Optional[Union[bool, str]]) -> bool:
-        """Validates the `settings_output` field.
+        """
+        Convert the text of :attr:`platform_settings_output`, e.g. ``yes``, to a boolean.
 
-        Args:
-            v (Optional[bool]): The settings output value to validate.
-
-        Returns:
-            bool: The validated settings output.
+        :param v: The value.
+        :returns: The value, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is neither a boolean nor a string.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_settings_output")
@@ -343,27 +391,14 @@ class PlatformSettings(BaseModel):
         title="Shared Resource Identifier",
     )
     """
-    A single, lowercase word used as a unique identifier for all shared resources across the Smarter platform.
+    The prefix of the names of the resources that the platform creates, e.g. in Kubernetes and AWS.
 
-    This value is used as a prefix or namespace when naming resources that are shared between services,
-    environments, or deployments—such as S3 buckets, Kubernetes namespaces, or other cloud resources.
-    It ensures that resource names are consistent, easily identifiable, and do not conflict with those
-    from other projects or organizations.
+    It must be a single word in lower case, e.g. ``mycompany``.
 
     .. important::
+        Don't change the value after the first deployment, because the names of the existing resources contain it.
 
-        - The identifier should be a simple word, using only lowercase letters.
-        - Avoid changing this value after initial deployment, as it would likely lead to resource naming conflicts and unintended consequences in Kubernetes, cloud infrastructure, and other services relying on consistent naming conventions.
-
-    **Typical usage:**
-        - As a prefix for cloud resource names (e.g., ``smarter-platform-alpha``)
-        - To distinguish resources in multi-tenant or multi-environment deployments
-        - For automated naming conventions in infrastructure-as-code and deployment scripts
-
-    **Examples:**
-        - ``smarter``
-        - ``mycompany``
-        - ``myproject``
+    Environment variable: ``SMARTER_PLATFORM_SHARED_RESOURCE_IDENTIFIER``
 
     :type: str
     :default: ``"smarter"``
@@ -372,15 +407,12 @@ class PlatformSettings(BaseModel):
 
     @before_field_validator("platform_shared_resource_identifier")
     def validate_platform_shared_resource_identifier(cls, v: Optional[str]) -> str:
-        """Validates the `shared_resource_identifier` field.
+        """
+        Replace an empty :attr:`platform_shared_resource_identifier` with the default.
 
-        Uses the field's default if no value is received.
-
-        Args:
-            v (Optional[str]): The shared resource identifier to validate.
-
-        Returns:
-            str: The validated shared resource identifier.
+        :param v: The value.
+        :returns: The identifier, or the default if the value is empty.
+        :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
             return field_default(cls, "platform_shared_resource_identifier")
@@ -393,15 +425,9 @@ class PlatformSettings(BaseModel):
     @cached_property
     def protocol(self) -> str:
         """
-        Return the protocol: http or https.
+        The protocol of the platform's urls: ``https`` in a deployed environment, or ``http`` elsewhere.
 
-        Example:
-            >>> print(smarter_settings.protocol)
-            'https'
-
-        See Also:
-            - smarter_settings.environment
-            - SmarterEnvironments()
+        :type: str
         """
         if self.environment in SmarterEnvironments.aws_environments:
             return "https"
@@ -410,15 +436,11 @@ class PlatformSettings(BaseModel):
     @property
     def environment_is_local(self) -> bool:
         """
-        Return True if the environment is local.
+        Whether the platform runs on a developer's computer.
 
-        Example:
-            >>> print(smarter_settings.environment_is_local)
-            True
+        Several requirements of a deployed environment don't apply there, e.g. HTTPS and credentials without defaults.
 
-        See Also:
-            - smarter_settings.environment
-            - SmarterEnvironments()
+        :type: bool
         """
         return self.environment == SmarterEnvironments.LOCAL
 

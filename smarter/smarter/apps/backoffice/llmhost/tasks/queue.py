@@ -1,11 +1,11 @@
 """
 How the web server changes LLMHosts and their computes: it checks, then queues a task.
 
-The manifest brokers, the api, the admin and the receivers call these functions, never the service's launch,
-destroy or delete, nor the compute's provisioner. Each checks what can be checked at once, so that an error is
-an error now, records what was queued as the status message (:class:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage`),
-and queues a task once the current transaction commits. Only the infrastructure worker writes to the cluster
-and the cloud, so the app needs no more than a read-only Kubernetes Role (ADR-038, phase 3, issue #1080).
+The manifest brokers, the api, the admin and the receivers call these functions, never the service's launch, destroy or
+delete, nor the compute's provisioner. Each checks what can be checked at once, so that an error is an error now,
+records what was queued as the status message (:class:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage`),
+and queues a task once the current transaction commits. Only the infrastructure worker writes to the cluster and the
+cloud, so the app needs no more than a read-only Kubernetes Role (ADR-038, phase 3, issue #1080).
 """
 
 from typing import Optional
@@ -25,15 +25,16 @@ from .llmhost import delete_llmhost, destroy_llmhost, launch_llmhost
 
 def queue_launch(llmhost: LLMHost, service: Optional[LLMHostService] = None) -> LLMHostObservation:
     """
-    Check that the LLMHost can be launched, then queue :func:`~smarter.apps.backoffice.llmhost.tasks.llmhost.launch_llmhost`.
+    Check that the LLMHost can be launched, then queue the ``launch_llmhost`` task.
 
-    The manifest broker's ``deploy`` and the api's deploy view call it. They only read the cluster: the
-    infrastructure worker, which holds the Kubernetes write Role and the IAM role, makes every change.
+    The manifest broker's ``deploy`` and the api's deploy view call it. They only read the cluster: the infrastructure
+    worker, which holds the Kubernetes write Role and the IAM role, makes every change.
 
     :param llmhost: The LLMHost.
     :param service: The LLMHost service. A new one by default.
     :returns: What is known of the LLMHost now, with the message :attr:`SAMLLMHostQueuedMessage.LAUNCH`.
-    :raises LLMHostServiceError: if :meth:`~smarter.apps.backoffice.llmhost.services.LLMHostService.check_launch` refuses.
+    :raises LLMHostServiceError: if :meth:`~smarter.apps.backoffice.llmhost.services.LLMHostService.check_launch`
+        refuses.
     """
     service = service or LLMHostService()
     service.check_launch(llmhost)
@@ -45,7 +46,7 @@ def queue_launch(llmhost: LLMHost, service: Optional[LLMHostService] = None) -> 
 
 def queue_destroy(llmhost: LLMHost, purge: bool = False, service: Optional[LLMHostService] = None) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmhost.tasks.llmhost.destroy_llmhost`, which destroys the LLMHost's Kubernetes resources.
+    Queue the ``destroy_llmhost`` task, which destroys the LLMHost's Kubernetes resources.
 
     The manifest broker's ``undeploy`` and the api's undeploy view call it.
 
@@ -64,11 +65,11 @@ def queue_destroy(llmhost: LLMHost, purge: bool = False, service: Optional[LLMHo
 
 def queue_delete(llmhost: LLMHost, service: Optional[LLMHostService] = None) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmhost.tasks.llmhost.delete_llmhost`, which destroys the LLMHost's resources, then deletes it.
+    Queue the ``delete_llmhost`` task, which destroys the LLMHost's resources, then deletes it.
 
-    The LLMHost stays, with the message :attr:`SAMLLMHostQueuedMessage.DELETE`, until the task has destroyed what
-    it deployed, so that a failure leaves it to delete again rather than resources that nothing tracks. The
-    manifest broker's ``delete`` and the api's delete view call it.
+    The LLMHost stays, with the message :attr:`SAMLLMHostQueuedMessage.DELETE`, until the task has destroyed what it
+    deployed, so that a failure leaves it to delete again rather than resources that nothing tracks. The manifest
+    broker's ``delete`` and the api's delete view call it.
 
     :param llmhost: The LLMHost.
     :param service: The LLMHost service. A new one by default.
@@ -87,7 +88,7 @@ def queue_delete(llmhost: LLMHost, service: Optional[LLMHostService] = None) -> 
 
 def queue_reconcile(compute: LLMHostCompute) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmhost.tasks.compute.reconcile_llmhost_compute`, which gives the node group the nodes it needs.
+    Queue the ``reconcile_llmhost_compute`` task, which gives the node group the nodes it needs.
 
     The manifest broker's ``deploy`` and the admin's reconcile action call it.
 
@@ -101,11 +102,11 @@ def queue_reconcile(compute: LLMHostCompute) -> None:
 
 def queue_reconcile_compute_later(compute_id: int, attempt: int = 1) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmhost.tasks.compute.reconcile_llmhost_compute` to run again after :data:`~smarter.apps.backoffice.llmhost.const.RECONCILE_INTERVAL_SECONDS`.
+    Queue the ``reconcile_llmhost_compute`` task to run after a delay.
 
-    The tasks call it, rather than wait (ADR-030, rule 2): the reconciliation, while its node group isn't settled,
-    with its next attempt, and launch, destroy and delete, so that the node group follows what they changed, e.g. a
-    node that was still starting when an LLMHost was destroyed is removed once it joins.
+    The tasks call it, rather than wait (ADR-030, rule 2): the reconciliation, while its node group isn't settled, with
+    its next attempt, and launch, destroy and delete, so that the node group follows what they changed, e.g. a node that
+    was still starting when an LLMHost was destroyed is removed once it joins.
 
     :param compute_id: The LLMHostCompute's id.
     :param attempt: Which attempt of the reconciliation this is.
@@ -117,11 +118,11 @@ def queue_reconcile_compute_later(compute_id: int, attempt: int = 1) -> None:
 
 def queue_nodegroup_deletion(compute: LLMHostCompute) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmhost.tasks.compute.delete_llmhost_nodegroup`, which deletes the compute's node group.
+    Queue the ``delete_llmhost_nodegroup`` task, which deletes the compute's node group.
 
-    The ``pre_delete`` receiver of LLMHostCompute calls it, however the compute is deleted: the manifest
-    broker, the admin, or the deletion of its owner. The task is given the node group's name, which is all
-    that the cloud needs, because the compute no longer exists when it runs.
+    The ``pre_delete`` receiver of LLMHostCompute calls it, however the compute is deleted: the manifest broker, the
+    admin, or the deletion of its owner. The task is given the node group's name, which is all that the cloud needs,
+    because the compute no longer exists when it runs.
 
     :param compute: The LLMHostCompute, about to be deleted.
     """

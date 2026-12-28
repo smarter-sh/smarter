@@ -97,11 +97,11 @@ class SAMBudgetSpecConfig(SmarterBasePydanticModel):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".config"
 
     unit: Literal["cost", "tokens"] = Field(
-        default="cost", description=f"{class_identifier}.unit: what the limits measure: cost in USD, or total tokens."
+        default="cost", description="The unit of the limits: US dollars, or tokens."
     )
     period: Literal["hour", "day", "week", "month"] = Field(
         default="month",
-        description=f"{class_identifier}.period: the billing period of periodicLimit and duration.",
+        description="The length of a billing period, in which periodicLimit applies and duration is counted.",
     )
     periodicLimit: Decimal = Field(
         default=Decimal("0"),
@@ -109,8 +109,7 @@ class SAMBudgetSpecConfig(SmarterBasePydanticModel):
         max_digits=14,
         decimal_places=2,
         description=(
-            f"{class_identifier}.periodicLimit: the most that may be spent in a billing period, in USD to the cent, "
-            "or in tokens. 0 means no limit."
+            "The most that may be spent in a billing period, in USD to the cent, " "or in tokens. 0 means no limit."
         ),
     )
     absoluteLimit: Decimal = Field(
@@ -119,29 +118,29 @@ class SAMBudgetSpecConfig(SmarterBasePydanticModel):
         max_digits=14,
         decimal_places=2,
         description=(
-            f"{class_identifier}.absoluteLimit: the most that may be spent in total, from when the budget is attached, "
+            "The most that may be spent in total, from when the budget is attached, "
             "in USD to the cent, or in tokens. 0 means no limit."
         ),
     )
     duration: int = Field(
         default=0,
         ge=0,
-        description=f"{class_identifier}.duration: the billing periods, from when the budget is attached, after which it no longer applies. 0 means never.",
+        description="The billing periods, from when the budget is attached, after which it no longer applies. 0 means never.",
     )
     action: Literal["block", "warn"] = Field(
         default="block",
-        description=f"{class_identifier}.action: block further charges when a limit is reached, or only warn.",
+        description="What happens when a limit is reached: block refuses further charges, and warn only sends a warning.",
     )
     warningThreshold: int = Field(
         default=DEFAULT_WARNING_THRESHOLD,
         ge=0,
         le=100,
-        description=f"{class_identifier}.warningThreshold: the percentage of a limit at which a warning is sent. 0 means never.",
+        description="The percentage of a limit at which a warning is sent. 0 means never.",
     )
     message: Optional[str] = Field(
         default=None,
         max_length=MAX_MESSAGE_LENGTH,
-        description=f"{class_identifier}.message: what people are told when the budget blocks their request. Defaults to a description of the limit that was reached.",
+        description="What people are told when the budget blocks their request. Defaults to a description of the limit that was reached.",
     )
 
 
@@ -161,19 +160,19 @@ class SAMBudgetSpecResource(SmarterBasePydanticModel):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".resources"
 
     kind: Optional[Literal[RESOURCE_KINDS]] = Field(  # type: ignore[valid-type]
-        default=None, description=f"{class_identifier}.kind: the resource's manifest kind, e.g. LLMClient."
+        default=None, description="The kind of the resource, e.g. LLMClient."
     )
     name: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.name: the resource's name. For an Account, its account number; for a User, the username.",
+        description="The resource's name. For an Account, its account number; for a User, the username.",
     )
     accountNumber: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.accountNumber: the account that the resource belongs to. Defaults to your own.",
+        description="The account that the resource belongs to. Defaults to your own.",
     )
     recordLocator: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.recordLocator: any resource's record locator, e.g. llmclient-rc2x, in place of kind and name.",
+        description="Any resource's record locator, e.g. llmclient-rc2x, in place of kind and name.",
     )
 
     @model_validator(mode="after")
@@ -204,10 +203,10 @@ class SAMBudgetSpec(AbstractSAMSpecBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMBudgetSpecConfig = Field(
-        ..., description=f"{class_identifier}.config[object]. The limits of the {MANIFEST_KIND}."
+        ..., description="How much may be spent, in what time, and what happens when a limit is reached."
     )
     resources: list[SAMBudgetSpecResource] = Field(
         default_factory=list,
         max_length=MAX_RESOURCES,
-        description=f"{class_identifier}.resources[list]. The resources that the {MANIFEST_KIND} is enforced on. Resources that are removed from the list are detached.",
+        description=f"The resources that the {MANIFEST_KIND} is enforced on. Resources that are removed from the list are detached.",
     )

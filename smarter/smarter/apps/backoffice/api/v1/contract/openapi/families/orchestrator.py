@@ -36,12 +36,11 @@ ORCHESTRATORS = ApiFamily(
 
 def orchestrator_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Orchestrators' REST reads, relative to the server's ``/api/v1``.
+    Return the Orchestrators' REST reads, relative to the server's ``/api/v1``.
 
     Only superusers may call them.
 
     :returns: The paths, e.g. ``{"/orchestrators/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = ORCHESTRATORS
     orchestrator_id = id_or_hashed_id(family.resource)

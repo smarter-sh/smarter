@@ -1,16 +1,14 @@
 """
-LLMHost models.
+The Django models of an LLMHost, and of the events of its lifecycle.
 
-- :class:`LLMHost`: a large language model that Smarter hosts on Kubernetes, configured by
-  an LLMHost manifest.
+- :class:`LLMHost`: a large language model that Smarter hosts on Kubernetes, configured by an LLMHost manifest.
 - :class:`LLMHostEvent`: a record of an LLMHost's lifecycle, for observability and reporting.
-- :class:`~smarter.apps.backoffice.llmhost.models.compute.LLMHostCompute`: the kind of node, and node group,
-  that an LLMHost runs on.
+- :class:`~smarter.apps.backoffice.llmhost.models.compute.LLMHostCompute`: the kind of node, and node group, that an
+  LLMHost runs on.
 
-The manifest's ``spec`` is stored, as it is, in :attr:`LLMHost.spec`, which is the source of
-truth for launching the LLMHost. The other fields are copies of the parts of the spec that
-are queried and reported on, e.g. the engine and the GPU count, and of the LLMHost's
-observed state, e.g. its status and endpoint.
+The manifest's ``spec`` is stored, as it is, in :attr:`LLMHost.spec`, which is the source of truth for launching the
+LLMHost. The other fields are copies of the parts of the spec that are queried and reported on, e.g. the engine and the
+GPU count, and of the LLMHost's observed state, e.g. its status and endpoint.
 """
 
 import datetime
@@ -42,7 +40,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 def choices(enum) -> list[tuple[str, str]]:
-    """Django choices from a SmarterEnumAbstract."""
+    """
+    Return an enumeration's values as the choices of a Django field.
+
+    :param enum: A :class:`~smarter.common.enum.SmarterEnumAbstract`.
+    :returns: A pair per value, whose label is the value itself.
+    """
     return [(value, value) for value in enum.all()]
 
 
@@ -163,23 +166,24 @@ class LLMHost(MetaDataWithOwnershipModel):
     deployed_at = models.DateTimeField(null=True, blank=True, help_text="When the LLMHost was last launched.")
 
     def __str__(self) -> str:
+        """Return the LLMHost's name."""
         return f"{self.name}"
 
     @property
     def is_deployed(self) -> bool:
-        """Whether the LLMHost's Kubernetes resources exist, as of the last status check."""
+        """Return whether the LLMHost's Kubernetes resources exist, as of the last status check."""
         return self.status in SAMLLMHostStatusEnum.deployed()
 
     @property
     def uptime(self) -> Optional[datetime.timedelta]:
-        """The time since the LLMHost was launched, if it is deployed."""
+        """Return the time since the LLMHost was launched, if it is deployed."""
         if not self.deployed_at or not self.is_deployed:
             return None
         return timezone.now() - self.deployed_at
 
     @property
     def uptime_hours(self) -> Optional[float]:
-        """The uptime, in hours, rounded to four decimal places, or None if the LLMHost is not deployed."""
+        """Return the uptime, in hours, rounded to four decimal places, or None if the LLMHost is not deployed."""
         uptime = self.uptime
         if uptime is None:
             return None
@@ -188,7 +192,7 @@ class LLMHost(MetaDataWithOwnershipModel):
 
     @property
     def estimated_cost(self) -> Optional[Decimal]:
-        """The cost since the LLMHost was launched: uptime times replicas times cost_per_hour."""
+        """Return the cost since the LLMHost was launched: uptime times replicas times cost_per_hour."""
         hours = self.uptime_hours
         if hours is None or self.cost_per_hour is None:
             return None
@@ -239,6 +243,7 @@ class LLMHostEvent(TimestampedModel):
     details = models.JSONField(default=dict, blank=True)
 
     def __str__(self) -> str:
+        """Return the LLMHost's name, the type of event and the status."""
         return f"{self.llmhost_name} {self.event_type} {self.status}"
 
 

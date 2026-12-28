@@ -36,7 +36,15 @@ from .begin import BeginPromptMixin
 
 
 class PreparePromptMixin(BeginPromptMixin):
-    """Prepare a prompt's first request, or a resumed prompt's: its settings, its thread, its guardrails, its tools."""
+    """
+    The step that prepares a prompt's first request: its settings, its thread, its guardrails and its tools.
+
+    The harness calls one of three methods, depending on the prompt:
+
+    - :meth:`prepare_prompt`: an ordinary prompt, with a new message from the person.
+    - :meth:`prepare_resumed_prompt`: a prompt that allows or denies the tool call for which the last one paused.
+    - :meth:`prepare_waiting_prompt`: a prompt that arrives while a tool call waits for an approver.
+    """
 
     def prepare_settings(self) -> None:
         """
@@ -141,10 +149,10 @@ class PreparePromptMixin(BeginPromptMixin):
 
     def prepare_resumed_prompt(self) -> None:
         """
-        Prepare a prompt that answers the tool call that the session's last prompt paused for.
+        Prepare a prompt that answers the tool call for which the session's last prompt paused.
 
-        The thread is the session's stored history, which ends with the call. Its last user message,
-        which the input guardrails screened when it was sent, selects the plugins again.
+        The thread is the session's stored history, which ends with the call. Its last user message, which the input
+        guardrails screened when it was sent, selects the plugins again.
 
         :raises SmarterBudgetExceededError: If a budget forbids charges to the prompt.
         :raises SmarterValueError: If the session has no history.

@@ -18,18 +18,35 @@ from .mcpclient import MCPClient
 
 
 class MCPToolPinKind(models.TextChoices):
-    """What a pin is the definition of."""
+    """
+    What a pin is the definition of: a tool, or the server's instructions.
+
+    Both are text that the MCP server writes and the LLM reads, so both are pinned.
+    """
 
     TOOL = "tool", "Tool"
+    """The definition of one of the server's tools."""
+
     INSTRUCTIONS = "instructions", "Server instructions"
+    """The server's instructions, which are added to the system prompt."""
 
 
 class MCPToolPinState(models.TextChoices):
-    """Whether the LLM may be offered a pinned definition."""
+    """
+    Whether the LLM may be offered a pinned definition.
+
+    :func:`smarter.apps.backoffice.mcpclient.pins.decide` moves a pin to approved or rejected, and a decision can be
+    changed.
+    """
 
     APPROVED = "approved", "Approved"
+    """The LLM may be offered the definition."""
+
     PENDING = "pending", "Awaiting approval"
+    """The definition awaits the decision of the MCPClient's owner, and the LLM is not offered it."""
+
     REJECTED = "rejected", "Rejected"
+    """The owner refused the definition, and the LLM is not offered it."""
 
 
 class MCPToolPin(TimestampedModel):
@@ -80,6 +97,7 @@ class MCPToolPin(TimestampedModel):
     mcpclient_id: int
 
     def __str__(self) -> str:
+        """Return the pin's MCPClient id, name or kind, the start of its fingerprint, and its state, for the admin."""
         label = self.name or self.kind
         return f"{self.mcpclient_id} {label} {self.fingerprint[:12]} {self.state}"
 

@@ -100,10 +100,7 @@ def resource_model(kind: str) -> type["MetaDataWithOwnershipModel"]:
         MetaDataWithOwnershipModel,
     )
 
-    broker_class = registry.get_broker(kind)
-    if broker_class is None:
-        raise SmarterValueError(f"No broker is registered for the kind {kind}.")
-    model = broker_class.ORMMetaModelClass
+    model = registry.get_model(kind)
     if not issubclass(model, MetaDataWithOwnershipModel):
         raise SmarterValueError(f"The resources of the kind {kind} have no owner.")
     return model

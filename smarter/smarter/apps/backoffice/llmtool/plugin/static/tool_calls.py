@@ -1,4 +1,8 @@
-"""A StaticPlugin's tool calls: the value of its static data that the LLM asked for."""
+"""
+A StaticPlugin's tool calls.
+
+A call returns the value of one key of the plugin's data, its ``inquiry_type``.
+"""
 
 from typing import Any, Union
 
@@ -16,50 +20,39 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class StaticPluginToolCalls(StaticPluginInquiry):
-    """A StaticPlugin's tool calls: the value of its static data that the LLM asked for."""
+    """
+    The part of a StaticPlugin that answers the LLM's tool calls.
+
+    Each call sends ``plugin_called``, and then ``plugin_responded``, of
+    :mod:`smarter.apps.backoffice.llmtool.signals.plugin`.
+    """
 
     def tool_call_fetch_plugin_response(
         self, function_args: Union[SmarterDictType, str, None]
     ) -> Union[SmarterDictType, list, str]:
-        """
-        Fetch a response from the StaticPlugin based on the provided inquiry type.
+        r"""
+        Return the part of the static data that the LLM asked for.
 
-        This method retrieves the value associated with the specified ``inquiry_type`` from the plugin's
-        static data. It is the handler for the OpenAI function calling tool defined by :attr:`custom_tool`.
-
-        See the OpenAI documentation:
-        https://platform.openai.com/docs/assistants/tools/function-calling/quickstart
-
-        The method:
-
-        - Accepts the arguments as a dict, or as the JSON string sent by OpenAI.
-        - Ensures that the ``inquiry_type`` argument is present and is a string.
-        - Verifies that the plugin is in a ready state and that plugin data is available.
-        - Emits ``plugin_called`` when the plugin is called and ``plugin_responded`` when it responds.
-        - Looks up the value for the inquiry type in the static data, including in nested dicts.
-        - Converts the value to a dict, list or str. See :meth:`to_tool_response`.
-
-        **Example tool call payload:**
+        The value of ``inquiry_type`` is looked up in the data, nested objects included, and converted with
+        :meth:`to_tool_response`. The arguments can be the JSON text of the LLM's tool call:
 
         .. code-block:: python
 
             "tool_calls": [
                 {
                     "id": "call_1Ucn2R5WmBh7TtoE197SsP3p",
+                    "type": "function",
                     "function": {
-                        "arguments": "{\"inquiry_type\":\"couponCodes\"}",  # these are the function_args
-                        "name": "smarter_plugin_0000004468"
+                        "name": "smarter_plugin_0000004468",
+                        "arguments": "{\"inquiry_type\":\"couponCodes\"}",
                     },
-                    "type": "function"
                 }
             ]
 
-        :param function_args: The function arguments, which must include ``inquiry_type``.
-        :type function_args: Union[SmarterDictType, str, None]
-        :return: The static data for the inquiry type.
-        :rtype: Union[dict, list, str]
-        :raises SmarterPluginError: If the arguments are malformed, the inquiry type is missing, not a string or
-            not found in the static data, or if the plugin is not ready or lacks data.
+        :param function_args: The tool call's arguments, with ``inquiry_type``, as a dict or JSON text.
+        :returns: The value of the inquiry type.
+        :raises SmarterPluginError: If the arguments are malformed, the data has no such inquiry type, or the plugin is
+            not ready.
         """
         inquiry_type = self._inquiry_type(function_args)
 
@@ -113,9 +106,7 @@ class StaticPluginToolCalls(StaticPluginInquiry):
         - all other scalars (numbers, booleans) are returned as their JSON string representation.
 
         :param value: A value from the static data.
-        :type value: Any
-        :return: The tool call response.
-        :rtype: Union[dict, list, str]
+        :returns: The tool call response.
         """
         if isinstance(value, (dict, list)):
             return value
@@ -139,7 +130,7 @@ class StaticPluginToolCalls(StaticPluginInquiry):
         Return the plugin's static data, for :meth:`tool_call_fetch_plugin_response`.
 
         :param plugin_data: The plugin's data.
-        :return: The static data.
+        :returns: The static data.
         :raises SmarterPluginError: If the static data is invalid, or is not a dict.
         """
         try:

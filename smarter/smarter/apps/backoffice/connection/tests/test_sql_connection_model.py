@@ -258,6 +258,42 @@ class TestSqlConnectionModelFailures(SmarterTestBase):
         connection.proxy_host = None
         self.assertIsNone(connection.connect_tcpip_ssh())
 
+    def test_default_port_of_each_engine(self):
+        """A connection without a port uses the usual port of its engine, everywhere that a port is used."""
+        usual_ports = {
+            DbEngines.POSTGRES.value: 5432,
+            DbEngines.MYSQL.value: 3306,
+            DbEngines.ORACLE.value: 1521,
+            DbEngines.MSSQL.value: 1433,
+            DbEngines.SYBASE.value: 5000,
+        }
+        for engine, port in usual_ports.items():
+            with self.subTest(engine=engine):
+                connection = sqlite_connection(db_engine=engine, port=None)
+                self.assertEqual(connection.database_port, port)
+                self.assertEqual(connection.tool_call("SELECT 1").port, port)
+                self.assertEqual(connection.django_db_connection["PORT"], str(port))
+                self.assertIn(f"@localhost:{port}/", connection.get_connection_string())
+
+    def test_default_port_through_an_ssh_tunnel(self):
+        """The SSH tunnel forwards to the usual port of the engine when the connection has none."""
+        connection = sqlite_connection(
+            db_engine=DbEngines.POSTGRES.value,
+            port=None,
+            authentication_method=DBMSAuthenticationMethods.TCPIP_SSH.value,
+            proxy_host="bastion.example.com",
+        )
+        with patch(f"{MODULE}.SshTunnel") as tunnel_class, patch(f"{MODULE}.ConnectionHandler"):
+            tunnel_class.return_value.local_port = 40123
+            connection.connect_tcpip_ssh()
+        self.assertEqual(tunnel_class.call_args.kwargs["remote_port"], 5432)
+
+    def test_a_port_that_is_set_is_used(self):
+        """The default never replaces a port that the connection sets."""
+        connection = sqlite_connection(db_engine=DbEngines.POSTGRES.value, port=6543)
+        self.assertEqual(connection.database_port, 6543)
+        self.assertEqual(connection.tool_call("SELECT 1").port, 6543)
+
     def test_ldap_failure(self):
         with patch(f"{MODULE}.ConnectionHandler", side_effect=RuntimeError("no ldap")):
             self.assertIsNone(sqlite_connection().connect_ldap_user_pwd())

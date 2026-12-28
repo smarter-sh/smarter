@@ -116,6 +116,11 @@ class AnnotationRequirement(BaseModel):
     value: Optional[str] = Field(default=None, description="The value, for 'equals' and 'not_equals'.")
 
     def __str__(self) -> str:
+        """
+        Return the requirement in the syntax of an annotation selector.
+
+        :returns: ``key``, ``!key``, ``key=value`` or ``key!=value``, depending on the operator.
+        """
         if self.operator == "exists":
             return self.key
         if self.operator == "not_exists":

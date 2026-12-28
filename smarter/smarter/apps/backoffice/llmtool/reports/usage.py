@@ -1,11 +1,12 @@
 """
 The usage reports of LLM tools: plugins, and Extensions.
 
-When an LLM calls a plugin, the call is charged to the plugin (its :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`),
-and when it calls an Extension's tool, to the :class:`~smarter.apps.backoffice.llmtool.models.Extension`, with the tokens of the
-LLM call that called it and the journal key of the prompt. The reports are built from those charges and the prompts'
-journal entries, by :mod:`smarter.apps.core.account.reports.engine.usage`: a tool's calls, the prompts that made them, which of them
-failed, who made them, and through which LLMClients (``sources``), Providers and models.
+When an LLM calls a plugin, the call is charged to the plugin (its
+:class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`), and when it calls an Extension's tool, to the
+:class:`~smarter.apps.backoffice.llmtool.models.Extension`, with the tokens of the LLM call that called it and the
+journal key of the prompt. The reports are built from those charges and the prompts' journal entries, by
+:mod:`smarter.apps.core.account.reports.engine.usage`: a tool's calls, the prompts that made them, which of them failed,
+who made them, and through which LLMClients (``sources``), Providers and models.
 
 Extensions' calls are charged since the release that added these reports; earlier calls were not, so they are in no
 report.
@@ -36,7 +37,7 @@ class ExtensionReportKind(ToolReportKind):
 
     def readable(self, user_profile: UserProfile) -> QuerySet:
         """
-        The Extensions that a user may see: every one for a superuser, else those available to their account.
+        Return the Extensions that a user may see: every one for a superuser, else those available to their account.
 
         :param user_profile: The user's profile.
         :returns: The Extensions.
@@ -49,7 +50,12 @@ class ExtensionReportKind(ToolReportKind):
         return retval
 
     def name_of(self, resource: Model) -> str:
-        """An Extension's display name."""
+        """
+        Return an Extension's display name.
+
+        :param resource: The Extension.
+        :returns: The name, or an empty string if it has none.
+        """
         retval = str(getattr(resource, "display_name", ""))
         return retval
 

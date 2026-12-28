@@ -1,11 +1,9 @@
 """
-Build the openai package's chat types from plain text, and read their text back.
+Functions that create the openai package's chat types, and that extract the text of their content.
 
-Smarter never writes the OpenAI protocol's JSON by hand: a message, a content part or a chat
-completion is built with the openai package's own types (the ``...Param`` TypedDicts for what is
-sent, the Pydantic models for what comes back), so that a change to the protocol, or a deprecated
-field, shows up in the type checkers rather than as code that quietly stops working. These
-helpers build the common ones from text. See ADR-031.
+Smarter represents messages, content parts and completions with the types of the openai package: ``TypedDict`` classes
+for requests and Pydantic models for responses. Type checkers then report changes to the protocol, such as a deprecated
+field. See ADR-031.
 """
 
 from collections.abc import Iterable, Mapping
@@ -38,15 +36,15 @@ MessageContent = Union[
     Iterable[ContentArrayOfContentPart],
     None,
 ]
-"""A message's content, as the openai types of every role allow it: text, a list of parts, or nothing."""
+"""The content of a message of any role: text, a list of content parts, or None."""
 
 
 def text_part(text: str) -> ChatCompletionContentPartTextParam:
     """
-    Return a text part of a message's content.
+    Return a text content part.
 
     :param text: The text.
-    :returns: The part.
+    :returns: The content part.
     """
     part = ChatCompletionContentPartTextParam(type="text", text=text)
     return part
@@ -73,10 +71,10 @@ def assistant_message(
     tool_calls: Optional[list[ChatCompletionMessageToolCallParam]] = None,
 ) -> ChatCompletionAssistantMessageParam:
     """
-    Return an assistant message: a text, tool calls, or both.
+    Return an assistant message with text, tool calls, or both.
 
-    :param text: The assistant's text, or None for a message of tool calls alone, which has no content.
-    :param tool_calls: The tool calls that it asks for, if any.
+    :param text: The text, or None to omit the content.
+    :param tool_calls: The tool calls, if any.
     :returns: The message.
     """
     fields: dict[str, object] = {OpenAIMessageKeys.MESSAGE_ROLE_KEY: OpenAIMessageKeys.ASSISTANT_MESSAGE_KEY}
@@ -95,11 +93,11 @@ def reply_message(
     refusal: Optional[str] = None,
 ) -> ChatCompletionMessage:
     """
-    Return an LLM's reply message, as a chat completion's choice holds it.
+    Return the message of a chat completion's choice.
 
-    :param content: The reply's text, or None for a reply of tool calls or a refusal.
-    :param tool_calls: The tool calls that it asks for, if any.
-    :param refusal: The model's refusal, if it refused.
+    :param content: The text, or None if the message contains only tool calls or a refusal.
+    :param tool_calls: The tool calls, if any.
+    :param refusal: The refusal, if any.
     :returns: The message.
     """
     # validated rather than constructed: the role is read from the openai package at runtime.
@@ -115,13 +113,12 @@ def reply_message(
 
 def assistant_message_of(message: ChatCompletionMessage) -> ChatCompletionAssistantMessageParam:
     """
-    Return the assistant message of a chat completion's reply, as it is sent back to the model with the conversation.
+    Convert the message of a chat completion to an assistant message for a subsequent request.
 
-    The openai package types a reply (:class:`~openai.types.chat.ChatCompletionMessage`, a model) and the
-    message that repeats it in a later request (:class:`~openai.types.chat.ChatCompletionAssistantMessageParam`,
-    a TypedDict) separately, without a conversion, and the reply's JSON is the message's shape.
+    The openai package defines separate types for the two, :class:`~openai.types.chat.ChatCompletionMessage` and
+    :class:`~openai.types.chat.ChatCompletionAssistantMessageParam`, and no conversion between them.
 
-    :param message: The reply.
+    :param message: The message of the completion.
     :returns: The assistant message.
     """
     fields = message.model_dump(mode="json")
@@ -133,7 +130,7 @@ def user_message(content: Union[str, list[ChatCompletionContentPartParam]]) -> C
     """
     Return a user message.
 
-    :param content: The user's text, or the parts of its content: texts, images, audio or files.
+    :param content: The text, or a list of content parts: text, images, audio or files.
     :returns: The message.
     """
     fields = {
@@ -147,7 +144,7 @@ def user_message(content: Union[str, list[ChatCompletionContentPartParam]]) -> C
 
 def user_message_of_parts(texts: list[str]) -> ChatCompletionUserMessageParam:
     """
-    Return a user message with one text part per text.
+    Return a user message with one text part for each text.
 
     :param texts: The texts.
     :returns: The message.
@@ -159,10 +156,10 @@ def user_message_of_parts(texts: list[str]) -> ChatCompletionUserMessageParam:
 
 def tool_message(content: str, tool_call_id: str = "") -> ChatCompletionToolMessageParam:
     """
-    Return a tool message: a tool's result, as the LLM reads it.
+    Return a tool message, which contains the result of a tool call.
 
-    :param content: The tool's result.
-    :param tool_call_id: The id of the tool call that it answers, if there is one.
+    :param content: The result.
+    :param tool_call_id: The id of the tool call.
     :returns: The message.
     """
     fields = {
@@ -176,19 +173,16 @@ def tool_message(content: str, tool_call_id: str = "") -> ChatCompletionToolMess
 
 
 MESSAGES_JSON = TypeAdapter(list[JsonValue])
-"""Validates a list of messages as JSON, for :func:`messages_json`."""
+"""The type adapter with which :func:`messages_json` validates messages."""
 
 
 def messages_json(messages: Iterable[Mapping[str, object]]) -> list[JsonValue]:
     """
-    Return messages as plain JSON, for a record that stores them as JSON, such as the journal.
+    Validate messages as JSON values, e.g. for storage in a journal entry.
 
-    The openai types are TypedDicts, which are already JSON at runtime; this checks it, and gives
-    them the type that a JSON record's fields have.
-
-    :param messages: The messages, as the builders here return them.
-    :returns: The same messages, as JSON.
-    :raises pydantic.ValidationError: When a message holds something that isn't JSON.
+    :param messages: The messages.
+    :returns: The messages, typed as JSON values.
+    :raises pydantic.ValidationError: If a message contains a value that JSON can't represent.
     """
     values = list(messages)
     json_values = MESSAGES_JSON.validate_python(values)
@@ -197,11 +191,11 @@ def messages_json(messages: Iterable[Mapping[str, object]]) -> list[JsonValue]:
 
 def reply(texts: list[str], completion_id: str = "", model: str = "") -> ChatCompletion:
     """
-    Return a chat completion with one choice per text, each the assistant's reply, that no model returned.
+    Return a chat completion with the given texts, without calling a model.
 
-    :param texts: The replies.
-    :param completion_id: The completion's id.
-    :param model: The model that it is attributed to, if any.
+    :param texts: The text of each choice.
+    :param completion_id: The id of the completion.
+    :param model: The model to which the completion is attributed.
     :returns: The chat completion.
     """
     choices = []
@@ -223,8 +217,8 @@ def content_texts(content: MessageContent) -> list[str]:
     """
     Return the texts of a message's content.
 
-    :param content: The content: a text, or a list of parts, of which the text parts are read.
-    :returns: The text, or the text of each text part, in order. Empty for no content.
+    :param content: The content.
+    :returns: The text, or the text of each text part, in order. Other content parts are omitted.
     """
     if content is None:
         return []
@@ -239,10 +233,10 @@ def content_texts(content: MessageContent) -> list[str]:
 
 def content_text(content: MessageContent) -> str:
     """
-    Return the text of a message's content, its text parts joined.
+    Return the text of a message's content as one string.
 
     :param content: The content.
-    :returns: The text.
+    :returns: The concatenated text parts.
     """
     texts = content_texts(content)
     text = "".join(texts)
@@ -254,7 +248,7 @@ def reply_texts(completion: ChatCompletion) -> list[str]:
     Return the text of each choice of a chat completion.
 
     :param completion: The chat completion.
-    :returns: Each choice's message content, or an empty string for a choice without one.
+    :returns: The texts. A choice without text yields an empty string.
     """
     texts = []
     for choice in completion.choices:

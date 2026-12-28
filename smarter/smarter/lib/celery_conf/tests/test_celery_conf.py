@@ -14,8 +14,6 @@ from smarter.common.exceptions import SmarterConfigurationError
 from smarter.lib.celery_conf import (
     APP,
     CELERY_BUILTIN_TASK_PREFIX,
-    TOOL_WORKER_TASK_PACKAGES,
-    TOOL_WORKER_TASKS,
     configure_tool_worker,
     consumed_queue_names,
     freeze_imported_objects,
@@ -31,6 +29,9 @@ from smarter.lib.celery_conf import (
 )
 from smarter.lib.unittest.base_classes import SmarterTestBase
 
+TOOL_TASK = "smarter.apps.llmtool.tasks.run_tool_call"
+"""The tool worker's only task."""
+
 OTHER_TASK = "smarter.apps.llmclient.tasks.deploy_default_api.deploy_default_api"
 """A task of another worker's, which the tool worker must never run: an infrastructure task."""
 
@@ -42,7 +43,7 @@ INFRASTRUCTURE_QUEUE = "infrastructure_celery_task_queue"
 TOOLS_QUEUE = "tools_celery_task_queue"
 
 THROWAWAY_TASK_QUEUES = {
-    TOOL_WORKER_TASKS[0]: TOOLS_QUEUE,
+    TOOL_TASK: TOOLS_QUEUE,
     OTHER_TASK: INFRASTRUCTURE_QUEUE,
     OPERATIONAL_TASK: OPERATIONAL_QUEUE,
 }
@@ -118,9 +119,9 @@ class TestToolWorkerTasks(SmarterTestBase):
         removed = keep_only_tool_worker_tasks(app)
         self.assertIn(OTHER_TASK, removed)
         self.assertNotIn(OTHER_TASK, app.tasks)
-        self.assertNotIn(TOOL_WORKER_TASKS[0], removed)
+        self.assertNotIn(TOOL_TASK, removed)
         for name in app.tasks:
-            kept = name in TOOL_WORKER_TASKS or name.startswith("celery.")
+            kept = name == TOOL_TASK or name.startswith("celery.")
             self.assertTrue(kept, name)
         for name in builtins:
             self.assertIn(name, app.tasks)
@@ -128,9 +129,15 @@ class TestToolWorkerTasks(SmarterTestBase):
     def test_missing_tool_worker_task_is_an_error(self):
         """Without its own task the tool worker would run nothing, so it refuses to start."""
         app = throwaway_app()
-        app.tasks.unregister(TOOL_WORKER_TASKS[0])
+        app.tasks.unregister(TOOL_TASK)
         with self.assertRaises(SmarterConfigurationError):
             keep_only_tool_worker_tasks(app)
+
+    def test_no_declared_task_is_an_error(self):
+        """If no app declares a task for the tool worker, it refuses to start."""
+        with mock.patch("smarter.lib.celery_conf.declared_tool_worker_tasks", return_value={}):
+            with self.assertRaises(SmarterConfigurationError):
+                keep_only_tool_worker_tasks(throwaway_app())
 
     def test_restrict_in_the_tool_worker(self):
         """A worker without a database keeps the tool worker's list, not its queue's tasks."""
@@ -187,7 +194,7 @@ class TestQueueTasks(SmarterTestBase):
         app = throwaway_app((OPERATIONAL_QUEUE,))
         builtins = [name for name in app.tasks if name.startswith(CELERY_BUILTIN_TASK_PREFIX)]
         removed = keep_only_queue_tasks(app)
-        self.assertEqual(removed, sorted([OTHER_TASK, TOOL_WORKER_TASKS[0]]))
+        self.assertEqual(removed, sorted([OTHER_TASK, TOOL_TASK]))
         self.assertEqual(platform_task_names(app), [OPERATIONAL_TASK])
         for name in builtins:
             self.assertIn(name, app.tasks)
@@ -220,7 +227,7 @@ class TestQueueTasks(SmarterTestBase):
     def test_keep_only_tasks(self):
         app = throwaway_app()
         removed = keep_only_tasks(app, [OPERATIONAL_TASK])
-        self.assertEqual(removed, sorted([OTHER_TASK, TOOL_WORKER_TASKS[0]]))
+        self.assertEqual(removed, sorted([OTHER_TASK, TOOL_TASK]))
         self.assertEqual(platform_task_names(app), [OPERATIONAL_TASK])
 
     def test_every_platform_task_declares_a_workers_queue(self):
@@ -253,11 +260,11 @@ class TestQueueTasks(SmarterTestBase):
         installed = [config.name for config in apps.get_app_configs()]
         self.assertEqual(task_packages(), installed)
         with in_the_tool_worker():
-            self.assertEqual(task_packages(), list(TOOL_WORKER_TASK_PACKAGES))
+            self.assertEqual(task_packages(), ["smarter.apps.backoffice.llmtool"])
 
     def test_platform_app_keeps_every_task(self):
         """Outside the tool worker, the platform's app still has other workers' tasks."""
-        self.assertIn(TOOL_WORKER_TASKS[0], APP.tasks)
+        self.assertIn(TOOL_TASK, APP.tasks)
         self.assertIn(OTHER_TASK, APP.tasks)
 
 
@@ -324,7 +331,7 @@ class TestWorkerStarting(SmarterTestBase):
     def test_task_names(self):
         """The registry's task names, in order, without Celery's own."""
         names = worker_task_names(APP)
-        self.assertIn(TOOL_WORKER_TASKS[0], names)
+        self.assertIn(TOOL_TASK, names)
         self.assertEqual(names, sorted(names))
         for name in names:
             self.assertFalse(name.startswith(CELERY_BUILTIN_TASK_PREFIX), name)

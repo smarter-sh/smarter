@@ -1,4 +1,8 @@
-"""The Tavily Search API."""
+"""
+Provides :class:`TavilySearchProvider`, the Tavily Search API as a web search api of the WebsearchPlugin.
+
+See https://docs.tavily.com/documentation/api-reference/endpoint/search.
+"""
 
 from typing import Optional
 

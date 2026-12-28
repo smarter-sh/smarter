@@ -118,7 +118,7 @@ class InterviewsMixin(ConfirmationsMixin):
     @cached_property
     def interview(self) -> PromptInterview:
         """
-        The Interview of the prompt's LLMClient, which is loaded when the prompt first consults it.
+        Return the Interview of the prompt's LLMClient, which is loaded when the prompt first consults it.
 
         :returns: The Interview.
         """
@@ -137,7 +137,7 @@ class InterviewsMixin(ConfirmationsMixin):
 
     def personalization_paused(self) -> bool:
         """
-        Whether the visitor's profile is left out of the prompt: while the LLMClient's Interview waits or is under way.
+        Return whether the visitor's profile is left out of the prompt, because the Interview isn't over.
 
         :returns: True if the LLMClient has an Interview whose run in this session isn't over.
         """

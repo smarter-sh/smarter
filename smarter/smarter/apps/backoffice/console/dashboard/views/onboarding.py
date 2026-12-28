@@ -2,12 +2,11 @@
 """
 API view for the web console's onboarding hints, which the React package ``@smarter/onboarding`` shows.
 
-An onboarding hint points a new user to where to go next: a spotlight on the sidebar's LLM Clients
-link, then on the Get Weather LLMClient, then a guided tour of the Prompt Engineer's Workbench. App Builder has
-a tour of its own. Each shows by itself until the user has done something with it, which ``onboarding/seen/`` records, as an
-:class:`~smarter.apps.backoffice.console.models.OnboardingHint`. Each page learns which hints the user has
-seen from the console's session (``GET /api/web/session/``), which lists them, so that a hint needs no
-request before it shows.
+An onboarding hint points a new user to where to go next: a spotlight on the sidebar's LLM Clients link, then on the Get
+Weather LLMClient, then a guided tour of the Prompt Engineer's Workbench. App Builder has a tour of its own. Each shows
+by itself until the user has done something with it, which ``onboarding/seen/`` records, as an
+:class:`~smarter.apps.backoffice.console.models.OnboardingHint`. Each page learns which hints the user has seen from the
+console's session (``GET /api/web/session/``), which lists them, so that a hint needs no request before it shows.
 """
 
 from http import HTTPStatus
@@ -58,14 +57,12 @@ class OnboardingApiResponse(BaseModel):
 @cache_results()
 def seen_onboarding_hints(user_id: int) -> list[str]:
     """
-    The onboarding hints that the user has seen, in the order of :class:`OnboardingHints`.
+    Return the onboarding hints that the user has seen, in the order of :class:`OnboardingHints`.
 
     The console's session asks on every load, so the answer is cached until :class:`OnboardingSeenView` invalidates it.
 
     :param user_id: The id of the Django user.
-    :type user_id: int
     :returns: The ids of the hints that the user has seen.
-    :rtype: list[str]
     """
     seen = set(OnboardingHint.objects.filter(user_id=user_id).values_list("hint", flat=True))
     return [hint.value for hint in OnboardingHints if hint.value in seen]

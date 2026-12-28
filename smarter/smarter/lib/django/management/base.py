@@ -1,4 +1,11 @@
-"""Base command class for custom management commands."""
+"""
+The base class of the platform's ``manage.py`` commands.
+
+Commands run in very different situations: in a terminal, in the Job that initializes the platform during a deployment,
+and from other commands. :class:`SmarterCommand` ensures that they behave consistently in all of them. Each command logs
+its start and its result, a failure results in a nonzero exit status, which causes the Kubernetes Job to fail, and an
+unexpected error is reported in a single line instead of a stack trace.
+"""
 
 import sys
 import threading
@@ -14,68 +21,28 @@ logger = logging.getSmarterLogger(__name__)
 
 class SmarterCommand(BaseCommand):
     """
-    Base class for custom Django management commands in the Smarter framework.
+    The base class of all management commands, with consistent logging and error handling.
 
-    This class extends Django's ``BaseCommand`` to provide a standardized interface and
-    additional helper methods for writing robust, user-friendly management commands.
-    It is intended to be subclassed by all custom management commands in the Smarter project.
+    - :meth:`handle_begin`, :meth:`handle_completed_success` and :meth:`handle_completed_failure` log the start and the
+      result of the command.
+    - An unexpected exception is printed as a single line, without a stack trace (:meth:`run_from_argv`).
+    - A command that is called by another command logs at DEBUG level only (:attr:`is_nested`).
 
-    **Features:**
+    Subclasses must implement :meth:`handle`.
 
-    - Standardized output formatting for command start, success, and failure.
-    - Optional display of Django settings at the start of command execution.
-    - Enhanced error handling with clear messaging and exit codes.
-    - Extensible argument parsing via ``create_parser``.
-
-    **Parameters:**
-
-    All parameters accepted by Django's ``BaseCommand`` are supported.
-
-    **Command-Line Options:**
-
-    - ``--settings_output`` (bool):
-      If specified, outputs Django settings at the beginning of the command's console output.
-
-    **Methods:**
-
-    - ``handle_begin()``:
-      Prints a formatted header indicating the start of the command.
-
-    - ``handle_completed_success(msg: Optional[str] = None)``:
-      Prints a formatted success message. If ``msg`` is provided, it is displayed; otherwise, a default message is shown.
-
-    - ``handle_completed_failure(err: Optional[Exception] = None, msg: Optional[str] = None)``:
-      Prints a formatted error message. If ``err`` is provided, the error details are included and the process exits with code 1.
-
-    - ``create_parser(prog_name, subcommand, **kwargs)``:
-      Extends the default argument parser to include the ``--settings_output`` option.
-
-    - ``handle(*args, **options)``:
-      Abstract method to be implemented by subclasses. Contains the main logic for the command.
-
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
         from smarter.lib.django.management.base import SmarterCommand
 
-        class MyCommand(SmarterCommand):
+        class Command(SmarterCommand):
             help = "My custom command."
 
             def handle(self, *args, **options):
                 self.handle_begin()
                 # Command logic here
-                self.handle_completed_success("MyCommand finished successfully.")
-
-    **Notes:**
-
-    - Subclasses must implement the ``handle`` method.
-    - Use the provided helper methods to ensure consistent output and error handling.
-
-    **Warning:**
-
-    - If ``handle_completed_failure`` is called with an exception, the process will exit with code 1.
-    - Do not override ``__init__`` unless necessary; always call ``super().__init__``.
+                self.handle_completed_success("The command finished successfully.")
     """
 
     # how many SmarterCommands are running in this thread, e.g. 2 for an apply_manifest that
@@ -85,21 +52,22 @@ class SmarterCommand(BaseCommand):
     @property
     def is_nested(self) -> bool:
         """
-        Whether another SmarterCommand called this one, e.g. with ``call_command()``.
+        Whether the command was called by another ``SmarterCommand``, e.g. with ``call_command()``.
 
-        :returns: True when this command runs inside another SmarterCommand.
+        A nested command logs its start and success at DEBUG level only, because ``initialize_platform`` calls several
+        hundred commands.
+
+        :returns: True if the command is nested.
         """
         return getattr(SmarterCommand._nesting, "depth", 0) > 1
 
     def execute(self, *args, **options):
         """
-        Run the command, and keep count of the SmarterCommands that are running in this thread.
+        Run the command, and track the nesting depth of commands in the current thread.
 
-        The count is what :meth:`is_nested` reads. It is decremented however the command ends.
-
-        :param args: Passed to Django's ``BaseCommand.execute()``.
-        :param options: Passed to Django's ``BaseCommand.execute()``.
-        :returns: Whatever Django's ``BaseCommand.execute()`` returns.
+        :param args: Positional arguments for ``BaseCommand.execute()``.
+        :param options: Keyword arguments for ``BaseCommand.execute()``.
+        :returns: The result of ``BaseCommand.execute()``.
         """
         SmarterCommand._nesting.depth = getattr(SmarterCommand._nesting, "depth", 0) + 1
         try:
@@ -109,10 +77,10 @@ class SmarterCommand(BaseCommand):
 
     def handle_begin(self):
         """
-        Log the command's start, as a banner.
+        Log the start of the command.
 
-        A command that another command called logs one DEBUG line instead: an init job runs
-        hundreds of ``apply_manifest`` commands, and their banners would be most of its log.
+        A nested command logs only a DEBUG message, since the initialization of the platform runs several hundred
+        ``apply_manifest`` commands.
         """
         if self.is_nested:
             logger.debug("started.")
@@ -122,9 +90,9 @@ class SmarterCommand(BaseCommand):
 
     def handle_completed_success(self, msg: Optional[str] = None):
         """
-        Log the command's success, and close its banner.
+        Log the successful completion of the command.
 
-        :param msg: The message to log, instead of ``completed successfully.``
+        :param msg: The message. Defaults to ``completed successfully.``
         """
         if self.is_nested:
             logger.debug("%s", msg or "completed successfully.")
@@ -141,13 +109,13 @@ class SmarterCommand(BaseCommand):
         msg: Optional[str] = None,
     ):
         """
-        Log that the command failed, and exit with status 1 if there was an error.
+        Log the failure of the command, and exit with status 1 if an exception is given.
 
-        The stack trace of the exception being handled is logged too, when ``err`` is given.
+        The stack trace of the current exception is also logged.
 
-        :param err: The exception that made the command fail, if any.
-        :param msg: An optional message to log first.
-        :raises SystemExit: With status 1, when ``err`` is given.
+        :param err: The exception that caused the failure, if any.
+        :param msg: An additional message, which is logged first.
+        :raises SystemExit: With status 1, if ``err`` is given.
         """
         logger.error("-" * 80)
         if msg:
@@ -165,16 +133,15 @@ class SmarterCommand(BaseCommand):
 
     def run_from_argv(self, argv):
         """
-        Run the command from the command line, and report an unexpected error without a stack trace.
+        Run the command from the command line, and print unexpected exceptions without a stack trace.
 
-        Django already prints a :class:`~django.core.management.base.CommandError` as one line, and
-        exits with status 1. Any other exception would print a stack trace, which is no way to tell
-        an operator what went wrong. This prints the exception's type and message instead, logs the
-        stack trace at DEBUG, and exits with status 1. ``--traceback`` restores Django's behavior,
-        for debugging. Only the command line is affected: ``call_command()`` still raises.
+        Django prints a :class:`~django.core.management.base.CommandError` as a single line and exits with status 1.
+        This method does the same for all other exceptions, and logs the stack trace at DEBUG level. The ``--traceback``
+        option restores Django's behavior. Exceptions in commands that are called with ``call_command()`` aren't
+        affected.
 
-        :param argv: The command line, e.g. ``["manage.py", "create_user", "--username", "jdoe"]``.
-        :raises SystemExit: With status 1, after an unexpected error.
+        :param argv: The command-line arguments, e.g. ``["manage.py", "create_user", "--username", "jdoe"]``.
+        :raises SystemExit: With status 1, after an unexpected exception.
         """
         try:
             super().run_from_argv(argv)
@@ -191,13 +158,11 @@ class SmarterCommand(BaseCommand):
 
     def create_parser(self, prog_name, subcommand, **kwargs):
         """
-        Create and return the ``ArgumentParser`` which will be used to parse the arguments to this command.
+        Return the argument parser of the command, with an additional ``--settings_output`` option.
 
-        It adds the ``--settings_output`` flag to Django's parser.
-
-        :param prog_name: The program name, e.g. ``manage.py``.
-        :param subcommand: The command's name.
-        :param kwargs: Passed to Django's ``create_parser()``.
+        :param prog_name: The name of the program, e.g. ``manage.py``.
+        :param subcommand: The name of the command.
+        :param kwargs: Additional keyword arguments for Django's ``create_parser()``.
         :returns: The parser.
         """
         parser = super().create_parser(prog_name, subcommand, **kwargs)
@@ -210,10 +175,12 @@ class SmarterCommand(BaseCommand):
 
     def handle(self, *args, **options):
         """
-        Run the command's logic, which every subclass implements.
+        Execute the command.
 
-        :param args: The command's positional arguments.
-        :param options: The command's parsed options.
-        :raises NotImplementedError: always, in this base class.
+        Subclasses must implement this method.
+
+        :param args: The positional arguments of the command.
+        :param options: The parsed options of the command.
+        :raises NotImplementedError: If the subclass doesn't implement the method.
         """
         raise NotImplementedError("Subclasses must implement the handle method.")

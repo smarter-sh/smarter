@@ -53,9 +53,8 @@ from __future__ import annotations
 
 from hmac import compare_digest
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Union, cast
 
-from django.apps import apps
 from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpRequest
 from django.utils import timezone
@@ -63,7 +62,9 @@ from knox.auth import TokenAuthentication
 from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
+from smarter_types import SAMKinds
 
+from smarter.apps.core.platform.sam import registry
 from smarter.common.exceptions import SmarterException
 from smarter.common.mixins import SmarterHelperMixin
 from smarter.common.mixins.middleware_mixin import trusted_client_ip
@@ -85,12 +86,13 @@ def smarter_auth_token_model() -> type[SmarterAuthToken]:
     """
     Return the model of the API keys, :class:`~smarter.apps.core.drf.models.SmarterAuthToken`.
 
-    It is looked up by name, because its app is built on this one and can't be imported here.
+    It comes from the registry of brokers, because its app is built on this one and can't be imported here.
 
     :returns: The model class.
     """
-    model: type[SmarterAuthToken] = apps.get_model("drf", "SmarterAuthToken")
-    return model
+    model = registry.get_model(SAMKinds.AUTH_TOKEN_V2.value)
+    retval = cast("type[SmarterAuthToken]", model)
+    return retval
 
 
 # pylint: disable=W0613

@@ -1,12 +1,17 @@
 # pylint: disable=E0402,E0602,unused-wildcard-import,wildcard-import
 """
-Django local settings for smarter project.
+The Django settings of the local environment, for development with Docker Compose.
 
-For more information on this file, see
-https://docs.djangoproject.com/en/6.0/topics/settings/
+They extend :mod:`smarter.settings.base` for a platform that is served over plain HTTP on ``localhost``:
 
-For the full list of settings and their values, see
-https://docs.djangoproject.com/en/6.0/ref/settings/
+- The browser may send requests from the ports of the React development servers.
+- Cookies are sent without HTTPS.
+- Neither templates nor pages are cached, so that a change is visible when the page is reloaded.
+- In developer mode (``smarter_settings.developer_mode``), static files aren't compressed, and django-extensions is
+  installed.
+
+The module is selected with ``SMARTER_ENVIRONMENT=local``. To change a setting only for your own computer, use ``.env``
+or the overrides file. See :mod:`smarter.settings.utils.overrides`.
 """
 
 import glob
@@ -40,7 +45,10 @@ if smarter_settings.developer_mode:
     INSTALLED_APPS += ["django_extensions"]
 
 ENVIRONMENT_DOMAIN = smarter_settings.environment_platform_domain
+"""The domain of the web console, including the port, e.g. ``localhost:9357``."""
+
 ENVIRONMENT_API_DOMAIN = smarter_settings.environment_api_domain
+"""The domain of the api, including the port, e.g. ``api.localhost:9357``."""
 
 cors_ports = ["3000", "5173", "9357"]
 for port in cors_ports:
@@ -51,8 +59,13 @@ CORS_ALLOWED_ORIGINS.append(f"http://{smarter_settings.environment_cdn_domain}")
 CORS_ALLOWED_ORIGINS.append(f"https://{smarter_settings.environment_cdn_domain}")
 
 CSRF_TRUSTED_ORIGINS = [f"http://{host}" for host in LOCAL_HOSTS]
+"""The origins from which unsafe requests are accepted, which are all local hosts."""
+
 CSRF_COOKIE_DOMAIN = ENVIRONMENT_DOMAIN.split(":")[0]
+"""The domain of the CSRF cookie, without the port, which a cookie's domain can't contain."""
+
 CSRF_COOKIE_SAMESITE = "lax"
+"""Keep the browser from sending the CSRF cookie with cross-site requests, except when the user follows a link."""
 
 # prevent browser caching in dev.
 for template in TEMPLATES:
@@ -65,10 +78,19 @@ for template in TEMPLATES:
 TEMPLATES[0]["OPTIONS"]["debug"] = True
 
 SMTP_SENDER = smarter_settings.subsystem_smtp_sender or ENVIRONMENT_DOMAIN
+"""The domain that email is sent from, by default that of the web console."""
+
 SMTP_FROM_EMAIL = smarter_settings.subsystem_smtp_from_email or "no-reply@" + SMTP_SENDER
+"""The sender's address of email, by default ``no-reply@`` and :data:`SMTP_SENDER`."""
+
 SESSION_COOKIE_DOMAIN = ENVIRONMENT_DOMAIN.split(":")[0]
+"""The domain of the session cookie, without the port, which a cookie's domain can't contain."""
+
 SESSION_COOKIE_SECURE = False
+"""Let the browser send the session cookie over plain HTTP."""
+
 SESSION_COOKIE_SAMESITE = "lax"
+"""Keep the browser from sending the session cookie with cross-site requests, except when the user follows a link."""
 
 environment_name = os.path.basename(__file__).replace(".py", "")
 # The deployment's overrides overwrite every setting above: the overrides file, then

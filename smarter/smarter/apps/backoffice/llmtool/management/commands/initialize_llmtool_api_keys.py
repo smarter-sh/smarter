@@ -1,4 +1,9 @@
-"""Store the api keys of the llmtool app's plugins as Secrets: Tavily's, for web search, and Brave Search's."""
+"""
+``manage.py initialize_llmtool_api_keys``: report which api key Secrets of the llmtool app's plugins are missing.
+
+The keys are Tavily's, for web search, and Brave Search's, for image and web search. ``initialize_platform`` runs it,
+after ``initialize_bootstrap_secrets`` has created the Secrets.
+"""
 
 from smarter.apps.backoffice.llmtool.const import (
     BRAVE_SEARCH_API_KEY_SECRET_NAME,

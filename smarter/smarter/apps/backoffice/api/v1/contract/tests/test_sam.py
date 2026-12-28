@@ -2,8 +2,10 @@
 
 import glob
 import os
+import re
 import tempfile
 from http import HTTPStatus
+from typing import Iterator
 from unittest import mock
 
 from django.http import JsonResponse
@@ -28,6 +30,7 @@ from smarter.apps.backoffice.api.v1.contract.sam import (
 from smarter.apps.core.journal.enum import SmarterJournalApiResponseKeys
 from smarter.apps.core.platform.sam.kinds import SAMKinds
 from smarter.lib import json
+from smarter.lib.typing import SmarterDictType
 
 from .mixins import REGENERATE, SKILL
 
@@ -37,6 +40,44 @@ FIX_EXAMPLE = (
     f"`make api-contract` and commit the changed sam/ files. See 'Rules for example manifests' in {SKILL}."
 )
 """What to do when a kind's example manifest is not valid under its schema."""
+
+FIELD_PATH = re.compile(
+    r"^\w+(\.\w+)*\[\w+(\[\w+\])?\]|^(\w+\.)?[Ss]pec\.\w+|^\w+\.(metadata|spec|status)\b|\{class_identifier\}"
+)
+"""A description that starts with the field's path or type, e.g. ``Account.spec.config.city[str].
+
+The city.``
+"""
+
+FILLER = re.compile(r"Smarter API .*(Manifest|class)")
+"""A docstring that names the class and doesn't say what it is, e.g. ``Smarter API Guardrail Manifest - Spec class.``."""
+
+FIX_DESCRIPTION = (
+    "Say what the field or the section is, in a full sentence. The schema already gives its path, type and whether it "
+    "is required. See 'Field descriptions' in the skill smarter-sam-resource."
+)
+"""What to do when a description says nothing."""
+
+
+def described(schema: SmarterDictType) -> Iterator[tuple[str, str]]:
+    """
+    Yield the description of every model and field in a kind's JSON Schema.
+
+    Pydantic leaves out a field's description when it is the same as that of the field's model, and has a model of its
+    own, ``JsonValue``, without one. Neither is yielded.
+
+    :param schema: The JSON Schema of one kind.
+    :returns: The name of each model or field, and its description, which is empty if it has none.
+    """
+    models = dict(schema.get("$defs", {}))
+    models[schema["title"]] = schema
+    models.pop("JsonValue", None)
+    for model_name, model in models.items():
+        yield model_name, model.get("description", "")
+        for field_name, field in model.get("properties", {}).items():
+            description = field.get("description", "")
+            if description or "$ref" not in field:
+                yield f"{model_name}.{field_name}", description
 
 
 class TestSamSchemas(ApiV1CliTestBase):
@@ -116,6 +157,15 @@ class TestSamSchemas(ApiV1CliTestBase):
         for kind in sam_models():
             with self.subTest(kind=kind):
                 Draft202012Validator.check_schema(sam_schema(kind))
+
+    def test_descriptions_say_what_the_field_is(self):
+        """The SDKs and the web console show these descriptions, so none is a path, a class name, or missing."""
+        for kind in sam_models():
+            for name, description in described(sam_schema(kind)):
+                with self.subTest(kind=kind, name=name):
+                    self.assertNotEqual(description, "", FIX_DESCRIPTION)
+                    self.assertNotRegex(description, FIELD_PATH, FIX_DESCRIPTION)
+                    self.assertNotRegex(description, FILLER, FIX_DESCRIPTION)
 
     def test_schemas_link_to_the_documentation(self):
         """Each kind's schema has the url of its page, from smarter-types."""

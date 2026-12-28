@@ -85,13 +85,15 @@ class RequestResponseMixin(ResponsesMixin):
 
     def handle_completion(self) -> SmarterDictType:
         """
-        Handle prompt completion response.
+        Return the prompt's final response, as the chat api sends it to the client.
 
-        This method
-        formats the final response to be returned to the client.
+        It is the LLM's last response, as a dictionary, with two additions: ``metadata``, the tool calls and the
+        request's settings, and ``smarter``, what Smarter Chat needs to display the prompt, e.g. the new messages, the
+        plugins and the tools. If the prompt paused, ``smarter`` also holds the tool call or the question that waits for
+        the person.
 
-        :returns: A dictionary representing the final prompt completion response.
-        :rtype: dict
+        :returns: The response.
+        :raises SmarterValueError: If the prompt has no response.
         """
         logger.debug("called")
         if not isinstance(self.second_iteration, dict):

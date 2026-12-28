@@ -1,4 +1,4 @@
-"""PluginPrompt model for storing LLM prompt configuration for Smarter plugins."""
+"""Provides :class:`PluginPrompt`, a plugin's prompt settings."""
 
 from typing import Union
 
@@ -20,17 +20,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class PluginPrompt(TimestampedModel):
     """
-    Stores LLM prompt model configuration for a Smarter plugin.
+    A plugin's prompt settings: ``spec.prompt`` of its manifest.
 
-    The ``PluginPrompt`` model defines the prompt settings and LLM interaction parameters for a plugin. Each instance is linked to a :class:`PluginMeta` object, allowing prompt customization on a per-plugin basis. This includes specifying the LLM provider (such as OpenAI), the system role (which sets the context or persona for the LLM), the model to use, temperature for response creativity, and the maximum number of completion tokens.
-
-    By encapsulating these settings, ``PluginPrompt`` enables fine-grained control over how each plugin interacts with the LLM, supporting use cases such as tailoring the assistant's tone, optimizing for cost or accuracy, and enforcing token limits. This model works in conjunction with :class:`PluginSelector` (which determines when a plugin is invoked) and :class:`PluginMeta` (which provides the core plugin metadata).
-
-    Typical scenarios include customizing the system prompt for different plugins, selecting different LLM models for specific tasks, or adjusting temperature and token limits to balance creativity and resource usage.
-
-    See also:
-
-    - :class:`PluginMeta`
+    They are the LLM provider and model, the system prompt, the temperature, and the most tokens in the answer. The
+    system prompt tells the LLM how to use the plugin's data.
     """
 
     plugin = models.OneToOneField(PluginMeta, on_delete=models.CASCADE, related_name="plugin_prompt_plugin")
@@ -61,6 +54,7 @@ class PluginPrompt(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """Return the plugin's name."""
         return str(self.plugin.name)
 
     def save(self, *args, **kwargs):
@@ -77,14 +71,12 @@ class PluginPrompt(TimestampedModel):
     @classmethod
     def get_cached_prompt_by_plugin(cls, plugin: PluginMeta, invalidate: bool = False) -> Union["PluginPrompt", None]:
         """
-        Return a single instance of PluginPrompt by plugin.
+        Return the PluginPrompt of a plugin, from the cache if it is there.
 
-        This method caches the results to improve performance.
-
-        :param plugin: The plugin whose prompt should be retrieved.
-        :type plugin: PluginMeta
-        :return: A PluginPrompt instance if found, otherwise None.
-        :rtype: Union[PluginPrompt, None]
+        :param plugin: The plugin's metadata.
+        :param invalidate: Clear the cached copy, and read it again.
+        :returns: The PluginPrompt.
+        :raises PluginPrompt.DoesNotExist: If the plugin has none.
         """
 
         @cache_results()

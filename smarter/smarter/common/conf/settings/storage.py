@@ -1,8 +1,17 @@
 # pylint: disable=no-member,no-self-argument,unused-argument,R0801
 """
-Settings for the databases and file stores that Smarter provides to users' apps (ADR-054).
+Configure the databases and file stores that the platform provides to users' applications.
 
-They determine which MariaDB server hosts the apps' databases, and the default and maximum storage limits of each app.
+An application that a user creates with Smarter App Builder can have a database and a store for files. They are the
+resources Database and FileStore, and ADR-054 describes their design. The platform hosts them for all users, so an
+operator needs to decide two things:
+
+- **Where the databases are located.** By default, they are on the platform's own MariaDB server. A separate server
+  prevents a busy application from slowing down the platform.
+- **How much storage an application can use.** For each kind of storage, there is a default limit, for manifests that
+  don't specify one, and a maximum, which no manifest can exceed.
+
+The feature is turned on and off by :attr:`~smarter.common.conf.settings.features.FeatureSettings.app_storage_enable`.
 """
 
 from typing import Optional, Union
@@ -21,11 +30,17 @@ STORAGE_LIMITS = (
     ("app_storage_database_default_mb", "app_storage_database_max_mb"),
     ("app_storage_files_default_mb", "app_storage_files_max_mb"),
 )
-"""Pairs of settings: a default limit, and the maximum limit that the default must not exceed."""
+"""Pairs of settings, the first of which must not exceed the second: a default limit, and its maximum."""
 
 
 class StorageSettings(BaseModel):
-    """The location of the databases of users' apps, and the limits on the storage that each app may use."""
+    """
+    Declare the server of users' databases, and the limits on the storage of each application.
+
+    The host and port default to those of the platform's own database server, so a small platform needs no
+    configuration. All limits are in megabytes. :meth:`check_app_storage_limits` verifies that each default is within
+    its maximum.
+    """
 
     app_storage_database_host: str = Field(
         "",
@@ -34,26 +49,26 @@ class StorageSettings(BaseModel):
         title="App Database Host",
     )
     """
-    The hostname of the MariaDB server that hosts the databases of users' apps.
+    The host name of the MariaDB server that contains the databases of users' applications.
 
-    If empty, the platform's own server, :attr:`subsystem_sql_host`, is used, which requires no additional
-    configuration. On a large platform, a dedicated server prevents a busy app from degrading the performance of Smarter
-    itself.
+    If it is empty, the platform's own server, ``subsystem_sql_host``, is used, which requires no additional
+    configuration. On a large platform, a separate server prevents a busy application from degrading the performance of
+    Smarter itself.
 
-    Set it with ``SMARTER_APP_STORAGE_DATABASE_HOST``.
+    Environment variable: ``SMARTER_APP_STORAGE_DATABASE_HOST``
 
     :type: str
-    :default: Empty: the platform's own server.
+    :default: An empty string, for the platform's own server
     :raises SmarterConfigurationError: If the value is not a string.
     """
 
     @before_field_validator("app_storage_database_host")
     def validate_app_storage_database_host(cls, v: Optional[str]) -> str:
         """
-        Validate ``app_storage_database_host``.
+        Convert an empty value of :attr:`app_storage_database_host` to an empty string.
 
-        :param v: The value to validate.
-        :returns: The hostname, without surrounding whitespace, or an empty string if it is not set.
+        :param v: The value.
+        :returns: The host name without surrounding whitespace, or an empty string.
         :raises SmarterConfigurationError: If the value is not a string.
         """
         if v in THE_EMPTY_SET:
@@ -70,13 +85,15 @@ class StorageSettings(BaseModel):
         title="App Database Port",
     )
     """
-    The TCP port of the server that hosts the apps' databases, or 0 to use :attr:`subsystem_sql_port`.
+    The TCP port of the server that contains the databases of users' applications.
 
-    Set it with ``SMARTER_APP_STORAGE_DATABASE_PORT``.
+    If it is 0, the port of the platform's own server, ``subsystem_sql_port``, is used.
+
+    Environment variable: ``SMARTER_APP_STORAGE_DATABASE_PORT``
 
     :type: int
     :default: 0
-    :raises SmarterConfigurationError: If the value is not an integer of at least 0.
+    :raises SmarterConfigurationError: If the value is not an integer from 0 to 65535.
     """
 
     app_storage_database_default_mb: int = Field(
@@ -86,15 +103,14 @@ class StorageSettings(BaseModel):
         title="App Database Default Limit",
     )
     """
-    The default size limit of an app's database, in megabytes.
+    The maximum size of an application's database, in megabytes, if its manifest doesn't specify one.
 
-    It applies to an app whose manifest does not specify a limit.
-
-    Set it with ``SMARTER_APP_STORAGE_DATABASE_DEFAULT_MB``.
+    Environment variable: ``SMARTER_APP_STORAGE_DATABASE_DEFAULT_MB``
 
     :type: int
     :default: 1024
-    :raises SmarterConfigurationError: If the value is not an integer of at least 1.
+    :raises SmarterConfigurationError: If the value is not a positive integer, or exceeds
+        :attr:`app_storage_database_max_mb`.
     """
 
     app_storage_database_max_mb: int = Field(
@@ -104,15 +120,15 @@ class StorageSettings(BaseModel):
         title="App Database Largest Limit",
     )
     """
-    The maximum size limit, in megabytes, that a manifest may specify for an app's database.
+    The largest size, in megabytes, that a manifest can specify for an application's database.
 
-    The default limit, :attr:`app_storage_database_default_mb`, must not exceed it.
+    It protects the server, which all applications share, from a single one that uses up its storage.
 
-    Set it with ``SMARTER_APP_STORAGE_DATABASE_MAX_MB``.
+    Environment variable: ``SMARTER_APP_STORAGE_DATABASE_MAX_MB``
 
     :type: int
     :default: 10240
-    :raises SmarterConfigurationError: If the value is not an integer of at least 1.
+    :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 
     app_storage_files_default_mb: int = Field(
@@ -122,15 +138,14 @@ class StorageSettings(BaseModel):
         title="App Files Default Limit",
     )
     """
-    The default limit on the total size of an app's files, in megabytes.
+    The maximum total size of an application's files, in megabytes, if its manifest doesn't specify one.
 
-    It applies to an app whose manifest does not specify a limit.
-
-    Set it with ``SMARTER_APP_STORAGE_FILES_DEFAULT_MB``.
+    Environment variable: ``SMARTER_APP_STORAGE_FILES_DEFAULT_MB``
 
     :type: int
     :default: 5120
-    :raises SmarterConfigurationError: If the value is not an integer of at least 1.
+    :raises SmarterConfigurationError: If the value is not a positive integer, or exceeds
+        :attr:`app_storage_files_max_mb`.
     """
 
     app_storage_files_max_mb: int = Field(
@@ -140,15 +155,15 @@ class StorageSettings(BaseModel):
         title="App Files Largest Limit",
     )
     """
-    The maximum limit, in megabytes, that a manifest may specify for the total size of an app's files.
+    The largest total size, in megabytes, that a manifest can specify for an application's files.
 
-    The default limit, :attr:`app_storage_files_default_mb`, must not exceed it.
+    It limits the cost of the storage that a single application can cause.
 
-    Set it with ``SMARTER_APP_STORAGE_FILES_MAX_MB``.
+    Environment variable: ``SMARTER_APP_STORAGE_FILES_MAX_MB``
 
     :type: int
     :default: 51200
-    :raises SmarterConfigurationError: If the value is not an integer of at least 1.
+    :raises SmarterConfigurationError: If the value is not a positive integer.
     """
 
     @before_field_validator(
@@ -160,11 +175,11 @@ class StorageSettings(BaseModel):
     )
     def parse_app_storage_integers(cls, v: Optional[Union[int, str]], info: ValidationInfo) -> int:
         """
-        Validate the database port and the storage limits.
+        Convert the port and the limits to integers, and verify that they aren't too small.
 
-        :param v: The value to validate. If it is empty, the setting's default is used.
-        :param info: Pydantic's validation context, which identifies the setting.
-        :returns: The value, as an integer.
+        :param v: The value.
+        :param info: The validation context, which contains the name of the field.
+        :returns: The integer, or the default of the field if the value is empty.
         :raises SmarterConfigurationError: If the value is not an integer, or is less than 1, or less than 0 for the
             port.
         """
@@ -175,10 +190,12 @@ class StorageSettings(BaseModel):
     @model_validator(mode="after")
     def check_app_storage_limits(self) -> "StorageSettings":
         """
-        Verify that no default limit exceeds the corresponding maximum limit.
+        Verify that no default limit exceeds its maximum.
+
+        Otherwise, every application whose manifest doesn't specify a limit would be rejected.
 
         :returns: The settings, unchanged.
-        :raises SmarterConfigurationError: If a default limit exceeds its maximum.
+        :raises SmarterConfigurationError: If a default exceeds its maximum. The message names both settings.
         """
         for default_name, maximum_name in STORAGE_LIMITS:
             if getattr(self, default_name) > getattr(self, maximum_name):

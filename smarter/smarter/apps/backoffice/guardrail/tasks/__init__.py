@@ -38,7 +38,6 @@ def purge_guardrail_events(days: int = EVENT_RETENTION_DAYS) -> int:
 
     :param days: The number of days of events to keep.
     :returns: The number of events deleted.
-    :rtype: int
     """
     cutoff = timezone.now() - datetime.timedelta(days=days)
     deleted, _ = GuardrailEvent.objects.filter(created_at__lt=cutoff).exclude(awaiting_review()).delete()

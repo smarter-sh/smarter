@@ -41,5 +41,5 @@ class SAMAccountStatus(AbstractSAMStatusBase):
 
     adminAccount: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.adminAccount: The designated Smarter admin user for this {MANIFEST_KIND}. Read only.",
+        description="The username of the account's administrator. Read only.",
     )

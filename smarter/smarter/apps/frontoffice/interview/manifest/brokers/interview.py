@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API Interview Manifest handler."""
+"""The broker of the kind Interview, which applies and describes its manifests."""
 
 import datetime
 from typing import List, Optional, Type

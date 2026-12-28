@@ -22,17 +22,16 @@ from smarter.apps.core.secret.urls import SecretReverseNames
 from smarter.lib.django.shortcuts import reverse
 
 DOCS_URL = "https://docs.smarter.sh/"
+"""The project's documentation, to which one of the links goes."""
 
 
 @cache_results()
 def get_quick_actions(is_superuser: bool = False) -> list[dict[str, str]]:
     """
-    The quick action links, which are the same for every user of the same role.
+    Return the quick action links, which are the same for every user of the same role.
 
     :param is_superuser: Whether to add the links to the pages that only superusers may open.
-    :type is_superuser: bool
     :returns: The quick actions, in the order the dashboard shows them.
-    :rtype: list[dict[str, str]]
     """
     # imported here, because the dashboard's urls import this module.
     # pylint: disable=import-outside-toplevel

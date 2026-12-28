@@ -90,6 +90,11 @@ class InfrastructureResource(TimestampedModel):
         ]
 
     def __str__(self) -> str:
+        """
+        Return the provider, type, name and status of the resource.
+
+        :returns: The text, in the format ``<provider> <type> <name> (<status>)``.
+        """
         return f"{self.provider} {self.resource_type} {self.resource_name} ({self.status})"
 
     # pylint: disable=too-many-arguments
