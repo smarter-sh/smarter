@@ -25,7 +25,7 @@ import re
 from typing import Optional
 
 import requests
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue, SecretStr, ValidationError
 
 from smarter.apps.backoffice.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.backoffice.guardrail.services.strategies.detectors import detect
@@ -266,6 +266,29 @@ def github_message(response: requests.Response) -> str:
         return ""
     text = str(message)
     return text[:MAX_GITHUB_MESSAGE_LENGTH]
+
+
+def describe_response_error(error: Exception) -> str:
+    """
+    Describe why a response of GitHub could not be read, for a log entry.
+
+    The message of a Pydantic :class:`~pydantic.ValidationError` quotes the values that are not valid, e.g. an issue's
+    text or a person's name. The description names only each field, and the type of its error.
+
+    :param error: The error that reading or validating the response raised.
+    :returns: The fields and their errors, e.g. ``number: int_parsing, title: missing``, or the class of any other
+        error, e.g. ``JSONDecodeError``.
+    """
+    if not isinstance(error, ValidationError):
+        return type(error).__name__
+    problems = []
+    for problem in error.errors(include_input=False, include_context=False, include_url=False):
+        location = ".".join(str(part) for part in problem["loc"])
+        if not location:
+            location = "response"
+        problems.append(f"{location}: {problem['type']}")
+    description = ", ".join(problems)
+    return description
 
 
 def author_login(data: SmarterDictType) -> Optional[str]:

@@ -36,6 +36,7 @@ from smarter.lib.typing import SmarterDictType
 
 from .client import (
     author_login,
+    describe_response_error,
     explain_failure,
     github_request,
     refuse_secrets,
@@ -369,7 +370,7 @@ def parse(response: requests.Response, model: type[Model], what: str) -> Model:
         data = response.json()
         result = model.model_validate(data)
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response for %s could not be read: %s", what, e)
+        logger.warning("GitHub's response for %s could not be read: %s", what, describe_response_error(e))
         raise SmarterMCPServerServiceError(f"GitHub's response for {what} could not be read. Try again later.") from e
     return result
 
@@ -672,7 +673,7 @@ class PullRequestWriter:
             description["commit_sha"] = new_commit.sha
             pull_request = GitHubPullRequest.model_validate(description)
         except (ValueError, AttributeError, ValidationError) as e:
-            logger.warning("GitHub's response is not a pull request: %s", e)
+            logger.warning("GitHub's response is not a pull request: %s", describe_response_error(e))
             raise SmarterMCPServerServiceError(
                 f"GitHub opened a pull request from {branch} in {self.repository.full_name}, but its response could "
                 f"not be read. See {self.repository.github_url}/pulls."

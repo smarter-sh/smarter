@@ -41,6 +41,7 @@ from smarter.lib.typing import SmarterDictType
 
 from .client import (
     author_login,
+    describe_response_error,
     explain_failure,
     github_request,
     optional_token,
@@ -209,7 +210,7 @@ def search_issues(
     try:
         result = GitHubIssueSearchResult.model_validate(response.json())
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response is not a search result: %s", e)
+        logger.warning("GitHub's response is not a search result: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError("GitHub's search result could not be read. Try again later.") from e
     hits = [hit for hit in result.items if hit.repository in names]
     return hits[:limit]
@@ -338,7 +339,7 @@ def read_issue(repository: ProjectRepository, number: int, token: Optional[Secre
     try:
         issue = GitHubIssueDetail.model_validate(response.json())
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response is not an issue: %s", e)
+        logger.warning("GitHub's response is not an issue: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(f"GitHub's issue #{number} could not be read. Try again later.") from e
     if not issue.comments:
         return GitHubIssueThread(issue=issue)
@@ -357,7 +358,7 @@ def read_issue(repository: ProjectRepository, number: int, token: Optional[Secre
         data = response.json()
         comments = [GitHubIssueComment.model_validate(comment) for comment in data]
     except (ValueError, TypeError, ValidationError) as e:
-        logger.warning("GitHub's response is not a list of comments: %s", e)
+        logger.warning("GitHub's response is not a list of comments: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"The comments of issue #{number} could not be read. Try again later."
         ) from e
@@ -431,7 +432,7 @@ def created(response: requests.Response, repository: ProjectRepository, what: st
         description = {**data}
         description["author"] = author_login(data)
     except (ValueError, AttributeError) as e:
-        logger.warning("GitHub's response is not JSON: %s", e)
+        logger.warning("GitHub's response is not JSON: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"GitHub created {what} in {repository.full_name}, but its response could not be read. "
             f"See {repository.github_url}/issues."
@@ -491,7 +492,7 @@ def create_issue(
     try:
         issue = GitHubIssue.model_validate(description)
     except ValidationError as e:
-        logger.warning("GitHub's response is not an issue: %s", e)
+        logger.warning("GitHub's response is not an issue: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"GitHub opened an issue in {repository.full_name}, but its response could not be read. "
             f"See {repository.github_url}/issues."
@@ -542,7 +543,7 @@ def comment_on_issue(
     try:
         comment = GitHubComment.model_validate(description)
     except ValidationError as e:
-        logger.warning("GitHub's response is not a comment: %s", e)
+        logger.warning("GitHub's response is not a comment: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"GitHub added a comment to {repository.full_name}#{number}, but its response could not be read. "
             f"See {repository.github_url}/issues/{number}."
@@ -633,7 +634,7 @@ def close_issue(
     try:
         pull_request = GitHubPullRequestState.model_validate(response.json())
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response is not a pull request: %s", e)
+        logger.warning("GitHub's response is not a pull request: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"Pull request #{pull_request_number} could not be read. Try again later."
         ) from e

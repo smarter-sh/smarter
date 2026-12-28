@@ -179,7 +179,8 @@ class StaffTool(MCPToolBase):
 
         **Side effects:** creates an :class:`~smarter.apps.backoffice.mcpserver.models.OperationsToolCall`
         row, with the user and also their username, which outlives a deleted user, and logs the
-        call at INFO.
+        call at INFO. The log entry has the ids of the user and of the row, not the username or the ticket, which
+        may be an email address and text that a person typed.
 
         :param ticket: The call's ticket.
         :param arguments: Its other arguments, as JSON.
@@ -189,7 +190,7 @@ class StaffTool(MCPToolBase):
         if self.user is None:
             # call() refuses a call without a user before it runs.
             return
-        OperationsToolCall.objects.create(
+        record = OperationsToolCall.objects.create(
             user=self.user,
             username=self.user.get_username(),
             tool=self.name,
@@ -203,10 +204,10 @@ class StaffTool(MCPToolBase):
         else:
             outcome = ""
         logger.info(
-            "%s called %s for %s%s",
-            self.user,
+            "user %s called %s, recorded as %s%s",
+            self.user.pk,
             self.name,
-            ticket,
+            record.pk,
             outcome,
         )
 

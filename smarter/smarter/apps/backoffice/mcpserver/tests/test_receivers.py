@@ -24,7 +24,7 @@ def logged_text(calls) -> str:
 
 
 class TestHandleMCPServerToolCalled(SmarterTestBase):
-    """Test that a tool call's argument values never reach the INFO log."""
+    """Test that a tool call's argument values never reach the log."""
 
     arguments = {
         "author": {"name": "Test Author", "email": "test-author@example.com"},
@@ -59,11 +59,13 @@ class TestHandleMCPServerToolCalled(SmarterTestBase):
         self.assertNotIn("test-author@example.com", info)
         self.assertNotIn("a whole file's content", info)
 
-    def test_debug_logs_argument_values(self):
-        """The argument values are logged at DEBUG, for local development."""
+    def test_no_level_logs_argument_values(self):
+        """The argument values are logged at no level, DEBUG included."""
         logger = self.call()
-        debug = logged_text(logger.debug.call_args_list)
-        self.assertIn("test-author@example.com", debug)
+        logged = str(logger.method_calls)
+        self.assertIn("create_pull_request", logged)
+        self.assertNotIn("test-author@example.com", logged)
+        self.assertNotIn("a whole file's content", logged)
 
     def test_error_is_logged(self):
         """A tool that returned an error says so."""

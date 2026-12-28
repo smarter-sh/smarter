@@ -52,9 +52,9 @@ def handle_mcpserver_tool_called(
     """
     Log a call to one of the MCPServer's tools, with its argument names and the length of its result.
 
-    The argument values are logged at DEBUG only. They are whatever the caller sent, and the public
+    The argument values are never logged, at any level. They are whatever the caller sent, and the public
     endpoint is open to anyone: a search query, an issue's body, or a pull request's author and
-    files may hold personal data or a credential, which must not reach the INFO log.
+    files may hold personal data or a credential.
 
     :param sender: The class that sent the signal.
     :param server: The server's name.
@@ -76,13 +76,6 @@ def handle_mcpserver_tool_called(
         argument_names,
         characters,
         outcome,
-    )
-    formatted_arguments = logging.SmarterFormattedText.json(arguments)
-    logger.debug(
-        "%s %s arguments: %s",
-        server,
-        tool_name,
-        formatted_arguments,
     )
 
 

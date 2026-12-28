@@ -25,6 +25,7 @@ from typing import Optional
 from smarter.apps.core.infrastructure.cluster_health import ClusterHealth
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.common.conf import smarter_settings
+from smarter.common.utils import mask_quoted_values
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -290,7 +291,7 @@ def read_database() -> Optional[DatabaseLoad]:
         return database_load()
     # pylint: disable=broad-except
     except Exception as e:
-        logger.warning("could not read the database's load: %s", e)
+        logger.warning("could not read the database's load: %s", mask_quoted_values(e))
         return None
 
 
