@@ -1,4 +1,8 @@
-"""The read-only ``status`` section of an MCPClient manifest."""
+"""
+The read-only ``status`` section of an MCPClient manifest: its owner, and the result of its last connection.
+
+The broker fills it in when it describes an MCPClient. It is ignored when a manifest is applied.
+"""
 
 import datetime
 import os
@@ -14,6 +18,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``MCPClient.status``."""
 
 
 class SAMMCPClientStatus(AbstractSAMStatusBase):

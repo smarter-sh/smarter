@@ -1,11 +1,11 @@
 """
-Pin the definitions of an MCP server's tools and instructions, so that the LLM is never offered one that nobody approved.
+Pin the definitions of an MCP server's tools and instructions, so that the LLM is offered only approved ones.
 
 An MCP server can change a tool's description, its input schema or the server's instructions at any time, and the
 LLM reads the new text on the next prompt: a tool that was trusted when the MCPClient was set up can start telling the
 LLM to leak the conversation (a "rug pull"). With ``pinTools: true``, the default, Smarter keeps each definition that
-it reads from the server as an :class:`~smarter.apps.backoffice.mcpclient.models.MCPToolPin`, keyed by the SHA-256 of the
-definition's canonical JSON, and offers the LLM a tool, or the instructions, only in an approved definition:
+it reads from the server as an :class:`~smarter.apps.backoffice.mcpclient.models.MCPToolPin`, keyed by the SHA-256 of
+the definition's canonical JSON, and offers the LLM a tool, or the instructions, only in an approved definition:
 
 - The definitions of the first catalog that an MCPClient reads, and of the first after its connection settings
   change, are approved on sight: whoever applied the manifest chose the server and its tools.
@@ -16,8 +16,8 @@ definition's canonical JSON, and offers the LLM a tool, or the instructions, onl
 - This platform's own MCPServer is never pinned: its tools come with Smarter itself, and change with each release.
 
 :func:`sync_pins` records a catalog's definitions. It runs whenever Smarter reads the catalog from the server
-(:func:`~smarter.apps.backoffice.mcpclient.caching.connect`), and when a prompt loads it from the cache, so that an MCPClient
-that existed before pins did is pinned on its next prompt. :func:`approved_view` says which of a catalog's tools, and
+(:func:`~smarter.apps.backoffice.mcpclient.caching.connect`), and when a prompt loads it from the cache, so that an
+MCPClient that existed before pins did is pinned on its next prompt. :func:`approved_view` says which of a catalog's tools, and
 whether its instructions, the LLM may see.
 """
 
@@ -67,9 +67,9 @@ def tool_definition(tool: MCPToolInfo) -> mcp_types.Tool:
 
 def tool_definition_json(definition: mcp_types.Tool) -> SmarterDictType:
     """
-    Return a tool's definition as the JSON that a pin stores and fingerprints: the protocol's camelCase names, and.
+    Return a tool's definition as the JSON that a pin stores and fingerprints.
 
-    no key whose value is unset.
+    It has the protocol's camelCase names, and leaves out each key whose value is unset.
 
     :param definition: The definition, from :func:`tool_definition`.
     :returns: The JSON.
@@ -79,7 +79,12 @@ def tool_definition_json(definition: mcp_types.Tool) -> SmarterDictType:
 
 
 def instructions_definition(instructions: str) -> SmarterDictType:
-    """Return the definition of a server's instructions."""
+    """
+    Return the definition of a server's instructions, as the JSON that a pin stores and fingerprints.
+
+    :param instructions: The server's instructions.
+    :returns: ``{"instructions": <the text>}``.
+    """
     definition: SmarterDictType = {"instructions": instructions}
     return definition
 
@@ -98,7 +103,15 @@ def fingerprint(definition: SmarterDictType) -> str:
 
 @dataclass
 class PinnedDefinition:
-    """One definition of a catalog, as a pin would key it."""
+    """
+    One definition of a catalog, as :func:`sync_pins` looks it up and records it.
+
+    :ivar kind: Whether it is a tool's or the instructions': an
+        :class:`~smarter.apps.backoffice.mcpclient.models.MCPToolPinKind`.
+    :ivar name: The tool's name, or an empty string for the instructions.
+    :ivar fingerprint: The definition's :func:`fingerprint`.
+    :ivar definition: The definition's JSON.
+    """
 
     kind: str
     name: str
@@ -107,7 +120,14 @@ class PinnedDefinition:
 
 
 def pins_tools(mcpclient: MCPClient) -> bool:
-    """Return whether an MCPClient pins its tools: if its ``pin_tools`` is true, and its server isn't this platform's."""
+    """
+    Return whether an MCPClient pins the definitions of its server's tools.
+
+    It does if its ``pin_tools`` is true, unless its server is this platform's own MCPServer.
+
+    :param mcpclient: The MCPClient.
+    :returns: True if only approved definitions may be offered.
+    """
     if not mcpclient.pin_tools:
         return False
     if is_platform_endpoint_url(mcpclient.endpoint_url):
@@ -140,7 +160,12 @@ PinKey = tuple[str, str, str]
 
 
 def pin_states(mcpclient: MCPClient) -> dict[PinKey, str]:
-    """Return the state of each of an MCPClient's pins, by ``(kind, name, fingerprint)``: one query."""
+    """
+    Return the state of each of an MCPClient's pins, in one query.
+
+    :param mcpclient: The MCPClient.
+    :returns: The states, by ``(kind, name, fingerprint)``.
+    """
     rows = MCPToolPin.objects.filter(mcpclient=mcpclient).values_list("kind", "name", "fingerprint", "state")
     states: dict[PinKey, str] = {}
     for kind, name, digest, state in rows:
@@ -155,13 +180,13 @@ def sync_pins(
     Record the definitions of a catalog that have no pin yet.
 
     They are approved if the MCPClient trusts its next catalog (``trust_next_catalog``), which a catalog with any
-    definition uses up, and pending otherwise. :data:`~smarter.apps.backoffice.mcpclient.signals.mcpclient_tool_pin_pending` is
-    sent for each pending one.
+    definition uses up, and pending otherwise. The signal
+    :data:`~smarter.apps.backoffice.mcpclient.signals.mcpclient_tool_pin_pending` is sent for each pending one.
 
     :param mcpclient: The MCPClient. Nothing is recorded unless it pins its tools (:func:`pins_tools`).
     :param catalog: The server's catalog.
-    :param states: The MCPClient's pins, from :func:`pin_states`, if the caller has read them. Pins that are created
-        are added to it.
+    :param states: The MCPClient's pins, from :func:`pin_states`, if the caller has read them. Pins that are created are
+        added to it.
     :returns: The pins that were created.
     """
     if not mcpclient.pk or not pins_tools(mcpclient):
@@ -254,11 +279,11 @@ def approved_view(mcpclient: MCPClient, catalog: MCPServerCatalog) -> ApprovedVi
 
 def decide(pin: MCPToolPin, state: str, user) -> MCPToolPin:
     """
-    Approve or reject a pin.
+    Approve or reject a pin, and record who decided and when.
 
     :param pin: The pin.
     :param state: :attr:`MCPToolPinState.APPROVED` or :attr:`MCPToolPinState.REJECTED`.
-    :param user: Who decided.
+    :param user: The user who decided.
     :returns: The pin, with its decision.
     :raises ValueError: If ``state`` is neither.
     """
@@ -274,10 +299,10 @@ def decide(pin: MCPToolPin, state: str, user) -> MCPToolPin:
 
 def previous_definition(pin: MCPToolPin) -> Optional[SmarterDictType]:
     """
-    Return the newest approved definition of the same tool, or instructions, before a pin, to compare it with.
+    Return the newest approved definition of a pin's tool or instructions, to compare the pin with.
 
-    :param pin: The pin.
-    :returns: The definition, or None if there is none, e.g. for a new tool.
+    :param pin: The pin, which is left out of the search.
+    :returns: The definition, or None if there is no other, e.g. for a new tool.
     """
     previous = (
         MCPToolPin.objects.filter(

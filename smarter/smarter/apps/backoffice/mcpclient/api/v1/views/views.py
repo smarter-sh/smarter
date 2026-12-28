@@ -1,34 +1,26 @@
 # pylint: disable=W0718,W0613
 """
-MCPClient api/v1/mcpclients views.
+The views of the MCPClient REST api, ``/api/v1/mcpclients/``.
 
-MCPClients are created and updated by applying manifests, with ``smarter apply``, so
-these views do not create or update them. They list, read and delete MCPClients, and
-connect to their MCP servers:
+MCPClients are created and updated by applying manifests, with ``smarter apply``, so these views do not create or update
+them. They list, read and delete MCPClients, and connect to their MCP servers:
 
 - ``GET mcpclients/``: the MCPClients that the user may read.
 - ``GET mcpclients/<hashed_id>/``: an MCPClient that the user may read.
 - ``DELETE mcpclients/<hashed_id>/``: delete an MCPClient that the user owns.
-- ``GET mcpclients/<hashed_id>/tools/``: the tools that the MCPClient offers the LLM,
-  from its cached catalog. ``?refresh=true`` reconnects to the server first.
-- ``POST mcpclients/<hashed_id>/refresh/``: reconnect to the MCP server, and return the
-  MCPClient's status.
-- ``POST mcpclients/<hashed_id>/tools/<tool_name>/``: call a tool, with the JSON request
-  body as its arguments. Only the owner may call tools.
-- ``GET mcpclients/<hashed_id>/pins/``: the MCPClient's pinned tool definitions, newest first.
-  ``?state=pending`` lists those that await a decision. See :mod:`smarter.apps.backoffice.mcpclient.pins`.
-- ``POST mcpclients/<hashed_id>/pins/<pin_id>/approve/`` and ``.../reject/``: decide whether the
-  LLM may be offered a definition. Only the owner may decide, and each decision is journaled.
+- ``GET mcpclients/<hashed_id>/tools/``: the tools that the MCPClient offers the LLM, from its cached catalog.
+  ``?refresh=true`` reconnects to the server first.
+- ``POST mcpclients/<hashed_id>/refresh/``: reconnect to the MCP server, and return the MCPClient's status.
+- ``POST mcpclients/<hashed_id>/tools/<tool_name>/``: call a tool, with the JSON request body as its arguments. Only the
+  owner may call tools.
+- ``GET mcpclients/<hashed_id>/pins/``: the MCPClient's pinned tool definitions, newest first. ``?state=pending`` lists
+  those that await a decision. See :mod:`smarter.apps.backoffice.mcpclient.pins`.
+- ``POST mcpclients/<hashed_id>/pins/<pin_id>/approve/`` and ``.../reject/``: decide whether the LLM may be offered a
+  definition. Only the owner may decide, and each decision is journaled.
 
-The responses are built from the models of :mod:`smarter.apps.backoffice.mcpclient.contract.models`, which the
-Smarter api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``. A
-failed connection to the MCP server adds the MCPClient's connection status beside it.
-
-.. note::
-
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+The responses are built from the models of :mod:`smarter.apps.backoffice.mcpclient.contract.models`, which the Smarter
+api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``. A failed connection to the MCP
+server adds the MCPClient's connection status beside it.
 """
 
 from http import HTTPStatus
@@ -90,14 +82,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def status_error(mcpclient: MCPClient, e: SmarterMCPClientException) -> Response:
     """
-    The response to a failed connection to an MCPClient's server: the error, beside the MCPClient's connection status.
+    Return the response to a failed connection: the error, beside the MCPClient's connection status.
 
     :param mcpclient: The MCPClient.
-    :type mcpclient: MCPClient
     :param e: The error.
-    :type e: SmarterMCPClientException
-    :returns: The response, whose status is :func:`error_status`'s.
-    :rtype: rest_framework.response.Response
+    :returns: The response, whose HTTP status is :func:`error_status`'s.
     """
     status = MCPClientApiStatus.from_model(mcpclient)
     error = MCPClientApiStatusError(**status.model_dump(), detail=e.message)
@@ -105,7 +94,13 @@ def status_error(mcpclient: MCPClient, e: SmarterMCPClientException) -> Response
 
 
 def error_status(e: SmarterMCPClientException) -> int:
-    """Return the HTTP status for an MCPClient error."""
+    """
+    Return the HTTP status that reports an MCPClient error.
+
+    :param e: The error.
+    :returns: 403 if the manifest doesn't allow the tool or the resource, 400 if the MCPClient is misconfigured, or 502
+        if the MCP server could not be reached or answered incorrectly.
+    """
     if isinstance(e, SmarterMCPClientPermissionError):
         return HTTPStatus.FORBIDDEN
     if isinstance(e, SmarterMCPClientConfigurationError):
@@ -123,7 +118,12 @@ class MCPClientViewBase(SmarterAuthenticatedAPIView):
     """
 
     def mcpclient_id(self, **kwargs) -> Optional[int]:
-        """Return the MCPClient id from the URL."""
+        """
+        Return the id of the MCPClient that the url names.
+
+        :param kwargs: The url's arguments: ``hashed_id``, which wins, or ``mcpclient_id``.
+        :returns: The id, or None if the url has neither.
+        """
         hashed_id = kwargs.get("hashed_id")
         if hashed_id:
             return MCPClient.id_from_hashed_id(hashed_id)
@@ -131,8 +131,12 @@ class MCPClientViewBase(SmarterAuthenticatedAPIView):
 
     def get_mcpclient(self, request: Request, owner: bool = False, **kwargs) -> MCPClient:
         """
-        Return the MCPClient in the URL, if the user may read it, or own it.
+        Return the MCPClient that the url names, and send the ``mcpclient_called`` signal.
 
+        :param request: The request.
+        :param owner: Whether the user must own the MCPClient, rather than only be able to read it.
+        :param kwargs: The url's arguments.
+        :returns: The MCPClient, with its credentials and owner.
         :raises Http404: If the MCPClient does not exist, or the user may not access it.
         """
         mcpclient_id = self.mcpclient_id(**kwargs)
@@ -151,17 +155,33 @@ class MCPClientViewBase(SmarterAuthenticatedAPIView):
 
 
 class MCPClientView(MCPClientViewBase):
-    """Read or delete an MCPClient."""
+    """
+    Return one MCPClient, or delete it.
+
+    There is no ``PUT`` or ``PATCH``: an MCPClient is changed by applying its manifest.
+    """
 
     serializer_class = MCPClientSerializer
 
     def get(self, request: Request, *args, **kwargs):
-        """Return an MCPClient that the user may read."""
+        """
+        Return an MCPClient that the user may read.
+
+        :param request: The request.
+        :returns: The response, a :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiMCPClient`.
+        :raises Http404: If the user may not read it.
+        """
         mcpclient = self.get_mcpclient(request, **kwargs)
         return Response(MCPClientApiMCPClient.from_model(mcpclient, request.user).model_dump(mode="json"))
 
     def delete(self, request: Request, *args, **kwargs):
-        """Delete an MCPClient that the user owns."""
+        """
+        Delete an MCPClient that the user owns, and invalidate the owner's cached MCPClients.
+
+        :param request: The request.
+        :returns: An empty response, with HTTP status 204.
+        :raises Http404: If the user does not own it.
+        """
         mcpclient = self.get_mcpclient(request, owner=True, **kwargs)
         user_profile = mcpclient.user_profile
         mcpclient.delete()
@@ -171,10 +191,17 @@ class MCPClientView(MCPClientViewBase):
 
 
 class MCPClientToolsView(MCPClientViewBase):
-    """The tools that an MCPClient offers the LLM."""
+    """Return the tools that an MCPClient offers the LLM."""
 
     def get(self, request: Request, *args, **kwargs):
-        """Return the MCPClient's allowed tools, from its catalog."""
+        """
+        Return the tools of the MCPClient's catalog that ``allowed_tools`` allows.
+
+        :param request: The request. With ``?refresh=true``, Smarter reconnects to the server first.
+        :returns: The response, a :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiTools`, or
+            :func:`status_error`'s.
+        :raises Http404: If the user may not read the MCPClient.
+        """
         mcpclient = self.get_mcpclient(request, **kwargs)
         refresh = str(request.query_params.get("refresh", "false")).lower() == "true"
         try:
@@ -189,7 +216,14 @@ class MCPClientRefreshView(MCPClientViewBase):
     """Reconnect to an MCPClient's MCP server."""
 
     def post(self, request: Request, *args, **kwargs):
-        """Reconnect to the MCP server, and return the MCPClient's status."""
+        """
+        Drop the cached catalog, reconnect to the MCP server, and return the MCPClient's status.
+
+        :param request: The request.
+        :returns: The response, a :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiStatus`, or
+            :func:`status_error`'s.
+        :raises Http404: If the user does not own the MCPClient.
+        """
         mcpclient = self.get_mcpclient(request, owner=True, **kwargs)
         invalidate_cached_catalog(mcpclient)
         try:
@@ -200,13 +234,20 @@ class MCPClientRefreshView(MCPClientViewBase):
 
 
 class MCPClientToolCallView(MCPClientViewBase):
-    """Call one of an MCPClient's tools.
-
-    Only the owner may call tools.
-    """
+    """Call one of an MCPClient's tools, for its owner only."""
 
     def post(self, request: Request, *args, **kwargs):
-        """Call the tool, with the JSON request body as its arguments."""
+        """
+        Call the tool that the url names, with the JSON request body as its arguments.
+
+        The platform's own staff-only MCPServer endpoint learns who is calling. See
+        :func:`smarter.apps.backoffice.mcpserver.services.acting_user`.
+
+        :param request: The request. A body that isn't a JSON object calls the tool without arguments.
+        :returns: The response, a :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiToolResult`, or
+            an error with :func:`error_status`'s HTTP status.
+        :raises Http404: If the user does not own the MCPClient.
+        """
         mcpclient = self.get_mcpclient(request, owner=True, **kwargs)
         tool_name = kwargs.get("tool_name", "")
         arguments = request.data if isinstance(request.data, dict) else {}
@@ -223,10 +264,17 @@ class MCPClientToolCallView(MCPClientViewBase):
 
 
 class MCPClientPinsView(MCPClientViewBase):
-    """An MCPClient's pinned tool definitions."""
+    """Return an MCPClient's pinned tool definitions."""
 
     def get(self, request: Request, *args, **kwargs):
-        """Return the MCPClient's pins, newest first, optionally only those of one ``?state=``."""
+        """
+        Return the MCPClient's pins, newest first.
+
+        :param request: The request. ``?state=`` returns only the pins in that state.
+        :returns: The response, a :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiPins`, or an
+            error with HTTP status 400 for an unknown state.
+        :raises Http404: If the user may not read the MCPClient.
+        """
         mcpclient = self.get_mcpclient(request, **kwargs)
         pins = MCPToolPin.objects.filter(mcpclient=mcpclient).select_related("decided_by", "mcpclient")
         state = request.query_params.get("state")
@@ -248,13 +296,17 @@ DECISIONS = {
 
 
 class MCPClientPinDecisionView(MCPClientViewBase):
-    """Approve or reject one of an MCPClient's pinned tool definitions.
-
-    Only the owner may decide, and each decision is journaled.
-    """
+    """Approve or reject one of an MCPClient's pinned tool definitions, for its owner only."""
 
     def post(self, request: Request, *args, **kwargs):
-        """Approve or reject the pin, as the url's ``decision`` says, and return it, journaled."""
+        """
+        Approve or reject the pin, as the url's ``decision`` says, and journal the decision.
+
+        :param request: The request.
+        :returns: The journaled response, with the pin as a
+            :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiPin`.
+        :raises Http404: If the user does not own the MCPClient, or the decision or the pin is unknown.
+        """
         mcpclient = self.get_mcpclient(request, owner=True, **kwargs)
         decision = kwargs.get("decision", "")
         if decision not in DECISIONS:
@@ -280,15 +332,28 @@ class MCPClientPinDecisionView(MCPClientViewBase):
 
 
 class MCPClientListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The MCPClients that the user may read."""
+    """
+    Return the MCPClients that the user may read, a page at a time.
+
+    Each is a :class:`~smarter.apps.backoffice.mcpclient.contract.models.MCPClientApiMCPClient`.
+    """
 
     serializer_class = MCPClientSerializer
     contract_model = MCPClientApiMCPClient
 
     def item(self, row):
-        """An MCPClient of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return one MCPClient of the response, whose ``canDelete`` is computed for the requesting user.
+
+        :param row: The MCPClient.
+        :returns: The JSON of its model.
+        """
         return MCPClientApiMCPClient.from_model(row, self.request.user).model_dump(mode="json")
 
     def get_queryset(self, *args, **kwargs) -> QuerySet[MCPClient]:
-        """The MCPClients that the requesting user may read, ordered by name."""
+        """
+        Return the MCPClients that the requesting user may read, ordered by name.
+
+        :returns: The queryset.
+        """
         return MCPClient.objects.with_read_permission_for(user=self.request.user).order_by("name")  # type: ignore[attr-defined]

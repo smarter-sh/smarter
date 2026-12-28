@@ -1,14 +1,16 @@
 """
-The MCPClient model.
+The MCPClient model: a connection to a remote MCP server.
 
-An MCPClient connects Smarter to a remote `Model Context Protocol <https://modelcontextprotocol.io>`_
-(MCP) server, whose tools LLMClients offer to the LLM.
+An MCPClient connects Smarter to a server of the `Model Context Protocol <https://modelcontextprotocol.io>`_ (MCP),
+whose tools LLMClients offer to the LLM. A row holds the settings of the manifest's ``spec.config``, and what Smarter
+learned from the last connection. The broker,
+:class:`~smarter.apps.backoffice.mcpclient.manifest.brokers.mcpclient.SAMMCPClientBroker`, converts between a row and a
+manifest.
 
 .. note::
 
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's Claude Opus 5.5), with Lawrence
+    McDaniel as co-author.
 """
 
 import hashlib
@@ -33,42 +35,74 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class MCPTransport(models.TextChoices):
-    """MCP Transport choice list.
+    """
+    The transports with which an MCPClient can reach its MCP server.
 
-    stdio is reserved, and not supported.
+    :class:`~smarter.apps.backoffice.mcpclient.manifest.enum.SAMMCPClientTransport` is the same list for manifests.
     """
 
     STDIO = "stdio", "Stdio (local subprocess)"
+    """A local subprocess.
+
+    Reserved: the manifest rejects it, because Smarter runs no MCP servers.
+    """
+
     SSE = "sse", "Server-Sent Events"
+    """The legacy HTTP+SSE transport."""
+
     HTTP = "http", "Streamable HTTP"
+    """Streamable HTTP, the default."""
 
 
 class MCPAuthType(models.TextChoices):
-    """MCP Authentication Type choice list."""
+    """
+    How an MCPClient authenticates with its MCP server.
+
+    :class:`~smarter.apps.backoffice.mcpclient.manifest.enum.SAMMCPClientAuthType` is the same list for manifests, and
+    says how each credential is sent.
+    """
 
     NONE = "none", "None"
+    """The server needs no credential."""
+
     API_KEY = "api_key", "API Key"
+    """The credential is sent in the header that ``api_key_header`` names."""
+
     OAUTH2 = "oauth2", "OAuth 2.0"
+    """An OAuth access token is sent as a bearer token."""
+
     BEARER_TOKEN = "bearer_token", "Bearer Token"
+    """The credential is sent as a bearer token."""
 
 
 class MCPConnectionStatus(models.TextChoices):
-    """MCP Connection Status choice list."""
+    """
+    The result of an MCPClient's last connection to its MCP server.
+
+    A save that changes the connection settings resets it to :attr:`UNCONFIGURED`.
+    """
 
     UNCONFIGURED = "unconfigured", "Unconfigured"
+    """Smarter has not connected with the current settings yet."""
+
     CONNECTED = "connected", "Connected"
+    """The last connection succeeded."""
+
     DISCONNECTED = "disconnected", "Disconnected"
+    """Reserved: nothing sets it."""
+
     ERROR = "error", "Error"
+    """The last connection failed, or the OAuth authorization must be repeated: ``last_error`` says why."""
 
 
 class MCPClient(MetaDataWithOwnershipModel):
     """
-    A client of a remote MCP server.
+    A connection to a remote MCP server, whose tools LLMClients offer to the LLM.
 
-    The connection, authentication and capability scope fields are set by the MCPClient
-    manifest's ``spec.config``. The status fields record the result of the last connection
-    to the MCP server, and are set by :func:`smarter.apps.backoffice.mcpclient.tasks.refresh.refresh_mcpclient`
-    and whenever the server's catalog is fetched.
+    The connection, authentication and capability scope fields are set by the MCPClient manifest's ``spec.config``. The
+    status fields record the result of the last connection to the MCP server, and are set by
+    :func:`smarter.apps.backoffice.mcpclient.tasks.refresh.refresh_mcpclient` and whenever the server's catalog is
+    fetched.
     """
 
     # pylint: disable=C0115
@@ -259,13 +293,12 @@ class MCPClient(MetaDataWithOwnershipModel):
     @property
     def fingerprint(self) -> str:
         """
-        A hash of the fields that determine the MCP server's catalog.
+        Return a hash of the fields that determine the MCP server's catalog.
 
-        The cached catalog is keyed by it, so that changing any of these fields invalidates
-        the cache, while recording the status of a connection does not.
+        The cached catalog is keyed by it, so that changing any of the :attr:`CONNECTION_FIELDS` invalidates the cache,
+        while recording the status of a connection does not.
 
         :returns: A 16-character hexadecimal hash.
-        :rtype: str
         """
         data = {field: getattr(self, field, None) for field in self.CONNECTION_FIELDS}
         return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -281,7 +314,7 @@ class MCPClient(MetaDataWithOwnershipModel):
 
     def _connection_changed(self) -> bool:
         """
-        Whether any of the :attr:`CONNECTION_FIELDS` differ from the saved row.
+        Return whether any of the :attr:`CONNECTION_FIELDS` differs from the saved row.
 
         :returns: True if the MCPClient is saved and its connection settings changed, otherwise False.
         """
@@ -292,7 +325,7 @@ class MCPClient(MetaDataWithOwnershipModel):
 
     def _endpoint_changed(self) -> bool:
         """
-        Whether the saved row has another ``endpoint_url``.
+        Return whether the saved row has another ``endpoint_url``.
 
         :returns: True if the MCPClient is saved and its endpoint changed, otherwise False.
         """
@@ -321,20 +354,22 @@ class MCPClient(MetaDataWithOwnershipModel):
 
     def save(self, *args, **kwargs):
         """
-        Save the MCPClient, forgetting what it discovered if its connection settings changed.
+        Save the MCPClient, and forget what it discovered if its connection settings changed.
 
-        A new ``endpoint_url`` also forgets its OAuth authorization (:meth:`forget_oauth_authorization`): the tokens
+        Its status, tools and server details describe the last server that it connected to. When, for example, its
+        ``endpoint_url`` changes, they no longer describe its server, so they are reset until the refresh that
+        ``post_save`` queues connects to the new one.
+
+        A new ``endpoint_url`` also forgets the OAuth authorization (:meth:`forget_oauth_authorization`): the tokens
         were issued for the old server.
 
-        Its status, tools and server details describe the last server that it connected to.
-        When, for example, its ``endpoint_url`` changes, they no longer describe its server,
-        so they are reset until the refresh that ``post_save`` queues connects to the new one.
-        Otherwise the console showed the old server's tools, and none of them were in a new
-        ``allowed_tools``.
+        Whoever changes the connection settings chooses the server, or the tools, anew, so the definitions of the next
+        catalog are approved on sight (``trust_next_catalog``), as a new MCPClient's are. See
+        :mod:`smarter.apps.backoffice.mcpclient.pins`.
 
-        Whoever changes the connection settings chooses the server, or the tools, anew, so the
-        definitions of the next catalog are approved on sight (``trust_next_catalog``), as a new
-        MCPClient's are. See :mod:`smarter.apps.backoffice.mcpclient.pins`.
+        :param args: Passed to Django's ``save()``.
+        :param kwargs: Passed to Django's ``save()``. The fields that are reset are added to ``update_fields``, if it is
+            given.
         """
         if self._endpoint_changed():
             # a token is bound to its server (RFC 8707): another server needs another authorization.
@@ -364,7 +399,11 @@ class MCPClient(MetaDataWithOwnershipModel):
 
     @property
     def credential_name(self) -> Optional[str]:
-        """The name of the credentials Secret, if any."""
+        """
+        Return the name of the credentials Secret.
+
+        :returns: The name, or None if the MCPClient has no credentials.
+        """
         return self.credentials.name if self.credentials else None
 
 

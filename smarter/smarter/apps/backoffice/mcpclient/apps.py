@@ -1,4 +1,8 @@
-"""Django Config for the MCPClient app."""
+"""
+The Django app configuration of the mcpclient app.
+
+It registers the broker of the MCPClient kind, and tells the usage reports that an LLM calls an MCPClient as a tool.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -11,9 +15,11 @@ from .const import namespace, presentation_app_name
 
 
 class MCPClientConfig(SmarterAppConfig):
-    """Django app configuration of the MCPClient app.
+    """
+    The Django app configuration of the mcpclient app.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    ``APP_MCPCLIENT_ENABLE`` turns the app on or off. See
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig` for what each attribute does.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"

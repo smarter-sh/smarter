@@ -1,4 +1,10 @@
-"""The manifest of an MCPClient."""
+"""
+The manifest of an MCPClient, as a Pydantic model.
+
+:class:`SAMMCPClient` joins the manifest's three sections, ``metadata``, ``spec`` and ``status``, each of which has a
+module of its own in this package. The broker,
+:class:`~smarter.apps.backoffice.mcpclient.manifest.brokers.mcpclient.SAMMCPClientBroker`, validates a manifest with it.
+"""
 
 from typing import ClassVar, Optional
 
@@ -14,6 +20,7 @@ from .spec import SAMMCPClientSpec
 from .status import SAMMCPClientStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of the manifest in error messages: ``MCPClient``."""
 
 
 class SAMMCPClient(AbstractSAMBase):

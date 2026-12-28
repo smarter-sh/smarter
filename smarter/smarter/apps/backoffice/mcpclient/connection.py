@@ -1,31 +1,25 @@
 """
 Connections to remote MCP servers.
 
-:class:`MCPServerConnection` connects an :class:`~smarter.apps.backoffice.mcpclient.models.MCPClient`
-to its MCP server with the official `MCP Python SDK <https://github.com/modelcontextprotocol/python-sdk>`_,
-and exposes three synchronous operations, each of which opens a connection, performs the MCP
-handshake, and closes the connection:
+:class:`MCPServerConnection` connects an :class:`~smarter.apps.backoffice.mcpclient.models.MCPClient` to its MCP server
+with the official `MCP Python SDK <https://github.com/modelcontextprotocol/python-sdk>`_, and has three synchronous
+operations, each of which opens a connection, performs the MCP handshake, and closes the connection:
 
-- :meth:`MCPServerConnection.discover` returns the server's :class:`MCPServerCatalog`: its
-  protocol version, identity, instructions, capabilities and tools.
+- :meth:`MCPServerConnection.discover` returns the server's :class:`MCPServerCatalog`: its protocol version, identity,
+  instructions, capabilities and tools.
 - :meth:`MCPServerConnection.call_tool` calls one of the server's tools.
 - :meth:`MCPServerConnection.read_resource` reads one of the server's resources.
 
-**Security.** The endpoint is user supplied, and the connection is made from the Smarter
-server, so every HTTP request, including redirects and the message endpoint of the legacy
-SSE transport, is checked with :func:`validate_endpoint_url`: it must be https, on the
-standard port, and every address its host resolves to must be public. The one exception is
-the local environment, where a loopback host, e.g. ``http://localhost:9357``, is permitted,
-so that a developer's MCPClients can reach the platform's own MCP server.
-Credentials are read from the MCPClient's Smarter Secret when a connection is made, and are
-sent only as HTTP headers. The stdio transport, which would run a command on the Smarter
-server, is not supported.
+The app runs them through the tool runner. See :mod:`smarter.apps.backoffice.mcpclient.execution`.
 
-.. note::
+**Security.** The endpoint is user supplied, and the connection is made from the Smarter server, so every HTTP request,
+including redirects and the message endpoint of the legacy SSE transport, is checked with :func:`validate_endpoint_url`:
+it must be https, on the standard port, and every address its host resolves to must be public. The one exception is the
+local environment, where a loopback host, e.g. ``http://localhost:9357``, is permitted, so that a developer's MCPClients
+can reach the platform's own MCP server.
 
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+Credentials are read from the MCPClient's Smarter Secret when a connection is made, and are sent only as HTTP headers.
+The stdio transport, which would run a command on the Smarter server, is not supported.
 """
 
 import asyncio
@@ -71,10 +65,16 @@ from .models import MCPAuthType, MCPClient, MCPTransport
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
 T = TypeVar("T")
+"""The type of an operation's result."""
 
 CLIENT_NAME = "smarter"
+"""The client name that Smarter gives in the MCP handshake."""
+
 CLIENT_VERSION = str(VERSION.get("__version__", "0.0.0"))
+"""The client version that Smarter gives in the MCP handshake: the platform's version."""
+
 USER_AGENT = f"Smarter/{CLIENT_VERSION} MCPClient (+https://smarter.sh)"
+"""The ``User-Agent`` header of every request to an MCP server."""
 
 MAX_TOOL_PAGES = 10
 """The maximum number of tools/list pages to fetch."""
@@ -85,6 +85,7 @@ MAX_RESULT_CHARACTERS = 20000
 MAX_INSTRUCTIONS_CHARACTERS = 4000
 """The maximum length of a server's instructions added to the system prompt."""
 TRUNCATION_MARKER = "\n\n[content truncated]"
+"""The end of a text that :func:`truncate` shortened."""
 
 
 def truncate(text: str, max_characters: int) -> str:
@@ -192,7 +193,14 @@ def run_sync(fn: Callable[[], Awaitable[T]]) -> T:
 
 
 def leaf_exception(e: BaseException) -> BaseException:
-    """Return the first leaf of a (possibly nested) exception group, or the exception itself."""
+    """
+    Return the first leaf of an exception group, which may be nested, or the exception itself.
+
+    The async libraries raise an :class:`ExceptionGroup`, whose own message doesn't say what failed.
+
+    :param e: The exception.
+    :returns: The innermost exception.
+    """
     while isinstance(e, BaseExceptionGroup) and e.exceptions:
         e = e.exceptions[0]
     return e
@@ -217,11 +225,11 @@ def validate_endpoint_url(url: str) -> None:
 
 async def guard_request(request: httpx2.Request) -> None:
     """
-    An httpx2 request hook that refuses requests that :func:`validate_endpoint_url` does not permit.
+    Refuse a request whose url :func:`validate_endpoint_url` does not permit, as an httpx2 request hook.
 
     :param request: The request about to be sent.
-    :raises SafeHttpError: If the URL is not https, not on the standard port, or its host
-        resolves to an address that is not public.
+    :raises SafeHttpError: If the URL is not https, not on the standard port, or its host resolves to an address that is
+        not public.
     """
     await anyio.to_thread.run_sync(validate_endpoint_url, str(request.url))
 
@@ -234,8 +242,13 @@ def guarded_http_client(
     """
     Create an httpx2 client whose every request is checked by :func:`guard_request`.
 
-    Its signature matches the MCP SDK's ``McpHttpClientFactory``, so that it can also be
-    passed to :func:`mcp.client.sse.sse_client`.
+    It doesn't follow redirects by itself. Its signature matches the MCP SDK's ``McpHttpClientFactory``, so that it can
+    also be passed to :func:`mcp.client.sse.sse_client`.
+
+    :param headers: The headers of every request.
+    :param timeout: The timeouts.
+    :param auth: The authentication, which the SDK's factory signature has. Smarter sends its credential in ``headers``.
+    :returns: The client, an async context manager.
     """
     return httpx2.AsyncClient(
         headers=headers,
@@ -248,7 +261,16 @@ def guarded_http_client(
 
 @dataclass(frozen=True)
 class MCPToolInfo:
-    """A tool that an MCP server advertises."""
+    """
+    A tool that an MCP server advertises, as its catalog describes it.
+
+    :ivar name: The tool's name, by which it is called.
+    :ivar description: What the tool does, for the LLM.
+    :ivar title: The tool's name for people, if the server gives one.
+    :ivar input_schema: The JSON Schema of its arguments.
+    :ivar read_only: The server's ``readOnlyHint``, or None if it gives none.
+    :ivar destructive: The server's ``destructiveHint``, or None if it gives none.
+    """
 
     name: str
     description: str = ""
@@ -260,7 +282,17 @@ class MCPToolInfo:
 
 @dataclass(frozen=True)
 class MCPServerCatalog:
-    """What an MCP server reported during the handshake and tools/list."""
+    """
+    What an MCP server reported about itself in the handshake, and its list of tools.
+
+    :ivar protocol_version: The MCP protocol version that was negotiated.
+    :ivar server_name: The name that the server gives for itself.
+    :ivar server_version: The version that the server gives for itself.
+    :ivar instructions: The server's instructions for the LLM, if any.
+    :ivar has_tools: Whether the server has tools.
+    :ivar has_resources: Whether the server has resources.
+    :ivar tools: Its tools, at most ``MAX_TOOLS``, whether or not the MCPClient allows them.
+    """
 
     protocol_version: Optional[str] = None
     server_name: Optional[str] = None
@@ -271,12 +303,21 @@ class MCPServerCatalog:
     tools: list[MCPToolInfo] = field(default_factory=list)
 
     def to_dict(self) -> SmarterDictType:
-        """Return the catalog as a JSON-serializable dict, e.g. for caching."""
+        """
+        Return the catalog as a JSON-serializable dict, for the cache and for the tool runner's result.
+
+        :returns: The fields, with each tool as a dict.
+        """
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: SmarterDictType) -> "MCPServerCatalog":
-        """Return a catalog from :meth:`to_dict`."""
+        """
+        Return the catalog of a dict that :meth:`to_dict` returned.
+
+        :param data: The dict, which is not changed.
+        :returns: The catalog.
+        """
         data = dict(data)
         data["tools"] = [MCPToolInfo(**tool) for tool in data.get("tools", [])]
         return cls(**data)
@@ -284,7 +325,12 @@ class MCPServerCatalog:
 
 @dataclass(frozen=True)
 class MCPToolResult:
-    """The result of a tool call, as text for the LLM."""
+    """
+    The result of a tool call, as text for the LLM.
+
+    :ivar text: The result's text, or the description of the error.
+    :ivar is_error: Whether the tool reported an error.
+    """
 
     text: str
     is_error: bool = False
@@ -323,8 +369,8 @@ class MCPServerConnection:
 
     :param mcpclient: The MCPClient.
     :param endpoint: Its resolved endpoint, instead of the MCPClient.
-    :param end_user: The chat's signed-in user, for a tool call or a resource read. The server learns the user's id if the
-        MCPClient has ``sendUserId``. Leave it out for the catalog, which every user shares.
+    :param end_user: The chat's signed-in user, for a tool call or a resource read. The server learns the user's id if
+        the MCPClient has ``sendUserId``. Leave it out for the catalog, which every user shares.
     :raises SmarterMCPClientConfigurationError: If neither an MCPClient nor an endpoint is given.
     """
 
@@ -345,26 +391,32 @@ class MCPServerConnection:
         self.acting_user = current_acting_user()
 
     def __repr__(self) -> str:
+        """Return the class's name and the MCPClient's, never the endpoint, whose headers hold the credential."""
         return f"<{self.__class__.__name__} mcpclient={self.name}>"
 
     @property
     def name(self) -> str:
-        """The MCPClient's name, for messages."""
+        """Return the MCPClient's name, for messages."""
         if self.resolved_endpoint is not None:
             return self.resolved_endpoint.name
         return self.require_mcpclient().name
 
     @property
     def permissions(self) -> MCPPermissions:
-        """The MCPClient, or, without it, the resolved endpoint: whatever carries ``allowed_tools`` and ``allowed_resources``."""
+        """
+        Return what carries ``allowed_tools`` and ``allowed_resources``.
+
+        :returns: The MCPClient, or, without it, the resolved endpoint.
+        """
         if self.mcpclient is not None:
             return self.mcpclient
         return self.endpoint()
 
     def require_mcpclient(self) -> MCPClient:
         """
-        Return the MCPClient.
+        Return the MCPClient, which only a connection that was built from one has.
 
+        :returns: The MCPClient.
         :raises SmarterMCPClientConfigurationError: If this connection was built from an endpoint only.
         """
         if self.mcpclient is None:
@@ -375,7 +427,7 @@ class MCPServerConnection:
 
     @property
     def timeout(self) -> float:
-        """Seconds to wait for the MCP server to connect and respond."""
+        """Return the seconds to wait for the MCP server to connect and respond."""
         if self.resolved_endpoint is not None:
             return self.resolved_endpoint.timeout
         return float(self.require_mcpclient().timeout or 30)
@@ -415,11 +467,12 @@ class MCPServerConnection:
         Return the MCPClient's credential, from its Smarter Secret.
 
         An oauth2 MCPClient that Smarter authorized gets its access token from
-        :func:`~smarter.apps.backoffice.mcpclient.oauth.current_access_token`, which refreshes it first when it is about to
-        expire. Any other MCPClient sends its Secret as it is.
+        :func:`~smarter.apps.backoffice.mcpclient.oauth.current_access_token`, which refreshes it first when it is about
+        to expire. Any other MCPClient sends its Secret as it is.
 
-        :raises SmarterMCPClientConfigurationError: If the Secret is missing or empty, or an expired access token
-            can't be refreshed.
+        :returns: The decrypted credential: never log it.
+        :raises SmarterMCPClientConfigurationError: If the Secret is missing or empty, or an expired access token can't
+            be refreshed.
         """
         # pylint: disable=C0415
         from .oauth import current_access_token
@@ -440,13 +493,14 @@ class MCPServerConnection:
         """
         Return the HTTP headers to send to the MCP server: its custom headers, and its credential.
 
-        A request to one of this platform's own MCPServer endpoints also carries the signed
-        acting user, the user who is chatting, from
-        :func:`~smarter.apps.backoffice.mcpserver.services.acting_user.acting_user_headers`. No other server gets it.
+        A request to one of this platform's own MCPServer endpoints also carries the signed acting user, the user who is
+        chatting, from :func:`~smarter.apps.backoffice.mcpserver.services.acting_user.acting_user_headers`. No other
+        server gets it.
 
         With ``sendUserId``, a tool call carries the id of the chat's signed-in user. See
         :mod:`smarter.apps.backoffice.llmtool.end_user`.
 
+        :returns: The headers, by name: never log them.
         :raises SmarterMCPClientConfigurationError: If the credential is missing.
         """
         mcpclient = self.require_mcpclient()
@@ -472,14 +526,12 @@ class MCPServerConnection:
         """
         Return what the MCP SDK's :class:`mcp.Client` connects to: the MCPClient's transport.
 
-        Both transports are async context managers that yield the SDK's ``TransportStreams``,
-        a (read stream, write stream) pair, which is the SDK's :class:`mcp.client.Transport`
-        protocol.
+        Both transports are async context managers that yield the SDK's ``TransportStreams``, a (read stream, write
+        stream) pair, which is the SDK's :class:`mcp.client.Transport` protocol.
 
         :param http_client: The guarded httpx2 client, for the Streamable HTTP transport.
-        :returns: A :func:`~mcp.client.streamable_http.streamable_http_client` or
-            :func:`~mcp.client.sse.sse_client` context manager.
-        :rtype: mcp.client.Transport
+        :returns: A :func:`~mcp.client.streamable_http.streamable_http_client` or :func:`~mcp.client.sse.sse_client`
+            context manager.
         :raises SmarterMCPClientConfigurationError: If the transport is not supported.
         """
         endpoint = self.endpoint()
@@ -586,7 +638,11 @@ class MCPServerConnection:
         """
         Return the MCP server's catalog: its identity, instructions, capabilities and tools.
 
-        All of the server's tools are returned, whether or not ``allowed_tools`` allows them.
+        At most ``MAX_TOOL_PAGES`` pages of tools are read, and at most ``MAX_TOOLS`` tools are returned.
+
+        :returns: The catalog, with the server's tools whether or not ``allowed_tools`` allows them.
+        :raises SmarterMCPClientConnectionError: If the server cannot be reached, or answers incorrectly.
+        :raises SmarterMCPClientConfigurationError: If the MCPClient is misconfigured.
         """
 
         async def operation(client: Client) -> MCPServerCatalog:

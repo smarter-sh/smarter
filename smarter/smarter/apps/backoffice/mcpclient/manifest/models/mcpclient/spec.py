@@ -32,12 +32,6 @@ and the server's instructions are added to the system prompt.
         cacheTtl: 3600               # seconds to cache the server's tools and instructions
         isActive: true
         priority: 100                # lower runs first
-
-.. note::
-
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import os
@@ -73,6 +67,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of the section in error messages: ``MCPClient.spec``."""
 
 HEADER_NAME_PATTERN = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
 """An HTTP header name: an RFC 9110 token, of at most 64 characters."""
@@ -157,7 +152,12 @@ class SAMMCPClientOAuthConfig(AbstractSAMSpecBase):
     @field_validator("scope", "clientId", "clientSecret")
     @classmethod
     def validate_text(cls, v: Optional[str]) -> Optional[str]:
-        """Strip each value, and treat an empty one as unset."""
+        """
+        Strip each value, and treat an empty one as unset.
+
+        :param v: The value of ``scope``, ``clientId`` or ``clientSecret``.
+        :returns: The value without surrounding whitespace, or None if nothing is left.
+        """
         if v is None:
             return None
         v = v.strip()
@@ -167,7 +167,12 @@ class SAMMCPClientOAuthConfig(AbstractSAMSpecBase):
 
     @model_validator(mode="after")
     def validate_client_secret(self) -> "SAMMCPClientOAuthConfig":
-        """A client secret belongs to a client id."""
+        """
+        Require ``clientId`` with ``clientSecret``, because a client secret belongs to a client id.
+
+        :returns: The model.
+        :raises SAMValidationError: If only the client secret is set.
+        """
         if self.clientSecret and not self.clientId:
             raise SAMValidationError("oauth.clientSecret: is the secret of oauth.clientId, which must be set too.")
         return self
@@ -318,9 +323,14 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     @field_validator("transport", mode="before")
     @classmethod
     def validate_transport(cls, v: str) -> str:
-        """Validate the transport.
+        """
+        Normalize the transport to lower case, and reject one that Smarter doesn't support.
 
-        stdio is reserved, and not supported.
+        ``stdio`` is a valid MCP transport that Smarter reserves, so it gets an error message of its own.
+
+        :param v: The value of ``transport``.
+        :returns: The transport, in lower case.
+        :raises SAMValidationError: If it isn't ``http`` or ``sse``.
         """
         v = str(v or "").strip().lower()
         if v == SAMMCPClientTransport.STDIO.value:
@@ -334,13 +344,26 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     @field_validator("endpointUrl")
     @classmethod
     def validate_endpoint_url(cls, v: str) -> str:
-        """Validate the endpoint URL."""
+        """
+        Validate the endpoint's url with :func:`validate_endpoint_url`.
+
+        :param v: The value of ``endpointUrl``.
+        :returns: The url.
+        :raises SAMValidationError: If the url is not permitted.
+        """
         return validate_endpoint_url(v)
 
     @field_validator("headers")
     @classmethod
     def validate_headers(cls, v: Optional[dict[str, str]]) -> dict[str, str]:
-        """Validate the custom HTTP headers."""
+        """
+        Validate the names, the values and the number of the custom HTTP headers.
+
+        :param v: The value of ``headers``.
+        :returns: The headers, or an empty dict if there are none.
+        :raises SAMValidationError: If there are more than ``MAX_HEADERS``, a name is invalid or reserved (see
+            :func:`validate_header_name`), or a value is longer than ``MAX_HEADER_VALUE_LENGTH`` or has a line break.
+        """
         v = v or {}
         if len(v) > MAX_HEADERS:
             raise SAMValidationError(f"headers: at most {MAX_HEADERS} headers are permitted.")
@@ -355,7 +378,14 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     @field_validator("authType", mode="before")
     @classmethod
     def validate_auth_type(cls, v: str) -> str:
-        """Validate the authentication type."""
+        """
+        Normalize the authentication type to lower case, and reject an unknown one.
+
+        :param v: The value of ``authType``. An empty one means ``none``.
+        :returns: The authentication type, in lower case.
+        :raises SAMValidationError: If it isn't one of
+            :class:`~smarter.apps.backoffice.mcpclient.manifest.enum.SAMMCPClientAuthType`.
+        """
         v = str(v or SAMMCPClientAuthType.NONE.value).strip().lower()
         if v not in SAMMCPClientAuthType.all():
             raise SAMValidationError(f"authType: must be one of {SAMMCPClientAuthType.all()}, not '{v}'.")
@@ -364,13 +394,25 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
     @field_validator("apiKeyHeader")
     @classmethod
     def validate_api_key_header(cls, v: Optional[str]) -> str:
-        """Validate the api key header name."""
+        """
+        Validate the name of the header that carries an API key.
+
+        :param v: The value of ``apiKeyHeader``. An empty one means ``X-API-Key``.
+        :returns: The header's name.
+        :raises SAMValidationError: If the name is invalid or reserved.
+        """
         return validate_header_name(v or DEFAULT_API_KEY_HEADER, "apiKeyHeader")
 
     @field_validator("allowedTools", "allowedResources", "requireConfirmation", "requireApproval")
     @classmethod
     def validate_patterns(cls, v: Optional[list[str]]) -> list[str]:
-        """Validate the glob patterns: non-empty strings, without duplicates."""
+        """
+        Strip the glob patterns, and drop the duplicates.
+
+        :param v: The value of ``allowedTools``, ``allowedResources``, ``requireConfirmation`` or ``requireApproval``.
+        :returns: The patterns, in their order.
+        :raises SAMValidationError: If a pattern is empty or not a string.
+        """
         patterns = []
         for pattern in v or []:
             if not isinstance(pattern, str) or not pattern.strip():
@@ -384,7 +426,13 @@ class SAMMCPClientSpecConfig(AbstractSAMSpecBase):
 
     @model_validator(mode="after")
     def validate_credentials(self) -> "SAMMCPClientSpecConfig":
-        """Require credentials unless authType is none, and forbid them if it is."""
+        """
+        Require ``credentials`` unless ``authType`` is ``none``, and allow ``oauth`` only with ``oauth2``.
+
+        :returns: The model.
+        :raises SAMValidationError: If the credentials are missing, or given for ``none``, or ``oauth`` is set for
+            another ``authType``.
+        """
         if self.authType == SAMMCPClientAuthType.NONE.value and self.credentials:
             raise SAMValidationError("credentials: must be empty when authType is none.")
         if self.authType != SAMMCPClientAuthType.NONE.value and not self.credentials:
