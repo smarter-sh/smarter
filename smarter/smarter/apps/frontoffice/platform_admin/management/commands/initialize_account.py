@@ -70,7 +70,7 @@ class Command(SmarterCommand):
 
     def initialize_account(
         self, account_number: str, username: str, email: str, password: Optional[str], company_name: Optional[str]
-    ) -> bool:
+    ) -> None:
         """
         Create or update an account, its admin user, and its example resources.
 
@@ -90,7 +90,7 @@ class Command(SmarterCommand):
         :param email: The user's email address, which is saved with the password.
         :param password: The user's password, or None to leave an existing user as they are.
         :param company_name: The name of the account's company.
-        :returns: True, or False if the user couldn't be created or updated.
+        :raises CommandError: If the account or its admin user couldn't be created or updated.
         """
         msg = f"Initializing account {account_number} {company_name} with admin user {username}..."
         self.stdout.write(self.style.NOTICE(msg))
@@ -125,7 +125,7 @@ class Command(SmarterCommand):
                 self.stdout.write(self.style.ERROR(msg))
                 logger.error(msg)
                 self.handle_completed_failure(msg=msg)
-                return False
+                raise CommandError(msg)  # pylint: disable=raise-missing-from
             call_command(
                 "create_user",
                 account_number=account_number,
@@ -142,7 +142,7 @@ class Command(SmarterCommand):
             self.stdout.write(self.style.ERROR(msg))
             logger.error(msg)
             self.handle_completed_failure(msg=msg)
-            return False
+            raise CommandError(msg) from e
 
         # 3. The account's own copies of the example plugins and LLMClients, deployed. The other examples,
         # e.g. the Guardrails, MCPClients and Proxies, belong to the Smarter admin, which initialize_platform
@@ -195,7 +195,6 @@ class Command(SmarterCommand):
             )
 
         logger.info("Account %s initialized successfully.", account_number)
-        return True
 
     def initialize_all_accounts(self) -> bool:
         """
@@ -218,8 +217,9 @@ class Command(SmarterCommand):
                     password=None,
                     company_name=account.company_name,
                 )
+            # SystemExit: a command that fails exits, which must not stop the other accounts.
             # pylint: disable=broad-except
-            except Exception as e:
+            except (Exception, SystemExit) as e:
                 msg = f"Failed to initialize account {account.account_number}: {str(e)}"
                 self.stdout.write(self.style.ERROR(msg))
                 logger.error(msg)
@@ -236,16 +236,16 @@ class Command(SmarterCommand):
         parser.add_argument(
             "--account_number",
             type=str,
-            help="The account number that will own the remote Api connection. Defaults to stackademy_catalog_api",
+            help="The account's number, e.g. 1234-5678-9012. Required, unless --all is given.",
         )
         parser.add_argument(
             "--username",
             type=str,
             help="The username for the admin account for this Account.",
         )
-        parser.add_argument("--email", type=str, help="The email address of the user to associate with this Secret.")
+        parser.add_argument("--email", type=str, help="The email address of the account's admin user.")
         parser.add_argument(
-            "--password", type=str, help="The value to encrypt and persist. If not provided, you will be prompted."
+            "--password", type=str, help="The password of the account's admin user. Required, unless --all is given."
         )
         parser.add_argument(
             "--company_name",
@@ -317,8 +317,7 @@ class Command(SmarterCommand):
         :param args: Unused.
         :param options: The command's options. Without ``--all``, the account number, username, password and company
             name are required. The default email address is ``<username>@<platform root domain>``.
-        :raises CommandError: If a required option is missing or not valid, or an account couldn't be initialized with
-            ``--all``.
+        :raises CommandError: If a required option is missing or not valid, or an account couldn't be initialized.
         """
         self.handle_begin()
 
