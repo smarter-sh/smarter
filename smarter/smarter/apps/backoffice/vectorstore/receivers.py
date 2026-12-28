@@ -1,5 +1,11 @@
 # pylint: disable=unused-argument
-"""Receivers of the vectorstore app."""
+"""
+The receivers of the vectorstore app's signals, which invalidate its caches and log its events.
+
+Saving or deleting a vectorstore invalidates its owner's cached vectorstores, and saving or deleting any resource that
+the Vectorstore list shows invalidates the list's cached pages. The receivers of
+:mod:`smarter.apps.backoffice.vectorstore.signals` write each event to the log.
+"""
 
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
@@ -27,10 +33,11 @@ logger = logging.getSmarterLogger(
 @receiver(post_delete, sender=VectorstoreMeta)
 def vectorstore_changed(sender, instance: VectorstoreMeta, **kwargs):
     """
-    Invalidate the cached vectorstore, and its owner's cached lists.
+    Invalidate the cached vectorstore, and its owner's cached querysets, when it is saved or deleted.
 
     :param sender: The model class.
-    :param instance: The vectorstore that was saved or deleted.
+    :param instance: The vectorstore.
+    :param kwargs: The signal's other arguments. Not used.
     """
     # pylint: disable=import-outside-toplevel
     from .caching import invalidate_all_cached_vectorstores_for_user_profile
@@ -47,10 +54,11 @@ def vectorstore_changed(sender, instance: VectorstoreMeta, **kwargs):
 @receiver(vectorstore_deployed)
 def vectorstore_deployed_receiver(sender, vectorstore: VectorstoreMeta, **kwargs):
     """
-    Log that a vectorstore was deployed.
+    Log that a vectorstore's infrastructure was created.
 
     :param sender: The sender's class.
     :param vectorstore: The vectorstore.
+    :param kwargs: The signal's other arguments. Not used.
     """
     logger.info("Vectorstore %s deployed.", vectorstore)
 
@@ -62,6 +70,7 @@ def vectorstore_destroyed_receiver(sender, vectorstore: VectorstoreMeta, **kwarg
 
     :param sender: The sender's class.
     :param vectorstore: The vectorstore.
+    :param kwargs: The signal's other arguments. Not used.
     """
     logger.info("Vectorstore %s destroyed.", vectorstore)
 
@@ -69,13 +78,14 @@ def vectorstore_destroyed_receiver(sender, vectorstore: VectorstoreMeta, **kwarg
 @receiver(vectorstore_status_changed)
 def vectorstore_status_changed_receiver(sender, vectorstore: VectorstoreMeta, previous, status, message, **kwargs):
     """
-    Log a vectorstore's change of status, at warning level when it failed.
+    Log a vectorstore's change of status, as a warning if the vectorstore failed.
 
     :param sender: The sender's class.
     :param vectorstore: The vectorstore.
     :param previous: Its previous status.
     :param status: Its new status.
-    :param message: Why.
+    :param message: The reason, or an empty string.
+    :param kwargs: The signal's other arguments. Not used.
     """
     log = logger.warning if status == "failed" else logger.info
     log("Vectorstore %s: %s -> %s %s", vectorstore, previous, status, message)
@@ -88,6 +98,7 @@ def document_loaded_receiver(sender, document, **kwargs):
 
     :param sender: The sender's class.
     :param document: The document.
+    :param kwargs: The signal's other arguments. Not used.
     """
     logger.info(
         "%s loaded, %s chunks.",
@@ -99,11 +110,12 @@ def document_loaded_receiver(sender, document, **kwargs):
 @receiver(document_load_failed)
 def document_load_failed_receiver(sender, document, error, **kwargs):
     """
-    Log that a document could not be loaded.
+    Log a warning that a document could not be loaded.
 
     :param sender: The sender's class.
     :param document: The document.
-    :param error: Why.
+    :param error: The error's message.
+    :param kwargs: The signal's other arguments. Not used.
     """
     logger.warning("%s failed to load: %s", document, error)
 

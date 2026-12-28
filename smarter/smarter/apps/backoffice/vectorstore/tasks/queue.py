@@ -1,20 +1,21 @@
 """
-The one place that queues the vectorstore app's Celery tasks.
+The functions that queue the vectorstore app's Celery tasks.
 
-Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
-``<task>.apply_async()`` anywhere else: not by the manifest broker, the REST api, the console, the management
-commands or the service, and not by the tasks themselves, e.g. a deploy that checks again later (ADR-030, rule 10,
-issue #1098). So this module is where to look for what queues a task, and the one place that a test patches so
-that nothing reaches a real worker, which holds real credentials.
+Every task of the app, other than those of Celery Beat's schedule, is queued by a function of this module, never by
+``<task>.delay()`` or ``<task>.apply_async()`` anywhere else: not by the manifest broker, the REST API, the console, the
+management commands or the service, and not by the tasks themselves, e.g. a deploy that checks again later (ADR-030,
+rule 10, issue #1098). So this module shows what queues each task, and a test patches it alone to keep tasks from a real
+worker, which holds real credentials.
 
-Each function checks, with reads alone, what can be checked now, records what it queued as the vectorstore's
-status message when there is one (:class:`~smarter.apps.backoffice.vectorstore.enum.VectorstoreQueuedMessage`), and queues
-the task once the current transaction commits. The web server only reads the cluster: the infrastructure worker
-makes every change (ADR-038, phase 3, issue #1080). :class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService`
-does the work, e.g. :meth:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.start_deployment`.
+Each function first checks what can be checked without changing the cluster, then records what it queued as the
+vectorstore's status message, if there is one
+(:class:`~smarter.apps.backoffice.vectorstore.enum.VectorstoreQueuedMessage`), and queues the task once the current
+transaction commits. The web server only reads the cluster, and the infrastructure worker makes every change (ADR-038,
+phase 3, issue #1080). :class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService` does the work, e.g.
+:meth:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.start_deployment`.
 
-The service and the task modules import this module inside the function that queues, because this module imports
-each of them.
+The service and the task modules import this module inside the function that queues, because this module imports each of
+them.
 """
 
 from collections.abc import Iterable
@@ -51,11 +52,13 @@ logger = logging.getSmarterLogger(
 
 def queue_deploy_vectorstore(service: VectorstoreService) -> VectorstoreDeploymentState:
     """
-    Begin a vectorstore's deploy, and queue :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.deploy_vectorstore`, which creates its database.
+    Start a vectorstore's deploy, and queue the task that creates its database.
 
-    It returns at once, provisioning. The task checks the database until it is ready, or the deploy fails, and its
-    progress is in :attr:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.deployment`, which the manifest's
-    status shows. The manifest broker's ``deploy`` and the api's deploy view call it.
+    It returns at once, with the vectorstore provisioning. The task,
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.deploy_vectorstore`, checks the database until it is
+    ready, or the deploy fails. Its progress is in
+    :attr:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.deployment`, which the manifest's status
+    shows. The manifest broker's ``deploy`` and the REST API's deploy view call this function.
 
     :param service: The vectorstore's service.
     :returns: The new deploy's state.
@@ -71,13 +74,14 @@ def queue_deploy_vectorstore(service: VectorstoreService) -> VectorstoreDeployme
 
 def queue_deploy_vectorstore_check(vectorstore_id: int, deployment_id: str, countdown: float) -> None:
     """
-    Queue the next check of a deploy, :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.deploy_vectorstore`.
+    Queue the next check of a deploy.
 
-    The task calls it after each check, rather than wait for the database (ADR-030, rule 2).
+    The task, :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.deploy_vectorstore`, calls it after each
+    check, rather than wait for the database (ADR-030, rule 2).
 
-    :param vectorstore_id: The vectorstore's id.
+    :param vectorstore_id: The vectorstore's primary key.
     :param deployment_id: The deploy's id.
-    :param countdown: Seconds to wait before the check.
+    :param countdown: The seconds to wait before the check.
     """
     kwargs = {"vectorstore_id": vectorstore_id, "deployment_id": deployment_id}
     transaction.on_commit(lambda: deploy_vectorstore.apply_async(kwargs=kwargs, countdown=countdown))
@@ -85,10 +89,11 @@ def queue_deploy_vectorstore_check(vectorstore_id: int, deployment_id: str, coun
 
 def queue_provision_vectorstore(service: VectorstoreService) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.provision_vectorstore`, which applies a self-hosted server's changed spec.
+    Queue the task that applies a self-hosted server's changed spec, e.g. its cpu or memory.
 
-    The manifest broker's ``apply`` calls it when a deployed self-hosted vectorstore's spec changes, e.g. its cpu or
-    memory. The status is unchanged, and the status message says what was queued.
+    The manifest broker's ``apply`` calls it for a deployed self-hosted vectorstore, and the task is
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.provision_vectorstore`. The status does not change,
+    and the status message says what was queued.
 
     :param service: The vectorstore's service.
     """
@@ -101,10 +106,10 @@ def queue_provision_vectorstore(service: VectorstoreService) -> None:
 
 def queue_undeploy_vectorstore(service: VectorstoreService) -> None:
     """
-    End the deploy in progress, if any, and queue :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.undeploy_vectorstore`.
+    End the deploy in progress, if any, and queue the task that stops serving a vectorstore.
 
-    The manifest broker's ``undeploy`` and the api's undeploy view call it. The infrastructure worker stops serving,
-    e.g. deletes a self-hosted server, keeping its volume.
+    The task, :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.undeploy_vectorstore`, deletes a self-hosted
+    server, keeping its volume. The manifest broker's ``undeploy`` and the REST API's undeploy view call this function.
 
     :param service: The vectorstore's service.
     """
@@ -116,16 +121,17 @@ def queue_undeploy_vectorstore(service: VectorstoreService) -> None:
 
 def queue_delete_vectorstore(service: VectorstoreService) -> bool:
     """
-    Delete a vectorstore: at once if it was never deployed, else by queuing :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.delete_vectorstore`.
+    Delete a vectorstore now if it was never deployed, or else queue the task that deletes it.
 
-    The manifest broker's ``delete`` and the console's delete call it. A deployed vectorstore is kept, deleting, with
-    the message :attr:`VectorstoreQueuedMessage.DELETE`, until the infrastructure worker has destroyed its database,
-    so that a failure leaves it to delete again. One that was never deployed has no database, and is deleted now,
-    with its api key Secret.
+    One that was never deployed has no database, and is deleted with its api key's Secret. A deployed one is kept, with
+    the status deleting and the message :attr:`VectorstoreQueuedMessage.DELETE`, until the task,
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.delete_vectorstore`, has destroyed its database, so
+    that it can be deleted again after a failure. The manifest broker's ``delete`` and the console's delete call this
+    function.
 
     :param service: The vectorstore's service.
-    :returns: True if it was deleted now, False if its deletion was queued.
-    :raises VectorstoreServiceError: If deletionProtection is enabled.
+    :returns: True if the vectorstore was deleted now, or False if its deletion was queued.
+    :raises VectorstoreServiceError: If ``deletionProtection`` is enabled.
     """
     vectorstore = service.vectorstore
     if vectorstore.deletion_protection:
@@ -145,13 +151,14 @@ def queue_delete_vectorstore(service: VectorstoreService) -> bool:
 
 def queue_load_vectorstore_document(document: VectorstoreDocument) -> bool:
     """
-    Queue :func:`~smarter.apps.backoffice.vectorstore.tasks.documents.load_vectorstore_document`, which splits, embeds and loads a document.
+    Queue the task that loads a document, if its vectorstore is ready.
 
-    A document is loaded only into a vectorstore that is ready. Otherwise it waits, pending, and
-    :func:`queue_pending_documents` queues it once the vectorstore's deploy is over.
+    The task is :func:`~smarter.apps.backoffice.vectorstore.tasks.documents.load_vectorstore_document`. While the
+    vectorstore isn't ready the document waits, pending, and :func:`queue_pending_documents` queues it once the deploy
+    is over.
 
     :param document: The document.
-    :returns: True if the task was queued, False if the vectorstore isn't ready.
+    :returns: True if the task was queued, or False if the vectorstore isn't ready.
     """
     vectorstore = document.vectorstore
     if vectorstore.status != VectorstoreStatus.READY:
@@ -181,7 +188,7 @@ def queue_load_vectorstore_documents(documents: Iterable[VectorstoreDocument]) -
 
 def queue_pending_documents(vectorstore: VectorstoreMeta) -> int:
     """
-    Queue the load of a vectorstore's documents that wait, e.g. those added before it was deployed.
+    Queue the load of a vectorstore's pending documents, e.g. those that were added before it was deployed.
 
     The service calls it when a deploy ends with the vectorstore ready.
 
@@ -197,13 +204,15 @@ def queue_pending_documents(vectorstore: VectorstoreMeta) -> int:
 
 def queue_delete_vectorstore_document(document: VectorstoreDocument) -> VectorstoreDocument:
     """
-    Mark a document deleting, and queue :func:`~smarter.apps.backoffice.vectorstore.tasks.documents.delete_vectorstore_document`, which removes it and its chunks.
+    Set a document's status to deleting, and queue the task that deletes it and its chunks.
 
-    The manifest broker's ``apply`` calls it for a document to remove, and
-    :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.maintain_vectorstores` for one whose task was lost.
+    The task is :func:`~smarter.apps.backoffice.vectorstore.tasks.documents.delete_vectorstore_document`. The manifest
+    broker's ``documents`` command and the REST API's document view call this function, and so does
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.maintain_vectorstores`, for a document whose task was
+    lost.
 
     :param document: The document.
-    :returns: The document, deleting.
+    :returns: The same document.
     """
     if document.status != VectorstoreDocumentStatus.DELETING:
         document.status = VectorstoreDocumentStatus.DELETING

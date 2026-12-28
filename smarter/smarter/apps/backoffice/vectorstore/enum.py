@@ -1,4 +1,8 @@
-"""Module for enumerations related to vector store backends."""
+"""
+The enumerations of the values of a Vectorstore manifest, and of the status messages of queued changes.
+
+The manifest's models, the ORM model's choices and the backends all take their values from here.
+"""
 
 from smarter.common.enum import SmarterEnumAbstract
 from smarter.common.exceptions import SmarterValueError
@@ -6,25 +10,26 @@ from smarter.common.exceptions import SmarterValueError
 
 class SmarterVectorStoreBackends(SmarterEnumAbstract):
     """
-    Enumeration of supported vector store backends.
+    The vector databases that Smarter supports, the values of the manifest's ``spec.backend``.
 
-    This class descends from :class:`SmarterEnumAbstract`, typically
-    implemented as a subclassed Singleton. For flexibility, it also
-    allows instantiation with a string value, enabling
-    a ``SmarterVectorStoreBackends`` value to be passed as a strongly
-    typed object.
-
-    Attributes:
-        QDRANT: `Qdrant <https://qdrant.tech/>`__, self-hosted on Kubernetes, or Qdrant Cloud.
-        PINECONE: `Pinecone <https://www.pinecone.io/>`__, a managed service.
+    Each has an implementation in :data:`smarter.apps.backoffice.vectorstore.backends.BACKENDS`.
     """
 
     QDRANT = "qdrant"
+    """`Qdrant <https://qdrant.tech/>`__, self-hosted on Kubernetes, or in Qdrant Cloud."""
+
     PINECONE = "pinecone"
+    """`Pinecone <https://www.pinecone.io/>`__, a managed service."""
 
     @classmethod
     def str_to_backend(cls, backend_str: str) -> "SmarterVectorStoreBackends":
-        """Convert a string to a SmarterVectorStoreBackends enumeration value."""
+        """
+        Return the backend whose value is a string, ignoring case.
+
+        :param backend_str: The value, e.g. ``qdrant``, as text or UTF-8 bytes.
+        :returns: The backend.
+        :raises SmarterValueError: If no backend has that value.
+        """
         if isinstance(backend_str, bytes):
             backend_str = backend_str.decode("utf-8")
 
@@ -37,42 +42,48 @@ class SmarterVectorStoreBackends(SmarterEnumAbstract):
 
 
 class VectorstoreHosting(SmarterEnumAbstract):
-    """
-    Who runs a vector database.
-
-    - ``self_hosted``: Smarter runs it on its Kubernetes cluster. Qdrant only.
-    - ``managed``: a service, e.g. Pinecone or Qdrant Cloud, reached through an ApiConnection.
-    """
+    """Who runs a vector database, the values of the manifest's ``spec.hosting``."""
 
     SELF_HOSTED = "self_hosted"
+    """Smarter runs the database, on its Kubernetes cluster.
+
+    Only Qdrant can be self-hosted.
+    """
+
     MANAGED = "managed"
+    """A cloud service, e.g. Pinecone or Qdrant Cloud, which Smarter reaches through an ApiConnection."""
 
 
 class VectorstoreMetric(SmarterEnumAbstract):
-    """The distance metric of similarity search."""
+    """How the similarity of two vectors is measured, the values of the manifest's ``spec.index.metric``."""
 
     COSINE = "cosine"
+    """The cosine of the angle between the vectors, regardless of their lengths."""
+
     EUCLIDEAN = "euclidean"
+    """The straight-line distance between the vectors."""
+
     DOTPRODUCT = "dotproduct"
+    """The dot product of the vectors, which depends on their lengths as well as the angle between them."""
 
 
 class VectorstoreQueuedMessage(SmarterEnumAbstract):
     """
     The status message of a vectorstore whose change is queued for the infrastructure worker.
 
-    The web server checks a change, records one of these as the status message, and queues the task that
-    makes it (:class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService`'s ``queue_*`` methods). The
-    task's own status, or its failure, replaces it.
+    The web server checks a change, records one of these as the vectorstore's status message, and queues the task that
+    makes it, with a function of :mod:`smarter.apps.backoffice.vectorstore.tasks.queue`. The task's own message, or its
+    failure, replaces it.
     """
 
     PROVISION = "Provisioning queued."
-    """A self-hosted vectorstore whose changed server, e.g. its cpu or memory, ``provision_vectorstore`` applies."""
+    """The ``provision_vectorstore`` task, which applies the changes to a self-hosted server, is queued."""
 
     UNDEPLOY = "Undeploy queued."
-    """A vectorstore whose ``undeploy_vectorstore`` task is queued."""
+    """The ``undeploy_vectorstore`` task is queued."""
 
     DELETE = "Delete queued."
-    """A vectorstore whose ``delete_vectorstore`` task is queued."""
+    """The ``delete_vectorstore`` task is queued."""
 
 
 __all__ = ["SmarterVectorStoreBackends", "VectorstoreHosting", "VectorstoreMetric", "VectorstoreQueuedMessage"]

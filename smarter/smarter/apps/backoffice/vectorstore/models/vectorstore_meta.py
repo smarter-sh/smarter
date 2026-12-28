@@ -1,4 +1,8 @@
-"""The Vectorstore model: a vector database, its embeddings, and its state."""
+"""
+The model of a Vectorstore, the resource that a Vectorstore manifest declares, and the choices of its fields.
+
+A row holds the manifest's spec, the state of its database, and the progress of its last deploy.
+"""
 
 import re
 from typing import Optional
@@ -25,49 +29,68 @@ from smarter.lib.typing import SmarterDictType, required
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSTORE_LOGGING])
 
 PINECONE_INDEX_NAME_MAX_LENGTH = 45
-"""Pinecone index names are at most 45 lowercase alphanumeric characters and hyphens."""
+"""The maximum length of a Pinecone index's name, which has only lowercase letters, digits and hyphens."""
 
 
 class VectorstoreBackendKind(models.TextChoices):
-    """The vector database products that Smarter supports."""
+    """The vector databases that Smarter supports, as the choices of :attr:`VectorstoreMeta.backend`."""
 
     QDRANT = SmarterVectorStoreBackends.QDRANT.value, "Qdrant"
+    """Qdrant, self-hosted or in Qdrant Cloud."""
+
     PINECONE = SmarterVectorStoreBackends.PINECONE.value, "Pinecone"
+    """Pinecone, a managed service."""
 
 
 class VectorstoreHostingKind(models.TextChoices):
-    """Who runs the vector database."""
+    """Who runs the vector database, as the choices of :attr:`VectorstoreMeta.hosting`."""
 
     SELF_HOSTED = VectorstoreHosting.SELF_HOSTED.value, "Self-hosted on Kubernetes"
+    """Smarter runs it, on its Kubernetes cluster."""
+
     MANAGED = VectorstoreHosting.MANAGED.value, "Managed service"
+    """A cloud service runs it."""
 
 
 class VectorstoreMetricKind(models.TextChoices):
-    """The distance metric of similarity search."""
+    """How the similarity of two vectors is measured, as the choices of :attr:`VectorstoreMeta.metric`."""
 
     COSINE = VectorstoreMetric.COSINE.value, "Cosine"
+    """The cosine of the angle between the vectors."""
+
     EUCLIDEAN = VectorstoreMetric.EUCLIDEAN.value, "Euclidean"
+    """The straight-line distance between the vectors."""
+
     DOTPRODUCT = VectorstoreMetric.DOTPRODUCT.value, "Dot product"
+    """The dot product of the vectors."""
 
 
 class VectorstoreStatus(models.TextChoices):
-    """
-    The lifecycle of a vector database.
-
-    - pending: applied, but not deployed.
-    - provisioning: deployed, waiting for the database to be created and to become reachable.
-    - ready: serving.
-    - stopped: undeployed. A self-hosted database's data is kept on its volume.
-    - failed: see status_message.
-    - deleting: its database is being destroyed.
-    """
+    """The lifecycle of a vectorstore's database."""
 
     PENDING = "pending", "Pending"
+    """The manifest is applied, and the vectorstore has not been deployed."""
+
     PROVISIONING = "provisioning", "Provisioning"
+    """It is being deployed: the database is being created, or is not reachable yet."""
+
     READY = "ready", "Ready"
+    """The database is serving."""
+
     STOPPED = "stopped", "Stopped"
+    """It was undeployed.
+
+    A self-hosted database's data is kept on its volume.
+    """
+
     FAILED = "failed", "Failed"
+    """The deploy, or a later check, failed.
+
+    ``status_message`` says why.
+    """
+
     DELETING = "deleting", "Deleting"
+    """The database is being destroyed."""
 
 
 class VectorstoreMeta(MetaDataWithOwnershipModel):
@@ -153,9 +176,9 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
 
     @property
     def is_billable_resource(self) -> bool:
-        """Whether the vectorstore costs money.
+        """Whether the vectorstore is a resource that costs money.
 
-        Always True.
+        It always is.
         """
         return True
 
@@ -171,7 +194,7 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
 
     @property
     def maintenance(self) -> SmarterDictType:
-        """The manifest's spec.maintenance."""
+        """The manifest's ``spec.maintenance``, or an empty dict."""
         spec = self.spec or {}
         maintenance = spec.get("maintenance") or {}
         return maintenance
@@ -179,19 +202,20 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
     @property
     def kubernetes_name(self) -> str:
         """
-        The name of a self-hosted database's Kubernetes resources, e.g. vectorstore-12.
+        The name of a self-hosted database's Kubernetes resources, e.g. ``vectorstore-12``.
 
-        It is derived from the primary key, rather than the name, so that renaming a vectorstore
-        does not lose its server.
+        It is derived from the primary key, rather than the name, so that a renamed vectorstore keeps its server.
         """
         return f"vectorstore-{self.pk}"
 
     def default_index_name(self) -> str:
         """
-        A name for the database's index or collection that is unique on a shared service.
+        Return the name of the index, or collection, that the manifest doesn't name.
 
-        A managed Pinecone project, or Qdrant Cloud cluster, may be shared by many accounts,
-        so the name includes the account number.
+        It is the vectorstore's name in lowercase letters, digits and hyphens. A Pinecone project or a Qdrant Cloud
+        cluster may be shared by many accounts, so the name of a managed index ends with the account number.
+
+        :returns: The name, at most :data:`PINECONE_INDEX_NAME_MAX_LENGTH` characters for Pinecone.
         """
         account_number = required(self.user_profile.account.account_number, f"vectorstore {self.name} account_number")
         account = re.sub(r"[^0-9]", "", account_number)
@@ -204,7 +228,17 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
 
     @classmethod
     def get_cached_object(cls, *args, backend: Optional[str] = None, **kwargs) -> "VectorstoreMeta":
-        """Retrieve a cached VectorstoreMeta, by name and backend, or by the parent class's arguments."""
+        """
+        Return a cached vectorstore, by its name and backend, or by the arguments of the parent class's method.
+
+        :param args: The parent method's arguments.
+        :param backend: The vectorstore's backend. With ``name``, it selects the lookup by name and backend.
+        :param kwargs: The parent method's keyword arguments, e.g. ``pk``, ``name`` and ``invalidate``, which reads the
+            vectorstore again.
+        :returns: The vectorstore.
+        :raises VectorstoreMeta.DoesNotExist: If there is no such vectorstore.
+        :raises VectorstoreMeta.MultipleObjectsReturned: If several users have a vectorstore with that name and backend.
+        """
 
         @cache_results(cls.cache_expiration)
         def _get_object_by_name_and_backend(name: str, backend: str) -> "VectorstoreMeta":
@@ -225,7 +259,7 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
     @classmethod
     def get_cached_vectorstores_for_user(cls, user: User, invalidate: bool = False) -> list["VectorstoreMeta"]:
         """
-        The vectorstores that the user may read.
+        Return the vectorstores that a user may read, cached by the user's id.
 
         :param user: The user, or None.
         :param invalidate: Invalidate the cached list first.
@@ -247,6 +281,11 @@ class VectorstoreMeta(MetaDataWithOwnershipModel):
         return get_cached_vectorstores_for_user_id(user_id=user.id)  # type: ignore
 
     def __str__(self) -> str:
+        """
+        Return the vectorstore's name, backend and hosting.
+
+        :returns: For example, ``manuals (qdrant, self_hosted)``.
+        """
         return f"{self.name} ({self.backend}, {self.hosting})"
 
 

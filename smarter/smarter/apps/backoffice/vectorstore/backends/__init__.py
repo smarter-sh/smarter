@@ -1,7 +1,10 @@
 """
-Vectorstore backends: the vector database products that Smarter supports.
+The vectorstore backends, one for each vector database that Smarter supports.
 
-:func:`get_backend` returns the backend of a vectorstore.
+:func:`get_backend` creates the backend of a vectorstore, and is how
+:class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService` gets one. Importing the package fails if a
+value of :class:`~smarter.apps.backoffice.vectorstore.enum.SmarterVectorStoreBackends` has no backend in
+:data:`BACKENDS`.
 """
 
 from typing import Optional
@@ -29,6 +32,7 @@ BACKENDS: dict[str, type[SmarterVectorstoreBackend]] = {
     SmarterVectorStoreBackends.QDRANT.value: QdrantBackend,
     SmarterVectorStoreBackends.PINECONE.value: PineconeBackend,
 }
+"""The backend class of each value of :class:`~smarter.apps.backoffice.vectorstore.enum.SmarterVectorStoreBackends`."""
 
 if set(BACKENDS) != set(SmarterVectorStoreBackends.all()):
     raise SmarterConfigurationError(
@@ -38,7 +42,7 @@ if set(BACKENDS) != set(SmarterVectorStoreBackends.all()):
 
 def get_backend(vectorstore: VectorstoreMeta, embeddings: Optional[Embeddings] = None) -> SmarterVectorstoreBackend:
     """
-    The backend of a vectorstore.
+    Create the backend of a vectorstore.
 
     :param vectorstore: The vectorstore.
     :param embeddings: The embeddings model, or None for a backend that does not embed.

@@ -1,31 +1,28 @@
 """
-The service layer of vectorstores: their lifecycle, their documents, search, and maintenance.
+The service layer of vectorstores: their lifecycle, documents, search, snapshots and maintenance.
 
-:class:`VectorstoreService` binds a :class:`~smarter.apps.backoffice.vectorstore.models.VectorstoreMeta`
-to its backend and embeddings model. The manifest broker, the REST API, the Celery tasks and
-the management commands all go through it.
+:class:`VectorstoreService` binds a :class:`~smarter.apps.backoffice.vectorstore.models.VectorstoreMeta` to its backend
+and embeddings model. The manifest broker, the REST API, the Celery tasks and the management commands all go through it.
 
 **Lifecycle**
 
-- :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_deploy_vectorstore`: check the api key, with
-  :meth:`~VectorstoreService.start_deployment`, and queue the deploy task, which creates the database. A Pinecone index takes a minute or two to initialize, and a self-hosted Qdrant
-  server needs a volume and a pod, so the task checks again every few seconds, with
-  :meth:`~VectorstoreService.deployment_step`, records each condition, retries after errors, and
-  fails the deploy after an error that retrying can't fix, or too many checks. See
+- :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_deploy_vectorstore` checks the api key, with
+  :meth:`~VectorstoreService.start_deployment`, and queues the deploy task, which creates the database. A Pinecone index
+  takes a minute or two to initialize, and a self-hosted Qdrant server needs a volume and a pod, so the task checks
+  again every few seconds, with :meth:`~VectorstoreService.deployment_step`. It records each condition, retries after
+  errors, and fails the deploy after an error that retrying can't fix, or too many checks. See
   :mod:`smarter.apps.backoffice.vectorstore.deployment`.
-- :meth:`~VectorstoreService.reconcile`: Celery Beat runs it every few minutes. It checks deployed
-  databases, creates a missing index or collection, records the status and statistics, and takes
-  over a deploy whose task was lost.
-- :meth:`~VectorstoreService.undeploy`: stop serving. A self-hosted server's volume, and so its
-  data, is kept, and a managed index is left as it is.
-- :meth:`~VectorstoreService.destroy`: delete the database and its data, unless
-  ``deletionProtection`` is enabled.
+- :meth:`~VectorstoreService.reconcile`, which Celery Beat runs every few minutes, checks the deployed databases,
+  creates a missing index or collection, records the status and statistics, and takes over a deploy whose task was lost.
+- :meth:`~VectorstoreService.undeploy` stops serving. A self-hosted server's volume, and so its data, is kept, and a
+  managed index is left as it is.
+- :meth:`~VectorstoreService.destroy` deletes the database and its data, unless ``deletionProtection`` is enabled.
 
-**Documents** are added with :meth:`~VectorstoreService.add_document`, which extracts and stores
-their text, and loaded by :meth:`~VectorstoreService.load_document`, normally in a Celery task.
+**Documents** are added with :meth:`~VectorstoreService.add_document`, which extracts and stores their text, and loaded
+by :meth:`~VectorstoreService.load_document`, normally in a Celery task.
 
-**Maintenance**: :meth:`~VectorstoreService.maintain`, run hourly by Celery Beat, takes snapshots
-on the manifest's schedule, prunes them to its retention, and retries documents whose task was lost.
+**Maintenance** is :meth:`~VectorstoreService.maintain`, which Celery Beat runs hourly. It takes snapshots on the
+manifest's schedule, deletes those beyond its retention, and finds the documents whose task was lost.
 """
 
 import hashlib
@@ -91,18 +88,31 @@ from .sources import DocumentSource
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSTORE_LOGGING])
 
 API_KEY_SECRET_NAME = "vectorstore_{name}_api_key"
+"""The name of the Secret that holds a self-hosted database's generated api key."""
+
 API_KEY_BYTES = 32
+"""The number of random bytes in a generated api key."""
+
 STUCK_AFTER = timedelta(minutes=30)
-"""A document that has been pending or loading this long lost its Celery task, and is retried."""
+"""How long a document may wait, or be loaded or deleted.
+
+After that its Celery task is lost, and it is queued again.
+"""
 
 
 class VectorstoreServiceError(SmarterException):
-    """A vectorstore operation is not possible, e.g. destroying a protected database."""
+    """An operation is not possible in the vectorstore's state, e.g. destroying a protected database."""
 
 
 @dataclass(frozen=True)
 class DocumentsAdded:
-    """The result of :meth:`VectorstoreService.add_documents`."""
+    """
+    The result of :meth:`VectorstoreService.add_documents`.
+
+    :ivar added: The new documents.
+    :ivar duplicates: The vectorstore's existing documents with the same text as one of the request's.
+    :ivar queued: Whether the new documents were queued to be loaded, because the vectorstore is ready.
+    """
 
     added: list[VectorstoreDocument]
     duplicates: list[VectorstoreDocument]
@@ -110,7 +120,7 @@ class DocumentsAdded:
 
 
 NOT_RETRYABLE = (VectorStoreBackendRejectedError, VectorstoreServiceError)
-"""The errors that fail a deploy at once, because retrying wouldn't help, e.g. a refused api key."""
+"""The errors that fail a deploy at once, because retrying would not help, e.g. a refused api key."""
 
 
 class VectorstoreService:  # pylint: disable=too-many-public-methods
@@ -119,9 +129,9 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     :param vectorstore: The vectorstore.
     :param backend: Its backend, e.g. one with an in-memory Qdrant client in tests. By default,
-        :func:`~smarter.apps.backoffice.vectorstore.backends.get_backend`.
+        :func:`~smarter.apps.backoffice.vectorstore.backends.get_backend` creates it when it is first used.
     :param embeddings: Its embeddings model, e.g. a deterministic fake in tests. By default,
-        :func:`~smarter.apps.backoffice.vectorstore.embeddings.get_embeddings`, created when first needed.
+        :func:`~smarter.apps.backoffice.vectorstore.embeddings.get_embeddings` creates it when it is first used.
     """
 
     def __init__(
@@ -136,6 +146,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         self._deployment: Optional[VectorstoreDeploymentState] = None
 
     def __repr__(self) -> str:
+        """Return the class's name and the vectorstore's name, for debugging."""
         return f"<{self.__class__.__name__} vectorstore={self.vectorstore.name}>"
 
     @property
@@ -153,6 +164,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         return self._embeddings
 
     def _with_embeddings(self) -> SmarterVectorstoreBackend:
+        """
+        Return the backend, after giving it the vectorstore's embeddings model if it has none.
+
+        Loading and searching need the model. The other operations don't, so they work without a Provider.
+
+        :returns: The backend.
+        :raises smarter.common.exceptions.SmarterConfigurationError: If the vectorstore has no embeddings Provider,
+            model or api key.
+        """
         backend = self.backend
         if backend._embeddings is None:  # pylint: disable=protected-access
             backend._embeddings = self.embeddings  # pylint: disable=protected-access
@@ -163,10 +183,10 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
     # -------------------------------------------------------------------------
     def set_status(self, status: str, message: str = "") -> None:
         """
-        Record the vectorstore's status, and send vectorstore_status_changed if it changed.
+        Save the vectorstore's status and message, and send ``vectorstore_status_changed`` if the status changed.
 
         :param status: The new status.
-        :param message: Why, or an empty string.
+        :param message: The reason, or an empty string.
         """
         vectorstore = self.vectorstore
         previous = vectorstore.status
@@ -179,7 +199,14 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             )
 
     def ensure_api_key(self) -> Secret:
-        """The Secret with a self-hosted database's API key, created with a random key the first time."""
+        """
+        Return the Secret that holds a self-hosted database's api key, creating it if there is none.
+
+        A new key is random. The Secret belongs to the vectorstore's owner, and is named by :data:`API_KEY_SECRET_NAME`.
+        If the owner already has a Secret with that name, it is used.
+
+        :returns: The Secret.
+        """
         vectorstore = self.vectorstore
         if vectorstore.api_key_secret:
             return vectorstore.api_key_secret
@@ -213,16 +240,17 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def start_deployment(self) -> VectorstoreDeploymentState:
         """
-        Begin a deploy: check what can be checked at once, and record a new deploy, provisioning.
+        Start a deploy: check what can be checked at once, and record the new deploy, with the status provisioning.
 
-        It doesn't create anything: :meth:`deployment_step` does, in the deploy task. It checks that the
-        vectorstore is active, and that its database accepts its api key, so that a refused key is
-        an error now, rather than a deploy that fails minutes later. A database that can't be reached
-        isn't an error yet: the deploy task tries again.
+        It creates nothing in the database, which :meth:`deployment_step` does, in the deploy task. It checks that the
+        vectorstore is active, and that its database accepts its api key, so that a refused key is an error now, rather
+        than a deploy that fails minutes later. A database that can't be reached is not an error yet, because the deploy
+        task tries again.
 
         :returns: The new deploy's state.
         :raises VectorstoreServiceError: If the vectorstore is inactive.
-        :raises VectorStoreBackendRejectedError: If the database refuses its api key, which fails the deploy.
+        :raises VectorStoreBackendRejectedError: If the database refuses the api key. The deploy is then recorded as
+            failed.
         """
         vectorstore = self.vectorstore
         if not vectorstore.is_active:
@@ -254,7 +282,9 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def record_error(self, error: Exception) -> None:
         """
-        Record an error of the vectorstore's deploy, and the condition that it shows, if any.
+        Record an error of the vectorstore's deploy or check, and count it.
+
+        An error that shows that the api key was refused also sets the ``Credentials`` condition.
 
         :param error: The error.
         """
@@ -267,9 +297,9 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def fail_deployment(self, message: str) -> None:
         """
-        End the vectorstore's deploy, failed.
+        End the vectorstore's deploy, and set its status to failed.
 
-        :param message: Why, for a person.
+        :param message: The reason, for a person.
         """
         state = self.deployment
         state.finishedAt = timezone.now()
@@ -278,7 +308,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         self.set_status(VectorstoreStatus.FAILED, message)
 
     def finish_deployment(self) -> None:
-        """End the vectorstore's deploy, if one is in progress, e.g. when it is undeployed."""
+        """End the vectorstore's deploy without changing its status, e.g. when it is ready, or is undeployed."""
         state = self.deployment
         if not state.in_progress:
             return
@@ -290,13 +320,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         """
         Bring the database one step closer to ready, and record its conditions.
 
-        It creates the infrastructure, if ``provision``, observes it, creates the index or
-        collection once the infrastructure is ready, and checks that the index is ready. Nothing in
-        it waits: what isn't ready yet is recorded, and checked again by the next call.
+        It creates the infrastructure, if ``provision``, observes it, creates the index or collection once the
+        infrastructure is ready, and checks whether the index is ready. It never waits: it records what isn't ready yet,
+        and the next call checks again.
 
-        :param provision: Create the infrastructure that Smarter runs, e.g. a self-hosted server.
-        :returns: The status: provisioning, or ready.
-        :raises Exception: Whatever the backend raises, e.g. a database that can't be reached.
+        :param provision: Whether to create the infrastructure that Smarter runs, e.g. a self-hosted server.
+        :returns: The vectorstore's status: provisioning, or ready.
+        :raises Exception: Whatever the backend raises, e.g. because the database can't be reached.
         """
         vectorstore = self.vectorstore
         state = self.deployment
@@ -331,7 +361,12 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         return vectorstore.status
 
     def provision(self) -> None:
-        """Create the database's infrastructure, without waiting for it, and record where it is reached."""
+        """
+        Create the database's infrastructure, without waiting for it, and record its url.
+
+        It sends ``vectorstore_deployed``. A managed service has no infrastructure to create, and its url is its
+        ApiConnection's.
+        """
         vectorstore = self.vectorstore
         self.backend.provision()
         if vectorstore.is_self_hosted:
@@ -345,12 +380,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def deployment_step(self, deployment_id: str) -> Optional[int]:
         """
-        Make one check of a deploy, as the deploy task does, and say when to check again.
+        Make one check of a deploy, as the deploy task does, and schedule the next one.
 
-        A deploy that another deploy replaced, or that was undeployed, does nothing. An error that
-        retrying can't fix, e.g. a refused api key, fails the deploy at once. Any other error is
-        recorded, and checked again after a wait that doubles with each error in a row. The deploy
-        fails after :data:`~smarter.apps.backoffice.vectorstore.deployment.DEPLOY_MAX_ATTEMPTS` checks.
+        A deploy that another deploy replaced, or that was undeployed, is left alone. An error that retrying can't fix,
+        e.g. a refused api key, fails the deploy at once. Any other error is recorded, and the database is checked again
+        after a wait that doubles with each error in a row. The deploy fails after
+        :data:`~smarter.apps.backoffice.vectorstore.deployment.DEPLOY_MAX_ATTEMPTS` checks. When the database is ready,
+        the documents that wait are queued to be loaded.
 
         :param deployment_id: The id of the deploy that the task runs.
         :returns: The seconds until the next check, or None if the deploy has ended.
@@ -388,7 +424,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         """
         Schedule the deploy's next check, or fail the deploy if it has made all of its checks.
 
-        :param reason: What the deploy waits for, or its last error.
+        :param reason: What the deploy is waiting for, or its last error.
         :returns: The seconds until the next check, or None if the deploy failed.
         """
         state = self.deployment
@@ -405,17 +441,17 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def reconcile(self, take_over: bool = True) -> str:
         """
-        Check a deployed database, record its status, conditions and statistics, and create a missing index.
+        Check a deployed database, and record its status, conditions and statistics.
 
-        Celery Beat runs it every few minutes, as a safety net. It leaves a deploy in progress to the
-        deploy task, unless the deploy lost its task, and then it takes the deploy over. An error
-        marks the vectorstore failed, until a later check succeeds. It never raises.
+        Celery Beat runs it every few minutes. It creates a missing index or collection. It leaves a deploy in progress
+        to the deploy task, unless that task was lost, and then takes the deploy over. An error sets the status to
+        failed, until a later check succeeds, and is not raised. A vectorstore that is pending, stopped or being deleted
+        is not checked.
 
-        :param take_over: Whether it may take a stalled deploy over, which creates the database's cluster
-            resources. True for Beat's check, which runs on the infrastructure worker. The api's status view
-            passes False: the app's Kubernetes Role is read-only (ADR-038, phase 3), so it observes the deploy
-            and leaves its provisioning to Beat's next check.
-        :returns: the status.
+        :param take_over: Whether it may create the infrastructure of a deploy that it takes over. True for Beat's
+            check, which runs on the infrastructure worker. The REST API's status view passes False, because the app's
+            Kubernetes Role is read-only (ADR-038, phase 3), and leaves that to Beat's next check.
+        :returns: The vectorstore's status.
         """
         vectorstore = self.vectorstore
         if vectorstore.status not in (
@@ -460,15 +496,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def delete(self) -> None:
         """
-        Destroy the vectorstore's database, if it was deployed, then delete the vectorstore and its api key Secret.
+        Delete the vectorstore and its generated api key's Secret, after destroying its database if it was deployed.
 
-        The work of :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.delete_vectorstore`, and of
-        :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_delete_vectorstore` for a
-        vectorstore that was never deployed.
+        The :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.delete_vectorstore` task calls it, and so does
+        :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_delete_vectorstore` for a vectorstore that was
+        never deployed.
 
-        :raises VectorstoreServiceError: If deletionProtection is enabled.
-        :raises Exception: Whatever the backend raises when it destroys the database, which :meth:`destroy`
-            records as a failed status. The vectorstore is then kept.
+        :raises VectorstoreServiceError: If the vectorstore was deployed, and ``deletionProtection`` is enabled.
+        :raises Exception: Whatever the backend raises when it destroys the database. :meth:`destroy` records it as a
+            failed status, and the vectorstore is kept.
         """
         vectorstore = self.vectorstore
         if vectorstore.deployed_at:
@@ -479,11 +515,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             secret.delete()
 
     def undeploy(self) -> None:
-        """Stop serving.
+        """
+        Stop serving the vectorstore, and set its status to stopped.
 
-        A self-hosted server is deleted, but its volume and data are kept. The work of
-        :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.undeploy_vectorstore`, which
-        :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_undeploy_vectorstore` queues.
+        A self-hosted server is deleted, and its volume and data are kept. A managed index is left as it is. The
+        :func:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore.undeploy_vectorstore` task calls it.
+
+        :raises Exception: Whatever the backend raises, e.g. because the Kubernetes cluster is not available.
         """
         self.backend.stop()
         self.finish_deployment()
@@ -491,9 +529,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def destroy(self) -> None:
         """
-        Delete the database and all of its data.
+        Delete the vectorstore's database and all of its data, and send ``vectorstore_destroyed``.
 
-        :raises VectorstoreServiceError: if deletionProtection is enabled.
+        The vectorstore is kept, pending, and so are its documents, which are loaded again if it is deployed again. The
+        records of its snapshots are deleted.
+
+        :raises VectorstoreServiceError: If ``deletionProtection`` is enabled.
+        :raises Exception: Whatever the backend raises. The status is then failed.
         """
         vectorstore = self.vectorstore
         if vectorstore.deletion_protection:
@@ -541,13 +583,20 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         metadata: Optional[SmarterDictType] = None,
     ) -> tuple[VectorstoreDocument, bool]:
         """
-        Extract and store a document's text.
+        Extract a document's text, and store it, to be loaded later by :meth:`load_document`.
 
-        It is loaded by :meth:`load_document`.
+        A document whose text the vectorstore already has is not added again.
 
-        :param data: The file's bytes, e.g. a PDF. Or text.
-        :returns: the document, and whether it is new. A document with the same text is not added again.
-        :raises VectorstoreExtractionError: if its text cannot be extracted.
+        :param name: The document's name, e.g. its file name or url, shortened to 255 characters.
+        :param data: The file's bytes, e.g. a PDF. Not used if there is ``text``.
+        :param text: The document's text, instead of ``data``.
+        :param content_type: The document's media type, or None to determine it from the name.
+        :param source: How the document was added, a
+            :class:`~smarter.apps.backoffice.vectorstore.models.VectorstoreDocumentSource`.
+        :param metadata: The metadata to store with each of its chunks.
+        :returns: The document, new or existing, and True if it is new.
+        :raises SmarterValueError: If there is neither ``data`` nor ``text``.
+        :raises smarter.apps.backoffice.vectorstore.extract.VectorstoreExtractionError: If the text can't be extracted.
         """
         if text is None:
             if data is None:
@@ -574,7 +623,12 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         return document, True
 
     def text_splitter(self) -> RecursiveCharacterTextSplitter:
-        """Return the text splitter of the spec's ``chunkSize`` and ``chunkOverlap``, or the defaults."""
+        """
+        Create the text splitter of the vectorstore's chunks.
+
+        :returns: A splitter with the spec's ``chunkSize`` and ``chunkOverlap``, or the default of one that is missing
+            or 0.
+        """
         spec = self.vectorstore.spec or {}
         embeddings_spec = spec.get("embeddings") or {}
         return RecursiveCharacterTextSplitter(
@@ -583,7 +637,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         )
 
     def chunks(self, document: VectorstoreDocument) -> tuple[list[str], list[SmarterDictType]]:
-        """A document's chunks, and their metadata: the document's, and where the chunk came from."""
+        """
+        Split a document into chunks, page by page.
+
+        Each chunk's metadata is the document's, with the document's id, name and source, the chunk's number, and, if
+        the document has several pages, the page's.
+
+        :param document: The document.
+        :returns: The chunks' texts, and their metadata, in the same order.
+        """
         splitter = self.text_splitter()
         texts: list[str] = []
         metadatas: list[SmarterDictType] = []
@@ -605,9 +667,14 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def load_document(self, document: VectorstoreDocument) -> int:
         """
-        Split, embed and load a document's chunks, replacing any that it had.
+        Split and embed a document, and load its chunks into the database, replacing those that it had.
 
-        :returns: the number of chunks.
+        It records the document's status, and sends ``document_loaded`` or ``document_load_failed``.
+
+        :param document: The document.
+        :returns: The number of chunks.
+        :raises VectorstoreServiceError: If the vectorstore isn't ready, or the document has no text.
+        :raises Exception: Whatever the embeddings model or the backend raises. The document's status is then failed.
         """
         self.require_ready()
         document.status = VectorstoreDocumentStatus.LOADING
@@ -640,7 +707,14 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         return len(texts)
 
     def delete_document(self, document: VectorstoreDocument) -> None:
-        """Remove a document's chunks from the database, then the document."""
+        """
+        Delete a document, after removing its chunks from the database.
+
+        The chunks are removed only while the vectorstore is ready. Otherwise only the document is deleted.
+
+        :param document: The document.
+        :raises Exception: Whatever the backend raises. The document is then kept.
+        """
         if document.chunk_count and self.vectorstore.status == VectorstoreStatus.READY:
             self.backend.delete(document.chunk_ids())
         document.delete()
@@ -651,13 +725,14 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         """
         Add documents, and queue the new ones to be loaded, if the vectorstore is ready.
 
-        A document whose text the vectorstore already has is a duplicate, and is not added again.
-        The documents of a vectorstore that isn't ready are loaded once its deploy is ready.
+        A document whose text the vectorstore already has is a duplicate, and is not added again. The documents of a
+        vectorstore that isn't ready are loaded once its deploy is over.
 
         :param sources: The documents, e.g. from :func:`smarter.apps.backoffice.vectorstore.sources.request_sources`.
-        :param metadata: Stored with every chunk of every document.
-        :returns: The documents added, the duplicates, and whether the new ones were queued.
-        :raises smarter.apps.backoffice.vectorstore.extract.VectorstoreExtractionError: If a document's text can't be extracted.
+        :param metadata: The metadata to store with every chunk of every document.
+        :returns: The new documents, the duplicates, and whether the new ones were queued.
+        :raises smarter.apps.backoffice.vectorstore.extract.VectorstoreExtractionError: If a document's text can't be
+            extracted. The documents before it have been added.
         """
         added: list[VectorstoreDocument] = []
         duplicates: list[VectorstoreDocument] = []
@@ -684,7 +759,7 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def find_document(self, reference: str) -> VectorstoreDocument:
         """
-        Find one of the vectorstore's documents, by its id, or its name.
+        Find one of the vectorstore's documents, by its id or its name.
 
         :param reference: The document's id, or its name, e.g. a file name or url.
         :returns: The document.
@@ -714,9 +789,21 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         lambda_mult: Optional[float] = None,
         metadata_filter: Optional[SmarterDictType] = None,
     ) -> list[SearchResult]:
-        """Find the chunks closest in meaning to a query.
+        """
+        Find the chunks that are closest in meaning to a query.
 
-        See :meth:`SmarterVectorstoreBackend.search`.
+        :param query: The query's text.
+        :param k: The maximum number of results.
+        :param search_type: ``similarity``, ``similarity_score_threshold`` or ``mmr`` (maximal marginal relevance).
+        :param score_threshold: The lowest score of a result. Required for ``similarity_score_threshold``.
+        :param fetch_k: The number of candidates that ``mmr`` re-ranks. By default, four times ``k``, and at least 20.
+        :param lambda_mult: The balance of ``mmr``, from 0, the most diverse, to 1, the most relevant. By default 0.5.
+        :param metadata_filter: The metadata values that every result must have, e.g. ``{"source": "url"}``.
+        :returns: The results, best first. Those of ``mmr`` have no score.
+        :raises VectorstoreServiceError: If the vectorstore isn't ready.
+        :raises SmarterValueError: If the query is empty, the search type is unknown, or a required ``score_threshold``
+            is missing.
+        :raises smarter.apps.backoffice.vectorstore.backends.VectorStoreBackendError: If the database fails.
         """
         self.require_ready()
         if not query or not query.strip():
@@ -739,7 +826,14 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
     # dumps
     # -------------------------------------------------------------------------
     def snapshot(self, scheduled: bool = False) -> VectorstoreSnapshot:
-        """Take a Qdrant snapshot, or a Pinecone backup."""
+        """
+        Take a snapshot of the database now: a Qdrant snapshot, or a Pinecone backup.
+
+        :param scheduled: Whether maintenance takes it, rather than a person.
+        :returns: The snapshot's record, ready, or creating if the database hasn't finished it.
+        :raises VectorstoreServiceError: If the vectorstore isn't ready.
+        :raises Exception: Whatever the backend raises. The snapshot's record is kept, failed.
+        """
         self.require_ready()
         vectorstore = self.vectorstore
         name = f"{vectorstore.index_name}-{timezone.now():%Y%m%d-%H%M%S}"
@@ -762,9 +856,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         return snapshot
 
     def prune_snapshots(self, retention: Optional[int] = None) -> int:
-        """Delete the oldest snapshots beyond the retention.
+        """
+        Delete the snapshots beyond the retention, oldest first, and the records of those that failed.
 
-        Failed snapshots are removed too.
+        A snapshot that the database can't delete is logged and kept, and the next call tries again.
+
+        :param retention: The number to keep. By default, the manifest's ``snapshotRetention``, or 7.
+        :returns: The number deleted.
         """
         if not retention:
             retention = self.vectorstore.maintenance.get("snapshotRetention")
@@ -787,9 +885,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def restore(self, snapshot: VectorstoreSnapshot) -> None:
         """
-        Replace the database's data with a snapshot's.
+        Replace the database's data with a snapshot's, and refresh the vectorstore's statistics.
 
-        Documents are not changed: those loaded after the snapshot are no longer in the database.
+        The records of the documents are not changed, so those that were loaded after the snapshot are no longer in the
+        database, although their status is loaded.
+
+        :param snapshot: The snapshot.
+        :raises VectorstoreServiceError: If the vectorstore isn't ready.
+        :raises SmarterValueError: If the snapshot belongs to another vectorstore.
+        :raises smarter.apps.backoffice.vectorstore.backends.VectorStoreBackendError: If the database can't restore it.
         """
         self.require_ready()
         if snapshot.vectorstore_id != self.vectorstore.pk:  # type: ignore[attr-defined]
@@ -802,10 +906,10 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
     # -------------------------------------------------------------------------
     def snapshot_due(self, now=None) -> bool:
         """
-        Whether a scheduled snapshot is due: snapshots are enabled, and none was taken within the interval.
+        Return whether a scheduled snapshot is due.
 
-        :param now: The time, or None for now.
-        :returns: True if one is due.
+        :param now: The current time, by default ``timezone.now()``.
+        :returns: True if the manifest enables snapshots, and none was taken within its ``snapshotIntervalHours``.
         """
         maintenance = self.vectorstore.maintenance
         if not maintenance.get("snapshots", True):
@@ -820,7 +924,13 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
         return due
 
     def stuck_documents(self, now=None):
-        """Documents whose Celery task was lost: pending, loading or deleting for a while."""
+        """
+        Return the documents whose Celery task was lost.
+
+        :param now: The current time, by default ``timezone.now()``.
+        :returns: The queryset of the documents that are pending, loading or deleting, and haven't changed for
+            :data:`STUCK_AFTER`.
+        """
         cutoff = (now or timezone.now()) - STUCK_AFTER
         return self.vectorstore.documents.filter(  # type: ignore[attr-defined]
             status__in=[
@@ -833,12 +943,15 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
 
     def maintain(self, now=None) -> SmarterDictType:
         """
-        The scheduled maintenance of a ready database.
+        Run the scheduled maintenance of the vectorstore.
 
-        Refresh its status and statistics, take a snapshot if one is due, prune old snapshots,
-        and return the documents whose task was lost, so that the caller can queue them again.
+        It checks the database, with :meth:`reconcile`. If the database is ready, and the vectorstore active, it takes a
+        snapshot if one is due, deletes the old ones, and finds the documents whose task was lost. A snapshot that fails
+        is logged, and does not stop the rest.
 
-        :returns: what was done.
+        :param now: The current time, by default ``timezone.now()``.
+        :returns: The ``status``, the name of the ``snapshot`` taken, or None, the number of snapshots ``pruned``, and
+            in ``retry`` the ids of the documents for the caller to queue again.
         """
         now = now or timezone.now()
         result: SmarterDictType = {"status": self.reconcile(), "snapshot": None, "pruned": 0, "retry": []}

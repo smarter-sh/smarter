@@ -1,28 +1,43 @@
 # pylint: disable=W0613
 """
-Vectorstore api/v1/vectorstores views.
+The REST API of vectorstores, at ``/api/v1/vectorstores/``.
 
-Vectorstores are created and updated by applying manifests, with ``smarter apply``. These views
-load and search them, and maintain them:
+Vectorstores are created and updated by applying manifests, with ``smarter apply``. These views read them, load and
+search their documents, and maintain them:
 
-- ``GET vectorstores/``: the vectorstores that the user may read.
-- ``GET vectorstores/<hashed_id>/``: a vectorstore that the user may read.
+- ``GET vectorstores/``: list the vectorstores that the user may read.
+- ``GET vectorstores/<hashed_id>/``: return a vectorstore that the user may read.
 - ``GET vectorstores/<hashed_id>/status/``: check its status and statistics, now.
-- ``POST vectorstores/<hashed_id>/deploy/`` and ``POST vectorstores/<hashed_id>/undeploy/``.
-- ``GET vectorstores/<hashed_id>/documents/``: its documents.
-- ``POST vectorstores/<hashed_id>/documents/``: add documents, and queue them to be loaded: files,
-  as multipart/form-data, or JSON ``{"name": ..., "text": ...}`` or ``{"url": ...}``.
+- ``POST vectorstores/<hashed_id>/deploy/`` and ``POST vectorstores/<hashed_id>/undeploy/``: start and stop serving it.
+- ``GET vectorstores/<hashed_id>/documents/``: list its documents.
+- ``POST vectorstores/<hashed_id>/documents/``: add documents, and queue them to be loaded. The body is files, as
+  multipart/form-data, or JSON, ``{"name": ..., "text": ...}`` or ``{"url": ...}``.
 - ``DELETE vectorstores/<hashed_id>/documents/<document_id>/``: remove a document, and its chunks.
-- ``POST vectorstores/<hashed_id>/search/``: ``{"query": ..., "k": 4, "searchType": "similarity",
-  "scoreThreshold": null, "fetchK": null, "lambdaMult": null, "filter": {}}``.
-- ``GET vectorstores/<hashed_id>/snapshots/``: its snapshots, or backups.
-- ``POST vectorstores/<hashed_id>/snapshots/``: take one now.
-- ``POST vectorstores/<hashed_id>/snapshots/<snapshot_id>/restore/``: restore one.
+- ``POST vectorstores/<hashed_id>/search/``: search it, with the JSON body below.
+- ``GET vectorstores/<hashed_id>/snapshots/``: list its snapshots, or backups.
+- ``POST vectorstores/<hashed_id>/snapshots/``: take a snapshot now.
+- ``POST vectorstores/<hashed_id>/snapshots/<snapshot_id>/restore/``: restore a snapshot.
 
-Reading and searching require read permission. Everything else requires ownership.
+Only ``query`` is required in the body of a search. The other values are the defaults:
 
-The responses are built from the models of :mod:`smarter.apps.backoffice.vectorstore.contract.models`, which the
-Smarter api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``.
+.. code-block:: json
+
+    {
+        "query": "How do I reset the device?",
+        "k": 4,
+        "searchType": "similarity",
+        "scoreThreshold": null,
+        "fetchK": null,
+        "lambdaMult": null,
+        "filter": {}
+    }
+
+Reading and searching require permission to read the vectorstore. Everything else requires permission to manage it,
+which its owner and its account's administrators have. Each vectorstore's url also accepts its primary key in place of
+``hashed_id``.
+
+The responses are built from the models of :mod:`smarter.apps.backoffice.vectorstore.contract.models`, which the Smarter
+API's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``.
 """
 
 from collections.abc import Mapping
@@ -75,11 +90,15 @@ from smarter.lib.typing import SmarterDictType
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSTORE_LOGGING])
 
 MAX_SEARCH_RESULTS = 50
+"""The maximum number of results of one search request.
+
+A larger ``k`` is reduced to it.
+"""
 
 
 def error(message: str, status: int = HTTPStatus.BAD_REQUEST) -> Response:
     """
-    An error response: Django REST framework's ``{"detail": ...}``, as every error of the REST api.
+    Return an error response in Django REST framework's format, ``{"detail": ...}``, as the rest of the REST API does.
 
     :param message: The error's message.
     :param status: The HTTP status. By default 400 Bad Request.
@@ -136,22 +155,33 @@ class VectorstoreViewBase(SmarterAuthenticatedAPIView):
 
 
 class VectorstoreListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The vectorstores that the user may read."""
+    """List the vectorstores that the user may read."""
 
     serializer_class = VectorstoreSerializer
     contract_model = VectorstoreApiVectorstore
 
     def item(self, row):
-        """A vectorstore of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return a vectorstore as the response's model, with ``canDelete`` computed for the requesting user.
+
+        :param row: The vectorstore.
+        :returns: The :class:`~smarter.apps.backoffice.vectorstore.contract.models.VectorstoreApiVectorstore`, as JSON.
+        """
         return VectorstoreApiVectorstore.from_model(row, self.request.user).model_dump(mode="json")
 
     def get_queryset(self, *args, **kwargs) -> QuerySet[VectorstoreMeta]:
-        """Return the vectorstores that the user may read, by name."""
+        """
+        Return the vectorstores that the user may read, ordered by name.
+
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The vectorstores.
+        """
         return VectorstoreMeta.objects.with_read_permission_for(user=self.request.user).order_by("name")  # type: ignore[attr-defined]
 
 
 class VectorstoreView(VectorstoreViewBase):
-    """A vectorstore that the user may read."""
+    """Return one vectorstore that the user may read."""
 
     serializer_class = VectorstoreSerializer
 
@@ -169,7 +199,7 @@ class VectorstoreView(VectorstoreViewBase):
 
 
 class VectorstoreStatusView(VectorstoreViewBase):
-    """Check a vectorstore's status and statistics, now."""
+    """Check a vectorstore's database now, and return its status and statistics."""
 
     def get(self, request: Request, *args, **kwargs):
         """
@@ -231,10 +261,9 @@ class VectorstoreUndeployView(VectorstoreViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Undeploy the vectorstore: queue stopping serving it, keeping its data, and return at once.
+        Queue the task that stops serving the vectorstore, keeping its data, and return at once.
 
-        The infrastructure worker stops it (``undeploy_vectorstore``). Invalidates the owner's cached
-        vectorstores.
+        The infrastructure worker stops it (``undeploy_vectorstore``). Invalidates the owner's cached vectorstores.
 
         :param request: The request.
         :param kwargs: The url's arguments: ``hashed_id`` or ``vectorstore_id``.
@@ -273,11 +302,18 @@ class VectorstoreDocumentsView(VectorstoreViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Add documents, and queue them to be loaded.
+        Add documents to the vectorstore, and queue the new ones to be loaded.
 
-        Files, as multipart/form-data, are read, and their text extracted, now. The files
-        themselves are not kept. Optional ``metadata``, a JSON object, is stored with each chunk.
-        See :mod:`smarter.apps.backoffice.vectorstore.sources`.
+        The text of each file, sent as multipart/form-data, is extracted now, and the file itself is not kept. The
+        optional ``metadata``, a JSON object, is stored with each chunk. See
+        :mod:`smarter.apps.backoffice.vectorstore.sources`.
+
+        :param request: The request, with files, ``text`` or ``url``.
+        :param args: Not used.
+        :param kwargs: The url's arguments: ``hashed_id`` or ``vectorstore_id``.
+        :returns: The documents added and the duplicates, 202 Accepted, or 400 Bad Request if the request has no
+            document, or one can't be read.
+        :raises Http404: If the vectorstore does not exist, or the user does not own it.
         """
         vectorstore = self.get_vectorstore(request, owner=True, **kwargs)
         service = self.get_service(vectorstore)
@@ -298,7 +334,7 @@ class VectorstoreDocumentView(VectorstoreViewBase):
 
     def delete(self, request: Request, *args, **kwargs):
         """
-        Mark a document Deleting, and queue the Celery task that removes it and its chunks.
+        Set a document's status to deleting, and queue the Celery task that removes it and its chunks.
 
         :param request: The request.
         :param kwargs: The url's arguments: ``hashed_id`` or ``vectorstore_id``, and ``document_id``.

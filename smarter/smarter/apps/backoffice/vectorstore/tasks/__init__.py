@@ -1,17 +1,17 @@
 """
-Celery tasks of the vectorstore app, and how everything else queues them.
+Celery tasks of the vectorstore app, and the functions that queue them.
 
-- :mod:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore`: deploy, provision, undeploy, delete, snapshot, reconcile and
-  maintain vectorstores.
+- :mod:`~smarter.apps.backoffice.vectorstore.tasks.vectorstore`: deploy, provision, undeploy, delete, snapshot,
+  reconcile and maintain vectorstores.
 - :mod:`~smarter.apps.backoffice.vectorstore.tasks.documents`: load and delete a vectorstore's documents.
-- :mod:`~smarter.apps.backoffice.vectorstore.tasks.queue`: the ``queue_*`` functions, the one place that queues these tasks
-  (ADR-030, rule 10, issue #1098).
+- :mod:`~smarter.apps.backoffice.vectorstore.tasks.queue`: the ``queue_*`` functions, the one place that queues these
+  tasks (ADR-030, rule 10, issue #1098).
 
-Every task is queued through those functions and nothing else, so they, and not the tasks, are what this package
-exports. Celery registers each task when it imports the package (``autodiscover_tasks``): importing ``queue``
-imports both task modules, Celery Beat's tasks included. Each task names itself
-``smarter.apps.backoffice.vectorstore.tasks.<function>`` (:data:`~smarter.apps.backoffice.vectorstore.const.TASK_NAME_PREFIX`), whatever its
-module. Code that runs a task synchronously, or a test, imports the task from its own module.
+The package exports those functions, and not the tasks, because everything else queues a task through them. Celery
+Beat's schedule names its two tasks itself. Celery registers each task when it imports the package
+(``autodiscover_tasks``): importing ``queue`` imports both task modules. Each task's name is
+:data:`~smarter.apps.backoffice.vectorstore.const.TASK_NAME_PREFIX` and its function's name, whatever its module. Code
+that runs a task synchronously, or a test, imports the task from its own module.
 """
 
 from .queue import (
