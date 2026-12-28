@@ -106,7 +106,8 @@ class QdrantBackend(SmarterVectorstoreBackend):
         """
         The client of a self-hosted Qdrant server, created when it is first used, or the one that was injected.
 
-        It connects to the server's endpoint inside the cluster, with the api key that Smarter generated. A Qdrant Cloud
+        It connects to the server's endpoint inside the cluster, with the api key that Smarter generated, or that of the
+        backend's own Secret, if it has one. A Qdrant Cloud
         collection has no client here, because its operations go through the tool runner. See :meth:`operation`.
 
         :raises VectorStoreBackendError: For a Qdrant Cloud vectorstore without an injected client.
@@ -116,9 +117,9 @@ class QdrantBackend(SmarterVectorstoreBackend):
                 raise VectorStoreBackendError(
                     f"Vectorstore {self.vectorstore.name} is Qdrant Cloud, which the tool runner reaches, not the app."
                 )
-            api_key: str | None = None
+            api_key = self.auth_secret_api_key()
             secret = self.vectorstore.api_key_secret
-            if secret:
+            if api_key is None and secret:
                 api_key = secret.get_secret()
             from qdrant_client import (
                 QdrantClient,  # pylint: disable=import-outside-toplevel
@@ -131,16 +132,19 @@ class QdrantBackend(SmarterVectorstoreBackend):
         """
         Return the url and the api key of a Qdrant Cloud vectorstore's ApiConnection.
 
+        If the backend has a Secret of its own, its api key replaces the ApiConnection's.
+
         The app reads them, because the tool worker, which uses them, can't reach Smarter's database.
 
         :returns: The url, and the api key, which is empty if the ApiConnection has none.
         :raises VectorStoreBackendConnectionError: If the vectorstore has no ApiConnection with a url.
+        :raises VectorStoreBackendCredentialsError: If the backend's Secret has no value.
         """
         connection = self.vectorstore.connection
         if connection is None or not connection.base_url:
             raise VectorStoreBackendConnectionError(f"Vectorstore {self.vectorstore.name} has no ApiConnection URL.")
-        api_key = ""
-        if connection.api_key:
+        api_key = self.auth_secret_api_key() or ""
+        if not api_key and connection.api_key:
             api_key = connection.api_key.get_secret() or ""
         return connection.base_url, api_key
 

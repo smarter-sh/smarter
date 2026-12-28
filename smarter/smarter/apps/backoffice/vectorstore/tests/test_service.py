@@ -455,6 +455,26 @@ class TestVectorstoreService(VectorstoreTestBase):
             _ = backend.client
         self.assertEqual(service.backend.infrastructure_ready(), (True, ""))
 
+    def test_auth_secret(self):
+        """Test that Qdrant, managed or self-hosted, is reached with the api key of the service's own Secret."""
+        secret = MagicMock()
+        secret.get_secret.return_value = "read-only-key"
+        managed = VectorstoreService(
+            self.new_vectorstore("test_service_auth_managed", hosting="managed", selfHosted=None)
+        )
+        managed.use_auth_secret(secret)
+        assert isinstance(managed.backend, QdrantBackend)
+        self.assertEqual(managed.backend.managed_url_and_api_key()[1], "read-only-key")
+        managed.use_auth_secret(None)
+        self.assertEqual(managed.backend.managed_url_and_api_key()[1], "test-api-key")
+
+        self_hosted = VectorstoreService(self.new_vectorstore("test_service_auth_self_hosted"))
+        self_hosted.use_auth_secret(secret)
+        assert isinstance(self_hosted.backend, QdrantBackend)
+        with patch("qdrant_client.QdrantClient") as client:
+            _ = self_hosted.backend.client
+        self.assertEqual(client.call_args.kwargs["api_key"], "read-only-key")
+
     def test_snapshots(self):
         """Test snapshots, their retention, and restoring one."""
         service = self.ready_service("test_service_snapshots")

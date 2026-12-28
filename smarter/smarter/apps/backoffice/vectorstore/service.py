@@ -163,6 +163,17 @@ class VectorstoreService:  # pylint: disable=too-many-public-methods
             self._embeddings = get_embeddings(self.vectorstore)
         return self._embeddings
 
+    def use_auth_secret(self, secret: Optional[Secret]) -> None:
+        """
+        Connect to the database with another api key than the vectorstore's own.
+
+        A Vectorsearch may name a Secret of its own, e.g. with a read-only api key. Call this method before the
+        service's first operation, because a self-hosted server's client is created once.
+
+        :param secret: The Secret that holds the api key, or None for the vectorstore's own.
+        """
+        self.backend.auth_secret = secret
+
     def _with_embeddings(self) -> SmarterVectorstoreBackend:
         """
         Return the backend, after giving it the vectorstore's embeddings model if it has none.

@@ -66,13 +66,17 @@ class PineconeBackend(SmarterVectorstoreBackend):
 
     def api_key(self) -> str:
         """
-        Return the API key of the vectorstore's ApiConnection.
+        Return the API key of the vectorstore's ApiConnection, or that of the backend's own Secret, if it has one.
 
         The app reads the Secret, because the tool worker, which uses the key, can't reach Smarter's database.
 
         :returns: The API key.
-        :raises VectorStoreBackendCredentialsError: If the vectorstore has no ApiConnection with an API key.
+        :raises VectorStoreBackendCredentialsError: If the backend's Secret has no value, or the vectorstore has no
+            ApiConnection with an API key.
         """
+        own_api_key = self.auth_secret_api_key()
+        if own_api_key:
+            return own_api_key
         connection = self.vectorstore.connection
         api_key = None
         if connection and connection.api_key:

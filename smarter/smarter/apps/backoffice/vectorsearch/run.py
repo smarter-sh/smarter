@@ -52,6 +52,9 @@ def run_vectorsearch(  # pylint: disable=too-many-arguments
     """
     Search a Vectorsearch's Vectorstore with a query, and return what it found, most similar first.
 
+    The database is searched with the api key of the Vectorsearch's ``auth_secret``, if it has one, and otherwise with the
+    Vectorstore's own.
+
     :param vectorsearch: The Vectorsearch, whose search type, ``k``, score threshold, mmr settings and metadata filter
         configure the search.
     :param query: The text to find similar passages of.
@@ -77,6 +80,7 @@ def run_vectorsearch(  # pylint: disable=too-many-arguments
     vectorstore = vectorsearch.vectorstore
     if service is None:
         service = VectorstoreService(vectorstore)
+    service.use_auth_secret(vectorsearch.auth_secret)
     metadata_filter = combined_metadata_filter(vectorsearch, run_filter)
     results = service.search(
         query=query,

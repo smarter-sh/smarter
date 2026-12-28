@@ -89,6 +89,15 @@ class TestVectorsearchRun(OpenApiResponseMixin, VectorstoreTestBase):
         self.vectorsearch.save()
         self.assertIn("disabled", self.run_search({"query": "x"}, HTTPStatus.BAD_REQUEST)["detail"])
 
+    def test_auth_secret(self):
+        """A run connects with the Vectorsearch's own Secret, if it has one."""
+        self.run_search({"query": "manifests"})
+        self.assertIsNone(self.vectorstore_service.backend.auth_secret)
+        self.vectorsearch.auth_secret = self.secret
+        self.vectorsearch.save()
+        self.run_search({"query": "manifests"})
+        self.assertEqual(self.vectorstore_service.backend.auth_secret, self.secret)
+
     def test_not_found(self):
         """A Vectorsearch that doesn't exist, or that the user may not read, is a 404."""
         missing = Vectorsearch(id=999999999)

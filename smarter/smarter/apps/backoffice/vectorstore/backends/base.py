@@ -24,6 +24,7 @@ from smarter.apps.backoffice.vectorstore.manifest.models.vectorstore.status impo
     SAMVectorstoreCondition,
 )
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
+from smarter.apps.core.secret.models import Secret
 from smarter.common.exceptions import SmarterException
 from smarter.lib.typing import SmarterDictType
 
@@ -206,6 +207,8 @@ class SmarterVectorstoreBackend(ABC):
     def __init__(self, vectorstore: VectorstoreMeta, embeddings: Optional[Embeddings] = None):
         self.vectorstore = vectorstore
         self._embeddings = embeddings
+        self.auth_secret: Optional[Secret] = None
+        """The Secret whose api key is used instead of the vectorstore's own, e.g. a Vectorsearch's, or None."""
 
     def __repr__(self) -> str:
         """Return the backend's class name and its vectorstore's name, for debugging."""
@@ -226,6 +229,23 @@ class SmarterVectorstoreBackend(ABC):
     def index_name(self) -> str:
         """The name of the index or collection: the vectorstore's ``index_name``, or its default."""
         return self.vectorstore.index_name or self.vectorstore.default_index_name()
+
+    def auth_secret_api_key(self) -> Optional[str]:
+        """
+        Return the api key of :attr:`auth_secret`, which takes precedence over the vectorstore's own.
+
+        A Secret without a value is an error, rather than a reason to use the vectorstore's key, which may have more
+        privileges than the search is meant to have.
+
+        :returns: The api key, or None if no Secret is set, and the vectorstore's own key applies.
+        :raises VectorStoreBackendCredentialsError: If the Secret has no value.
+        """
+        if self.auth_secret is None:
+            return None
+        api_key = self.auth_secret.get_secret()
+        if not api_key:
+            raise VectorStoreBackendCredentialsError(f"Secret {self.auth_secret.name} has no value.")
+        return api_key
 
     # --- lifecycle --------------------------------------------------------------
     def check_credentials(self) -> str:

@@ -200,3 +200,18 @@ class TestPineconeBackend(VectorstoreTestBase):
             PineconeBackend(vectorstore).api_key()
         with self.assertRaises(VectorStoreBackendCredentialsError):
             PineconeBackend(vectorstore).exists()
+
+    def test_auth_secret(self):
+        """A backend's own Secret replaces the ApiConnection's API key, and one without a value is refused."""
+        vectorstore = self.new_vectorstore(
+            "test_pinecone_auth_secret", backend="pinecone", hosting="managed", selfHosted=None
+        )
+        backend = PineconeBackend(vectorstore)
+        self.assertEqual(backend.api_key(), "test-api-key")
+        secret = MagicMock()
+        secret.get_secret.return_value = "read-only-key"
+        backend.auth_secret = secret
+        self.assertEqual(backend.api_key(), "read-only-key")
+        secret.get_secret.return_value = None
+        with self.assertRaisesRegex(VectorStoreBackendCredentialsError, "has no value"):
+            backend.api_key()
