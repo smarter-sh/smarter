@@ -53,7 +53,6 @@ from smarter.apps.frontoffice.llmclient.lookup import find_llmclient
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,  # adjust to actual location
 )
-from smarter.common.utils.decorators import camel_case
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.manifest.broker import (
@@ -325,12 +324,26 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
             )
             stale.delete()
 
-    @camel_case()
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """
         Return the manifest of the Orchestrator, as a dict with camelCase keys.
 
-        It is what ``smarter describe`` prints. Its harnesses are in execution order.
+        It is what ``smarter describe`` prints. The keys of the manifest's models are camelCase already. The dict isn't
+        converted with ``to_camel_case()``, which would also rename the keys that the user chose, in a harness's
+        ``config`` and in the annotations.
+
+        :returns: The dump of :meth:`django_orm_to_manifest`, or None if there is no Orchestrator.
+        """
+        manifest = self.django_orm_to_manifest()
+        if manifest is None:
+            return None
+        return manifest.model_dump()
+
+    def django_orm_to_manifest(self) -> Optional[SAMOrchestrator]:
+        """
+        Return the manifest of the Orchestrator, built from the database.
+
+        Its harnesses are in execution order.
 
         :returns: The manifest, or None if there is no Orchestrator.
         :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
@@ -416,7 +429,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
             self.orchestrator.name,
             len(harnesses),
         )
-        return model.model_dump()
+        return model
 
     ###########################################################################
     # Smarter abstract property implementations
@@ -457,7 +470,7 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
             self._manifest = SAMOrchestrator.model_validate(self.manifest_sections)
             return self._manifest
         if self._orchestrator:
-            self._manifest = self.django_orm_to_manifest_dict()  # type: ignore
+            self._manifest = self.django_orm_to_manifest()
             if self._manifest:
                 logger.debug(
                     "initialized from manifest data for existing Orchestrator %s with name %s",

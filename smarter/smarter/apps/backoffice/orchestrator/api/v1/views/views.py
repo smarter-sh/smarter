@@ -11,6 +11,7 @@ authenticated user who may read the Orchestrator. The responses are the Pydantic
 from http import HTTPStatus
 from typing import Optional
 
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import (
     HttpRequest,
@@ -59,6 +60,7 @@ from smarter.lib.django.http.client_errors import (
     REQUEST_DATA_ERROR_TYPES,
     client_error_message,
 )
+from smarter.lib.django.models import assign_editable_fields
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
 
@@ -171,13 +173,17 @@ class OrchestratorView(ViewBase):
         Create an Orchestrator from the request body's fields, then redirect to it.
 
         :param request: The request, whose JSON body holds the Orchestrator's fields.
-        :returns: A redirect to the new Orchestrator's url, or ``400`` if it could not be created.
+        :returns: A redirect to the new Orchestrator's url; ``400`` if the body is not valid; or ``500`` for an unexpected
+            error.
         """
         try:
             data = request.data
             if not isinstance(data, dict):
                 raise TypeError(f"Expected a JSON dict in request body but received {type(data)}")
-            orchestrator = Orchestrator.objects.create(**data)
+            with transaction.atomic():
+                orchestrator = Orchestrator.objects.create(**data)
+                # an invalid Orchestrator raises a ValidationError, which rolls back its creation.
+                orchestrator.full_clean()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
             return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
@@ -192,11 +198,12 @@ class OrchestratorView(ViewBase):
 
     def patch(self, request: Request, *args, orchestrator_id: Optional[int] = None, **kwargs):
         """
-        Set the Orchestrator's attributes from the request body, save it, then redirect to it.
+        Change the Orchestrator's fields to those in the request body, then redirect to it.
 
-        Keys that are not attributes of the Orchestrator are ignored.
+        Keys that are not editable fields are ignored: see :func:`~smarter.lib.django.models.assign_editable_fields`.
+        The Orchestrator is validated before it is saved, e.g. its strategy must exist.
 
-        :param request: The request, whose JSON body is a dict of attribute values.
+        :param request: The request, whose JSON body holds the new values.
         :param orchestrator_id: The Orchestrator's id, from the url; :meth:`initial` has already found it.
         :returns: A redirect to the request's url; ``404`` if there is no Orchestrator; ``400`` if the body is
             not a dict or the Orchestrator does not validate; ``500`` if saving fails.
@@ -217,9 +224,8 @@ class OrchestratorView(ViewBase):
                     },
                     status=HTTPStatus.BAD_REQUEST,
                 )
-            for key, value in request_data.items():
-                if hasattr(orchestrator, key):
-                    setattr(orchestrator, key, value)
+            assign_editable_fields(orchestrator, request_data)
+            orchestrator.full_clean()
             orchestrator.save()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")

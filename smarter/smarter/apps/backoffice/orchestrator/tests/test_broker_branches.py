@@ -7,10 +7,16 @@ from smarter.apps.backoffice.orchestrator.manifest.brokers.orchestrator import (
     SAMOrchestratorBroker,
     SAMOrchestratorBrokerError,
 )
+from smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.model import (
+    SAMOrchestrator,
+)
 from smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.spec import (
     SAMOrchestratorHarnessConfig,
 )
-from smarter.apps.backoffice.orchestrator.models import Orchestrator
+from smarter.apps.backoffice.orchestrator.models import (
+    Orchestrator,
+    OrchestratorHarness,
+)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
@@ -95,6 +101,34 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
         self.patch_property("user_profile", user_profile)
         self.patch_property("account", user_profile.account)
         return self.broker
+
+    def test_the_manifest_of_a_saved_orchestrator(self):
+        """A broker without manifest data builds a manifest, not a dict, and keeps the keys that the user chose."""
+        llmclient = self.new_llmclient(self.user_profile, "saved")
+        annotations = {"my_team": "data_science"}
+        config = {"max_tokens": 100, "utterances": ["snake_case text"]}
+        orchestrator = Orchestrator.objects.create(
+            user_profile=self.user_profile,
+            name=f"test_saved_orchestrator_{self.hash_suffix}",
+            description="saved",
+            annotations=annotations,
+        )
+        self.addCleanup(orchestrator.delete)
+        OrchestratorHarness.objects.create(orchestrator=orchestrator, llmclient=llmclient, config=config)
+
+        broker = SAMOrchestratorBroker(request=self.request, user_profile=self.user_profile, name=orchestrator.name)
+        self.assertEqual(broker.orchestrator, orchestrator)
+        manifest = broker.manifest
+        self.assertIsInstance(manifest, SAMOrchestrator)
+        # the second read returns the manifest that the first one kept.
+        self.assertIs(broker.manifest, manifest)
+
+        described = broker.django_orm_to_manifest_dict()
+        assert described is not None
+        self.assertEqual(described["metadata"]["annotations"], annotations)
+        harness = described["spec"]["config"]["harnesses"][0]
+        self.assertEqual(harness["llmClientName"], llmclient.name)
+        self.assertEqual(harness["config"], config)
 
     def test_harness_of_the_owners_account(self):
         """A harness without accountNumber names an LLMClient of the owner's account, and describes without one."""

@@ -58,6 +58,31 @@ class TestOrchestratorApi(ResourceApiTestMixin, ApiV1TestBase):
     def test_patch(self):
         super().test_patch()
 
+    def test_patch_sets_editable_fields_only(self):
+        """A key that isn't an editable field is ignored, and an invalid value is a bad request that saves nothing."""
+        url = self.detail_urls()["by hashed id"]
+        data = {"id": 999999999, "save": "not callable", "description": "patched", "strategy": "parallel"}
+        response = self.api_client.patch(url, data=data, format="json")
+        self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:500])
+        self.resource.refresh_from_db()
+        self.assertEqual(self.resource.description, "patched")
+        self.assertEqual(self.resource.strategy, "parallel")
+        for invalid in ({"strategy": "no such strategy"}, {"max_iterations": 0}, {"is_active": "perhaps"}):
+            with self.subTest(invalid=invalid):
+                data = {**invalid, "description": "not saved"}
+                response = self.api_client.patch(url, data=data, format="json")
+                self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, response.content[:500])
+                self.resource.refresh_from_db()
+                self.assertEqual(self.resource.description, "patched")
+
+    def test_post_of_an_invalid_orchestrator_creates_nothing(self):
+        """An Orchestrator that doesn't validate is a bad request, and isn't created."""
+        name = f"{self.resource_name_prefix}_{self.hash_suffix}_invalid"
+        data = {"name": name, "user_profile_id": self.user_profile.pk, "strategy": "no such strategy"}
+        response = self.api_client.post(self.detail_urls()["by hashed id"], data=data, format="json")
+        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, response.content[:500])
+        self.assertFalse(Orchestrator.objects.filter(name=name).exists())
+
     def test_delete(self):
         super().test_delete()
 
