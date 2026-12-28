@@ -79,7 +79,6 @@ def theme_files(folder: str = THEMES_PATH) -> list[str]:
 
     :param folder: The catalog's folder.
     :returns: The paths of the ``.yaml`` files, sorted.
-    :rtype: list[str]
     """
     paths = []
     for name in sorted(os.listdir(folder)):
@@ -94,7 +93,6 @@ def read_theme(path: str) -> tuple[DoodleThemeSpec, str]:
 
     :param path: The theme's ``.yaml`` file.
     :returns: The theme, and its props' SVG, empty if it has none.
-    :rtype: tuple[DoodleThemeSpec, str]
     :raises pydantic.ValidationError: If the file isn't a valid theme.
     :raises ValueError: If the slug isn't the file's name, or the props file named doesn't exist.
     """
@@ -127,7 +125,6 @@ def save_theme(spec: DoodleThemeSpec, props_svg: str) -> DoodleTheme:
     :param spec: The theme.
     :param props_svg: Its props.
     :returns: The theme.
-    :rtype: DoodleTheme
     :raises SmarterValueError: If the props aren't a valid SVG of the base scene's viewBox.
     """
     svg = compose_svg(props_svg, spec.alt_text)
@@ -162,7 +159,6 @@ def load_themes(folder: str = THEMES_PATH) -> list[DoodleTheme]:
 
     :param folder: The catalog's folder.
     :returns: The themes loaded.
-    :rtype: list[DoodleTheme]
     :raises pydantic.ValidationError: If a file isn't a valid theme. No theme is changed then.
     :raises SmarterValueError: If a theme's props aren't a valid SVG. No theme is changed then.
     """

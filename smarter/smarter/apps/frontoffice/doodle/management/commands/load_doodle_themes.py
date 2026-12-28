@@ -1,4 +1,4 @@
-"""Django manage.py load_doodle_themes command."""
+"""The ``load_doodle_themes`` command, which loads the doodles' theme catalog into the database."""
 
 from pydantic import ValidationError
 
@@ -10,20 +10,30 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py load_doodle_themes command.
+    Load the theme catalog into the database, and draw each theme's artwork on the current base scene.
 
-    Loads the doodle theme catalog, ``smarter/apps/frontoffice/doodle/data/themes/``, into the database, and
-    composes each theme's artwork on the current base scene. ``initialize_platform`` runs it.
+    ``initialize_platform`` runs it. The catalog is ``smarter/apps/frontoffice/doodle/data/themes/``.
     """
 
     help = "Load the doodle theme catalog, and compose each theme's artwork."
 
     def add_arguments(self, parser):
-        """Add the command's arguments."""
+        """
+        Add the ``--folder`` option.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument("--folder", type=str, default=THEMES_PATH, help="The catalog's folder.")
 
     def handle(self, *args, **options):
-        """Load the catalog."""
+        """
+        Load the catalog, and say how many themes it has.
+
+        The command exits with an error if a theme's file or its props aren't valid. No theme is changed then.
+
+        :param args: Unused.
+        :param options: The command's options.
+        """
         self.handle_begin()
         folder = options["folder"]
         try:
