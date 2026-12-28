@@ -33,16 +33,28 @@ class StoredData(MetaDataWithOwnershipModel):
         """The conditions under which the data is deleted."""
 
         UNUSED = "unused", "After a time without use"
+        """The data is deleted after ``unused_days`` days without use."""
+
         DATE = "date", "On a date"
+        """The data is deleted on the date in ``delete_on``."""
+
         FOREVER = "forever", "Never"
+        """The data is retained until the resource is deleted."""
 
     class StatusChoices(models.TextChoices):
         """The provisioning status of the storage."""
 
         PENDING = "pending", "Being created"
+        """The storage has not been provisioned yet."""
+
         READY = "ready", "Ready"
+        """The storage is available for use."""
+
         FAILED = "failed", "Could not be created"
+        """The storage could not be provisioned, for the reason in ``status_reason``."""
+
         DELETED = "deleted", "Data deleted"
+        """The lifecycle has ended, and the data was deleted."""
 
     status = models.CharField(
         max_length=16,
