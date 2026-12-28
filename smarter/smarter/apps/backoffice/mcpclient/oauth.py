@@ -71,6 +71,7 @@ from smarter.apps.core.secret.oauth import (
     token_from_response,
     write_owned_secret,
 )
+from smarter.common.utils import mask_url_paths
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -635,7 +636,7 @@ def reauthorization_needed(mcpclient: MCPClient, reason: str) -> SmarterMCPClien
     """
     message = f"MCPClient {mcpclient.name} must be authorized again in the console: {reason}."
     MCPClient.objects.filter(pk=mcpclient.pk).update(status=MCPConnectionStatus.ERROR, last_error=message)
-    logger.warning("%s: %s", mcpclient, message)
+    logger.warning("%s: %s", mcpclient, mask_url_paths(message))
     error = SmarterMCPClientOAuthError(message)
     return error
 

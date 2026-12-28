@@ -577,8 +577,11 @@ class MCPToolkit:
             )
             return text
         except SmarterMCPClientException as e:
-            # the receivers log the error, which must not name the chat's signed-in user.
+            # the receivers log the error, which must not name the chat's signed-in user, or the resource that was read.
             error = redact_user_id(e.message)
+            uri = str(arguments.get("uri", ""))
+            if function.kind == READ_RESOURCE and uri:
+                error = error.replace(uri, "<uri>")
             mcpclient_tool_failed.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, error=error)
             return f"Error: {e.message}"
         text = str(result.value)
