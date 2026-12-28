@@ -37,7 +37,7 @@ class CatalogListApiView(SmarterListApiView):
 
 
 class CatalogListApiActionMixin(SmarterListApiActionView):
-    """The Catalog list's resource, for its clone, rename and delete apis."""
+    """The model, serializer and cache of the Catalog list, for the views of its clone, rename and delete actions."""
 
     model = Catalog
     serializer_class = CatalogSerializer

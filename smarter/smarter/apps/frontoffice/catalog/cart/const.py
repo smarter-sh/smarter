@@ -29,6 +29,7 @@ MAX_FOUND_ITEMS = 50
 
 
 ZERO = Decimal("0")
+"""The decimal that every total starts from."""
 
 
 __all__ = [

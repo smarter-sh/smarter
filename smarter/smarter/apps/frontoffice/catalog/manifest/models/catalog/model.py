@@ -12,6 +12,7 @@ from .spec import SAMCatalogSpec
 from .status import SAMCatalogStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The prefix of the manifest's field descriptions: ``Catalog``."""
 
 
 class SAMCatalog(AbstractSAMBase):
