@@ -22,6 +22,7 @@ from smarter_types import SAMKinds
 
 from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.common.mixins.helper_mixin import SmarterReadyState
+from smarter.common.utils import mask_quoted_values, mask_url_paths
 from smarter.lib import logging
 from smarter.lib.django.listview_cache import connect_listview_cache
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -190,19 +191,18 @@ def handle_sql_connection_failed(sender, connection: SqlConnection, error: str, 
 @receiver(sql_connection_query_attempted, dispatch_uid="sql_connection_query_attempted")
 def handle_sql_connection_query_attempted(sender, connection: SqlConnection, sql: str, limit: int, **kwargs):
     """
-    Log a SQL query attempt, with its SQL and row limit.
+    Log a SQL query attempt, with its row limit.
 
     :param sender: The class that sent the signal.
     :param connection: The SqlConnection.
-    :param sql: The SQL query.
+    :param sql: The SQL query, which is not logged: it can hold what a person typed.
     :param limit: The row limit of the query.
     :param kwargs: Other keyword arguments sent with the signal.
     """
 
     logger.info(
-        "%s - sql: %s - limit: %s",
+        "%s - limit: %s",
         connection.get_connection_string(),
-        sql,
         limit,
     )
 
@@ -210,19 +210,18 @@ def handle_sql_connection_query_attempted(sender, connection: SqlConnection, sql
 @receiver(sql_connection_query_success, dispatch_uid="sql_connection_query_success")
 def handle_sql_connection_query_success(sender, connection: SqlConnection, sql: str, limit: int, **kwargs):
     """
-    Log a successful SQL query, with its SQL and row limit.
+    Log a successful SQL query, with its row limit.
 
     :param sender: The class that sent the signal.
     :param connection: The SqlConnection.
-    :param sql: The SQL query.
+    :param sql: The SQL query, which is not logged: it can hold what a person typed.
     :param limit: The row limit of the query.
     :param kwargs: Other keyword arguments sent with the signal.
     """
 
     logger.info(
-        "%s - sql: %s - limit: %s",
+        "%s - limit: %s",
         connection.get_connection_string(),
-        sql,
         limit,
     )
 
@@ -237,18 +236,17 @@ def handle_sql_connection_query_failed(sender, connection: SqlConnection, sql: s
 
     :param sender: The class that sent the signal.
     :param connection: The SqlConnection.
-    :param sql: The SQL query. The sender has removed the id of an authenticated chat user from it.
+    :param sql: The SQL query, which is not logged: it can hold what a person typed.
     :param limit: The query's row limit, or None.
-    :param error: The database's error message.
+    :param error: The database's error message, logged without the values that it quotes.
     :param kwargs: Other keyword arguments sent with the signal.
     """
 
     logger.error(
-        "%s - sql: %s - limit: %s - error: %s",
+        "%s - limit: %s - error: %s",
         connection.get_connection_string(),
-        sql,
         limit,
-        error,
+        mask_quoted_values(error),
     )
 
 
@@ -362,7 +360,7 @@ def handle_api_connection_query_failed(
         "%s - response: HTTP %s - error: %s",
         connection.get_connection_string(),
         status_code,
-        error,
+        mask_url_paths(error) if error else None,
     )
 
 

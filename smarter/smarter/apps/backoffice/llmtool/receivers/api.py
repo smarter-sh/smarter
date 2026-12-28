@@ -9,6 +9,7 @@ data. The signals are in :mod:`smarter.apps.backoffice.llmtool.signals.api`.
 from django.dispatch import receiver
 
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
+from smarter.common.utils import mask_url_paths
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -88,13 +89,13 @@ def handle_api_plugin_responded(sender, plugin: PluginBase, response=None, cache
     :param plugin: The plugin.
     :param response: The response, whose length in characters is logged.
     :param cached: Whether the response was served from the cache.
-    :param kwargs: The signal's other arguments, of which ``method``, ``endpoint`` are logged.
+    :param kwargs: The signal's other arguments, of which ``method`` is logged. ``endpoint`` is not: its path can hold
+        the values that the LLM supplied.
     """
     logger.info(
-        "%s %s %s characters: %s cached: %s",
+        "%s %s characters: %s cached: %s",
         plugin.name,
         kwargs.get("method"),
-        kwargs.get("endpoint"),
         response_characters(response),
         cached,
     )
@@ -109,7 +110,7 @@ def handle_api_plugin_failed(sender, plugin: PluginBase, error: str, **kwargs):
     :param plugin: The plugin.
     :param error: Why it failed.
     """
-    logger.warning("%s failed: %s", plugin.name, error)
+    logger.warning("%s failed: %s", plugin.name, mask_url_paths(error))
 
 
 @receiver(api_plugin_request_completed, dispatch_uid="api_plugin_request_completed")

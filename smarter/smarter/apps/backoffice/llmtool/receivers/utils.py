@@ -1,8 +1,9 @@
 """
-Describes a tool call's arguments and response for a log entry, without their content.
+Describes tool calls for log entries, without the text of anyone's conversation.
 
-Both come from people's conversations, or go into them, so the receivers of tool call signals log names and lengths
-only.
+A tool call's arguments and response come from people's conversations, or go into them, so the receivers of tool call
+signals log names and lengths only. The urls and database values that an error message quotes are shortened with
+:func:`~smarter.common.utils.mask_url_paths` and :func:`~smarter.common.utils.mask_quoted_values`.
 """
 
 from typing import Any

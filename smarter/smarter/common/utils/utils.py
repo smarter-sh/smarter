@@ -20,9 +20,10 @@ import asyncio
 import hashlib
 import os
 import random
+import re
 import warnings
 from functools import lru_cache
-from typing import Optional, Union
+from typing import Any, Optional, Union
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from warnings import deprecated
 
@@ -168,6 +169,52 @@ def mask_url_query(url: Optional[str]) -> str:
     masked_split_url = split_url._replace(query=masked_query)
     masked_url = urlunsplit(masked_split_url)
     return masked_url
+
+
+URL_PATTERN = re.compile(r"(https?://)(?:[^/?#\s]*@)?([^/?#\s]+)[/?#]\S*", re.IGNORECASE)
+"""
+Matches a url that has more than a host, in three parts.
+
+- ``(https?://)``: the scheme, which is kept;
+- ``(?:[^/?#\\s]*@)?``: a username and password, if any;
+- ``([^/?#\\s]+)``: the host and port, which are kept;
+- ``[/?#]\\S*``: the path, query and fragment, up to the next space.
+"""
+
+QUOTED_PATTERN = re.compile(r"'.*'", re.DOTALL)
+"""Matches everything from the first single quote of a text to its last, because a quoted value can hold a quote."""
+
+
+def mask_url_paths(text: Any) -> str:
+    """
+    Shorten each url in a text to its host, for a log entry.
+
+    A url's path and query can hold what a person asked for, or a credential.
+
+    .. code-block:: python
+
+        mask_url_paths("https://example.com/people/jane?token=abc could not be read: HTTP 404.")
+        # 'https://example.com/... could not be read: HTTP 404.'
+
+    :param text: The text, e.g. a url, or an error message that quotes one.
+    :returns: The text, with ``/...`` in place of the rest of each url.
+    """
+    return URL_PATTERN.sub(r"\1\2/...", str(text))
+
+
+def mask_quoted_values(error: Any) -> str:
+    """
+    Remove the values that a database's error message quotes, for a log entry.
+
+    .. code-block:: python
+
+        mask_quoted_values("(1062, \"Duplicate entry 'jane@example.com' for key 'email'\")")
+        # '(1062, "Duplicate entry \'...\'")'
+
+    :param error: The error message.
+    :returns: The message, with ``'...'`` in place of everything from its first single quote to its last.
+    """
+    return QUOTED_PATTERN.sub("'...'", str(error))
 
 
 @deprecated("Use Pydantic's ``SecretStr`` or other secure alternatives for string masking.")

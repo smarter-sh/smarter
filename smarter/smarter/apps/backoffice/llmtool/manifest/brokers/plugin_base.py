@@ -9,7 +9,6 @@ each kind adds the kind's own data.
 
 from typing import List, Optional, Type, Union
 
-from django.core import serializers
 from django.db.models import Q, QuerySet
 from django.forms.models import model_to_dict
 from django.http import HttpRequest
@@ -223,9 +222,9 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             self._orm_instance = PluginDataBase.objects.get(plugin=self.plugin_meta)
         if self._orm_instance:
             logger.debug(
-                "retrieved %s instance: %s for %s owned by %s",
+                "retrieved %s instance: id %s for %s owned by %s",
                 PluginDataBase.__name__,
-                serializers.serialize("json", [self._orm_instance]),  # type: ignore
+                self._orm_instance.pk,
                 self.name,
                 self.user_profile,
             )
@@ -451,8 +450,8 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
             )
         else:
             logger.warning(
-                "could not resolve plugin. manifest=%s, plugin_meta=%s, name=%s, user_profile=%s.",
-                manifest,
+                "could not resolve plugin. has manifest: %s, plugin_meta=%s, name=%s, user_profile=%s.",
+                bool(manifest),
                 self._plugin_meta,
                 self.name,
                 self.user_profile,
@@ -705,11 +704,6 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                     thing=self.kind,
                     command=command,
                 )
-            logger.debug(
-                "PluginMeta %s %s",
-                self.kind,
-                metadata_dict,
-            )
             metadata = SAMPluginCommonMetadata(**metadata_dict)
             return metadata
         except PluginMeta.DoesNotExist as e:
@@ -899,11 +893,6 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
                     thing=self.kind,
                     command=command,
                 )
-            logger.debug(
-                "PluginSelector %s %s",
-                self.kind,
-                plugin_selector_dict,
-            )
             plugin_selector = SAMPluginCommonSpecSelector(**plugin_selector_dict)
             return plugin_selector
         except PluginSelector.DoesNotExist as e:
@@ -934,7 +923,7 @@ class SAMPluginBaseBroker(AbstractBroker[PluginDataBase, PluginMeta]):
         :returns: None.
         :raises SAMBrokerError: If the plugin belongs to another user.
         """
-        logger.debug("called %s with args: %s, kwargs: %s", request, args, kwargs)
+        logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
 
         if request.user != self.user:
             raise SAMBrokerError(

@@ -245,8 +245,8 @@ class SAMWebsearchPluginBroker(SAMPluginBaseBroker):
             return False
         if self._manifest or self._plugin:
             logger.debug(
-                "returning True because manifest %s and/or plugin %s has been initialized",
-                self._manifest,
+                "returning True. has manifest: %s, plugin: %s",
+                bool(self._manifest),
                 self._plugin,
             )
             self.send_broker_ready(broker_ready)

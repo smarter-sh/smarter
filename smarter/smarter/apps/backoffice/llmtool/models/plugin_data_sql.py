@@ -276,7 +276,7 @@ class PluginDataSql(PluginDataBase):
         :param params: The values, by the names of the parameters.
         :returns: The rows, as JSON text, or False if the query failed.
         """
-        logger.info("called. - %s", params)
+        logger.info("called with parameters: %s", sorted(params) if params else None)
         return self.execute_query(params)
 
     def save(self, *args, **kwargs):

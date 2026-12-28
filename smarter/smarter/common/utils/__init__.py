@@ -53,7 +53,9 @@ from .utils import (
     is_async_context,
     mask_email,
     mask_identifier,
+    mask_quoted_values,
     mask_string,
+    mask_url_paths,
     mask_url_query,
 )
 from .version import get_semantic_version
@@ -83,6 +85,8 @@ __all__ = [
     "get_readonly_yaml_file",
     "mask_email",
     "mask_identifier",
+    "mask_quoted_values",
+    "mask_url_paths",
     "mask_string",
     "mask_url_query",
     "rfc1034_compliant_str",

@@ -1,8 +1,9 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The web console's api of the LLMTool list page: the lists of plugins and Extensions, and the actions on a plugin.
 
-Plugin list view in the Smarter Dashboard.
+Each view answers with JSON. The urls are in :mod:`smarter.apps.backoffice.llmtool.api.web.urls`, under
+``/api/web/llmtool/``.
 """
 
 from django.core.handlers.asgi import ASGIRequest
@@ -63,16 +64,10 @@ EXTENSION_SEARCH_FIELDS = ("slug", "display_name", "description", "publisher")
 
 class PluginListApiView(SmarterListApiView):
     """
-    Render the plugin list view for the Smarter Workbench web console.
+    Return the plugins that the signed-in user may read, as JSON, for the LLMTool list page.
 
-    This view displays all plugins available to the authenticated user as cards, providing a quick overview and access
-    to plugin details.
-
-    :param request: Django HTTP request object.
-    :param args: Additional positional arguments.
-    :param kwargs: Additional keyword arguments.
-
-    :returns: Rendered HTML page with a card for each plugin, or a 404 error page if the user is not authenticated.
+    The url may restrict the list to the user's own plugins, ``owned``, or to those of other people, ``shared``. The
+    list can be sorted by any of :data:`SORT_FIELDS`.
     """
 
     model = PluginMeta
@@ -138,7 +133,7 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
         """
         logger.debug(
             "Listing the extensions available to user %s.",
-            request.user,
+            request.user.pk,
         )
         extensions, pagination = paginate_listview(
             request,

@@ -21,7 +21,6 @@ from smarter.apps.backoffice.llmtool.models import (
     PluginSelectorHistory,
 )
 from smarter.apps.core.secret.models import Secret
-from smarter.common.helpers.console_helpers import SmarterFormattedText
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -250,16 +249,17 @@ def handle_plugin_selector_history_pre_delete(sender, instance, **kwargs):
 @receiver(post_save, sender=PluginDataWebsearch)
 def handle_plugin_data_websearch_saved(sender, instance, created, **kwargs):
     """
-    Log, at INFO, that a PluginDataWebsearch was created or updated, with its settings.
+    Log, at INFO, that a PluginDataWebsearch was created or updated.
 
     :param sender: The model class.
     :param instance: The row.
     :param created: True if the row was created, False if it was updated.
     """
     logger.info(
-        "PluginDataWebsearch %s: %s",
+        "PluginDataWebsearch %s: id %s, plugin id %s",
         "created" if created else "updated",
-        SmarterFormattedText.json(instance.data()),
+        instance.pk,
+        instance.plugin_id,
     )
 
 

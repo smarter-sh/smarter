@@ -153,9 +153,9 @@ class ConnectionBase(MetaDataWithOwnershipModel):
                 instances.extend(subclass.objects.with_read_permission_for(user))
             unique_instances = {(instance.__class__, instance.pk): instance for instance in instances}.values()
             logger.debug(
-                "Found and cached these connections %s for user %s",
-                unique_instances,
-                user,
+                "found and cached %s connections for user id %s",
+                len(unique_instances),
+                user.pk,
             )
             return list(unique_instances)
 

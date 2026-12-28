@@ -198,10 +198,10 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
         """
         # pylint: disable=W0621
         logger.debug(
-            "called with pk: %s, name: %s, user: %s, user_profile: %s, account: %s, plugin_class: %s",
+            "called with pk: %s, name: %s, user id: %s, user_profile: %s, account: %s, plugin_class: %s",
             pk,
             name,
-            user,
+            user.pk if user else None,
             user_profile.id if user_profile else None,  # type: ignore[attr-defined]
             account.id if account else None,  # type: ignore[attr-defined]
             plugin_class,
@@ -359,8 +359,8 @@ class PluginMeta(MetaDataWithOwnershipModel, SmarterHelperMixin):
             retval = UserProfile.get_cached_object(invalidate=invalidate, user=user, account=account)  # type: ignore[arg-type]
         except (UserProfile.DoesNotExist, User.DoesNotExist):
             logger.debug(
-                "No UserProfile found for user: %s, account: %s",
-                user,
+                "No UserProfile found for user id: %s, account: %s",
+                user.pk if user else None,
                 account.id if account else None,  # type: ignore[attr-defined]
             )
             return None

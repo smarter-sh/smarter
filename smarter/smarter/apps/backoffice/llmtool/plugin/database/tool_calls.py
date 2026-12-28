@@ -126,14 +126,11 @@ class SqlPluginToolCalls(SqlPluginRecords):
             user = self.required_end_user()
             user_id = user.user_id if user else None
             backslash_escapes = "mysql" in str(sql_connection.db_engine).lower()
-            # what the database runs, and the same query without the user's id, for the logs and the cache key.
+            # what the database runs, and the same query without the user's id, for the signals and the cache key.
             executable_sql = interpolate(sql, params, user_id, backslash_escapes)
             sql = interpolate(sql, params, None, backslash_escapes)
 
-            logger.debug(
-                "executing remote SQL query: %s",
-                sql,
-            )
+            logger.debug("running the statement of plugin %s.", self.name)
 
             if self.plugin_data.writes:
                 return self._change(plugin_request, sql_connection, executable_sql, sql)
@@ -164,12 +161,9 @@ class SqlPluginToolCalls(SqlPluginRecords):
                     # type is returned, and rejected below, so that it isn't mistaken for a
                     # failed query.
                     raise SmarterSqlPluginError(
-                        f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} SQL query failed: {sql}"
+                        f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} SQL query failed"
                     )
-                logger.debug(
-                    "fetched and cached SQL query result for query: %s",
-                    sql,
-                )
+                logger.debug("fetched and cached the result of plugin %s.", self.name)
                 return retval
 
             try:

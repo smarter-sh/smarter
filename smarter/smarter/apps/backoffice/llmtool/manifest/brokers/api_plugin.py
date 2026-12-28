@@ -323,7 +323,6 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
                 thing=self.kind,
             )
         for test_value in orm_test_values:
-            logger.info("processing test_value: %s", test_value)
             # example:  {'name': 'username', 'value': 'admin'}
             if not isinstance(test_value, dict):
                 raise SAMPluginBrokerError(
@@ -373,11 +372,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :returns: The manifest.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         data = ApiPlugin.example_manifest(kwargs=kwargs)
@@ -395,11 +393,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMPluginBrokerError: If the plugin's rows are incomplete.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.describe.__name__)
 
@@ -424,11 +421,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMPluginBrokerError: If the broker has no manifest, or the plugin cannot be initialized.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.apply.__name__)
 
@@ -479,11 +475,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="prompt() not implemented", thing=self.kind, command=command)
@@ -500,11 +495,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.delete.__name__)
         if not self.user:
@@ -541,11 +535,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError("deploy() not implemented", thing=self.kind, command=command)
@@ -561,11 +554,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError("undeploy() not implemented", thing=self.kind, command=command)
@@ -581,11 +573,10 @@ class SAMApiPluginBroker(SAMPluginBaseBroker):
         :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
-            "called for %s %s args: %s kwargs: %s",
+            "called for %s %s %s",
             self.kind,
             self.name,
-            args,
-            kwargs,
+            self.user_profile,
         )
         command = SmarterJournalCliCommands(self.logs.__name__)
         raise SAMBrokerNotImplementedError("logs() not implemented", thing=self.kind, command=command)

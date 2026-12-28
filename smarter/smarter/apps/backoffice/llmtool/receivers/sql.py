@@ -9,6 +9,7 @@ data. The signals are in :mod:`smarter.apps.backoffice.llmtool.signals.sql`.
 from django.dispatch import receiver
 
 from smarter.apps.backoffice.llmtool.plugin.base import PluginBase
+from smarter.common.utils import mask_quoted_values
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
@@ -84,12 +85,11 @@ def handle_sql_plugin_responded(sender, plugin: PluginBase, response=None, cache
     :param plugin: The plugin.
     :param response: The response, whose length in characters is logged.
     :param cached: Whether the response was served from the cache.
-    :param kwargs: The signal's other arguments, of which ``sql`` are logged.
+    :param kwargs: The signal's other arguments. ``sql`` is not logged: it holds the values that the LLM supplied.
     """
     logger.info(
-        "%s sql: %s characters: %s cached: %s",
+        "%s characters: %s cached: %s",
         plugin.name,
-        kwargs.get("sql"),
         response_characters(response),
         cached,
     )
@@ -104,7 +104,7 @@ def handle_sql_plugin_failed(sender, plugin: PluginBase, error: str, **kwargs):
     :param plugin: The plugin.
     :param error: Why it failed.
     """
-    logger.warning("%s failed: %s", plugin.name, error)
+    logger.warning("%s failed: %s", plugin.name, mask_quoted_values(error))
 
 
 @receiver(sql_plugin_request_completed, dispatch_uid="sql_plugin_request_completed")

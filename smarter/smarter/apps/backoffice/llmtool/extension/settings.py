@@ -82,8 +82,8 @@ def setting_value(spec: ExtensionSettingSpec, row: Optional["ExtensionSetting"])
     if row is not None and row.value != "":
         try:
             return spec.coerce(row.value)
-        except ValueError as e:
-            logger.error("ignoring invalid value of %s: %s", row, e)
+        except ValueError:
+            logger.error("ignoring the invalid value of setting %s.", spec.name)
     return spec.default
 
 

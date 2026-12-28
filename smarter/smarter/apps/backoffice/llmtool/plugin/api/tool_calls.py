@@ -91,7 +91,7 @@ class ApiPluginToolCalls(ApiPluginResolution):
             params = self._merged_function_args(function_args)
 
             user = self.required_end_user()
-            # the request, and the same request without the user's id, for the logs and the cache key.
+            # the request, and the same request without the user's id, for the signals and the cache key.
             request = self.resolved_request(params, user.user_id if user else None)
             loggable = self.resolved_request(params, None)
             method = request.method
@@ -104,10 +104,9 @@ class ApiPluginToolCalls(ApiPluginResolution):
             )
 
             logger.debug(
-                "sending remote API request: %s %s params=%s",
+                "sending the %s request of plugin %s.",
                 method,
-                endpoint,
-                loggable.url_params,
+                self.name,
             )
 
             # whether the response came from the remote API, rather than from the cache.
@@ -128,7 +127,7 @@ class ApiPluginToolCalls(ApiPluginResolution):
                 if not isinstance(retval, (dict, list)):
                     # raise rather than return so that failed requests are never cached.
                     raise SmarterApiPluginError(
-                        f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} API request failed: {method} {endpoint}"
+                        f"{self.formatted_class_name}.tool_call_fetch_plugin_response() error: {self.name} API request failed: {method}"
                     )
                 return retval
 
@@ -138,9 +137,9 @@ class ApiPluginToolCalls(ApiPluginResolution):
             ) -> Union[SmarterDictType, list[Any]]:
                 retval = execute_request()
                 logger.debug(
-                    "fetched and cached API response for request: %s %s",
+                    "fetched and cached the response to the %s request of plugin %s.",
                     method,
-                    endpoint,
+                    self.name,
                 )
                 return retval
 

@@ -165,12 +165,11 @@ class PluginController(AbstractController):
     ):
         super().__init__(user_profile, **kwargs)
         logger.debug(
-            "called with user_profile: %s, manifest: %s, plugin_meta: %s, name: %s, kwargs: %s",
+            "called with user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",
             user_profile,
-            manifest,
+            bool(manifest),
             plugin_meta,
             name,
-            kwargs,
         )
         if (bool(manifest) and bool(plugin_meta)) or (not bool(manifest) and not bool(plugin_meta) and not bool(name)):
             raise SAMPluginControllerError(
@@ -203,21 +202,19 @@ class PluginController(AbstractController):
 
         if self.ready:
             logger.debug(
-                "initialized with account: %s, user: %s, user_profile: %s, manifest: %s, plugin_meta: %s, name: %s",
+                "initialized with account: %s, user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",
                 self.account,
-                self.user,
                 self.user_profile,
-                self.manifest,
+                bool(self.manifest),
                 self.plugin_meta,
                 self.name,
             )
         else:
             logger.warning(
-                "initialized but not ready. account: %s, user: %s, user_profile: %s, manifest: %s, plugin_meta: %s, name: %s",
+                "initialized but not ready. account: %s, user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",
                 self.account,
-                self.user,
                 self.user_profile,
-                self.manifest,
+                bool(self.manifest),
                 self.plugin_meta,
                 self.name,
             )
