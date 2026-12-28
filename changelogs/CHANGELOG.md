@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.15.1](https://github.com/smarter-sh/smarter/compare/v1.15.0...v1.15.1) (2026-12-28)
+
+### Bug Fixes
+
+* **account:** keep request bodies out of the debug log ([38a61a8](https://github.com/smarter-sh/smarter/commit/38a61a86f75a4a7b71b10bd72ee4b0a286f7f3c6))
+* **api:** keep conversations out of the cli prompt log and errors ([45e6c28](https://github.com/smarter-sh/smarter/commit/45e6c280c2741cf08f729875bcf8068d7bf209ae))
+* **connection:** use the engine's default port when none is set ([5e38269](https://github.com/smarter-sh/smarter/commit/5e38269486d24719f53bb281aba6450d99eb11a6))
+* **guardrail:** keep prompts and judge replies out of the log ([78622b9](https://github.com/smarter-sh/smarter/commit/78622b9390e16eb2d565120688d0df25db89aa11))
+* **harness:** show the real request url and remove dead validation ([10dfabf](https://github.com/smarter-sh/smarter/commit/10dfabfe4024deb6d3bd140afd55860c2b12e1a3))
+* **lib:** keep secrets and personal data out of the validators log ([b9c0958](https://github.com/smarter-sh/smarter/commit/b9c0958aa36708e35094f2c2947edd0797c90f2e))
+* **llmtool:** keep prompts, queries and tool results out of the log ([b5740df](https://github.com/smarter-sh/smarter/commit/b5740dfb66a3fa8adef109d7a6f28f8526979f9f))
+* **logging:** mask session keys and the Redis password in the log ([9e94509](https://github.com/smarter-sh/smarter/commit/9e94509df9869f0622d0abd49e232aac3e3195b7))
+* **manifest:** rewrite the descriptions of the SAM models ([3e782e2](https://github.com/smarter-sh/smarter/commit/3e782e22d560cc6a56a3e4e980445cf4100b8f72))
+* **provider:** verify and activate a Provider when it is applied ([6f06f41](https://github.com/smarter-sh/smarter/commit/6f06f417527a05a3f7c8d8caf051e5a6a725d244))
+
+### Refactoring
+
+* **core:** stop naming the models of higher apps in strings ([bed3266](https://github.com/smarter-sh/smarter/commit/bed32667e10431da2eb86f25ef8d6f08f73e9f07)), closes [#1357](https://github.com/smarter-sh/smarter/issues/1357)
+* **provider:** split the models module into a package ([82da71f](https://github.com/smarter-sh/smarter/commit/82da71fb255b81ce0cdee24abb15d23130572b38))
+
 ## [1.15.0](https://github.com/smarter-sh/smarter/compare/v1.14.1...v1.15.0) (2026-12-27)
 
 ### Features
