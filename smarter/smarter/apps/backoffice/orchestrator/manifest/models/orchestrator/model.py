@@ -1,4 +1,9 @@
-"""The manifest of an Orchestrator."""
+"""
+The Pydantic model of an Orchestrator manifest, which joins its metadata, spec and status.
+
+The broker (:class:`~smarter.apps.backoffice.orchestrator.manifest.brokers.orchestrator.SAMOrchestratorBroker`) loads a
+manifest into it, which validates the manifest, and builds one from the database for ``smarter describe``.
+"""
 
 from typing import ClassVar, Optional
 
@@ -14,6 +19,7 @@ from .spec import SAMOrchestratorSpec
 from .status import SAMOrchestratorStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of the manifest in validation errors: ``Orchestrator``."""
 
 
 class SAMOrchestrator(AbstractSAMBase):

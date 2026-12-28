@@ -32,10 +32,11 @@ def queue_execute_orchestration_run(
     orchestrator: Orchestrator, user_profile: UserProfile, objective: str, prompt: Optional[Prompt] = None
 ) -> OrchestrationRun:
     """
-    Start a run of the Orchestrator: check that it may start, record it, and queue :func:`~smarter.apps.backoffice.orchestrator.tasks.execute.execute_orchestration_run`.
+    Start a run of an Orchestrator: check that it may start, record it, and queue its execution.
 
-    The api's runs view calls it. The task is queued once the run's row is committed, so that the worker finds it, and
-    ``orchestration_run_queued`` is sent.
+    The api's runs view calls it. The task,
+    :func:`~smarter.apps.backoffice.orchestrator.tasks.execute.execute_orchestration_run`, is queued once the run's row
+    is committed, so that the worker finds it. The ``orchestration_run_queued`` signal is sent.
 
     .. code-block:: python
 
@@ -44,7 +45,8 @@ def queue_execute_orchestration_run(
     :param orchestrator: The Orchestrator.
     :param user_profile: The profile of the user who starts it.
     :param objective: What the run is to achieve, e.g. "Prepare the board pack for Q4 2025."
-    :param prompt: The conversation that starts it, or None. Its person can then answer the run's questions, and pays for it.
+    :param prompt: The conversation that starts it, or None. Its user can then answer the run's questions, and pays for
+        it.
     :returns: The run, ``pending``.
     :raises OrchestrationRefusedError: If the run may not start, from
         :func:`~smarter.apps.backoffice.orchestrator.runtime.check_may_run`.
@@ -61,10 +63,12 @@ def queue_execute_orchestration_run(
 
 def queue_continue_orchestration_run(run_id: int, answer: str = "") -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.orchestrator.tasks.execute.continue_orchestration_run`, the next turn of a planner.
+    Queue the next turn of a run's planner.
+
+    The task is :func:`~smarter.apps.backoffice.orchestrator.tasks.execute.continue_orchestration_run`.
 
     :param run_id: The run's id.
-    :param answer: What the person answered to the planner's question, or empty.
+    :param answer: What the user answered to the planner's question, or an empty string.
     """
     transaction.on_commit(lambda: continue_orchestration_run.delay(run_id, answer))
 

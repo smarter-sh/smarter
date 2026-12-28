@@ -1,4 +1,8 @@
-"""Django Config for the Orchestrator app."""
+"""
+Registers the orchestrator app with Django, and its broker with Smarter.
+
+The app is enabled by the ``app_orchestrator_enable`` setting. While it is off, its kind and its pages aren't available.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _

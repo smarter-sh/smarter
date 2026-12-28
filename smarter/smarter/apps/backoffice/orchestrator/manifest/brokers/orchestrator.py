@@ -1,5 +1,11 @@
 # pylint: disable=W0718,C0302
-"""The broker of the kind Orchestrator, which applies and describes its manifests."""
+"""
+The broker of the kind Orchestrator, which carries out the commands of the cli and the api on its manifests.
+
+:class:`SAMOrchestratorBroker` applies a manifest to the database, and builds a manifest from it. The harnesses of a
+manifest are rows of their own (:class:`~smarter.apps.backoffice.orchestrator.models.OrchestratorHarness`), which
+:meth:`SAMOrchestratorBroker.sync_harnesses` makes equal to the manifest's list.
+"""
 
 import datetime
 from typing import List, Optional, Type
@@ -69,19 +75,20 @@ logger = logging.getSmarterLogger(
 )
 
 MAX_RESULTS = 1000
+"""The most Orchestrators that the ``get`` command returns."""
 
 
 class SAMOrchestratorBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Orchestrator Broker handling."""
+    """Raised when the broker cannot carry out a command, e.g. because a harness's LLMClient does not exist."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter API Orchestrator Manifest Broker Error"
 
 
 class OrchestratorSerializer(ModelSerializer):
-    """Django ORM model serializer for get()."""
+    """Serialize every field of an Orchestrator, for the ``get`` command."""
 
     # pylint: disable=C0115
     class Meta:
@@ -91,34 +98,19 @@ class OrchestratorSerializer(ModelSerializer):
 
 class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     """
-    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Orchestrator manifests.
+    Apply, get, describe and delete Orchestrators, from their manifests.
 
-    This class provides a high-level abstraction for managing orchestrator manifests
-    within the Smarter platform. It acts as the central coordinator for the
-    lifecycle of orchestrator manifests, bridging the gap between declarative YAML
-    files and persistent application state.
+    The api chooses it for the kind ``Orchestrator``, and calls the method that is named after the command. ``prompt``,
+    ``deploy`` and ``undeploy`` are not implemented, and ``logs`` is empty. An Orchestrator is run through the REST api
+    instead: see :class:`~smarter.apps.backoffice.orchestrator.api.v1.views.views.OrchestrationRunsView`.
 
-    The broker is responsible for:
+    :meth:`apply` saves the Orchestrator and its harnesses in one transaction, so a manifest that names an LLMClient
+    that does not exist changes nothing.
 
-    - Managing the lifecycle of orchestrator manifests, including loading, validation,
-      and parsing of YAML files.
-    - Initializing Pydantic models from manifest data to ensure robust schema
-      validation and serialization.
-    - Integrating with Django ORM models that represent orchestrator manifests,
-      supporting creation, update, deletion, and querying of database records.
-    - Transforming data between Django ORM models and Pydantic models to enable
-      seamless conversion between database and API representations.
-    - Reconciling the manifest's declarative harnesses list against
-      OrchestratorHarness membership rows, since harness membership is a
-      many-to-many relationship through LLMClient rather than a column on
-      Orchestrator itself — see sync_harnesses().
-    - Ensuring atomic and consistent application of changes using Django's
-      transaction management.
-    - Providing detailed logging and error handling integrated with the Smarter
-      platform's diagnostics systems.
+    .. code-block:: python
 
-    This broker is a key component in the deployment, configuration, and
-    lifecycle management of orchestrators in the Smarter Framework.
+        broker = SAMOrchestratorBroker(request, user_profile=user_profile, manifest=parse_manifest(manifest_text))
+        response = broker.apply(request)
     """
 
     # override the base abstract manifest model with the Orchestrator model
@@ -129,6 +121,12 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     _ready: bool = False
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker, and log at DEBUG whether it is ready.
+
+        :param args: The positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Its keyword arguments, e.g. ``name`` or ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",
@@ -139,21 +137,18 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     @property
     def SerializerClass(self) -> Type[OrchestratorSerializer]:
-        """
-        The Django ORM model serializer class for the Orchestrator.
-
-        :returns: The Orchestrator Django ORM model serializer class.
-        :rtype: Type[ModelSerializer]
-        """
+        """Return the serializer of the ``get`` command, :class:`OrchestratorSerializer`."""
         return OrchestratorSerializer
 
     @property
     def ready(self) -> bool:
         """
-        Check if the broker is ready for operations.
+        Return whether the broker can carry out a command.
 
-        :returns: ``True`` if the broker is ready, ``False`` otherwise.
-        :rtype: bool
+        It is ready once its base class is, and it has a manifest or an account. The first time, the ``broker_ready``
+        signal is sent.
+
+        :returns: True if it is ready.
         """
         if self._ready:
             return self._ready
@@ -175,23 +170,12 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     @property
     def orchestrator(self) -> Optional[Orchestrator]:
         """
-        Provides access to the Django ORM model instance representing the current Smarter Orchestrator.
+        Return the Orchestrator that the broker works on.
 
-        :returns: The Django ORM Orchestrator instance if found or created, otherwise ``None`` if neither
-                  a database record nor a manifest is available.
-        :rtype: Optional[Orchestrator]
+        It is read from the database, by the user profile and the name, and not from the cache, because the broker may
+        be about to change it. Only :meth:`apply` creates one.
 
-        .. admonition:: FIX NOTE
-
-            This should be refactored/removed in favor of orm_instance. There is no logic
-            in this property that merits it overriding the parent orm_instance property.
-
-        .. admonition:: FIX NOTE
-
-            This is breaking an unwritten rule of Smarter resources in that it is
-            lazily **creating** a database record on a property getter.
-            Creating/updating database records, and syncing harness membership,
-            should be handled in apply().
+        :returns: The Orchestrator, or None if it does not exist.
         """
         if self._orchestrator:
             return self._orchestrator
@@ -214,48 +198,19 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         except Orchestrator.DoesNotExist:
             self._orchestrator = None
 
-        logger.debug(
-            "Orchestrator instance not found for user_profile %s. Attempting to create a new instance.",
-            self.user_profile,
-        )
-        if self.manifest:
-            data = self.manifest_to_django_orm()
-            data["user_profile"] = self.user_profile
-            logger.debug("Creating new Orchestrator with data: %s", data)
-            tags = data.pop("tags", [])
-            self._orchestrator = Orchestrator.objects.create(**data)
-            if self._orchestrator and tags:
-                self._orchestrator.tags.set(tags)
-            self._created = True
-            logger.warning(
-                "lazily created new Orchestrator instance %s owned by %s. This logic should be handled in apply().",
-                self._orchestrator,
-                self.user_profile,
-            )
-        else:
-            logger.warning(
-                "%s not found for user_profile %s",
-                self._orchestrator,
-                self.user_profile,
-            )
-
+        logger.debug("%s %s not found for user_profile %s", self.kind, self.name, self.user_profile)
         return self._orchestrator
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the Smarter API Orchestrator manifest into a dictionary suitable for creating or updating a Django ORM Orchestrator model.
+        Return the fields of the Orchestrator model that the manifest sets.
 
-        The manifest's ``harnesses`` list is intentionally excluded — it isn't a
-        column on Orchestrator, it's a many-to-many relationship through
-        OrchestratorHarness. Harness membership is reconciled separately via
-        sync_harnesses(), which must be called after the Orchestrator instance
-        has been saved (an unsaved Orchestrator has no pk to attach memberships to).
+        The ``harnesses`` are left out: they are rows of another model, which :meth:`sync_harnesses` writes once the
+        Orchestrator is saved.
 
-        :returns: A dictionary containing all fields required to create or update a Django ORM Orchestrator model.
-        :rtype: dict
-
-        :raises SAMBrokerNotReadyError: If the manifest is not loaded or cannot be found.
-        :raises SAMOrchestratorBrokerError: If the manifest configuration cannot be converted to a dictionary.
+        :returns: The fields, by name.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMOrchestratorBrokerError: If the manifest's ``config`` cannot be converted.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(
@@ -276,8 +231,8 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
             **config_dump,
         }
         logger.debug(
-            "converted manifest to Django ORM dict: %s",
-            retval,
+            "converted the manifest to the fields: %s",
+            ", ".join(retval),
         )
 
         return retval
@@ -311,10 +266,10 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def harness_account_number(self, membership: OrchestratorHarness) -> Optional[str]:
         """
-        Return the account number that a harness's manifest names: its LLMClient's account, if it isn't the Orchestrator's.
+        Return the account number that a harness of the manifest needs, if any.
 
         :param membership: The harness.
-        :returns: The account number, or None for an LLMClient of the Orchestrator's own account.
+        :returns: The account number of its LLMClient, or None if that is the Orchestrator's own account.
         """
         llmclient_account = membership.llmclient.user_profile.account  # type: ignore[union-attr]
         if self.account is not None and llmclient_account.pk == self.account.pk:
@@ -323,19 +278,14 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def sync_harnesses(self) -> None:
         """
-        Reconcile OrchestratorHarness membership rows against the manifest's.
+        Make the Orchestrator's harnesses equal to those of the manifest.
 
-        ``harnesses`` list. The manifest is treated as the full desired state:
-        memberships not present in the manifest are deleted, memberships present
-        are created or updated, matched on (orchestrator, llmclient) per the
-        model's unique constraint.
+        A harness that the manifest lists is created or updated, and one that it doesn't list is deleted. Harnesses are
+        matched by their LLMClient. Call it in the transaction of :meth:`apply`, after the Orchestrator was saved.
 
-        Must be called from within apply()'s transaction, after self.orchestrator
-        has been saved.
-
-        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
-        :raises SAMOrchestratorBrokerError: If the Orchestrator isn't saved yet, or
-            a referenced LLMClient can't be resolved for this account.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMOrchestratorBrokerError: If the Orchestrator is not saved, or a harness names an LLMClient that does
+            not exist or that the owner may not read.
         """
         if not self.manifest or not self.manifest.spec:
             raise SAMBrokerNotReadyError(
@@ -378,12 +328,13 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """
-        Transform the Django ORM Orchestrator model instance into a dictionary compatible with the Smarter API Orchestrator manifest format.
+        Return the manifest of the Orchestrator, as a dict with camelCase keys.
 
-        :returns: A dictionary representing the Smarter API Orchestrator manifest, or ``None`` if the Orchestrator model is not set.
-        :rtype: Optional[dict]
+        It is what ``smarter describe`` prints. Its harnesses are in execution order.
 
-        :raises SAMOrchestratorBrokerError: If the ORM model cannot be converted to a manifest dictionary.
+        :returns: The manifest, or None if there is no Orchestrator.
+        :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
+        :raises SAMOrchestratorBrokerError: If the Orchestrator cannot be converted.
         """
         if not self.account:
             raise SAMBrokerNotReadyError(
@@ -461,9 +412,9 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         )
 
         logger.debug(
-            "converted Orchestrator %s to manifest dict: %s",
+            "converted Orchestrator %s to a manifest with %s harnesses",
             self.orchestrator.name,
-            model.model_dump(),
+            len(harnesses),
         )
         return model.model_dump()
 
@@ -472,33 +423,26 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted string representing the class name for logging purposes.
-
-        :returns: A string containing the formatted class name, suitable for use in log output.
-        :rtype: str
-        """
+        """Return the name of the class and the id of the broker, formatted for the log."""
         class_name = f"{SAMOrchestratorBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def kind(self) -> str:
-        """
-        Returns the manifest kind for the Smarter API Orchestrator.
-
-        :returns: The manifest kind string for the Smarter API Orchestrator.
-        :rtype: str
-        """
+        """Return the kind of the manifests that the broker handles, ``Orchestrator``."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMOrchestrator]:
         """
-        Returns the Smarter API Orchestrator manifest as a Pydantic model.
+        Return the manifest that the broker works on.
 
-        :returns: An instance of ``SAMOrchestrator`` representing the orchestrator manifest, or ``None``
-                if the manifest cannot be initialized.
-        :rtype: Optional[SAMOrchestrator]
+        It is validated from the data that the broker was given. Without any, it is built from the Orchestrator that the
+        broker has already read from the database.
+
+        :returns: The manifest, or None if there is neither.
+        :raises SAMOrchestratorBrokerError: If the manifest that the broker holds is not a
+            :class:`~smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.model.SAMOrchestrator`.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMOrchestrator):
@@ -532,10 +476,9 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
     ###########################################################################
     def cache_invalidations(self) -> None:
         """
-        Handle broker specific cache invalidation logic.
+        Clear the cached Orchestrator, and the cached list of the user profile's Orchestrators.
 
-        .. returns: None
-        .. rtype: None
+        :meth:`apply` and :meth:`delete` call it.
         """
         logger.debug("called.")
 
@@ -552,20 +495,17 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     @property
     def ORMModelClass(self) -> Type[Orchestrator]:
-        """
-        The Django ORM model class for the Orchestrator.
-
-        :returns: The Orchestrator Django ORM model class.
-        :rtype: Type[Orchestrator]
-        """
+        """Return the Django model of the resource, :class:`~smarter.apps.backoffice.orchestrator.models.Orchestrator`."""
         return Orchestrator
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example manifest for the Smarter API Orchestrator.
+        Return an example manifest: a supervisor, with one planner and one executor.
 
-        :returns: A JSON response containing an example Smarter API Orchestrator manifest.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The response, whose data is the manifest.
         """
 
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
@@ -684,19 +624,25 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest.
+        Create or update the Orchestrator that the manifest describes, with its harnesses and tags.
 
-        Copy the manifest data to the Django ORM model and save it, then
-        reconcile OrchestratorHarness membership against the manifest's
-        harnesses list via sync_harnesses(). Fields that are readonly at
-        the ORM level are stripped from the update dict before the save()
-        call, since they're either DB-managed (id, timestamps) or handled
-        through a different API (tags).
+        The Orchestrator and its harnesses are created or changed in one transaction, or not at all. The caches are
+        cleared afterwards.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The response, whose data is the result of the command.
+        :raises SAMBrokerNotReadyError: If the broker is not ready, or has no manifest.
+        :raises SAMOrchestratorBrokerError: If the Orchestrator cannot be saved, e.g. because a harness names an
+            LLMClient that does not exist.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         manifest = self._manifest_ready_to_apply(command)
-        if not isinstance(self.orchestrator, Orchestrator):
-            raise SAMOrchestratorBrokerError(f"Orchestrator {self.name} not found", thing=self.kind, command=command)
+        orchestrator = self.orchestrator
+        is_new = orchestrator is None
+        if orchestrator is None:
+            orchestrator = Orchestrator(user_profile=self.user_profile)
         with transaction.atomic():
             readonly_fields = ["id", "created_at", "updated_at", "tags"]
             try:
@@ -705,24 +651,27 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
                 for field in readonly_fields:
                     data.pop(field, None)
                 for key, value in data.items():
-                    setattr(self.orchestrator, key, value)
-                if self.orchestrator.user_profile != self.user_profile:
+                    setattr(orchestrator, key, value)
+                if orchestrator.user_profile != self.user_profile:
                     raise SAMOrchestratorBrokerError(
                         f"User profile mismatch for {self.kind} {manifest.metadata.name}",
                         thing=self.kind,
                         command=command,
                     )
-                self.orchestrator.save()
+                orchestrator.save()
+                self._orchestrator = orchestrator
                 self.sync_harnesses()
-                self._set_orchestrator_tags(self.orchestrator, manifest, tags)
-                self.orchestrator.refresh_from_db()
+                self._set_orchestrator_tags(orchestrator, manifest, tags)
+                orchestrator.refresh_from_db()
             except Exception as e:
+                if is_new:
+                    # the transaction is rolled back, so the new Orchestrator's row doesn't exist.
+                    self._orchestrator = None
                 logger.error(
-                    "failed to save %s %s owned by %s. Error: %s",
+                    "failed to save %s %s owned by %s",
                     self.kind,
                     manifest.metadata.name,
                     self.user_profile,
-                    e,
                     exc_info=True,
                 )
                 raise SAMOrchestratorBrokerError(
@@ -768,32 +717,32 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
         try:
             if not isinstance(orchestrator.tags, (TaggableManager, _TaggableManager)):
                 logger.warning(
-                    "orchestrator.tags is a list instead of a TaggableManager for %s %s owned by %s. This is unexpected and may indicate an issue with the Orchestrator model definition or the database state. Tags=%s",
+                    "orchestrator.tags is a list instead of a TaggableManager for %s %s owned by %s. This is unexpected and may indicate an issue with the Orchestrator model definition or the database state.",
                     self.kind,
                     manifest.metadata.name,
                     self.user_profile,
-                    tags,
                 )
             else:
                 orchestrator.tags.set(tags)
         # pylint: disable=broad-except
-        except Exception as e:
+        except Exception:
             logger.error(
-                "failed to set tags for %s %s owned by %s. Tags=%s. Error: %s",
+                "failed to set tags for %s %s owned by %s",
                 self.kind,
                 manifest.metadata.name,
                 self.user_profile,
-                tags,
-                e,
                 exc_info=True,
             )
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for Orchestrators.
+        Refuse the ``prompt`` command: an Orchestrator is prompted by starting a run.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
@@ -830,25 +779,23 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     @classmethod
     def dependents(cls, instance: Orchestrator) -> SAMDependents:
-        """Return the resources that depend on an Orchestrator.
+        """
+        Return the resources that refer to an Orchestrator.
 
-        No other resource refers to an Orchestrator.
+        There are none.
 
         :param instance: The Orchestrator.
-        :type instance: Orchestrator
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 
     @classmethod
     def references(cls, instance: Orchestrator) -> SAMDependents:
-        """Return the resources that an Orchestrator uses: the LLMClients of its harnesses.
+        """
+        Return the resources that an Orchestrator refers to: the LLMClients of its harnesses.
 
         :param instance: The Orchestrator.
-        :type instance: Orchestrator
-        :return: Its LLMClients.
-        :rtype: SAMDependents
+        :returns: The kind and the queryset of its LLMClients.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -857,12 +804,12 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that depend on this Orchestrator.
+        """
+        Return the brokers of the resources that prevent the deletion of the Orchestrator.
 
-        No other resource refers to an Orchestrator.
+        There are none.
 
-        :return: An empty list.
-        :rtype: List[SAMDependency]
+        :returns: An empty list.
         """
         return []
 
@@ -899,10 +846,13 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for Orchestrators.
+        Refuse the ``deploy`` command: an Orchestrator needs no deployment.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -911,10 +861,13 @@ class SAMOrchestratorBroker(AbstractBroker[Orchestrator, Orchestrator]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for Orchestrators.
+        Refuse the ``undeploy`` command: an Orchestrator is never deployed.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(

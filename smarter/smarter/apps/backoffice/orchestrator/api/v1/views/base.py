@@ -1,5 +1,11 @@
 # pylint: disable=W0611
-"""Orchestrator api/v1/orchestrators base view, for invoking a Orchestrator."""
+"""
+The base view of an Orchestrator's own endpoint, ``/api/v1/orchestrators/<id>/orchestrator/``.
+
+:class:`OrchestratorApiBaseViewSet` finds the Orchestrator that a request names, and checks that it is ready and within
+its budgets. No subclass handles a request yet: a run is started at ``/runs/`` instead, by
+:class:`~smarter.apps.backoffice.orchestrator.api.v1.views.views.OrchestrationRunsView`.
+"""
 
 from http import HTTPStatus
 from typing import Optional
@@ -8,7 +14,6 @@ from django.http import HttpRequest, HttpResponseNotAllowed, JsonResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 
-from smarter.apps.backoffice.orchestrator.exceptions import SmarterOrchestratorException
 from smarter.apps.backoffice.orchestrator.models import (
     Orchestrator,
 )
@@ -25,6 +30,8 @@ from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 base_logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.ORCHESTRATOR])
+"""The module's logger, which the ``ORCHESTRATOR`` waffle switch turns on."""
+
 logger = base_logger
 
 
@@ -32,48 +39,18 @@ logger = base_logger
 @method_decorator(csrf_exempt, name="dispatch")
 class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
     """
-    Base viewset for all Orchestrator API endpoints.
+    Find the Orchestrator that a request names, and check that it may be used, before the request is handled.
 
-    This class serves as the foundational viewset for all orchestrator-related APIs in the Smarter platform,
-    including prompt completions that leverage the Smarter LLM Tool Call Plugin architecture.
+    The view is an ordinary Django view, whose caller must be authenticated. It is exempt from CSRF protection, because
+    api clients authenticate with a key rather than a session. The subclass sets the Orchestrator's id or name, and
+    :meth:`dispatch` then answers:
 
-    **Key Responsibilities:**
+    - ``404`` if the Orchestrator does not exist, or the user may not read it.
+    - ``400`` if it is not ready.
+    - ``402`` if a budget of the Orchestrator, the user or the account is used up.
 
-    - **API Key Authentication and Request Validation:**
-      Enforces authentication for all API requests, rejecting those without a valid API key.
-
-    - **Lifecycle Management:**
-      Handles initialization of Account, Orchestrator, OrchestratorHelper, and PromptHelper objects, and manages request dispatching
-      and routing to the appropriate handler methods.
-
-    - **Logging and Observability:**
-      Provides robust logging and observability for all major lifecycle events, including error handling.
-
-    **Django Integration:**
-
-    - Subclasses Django's view-template system (not DRF), participating in the standard request/response lifecycle.
-    - Overrides and extends methods such as ``setup()``, ``dispatch()``, ``get()``, and ``post()`` to provide orchestrator-specific logic.
-    - CSRF-exempt to support API clients.
-
-    **Prompt Completion & LLM Tool Call Plugins:**
-
-    - This base view is designed to support prompt completion endpoints that utilize Smarter's LLM Tool Call Plugin architecture.
-    - Plugins can be discovered and invoked as part of the orchestrator's response generation, enabling extensible and dynamic tool use.
-
-    **Examples:**
-
-    **Notes:**
-
-    - Intended to be subclassed by concrete orchestrator API views.
-    - Provides robust error handling and logging for all major operations.
-    - Authentication is enforced by default.
-    - CSRF-exempt for API compatibility.
-
-    **See Also:**
-        - Django REST Framework View lifecycle: https://www.django-rest-framework.org/api-guide/views/#view-initialization
-        - SmarterRequestMixin for request context management.
-        - OrchestratorHelper and PromptHelper for orchestrator and prompt session logic.
-        - Smarter LLM Tool Call Plugin architecture documentation.
+    Otherwise it sends the ``orchestrator_called`` signal, and passes the request on. ``GET`` is refused with ``405``,
+    and no other handler is implemented here.
     """
 
     _orchestrator_id: Optional[int] = None
@@ -85,32 +62,34 @@ class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
     @property
     def orchestrator_id(self):
         """
-        Returns the orchestrator ID.
+        Return the Orchestrator's primary key.
 
-        :return: The orchestrator ID.
-        :rtype: Optional[int]
+        :returns: The key of the Orchestrator that was found, or else the one that the url names, or None.
         """
         return self.orchestrator.id if self.orchestrator else self._orchestrator_id  # type: ignore
 
     @property
     def name(self):
         """
-        Returns the name of the orchestrator.
+        Return the Orchestrator's name.
 
-        :return: The name of the orchestrator.
-        :rtype: Optional[str]
+        :returns: The name that the url gave, or else that of the Orchestrator that was found, or None.
         """
         if self._name:
             return self._name
-        self._name = self.orchestrator.name if self.orchestrator else None
+        if self.orchestrator:
+            self._name = self.orchestrator.name
+        return self._name
 
     @property
     def orchestrator(self):
         """
-        Returns the Orchestrator instance.
+        Return the Orchestrator that the request names, which is read from the database once.
 
-        :return: The Orchestrator instance.
-        :rtype: Optional[Orchestrator]
+        It is found by its primary key, or else by its name in the user's account. Another user's private Orchestrator
+        is not found.
+
+        :returns: The Orchestrator, or None if there is none that the user may read.
         """
         if self._orchestrator is None:
             # resolve it lazily from the id or name that dispatch() received
@@ -129,114 +108,44 @@ class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
     @property
     def formatted_class_name(self) -> str:
         """
-        Returns the class name in a formatted string along with the name of this mixin.
+        Return the view's name and id, formatted for the log.
 
-        :return: Formatted class name string.
-        :rtype: str
+        :returns: The name, e.g.
+            ``smarter.apps.backoffice.orchestrator.api.v1.views.base.OrchestratorApiBaseViewSet[4381]``.
         """
         class_name = f"{__name__}.{OrchestratorApiBaseViewSet.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def setup(self, request: HttpRequest, *args, **kwargs):
         """
-        Set up the Orchestrator API base viewset for request processing.
+        Log the request, at DEBUG, and set up the view.
 
-        This method is called as part of the Django REST Framework (DRF) view lifecycle,
-        immediately after the view instance is created and before the request is dispatched
-        to the appropriate handler method (such as ``get()`` or ``post()``).
+        Django calls it before :meth:`dispatch`.
 
-        The primary responsibilities of this method are to:
-
-        - Initialize the :class:`SmarterRequestMixin` with the current request and any additional arguments.
-        - Prepare and set up the :class:`OrchestratorHelper` and :class:`PromptHelper` instances, which are used
-          throughout the request lifecycle for orchestrator-specific logic and prompt session management.
-        - Log key setup events for observability and debugging.
-
-        Parameters
-        ----------
-        request : HttpRequest
-            The HTTP request object provided by Django, containing all request data, headers, and user context.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including URL parameters.
-
-        Notes
-        -----
-        - This method is a critical integration point with DRF's request/response lifecycle.
-        - It ensures that all necessary context and helper objects are available before
-          the main handler methods are called.
-        - Subclasses may override this method to provide additional setup logic, but should
-          always call ``super().setup()`` to preserve base functionality.
-
-        See Also
-        --------
-        - Django REST Framework View lifecycle: https://www.django-rest-framework.org/api-guide/views/#view-initialization
-        - SmarterRequestMixin for request context management.
-        - OrchestratorHelper and PromptHelper for orchestrator and prompt session logic.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments.
         """
         logger.debug(
-            "request: %s, args: %s, kwargs: %s",
-            self.smarter_build_absolute_uri(request),
-            args,
-            kwargs,
+            "request: %s %s",
+            request.method,
+            request.path,
         )
         super().setup(request, *args, **kwargs)
 
     def dispatch(self, request: HttpRequest, *args, name: Optional[str] = None, **kwargs):
         """
-        Dispatch method for the Orchestrator API base viewset.
+        Find the Orchestrator, check that it may be used, and pass the request to its handler.
 
-        This method is invoked as part of the Django REST Framework (DRF) view lifecycle.
-        It is responsible for preparing the viewset for request processing, including
-        initializing the OrchestratorHelper and PromptHelper instances, setting up the request context,
-        and logging relevant information for observability and debugging.
+        Side effects: the request is charged against the budgets of the Orchestrator, the user profile and the account,
+        and the ``orchestrator_called`` signal is sent.
 
-        The dispatch method performs the following key actions:
-
-        - Extracts and sets the orchestrator ID from the URL parameters, if present.
-        - Initializes the Orchestrator and Account context for the request.
-        - Validates the existence and readiness of the OrchestratorHelper and Orchestrator instances.
-        - Handles error conditions such as missing or invalid orchestrator configuration, returning
-          appropriate HTTP error responses.
-        - Loads and attaches plugins for the orchestrator, if available.
-        - Emits signals and logs key request metadata for auditing and debugging.
-        - Calls the parent class's dispatch method to continue the DRF request/response lifecycle.
-
-        Parameters
-        ----------
-        request : HttpRequest
-            The HTTP request object provided by Django, containing all request data, headers, and user context.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        name : Optional[str]
-            The name of the orchestrator, if provided as a URL parameter.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including URL parameters.
-
-        Returns
-        -------
-        JsonResponse or HttpResponse
-            A Django JsonResponse or HttpResponse object representing the result of the request,
-            or an error response if initialization fails.
-
-        Notes
-        -----
-        - This method is a critical integration point with DRF's request/response lifecycle.
-        - It ensures that all necessary context, helpers, and plugins are available before
-          the main handler methods are called.
-        - Subclasses may override this method to provide additional dispatch logic, but should
-          always call ``super().dispatch()`` to preserve base functionality.
-
-        See Also
-        --------
-        - Django REST Framework View dispatch: https://www.django-rest-framework.org/api-guide/views/#view-methods
-        - OrchestratorHelper and PromptHelper for orchestrator and prompt session logic.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param name: The Orchestrator's name, if the url has it.
+        :param kwargs: The url's keyword arguments, of which ``orchestrator_id`` is the Orchestrator's primary key.
+        :returns: The handler's response; ``404`` if there is no such Orchestrator; ``400`` if it is not ready; or
+            ``402`` if a budget is used up.
         """
         self._orchestrator_id = kwargs.get("orchestrator_id")
         if self._orchestrator_id:
@@ -245,19 +154,13 @@ class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
             self._name = self._name or name
         if not self.orchestrator:
             logger.warning(
-                "Could not initialize Orchestrator url: %s, name: %s, user: %s, account: %s, id: %s",
-                self.url,
+                "found no Orchestrator with the name %s or the id %s that %s may read",
                 self.name,
-                self.user,
-                self.account,
                 self.orchestrator_id,
+                self.user_profile,
             )
             return JsonResponse({}, status=HTTPStatus.NOT_FOUND.value)
 
-        if not self.orchestrator:
-            raise SmarterOrchestratorException(
-                f"OrchestratorHelper not found. request={self.smarter_request} name={self.name}, orchestrator_id={self.orchestrator_id}, session_key={self.session_key}, user_profile={self.user_profile}"
-            )
         if not self.orchestrator.ready:
             data = {
                 "data": {
@@ -297,15 +200,13 @@ class OrchestratorApiBaseViewSet(SmarterAuthenticatedNeverCachedWebView):
     # pylint: disable=W0613
     def get(self, request, *args, name: Optional[str] = None, **kwargs):
         """
-        GET request handler for the Smarter Prompt API.
+        Refuse a ``GET`` request.
 
-        Currently, GET requests are not supported and will return a message indicating that POST should be used
-        instead.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :return: A JsonResponse indicating that GET is not supported.
-        :rtype: JsonResponse
+        :param request: The request.
+        :param args: The url's positional arguments, which are ignored.
+        :param name: The Orchestrator's name, which is ignored.
+        :param kwargs: The url's keyword arguments, which are ignored.
+        :returns: ``405 Method Not Allowed``, whose ``Allow`` header names ``POST``.
         """
 
         return HttpResponseNotAllowed(permitted_methods=[SmarterHttpMethods.POST])

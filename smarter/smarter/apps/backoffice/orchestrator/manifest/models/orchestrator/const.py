@@ -1,8 +1,13 @@
-"""Constants of the Orchestrator manifest."""
+"""
+The constants of the Orchestrator manifest: its kind, and the limits of its semantic routes.
+
+:mod:`smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.spec` validates a manifest with them.
+"""
 
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.ORCHESTRATOR.value
+"""The manifest's ``kind``: ``Orchestrator``."""
 
 DEFAULT_ROUTE_THRESHOLD = 0.3
 """

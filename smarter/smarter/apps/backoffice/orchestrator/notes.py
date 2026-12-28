@@ -57,11 +57,23 @@ ACTIVITIES: Final = {
 
 @dataclass(frozen=True)
 class Beginning:
-    """An LLMClient that went to work."""
+    """
+    The moment at which an LLMClient started to work on a run.
+
+    Each becomes one line of the conversation: see :func:`run_notes`.
+    """
 
     started_at: datetime
+    """When it started, which decides where the line is placed."""
+
     is_planner: bool
+    """Whether the LLMClient is the planner.
+
+    Of its turns in a row, only the first is shown.
+    """
+
     text: str
+    """The line, translated, e.g. ``App Builder Researcher is reading the documentation.``."""
 
 
 def spoken_name(llmclient_name: str) -> str:
@@ -81,7 +93,8 @@ def step_text(llmclient_name: str, title: str) -> str:
     Return what the thread says when an assistant begins a step of the plan.
 
     :param llmclient_name: The assistant's name.
-    :param title: The step's title, which the planner is asked to begin with a verb in -ing, e.g. ``Writing the Secrets``.
+    :param title: The step's title, which the planner is asked to begin with a verb in -ing, e.g.
+        ``Writing the Secrets``.
     :returns: The sentence.
     """
     name = spoken_name(llmclient_name)

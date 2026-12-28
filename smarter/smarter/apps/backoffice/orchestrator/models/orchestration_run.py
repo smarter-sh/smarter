@@ -1,4 +1,10 @@
-"""All models for the Orchestrator app."""
+"""
+The :class:`OrchestrationRun` model: one attempt of an Orchestrator at an objective, and its status.
+
+:func:`~smarter.apps.backoffice.orchestrator.tasks.queue.queue_execute_orchestration_run` creates a run, and
+:mod:`smarter.apps.backoffice.orchestrator.runtime` executes it. Its steps are
+:class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationStep` rows.
+"""
 
 from django.db import models
 
@@ -14,23 +20,41 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class OrchestrationRunStatus(models.TextChoices):
-    """Lifecycle status of an OrchestrationRun."""
+    """
+    The status of a run, from its request to its end.
+
+    A run starts ``pending``, becomes ``running``, and may alternate between ``running`` and ``waiting``. The other
+    statuses are final.
+    """
 
     PENDING = "pending", "Pending"
+    """The run is recorded, and its task is queued."""
+
     RUNNING = "running", "Running"
+    """A worker has started the run."""
+
     WAITING = "waiting", "Waiting"
+    """The run waits for the user who started it to answer a question."""
+
     SUCCEEDED = "succeeded", "Succeeded"
+    """The run has a result."""
+
     FAILED = "failed", "Failed"
+    """The run ended with an error, or its worker stopped."""
+
     CANCELLED = "cancelled", "Cancelled"
+    """The user cancelled the run."""
+
     MAX_ITERATIONS_EXCEEDED = "max_iterations_exceeded", "Max Iterations Exceeded"
+    """The run took as many steps as the Orchestrator's ``max_iterations`` allows, without finishing."""
 
 
 class OrchestrationRun(TimestampedModel):
-    """A single execution of an Orchestrator against a concrete objective.
+    """
+    One attempt of an Orchestrator at an objective.
 
-    The audit/trace root: one row per attempt to achieve an objective,
-    independent of how many LLMClient invocations (OrchestrationSteps) it
-    took to get there.
+    It holds what was asked, who asked, and what came of it. Each call of an LLMClient that the run makes is an
+    :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationStep`.
     """
 
     orchestrator = models.ForeignKey(
@@ -38,6 +62,11 @@ class OrchestrationRun(TimestampedModel):
         on_delete=models.CASCADE,
         related_name="runs",
     )
+    """The Orchestrator.
+
+    Deleting it deletes its runs.
+    """
+
     objective = models.TextField(
         help_text="Natural-language statement of the agentic objective for this run.",
     )
@@ -78,17 +107,33 @@ class OrchestrationRun(TimestampedModel):
         choices=OrchestrationRunStatus,
         default=OrchestrationRunStatus.PENDING,
     )
+    """The run's status: see :class:`OrchestrationRunStatus`."""
+
     result = models.JSONField(
         null=True,
         blank=True,
         help_text="Final output/artifact produced by the run, if any.",
     )
     error_message = models.TextField(null=True, blank=True)
+    """Why the run failed, or None."""
+
     iteration_count = models.PositiveIntegerField(default=0)
+    """How many steps the run has started, which the Orchestrator's ``max_iterations`` limits."""
+
     started_at = models.DateTimeField(null=True, blank=True)
+    """When a worker started the run, or None while it is pending."""
+
     completed_at = models.DateTimeField(null=True, blank=True)
+    """When the run ended, or None until then."""
+
     created_at = models.DateTimeField(auto_now_add=True)
+    """When the run was requested."""
+
     updated_at = models.DateTimeField(auto_now=True)
+    """When the row was last saved.
+
+    A run that stays unchanged too long is taken for lost.
+    """
 
     class Meta:
         verbose_name = "Orchestration Run"
@@ -99,6 +144,11 @@ class OrchestrationRun(TimestampedModel):
         ]
 
     def __str__(self) -> str:
+        """
+        Return the run as people read it.
+
+        :returns: The run's id, its Orchestrator and its status.
+        """
         return f"Run {self.pk} · {self.orchestrator.name} · {self.status}"
 
 

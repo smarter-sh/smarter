@@ -1,4 +1,8 @@
-"""The read-only ``status`` section of an Orchestrator manifest."""
+"""
+The ``status`` section of an Orchestrator manifest, which Smarter writes and a manifest cannot set.
+
+``smarter describe`` reports it, and it is ignored when a manifest is applied.
+"""
 
 import os
 from typing import ClassVar
@@ -12,7 +16,10 @@ from .const import (
 )
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The module's name, without its extension."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in validation errors: ``Orchestrator.status``."""
 
 
 class SAMOrchestratorStatus(AbstractSAMStatusBase):

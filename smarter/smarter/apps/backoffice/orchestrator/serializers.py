@@ -1,5 +1,11 @@
 # pylint: disable=missing-class-docstring,W0212
-"""Orchestrator serializers."""
+"""
+The serializer of an Orchestrator for the web console and the api.
+
+The web console's Orchestrator list (:mod:`smarter.apps.backoffice.orchestrator.views.listview.api`) returns its data.
+The REST api describes an Orchestrator with the Pydantic model
+:class:`~smarter.apps.backoffice.orchestrator.contract.models.OrchestratorApiOrchestrator` instead.
+"""
 
 from django.urls import reverse
 from rest_framework import serializers
@@ -11,7 +17,12 @@ from .models import Orchestrator
 
 
 class OrchestratorSerializer(MetaDataWithOwnershipModelSerializer):
-    """Serializer for the smarter.apps.backoffice.orchestrator.models.Orchestrator model."""
+    """
+    Serialize an :class:`~smarter.apps.backoffice.orchestrator.models.Orchestrator`, for reading only.
+
+    It adds the url of the Orchestrator's manifest page to the fields of the model, and to those that
+    :class:`~smarter.apps.core.account.serializers.MetaDataWithOwnershipModelSerializer` adds.
+    """
 
     manifest_url = serializers.SerializerMethodField()
 
@@ -32,7 +43,12 @@ class OrchestratorSerializer(MetaDataWithOwnershipModelSerializer):
         return fields
 
     def get_manifest_url(self, obj: Orchestrator) -> str:
-        """The URL of the Orchestrator's detail view, which renders its manifest."""
+        """
+        Return the url of the Orchestrator's page in the web console, which shows its manifest.
+
+        :param obj: The Orchestrator.
+        :returns: The path, e.g. ``/orchestrator/orchestrators/<hashed_id>/``.
+        """
         # pylint: disable=C0415
         from .urls import OrchestratorReverseNames
 

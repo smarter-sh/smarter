@@ -1,5 +1,10 @@
 # pylint: disable=W0212
-"""Admin configuration for the orchestrator app."""
+"""
+The Django admin of Orchestrators and their runs.
+
+Both are registered on the platform's restricted admin site. A user sees the Orchestrators that they may change, and the
+runs of those Orchestrators. Runs and their steps are an audit trail, so they can be read, but not added or changed.
+"""
 
 from django.contrib import admin
 
@@ -21,11 +26,9 @@ logger = logging.getSmarterLogger(__name__)
 
 class OrchestratorAdmin(SmarterCustomerModelAdmin):
     """
-    Orchestrator model admin.
+    The admin of the :class:`~smarter.apps.backoffice.orchestrator.models.Orchestrator` model.
 
-    This is a primary
-    Smarter resource, that descends directly from MetaDataWithOwnershipModel.
-    Visibility of Orchestrators is determined by ownership and role.
+    It lists the Orchestrators that the user has ownership permission for.
     """
 
     model = Orchestrator
@@ -45,7 +48,7 @@ class OrchestratorAdmin(SmarterCustomerModelAdmin):
 
     def ready(self, obj: Orchestrator) -> bool:
         """
-        Whether the Orchestrator is ready, for the admin list.
+        Return whether the Orchestrator is ready, for the admin list.
 
         :param obj: The Orchestrator.
         :returns: The Orchestrator's ``ready`` property.
@@ -54,7 +57,7 @@ class OrchestratorAdmin(SmarterCustomerModelAdmin):
 
     def mode(self, obj: Orchestrator) -> str:
         """
-        The Orchestrator's mode for its url, for the admin list.
+        Return the mode of the Orchestrator's url, for the admin list.
 
         :param obj: The Orchestrator.
         :returns: ``obj.mode(obj.url)``.
@@ -63,11 +66,11 @@ class OrchestratorAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Restrict the admin list to the Orchestrators that the requesting user has ownership permission for.
+        Return the Orchestrators that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The Orchestrators with ownership permission for the user, or an empty queryset if the
-            request has no resolved user.
+        :returns: The Orchestrators with ownership permission for the user, or an empty queryset if the request has no
+            resolved user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -77,7 +80,11 @@ class OrchestratorAdmin(SmarterCustomerModelAdmin):
 
 
 class OrchestrationStepInline(admin.TabularInline):
-    """A run's steps, in order: each LLMClient invocation of the run, read-only."""
+    """
+    The steps of a run, on the run's page.
+
+    Each row is one call of an LLMClient. The steps are in the order in which they started, and are read-only.
+    """
 
     model = OrchestrationStep
     extra = 0
@@ -88,7 +95,7 @@ class OrchestrationStepInline(admin.TabularInline):
 
     def has_add_permission(self, request, obj=None) -> bool:
         """
-        Never add a step in the admin: the orchestrator records them as it runs.
+        Refuse to add a step by hand: the runtime records the steps as it executes them.
 
         :param request: The admin request.
         :param obj: The run, or None.
@@ -99,9 +106,9 @@ class OrchestrationStepInline(admin.TabularInline):
 
 class OrchestrationRunAdmin(SmarterCustomerModelAdmin):
     """
-    OrchestrationRun model admin: the audit trail of each Orchestrator's runs, read-only.
+    The admin of the :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun` model, which is read-only.
 
-    A run's page shows its steps. Visibility is determined by ownership of the run's Orchestrator, and role.
+    A run's page shows its steps. A user sees the runs of the Orchestrators that they have ownership permission for.
     """
 
     model = OrchestrationRun
@@ -123,7 +130,7 @@ class OrchestrationRunAdmin(SmarterCustomerModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         """
-        Make every field read-only: the orchestrator writes runs.
+        Return the name of every field, so that no field of a run can be edited.
 
         :param request: The admin request.
         :param obj: The run, or None.
@@ -133,7 +140,7 @@ class OrchestrationRunAdmin(SmarterCustomerModelAdmin):
 
     def has_add_permission(self, request, obj=None) -> bool:
         """
-        Never add a run in the admin: runs are started from the Orchestrator.
+        Refuse to add a run by hand: runs are started through the api, or from a conversation.
 
         :param request: The admin request.
         :param obj: Unused.
@@ -143,7 +150,7 @@ class OrchestrationRunAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the runs of the Orchestrators that the requesting user has ownership permission for.
+        Return the runs of the Orchestrators that the user has ownership permission for.
 
         :param request: The admin request.
         :returns: The permitted runs, or an empty queryset if the request has no resolved user.

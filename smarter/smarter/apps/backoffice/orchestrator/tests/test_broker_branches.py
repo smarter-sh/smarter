@@ -1,6 +1,6 @@
 """Test SAMOrchestratorBroker's not-found, not-ready and failure branches."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.orchestrator.manifest.brokers.orchestrator import (
     SAMOrchestratorBroker,
@@ -44,6 +44,36 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
         self.patch_property("orchestrator", MagicMock(spec=Orchestrator, pk=1))
         with self.assertRaises(SAMOrchestratorBrokerError):
             self.broker.sync_harnesses()
+
+    def test_a_failed_first_apply_creates_nothing(self):
+        """A new manifest whose harness names an LLMClient that doesn't exist leaves no Orchestrator behind."""
+        orchestrators = Orchestrator.objects.filter(user_profile=self.broker.user_profile, name=self.broker.name)
+        self.assertIsNone(self.broker.orchestrator)
+        self.assertFalse(orchestrators.exists(), "reading the property creates no row")
+        with self.assertRaises(SAMOrchestratorBrokerError):
+            self.broker.apply(self.request)
+        self.assertFalse(orchestrators.exists())
+        self.assertIsNone(self.broker.orchestrator)
+
+    def test_a_failed_apply_changes_nothing(self):
+        """A manifest that can't be applied leaves an existing Orchestrator, and its harnesses, as they were."""
+        orchestrator = Orchestrator.objects.create(
+            user_profile=self.broker.user_profile, name=self.broker.name, description="before"
+        )
+        self.addCleanup(orchestrator.delete)
+        with self.assertRaises(SAMOrchestratorBrokerError):
+            self.broker.apply(self.request)
+        orchestrator.refresh_from_db()
+        self.assertEqual(orchestrator.description, "before")
+        self.assertFalse(orchestrator.harnesses.exists())  # type: ignore[attr-defined]
+
+    def test_the_manifests_values_are_not_logged(self):
+        """The conversion of a manifest logs the names of the fields, and none of their values."""
+        with patch(f"{SAMOrchestratorBroker.__module__}.logger") as logger:
+            fields = self.broker.manifest_to_django_orm()
+        logged = str(logger.method_calls)
+        self.assertIn("description", logged)
+        self.assertNotIn(fields["description"], logged)
 
     # -------------------------------------------------------------------------
     # harnesses in the owner's account tree, or in another account (ADR-037)

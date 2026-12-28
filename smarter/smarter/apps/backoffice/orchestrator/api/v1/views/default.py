@@ -1,5 +1,9 @@
 # pylint: disable=W0611
-"""Smarter Orchestrator API view."""
+"""
+The view of an Orchestrator's own endpoint, ``/api/v1/orchestrators/<id>/orchestrator/``.
+
+The endpoint is reserved for prompting an Orchestrator as if it were an LLMClient, which is not implemented.
+"""
 
 from http import HTTPStatus
 
@@ -16,37 +20,22 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class DefaultOrchestratorApiView(OrchestratorApiBaseViewSet):
     """
-    Main view for Smarter Orchestrator API prompts.
+    Find an Orchestrator by the id in the url, and hand the request to the base view.
 
-    The top-level viewset for customer-deployed Plugin-based Prompt APIs.
+    No method is implemented, so a request that passes the base view's checks is answered with ``405``. To run an
+    Orchestrator, use :class:`~smarter.apps.backoffice.orchestrator.api.v1.views.views.OrchestrationRunsView`.
     """
 
     def dispatch(self, request, *args, **kwargs):
         """
-        Smarter API Orchestrator dispatch method.
+        Read the Orchestrator's id or name from the url, and handle the request.
 
-        :param request: Django HttpRequest object
-        :param args: Additional positional arguments
-        :param name: Orchestrator name (str, optional)
-        :param kwargs: Additional keyword arguments
+        An unexpected error is logged with its traceback, which the response never includes.
 
-        **Example request payload**:
-
-        .. code-block:: json
-
-           {
-               "session_key": "dde3dde5e3b97134f5bce5edf26ec05134da71d8485a86dfc9231149aaf0b0af",
-               "messages": [
-                   {
-                       "role": "assistant",
-                       "content": "Welcome to Smarter!.  how can I assist you today?"
-                   },
-                   {
-                       "role": "user",
-                       "content": "Hello, World!"
-                   }
-               ]
-           }
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments: ``hashed_id`` or ``orchestrator_id``, and optionally ``name``.
+        :returns: The base view's response, or ``500`` for an unexpected error.
         """
         hashed_id = kwargs.pop("hashed_id", None)
         if hashed_id:

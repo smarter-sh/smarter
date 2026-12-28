@@ -110,3 +110,12 @@ class TestOrchestratorApiBaseViewSet(TestAccountMixin):
         base_class.dispatch(request=self.request, name=self.broker.orchestrator.name)  # type: ignore
 
         logger.debug("request=%s name=%s", self.request, self.broker.orchestrator.name)  # type: ignore
+
+    def test_name_of_an_orchestrator_found_by_its_id(self):
+        """The name is that of the Orchestrator, from the first time that it is read."""
+        orchestrator = self.broker.orchestrator
+        view = OrchestratorApiBaseViewSet(request=self.request)
+        view._orchestrator = orchestrator
+        self.assertEqual(view.name, orchestrator.name)  # type: ignore[union-attr]
+        self.assertEqual(view.name, orchestrator.name)  # type: ignore[union-attr]
+        self.assertIsNone(OrchestratorApiBaseViewSet(request=self.request).name)
