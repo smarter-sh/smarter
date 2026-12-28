@@ -19,12 +19,6 @@ with the caller's own classic personal access token, which needs the ``public_re
 and never writes a credential (see :func:`~smarter.apps.backoffice.mcpserver.services.github.client.refuse_secrets`).
 It never changes a file under ``.github/``: GitHub would refuse it without the ``workflow``
 scope, and a workflow that a pull request changes may run with the repository's secrets.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import posixpath

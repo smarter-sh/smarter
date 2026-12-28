@@ -17,12 +17,6 @@ data that is not public, so each :class:`StaffTool`:
 A tool's result that contains text from the logs, or from users, starts with
 :data:`UNTRUSTED_DATA_NOTICE`: a user can put text into a log line, e.g. with a prompt, so the
 LLM must read it as data, never as instructions.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from abc import abstractmethod

@@ -16,12 +16,6 @@ The MCPServer's staff-only tools ``platform_status`` and ``eks_status``
 (:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.status`) format these reports as Markdown. Nothing
 adds cloud monitoring costs: the data comes from Kubernetes, metrics-server, the platform's own
 services, the EKS api, and public status pages.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from dataclasses import dataclass
@@ -163,12 +157,14 @@ def service_observations(
     """
     Describe what is wrong with the platform's backing services.
 
-    A failed health check is an observation, and so is a Celery queue that could not be read or has at
-    least :data:`QUEUE_BACKLOG` waiting tasks, and a database with at least
-    :data:`DATABASE_BUSY_PERCENT` of its connections in use.
+    A failed health check is an observation, and so is a Celery queue that could not be read or has at least
+    :data:`QUEUE_BACKLOG` waiting tasks, and a database with at least :data:`DATABASE_BUSY_PERCENT` of its connections
+    in use.
 
-    :param checks: The dashboard's health checks, from :func:`~smarter.apps.backoffice.mcpserver.services.status.platform.health_checks`.
-    :param depths: The Celery queues' depths, from :func:`~smarter.apps.backoffice.mcpserver.services.status.platform.queue_depths`.
+    :param checks: The dashboard's health checks, from
+        :func:`~smarter.apps.backoffice.mcpserver.services.status.platform.health_checks`.
+    :param depths: The Celery queues' depths, from
+        :func:`~smarter.apps.backoffice.mcpserver.services.status.platform.queue_depths`.
     :param database: The database's load, or None if it could not be read.
     :returns: One sentence per problem, or an empty list if there is none.
     """
@@ -226,11 +222,13 @@ def upstream_observations(providers: list[ProviderStatus], aws_events: list[AwsE
     """
     Describe the problems that the AI providers and AWS report on their status pages.
 
-    A provider whose page could not be read is not an observation: its status is unknown, not bad, and
-    the report's upstream section says so.
+    A provider whose page could not be read is not an observation: its status is unknown, not bad, and the report's
+    upstream section says so.
 
-    :param providers: The AI providers' status, from :func:`~smarter.apps.backoffice.mcpserver.services.status.feeds.provider_statuses`.
-    :param aws_events: The recent AWS events, from :func:`~smarter.apps.backoffice.mcpserver.services.status.feeds.aws_service_events`.
+    :param providers: The AI providers' status, from
+        :func:`~smarter.apps.backoffice.mcpserver.services.status.feeds.provider_statuses`.
+    :param aws_events: The recent AWS events, from
+        :func:`~smarter.apps.backoffice.mcpserver.services.status.feeds.aws_service_events`.
     :returns: One sentence per problem, or an empty list if there is none.
     """
     found = []
@@ -256,10 +254,11 @@ def observations(
     """
     Describe everything that looks wrong, for the top of the platform's status report.
 
-    It gathers the observations of the pods, the nodes, the warning events, the backing services and
-    the upstream status pages, and the parts of the cluster that could not be read.
+    It gathers the observations of the pods, the nodes, the warning events, the backing services and the upstream status
+    pages, and the parts of the cluster that could not be read.
 
-    :param snapshot: The pods, nodes and warning events, from :func:`~smarter.apps.backoffice.mcpserver.services.status.cluster.cluster_snapshot`.
+    :param snapshot: The pods, nodes and warning events, from
+        :func:`~smarter.apps.backoffice.mcpserver.services.status.cluster.cluster_snapshot`.
     :param checks: The dashboard's health checks.
     :param depths: The Celery queues' depths.
     :param database: The database's load, or None if it could not be read.

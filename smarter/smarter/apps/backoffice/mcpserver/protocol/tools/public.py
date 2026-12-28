@@ -9,12 +9,6 @@ validates the arguments, and caches a read-only tool's result.
 A tool works on the repositories of its :class:`RepositoryScope`. The endpoint of
 one repository serves the tools without a ``repository`` argument, and the endpoint of
 all of the repositories adds one, whose values are the repositories' names.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from abc import abstractmethod
@@ -76,12 +70,12 @@ class RepositoryScope(BaseModel):
 
     @property
     def is_single(self) -> bool:
-        """Whether the endpoint serves one repository."""
+        """Return whether the endpoint serves one repository."""
         return self.repository is not None
 
     @property
     def names(self) -> list[str]:
-        """The names of the repositories."""
+        """Return the names of the repositories."""
         return [repository.name for repository in self.repositories]
 
     def resolve(self, name: Optional[str], required: bool) -> Optional[ProjectRepository]:
@@ -182,10 +176,10 @@ class PublicTool(MCPToolBase):
     @classmethod
     def serves(cls, scope: RepositoryScope, has_github_token: bool = False) -> bool:
         """
-        Whether the endpoint of a scope serves the tool.
+        Return whether the endpoint of a scope serves the tool.
 
-        A tool that :attr:`requires_github_token` is served only to a request that carries one, and
-        a :attr:`project_wide` tool only by the public endpoint of every repository.
+        A tool that :attr:`requires_github_token` is served only to a request that carries one, and a
+        :attr:`project_wide` tool only by the public endpoint of every repository.
 
         :param scope: The endpoint's repositories.
         :param has_github_token: Whether the request carries the caller's GitHub token.

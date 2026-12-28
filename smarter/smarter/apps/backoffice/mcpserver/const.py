@@ -1,11 +1,8 @@
 """
-Constants of the MCPServer app: its url namespace, its display name, and the User-Agent of its requests.
+The constants of the MCPServer app: its url namespace, its display name, and the User-Agent of its requests.
 
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+The limits of its services are constants of the services' own modules, and the settings that an operator can change are
+``smarter_settings.app_mcpserver_*``.
 """
 
 import os

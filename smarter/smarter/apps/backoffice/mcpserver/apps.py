@@ -1,4 +1,8 @@
-"""Django app configuration of the MCPServer app."""
+"""
+The Django app configuration of the mcpserver app.
+
+The app has no SAM kind of its own, and so no broker: it serves MCP tools to MCP clients.
+"""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -10,7 +14,8 @@ from .const import namespace, presentation_app_name
 
 
 class MCPServerConfig(SmarterAppConfig):
-    """Django app configuration of the MCPServer app.
+    """
+    The Django app configuration of the mcpserver app.
 
     See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """

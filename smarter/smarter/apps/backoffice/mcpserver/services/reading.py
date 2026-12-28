@@ -16,12 +16,6 @@ Each function returns a Pydantic model, which the MCPServer's public tools
 indexed yet is queued for indexing, and a file or post that does not exist raises
 :class:`~smarter.apps.backoffice.mcpserver.exceptions.SmarterMCPServerNotFoundError`, with the paths that the
 caller may have meant.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import posixpath
@@ -91,7 +85,7 @@ class ReadLines(BaseModel):
 
     @property
     def is_complete(self) -> bool:
-        """Whether the last line of the file was read."""
+        """Return whether the last line of the file was read."""
         return self.end >= self.total
 
 

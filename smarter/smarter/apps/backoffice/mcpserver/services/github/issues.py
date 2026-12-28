@@ -23,12 +23,6 @@ Never cache them: every call writes. None of them writes a credential: see
 :func:`~smarter.apps.backoffice.mcpserver.services.github.client.refuse_secrets`. See
 :mod:`smarter.apps.backoffice.mcpserver.services.github.client` for how the token is checked and kept secret, and how
 GitHub's errors are explained.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Literal, Optional
@@ -101,7 +95,7 @@ class GitHubIssueHit(BaseModel):
     @property
     def repository(self) -> str:
         """
-        The full name of the issue's repository, e.g. ``smarter-sh/smarter``.
+        Return the full name of the issue's repository, e.g. ``smarter-sh/smarter``.
 
         GitHub's search result names the repository only by its api url, e.g.
         ``https://api.github.com/repos/smarter-sh/smarter``, so the name is that url without its prefix.
@@ -112,11 +106,10 @@ class GitHubIssueHit(BaseModel):
     @property
     def excerpt(self) -> str:
         """
-        The start of the issue's body, on one line, at most :data:`MAX_EXCERPT_LENGTH` characters.
+        Return the start of the issue's body, on one line, at most :data:`MAX_EXCERPT_LENGTH` characters.
 
-        Runs of whitespace, including line breaks, become one space, so that the excerpt fits on one
-        line of the tool's result. A longer body is cut, and ends with ``...``. An issue without a
-        body has an empty excerpt.
+        Runs of whitespace, including line breaks, become one space, so that the excerpt fits on one line of the tool's
+        result. A longer body is cut, and ends with ``...``. An issue without a body has an empty excerpt.
         """
         body = self.body or ""
         words = body.split()
@@ -560,10 +553,12 @@ def comment_on_issue(
 
 class GitHubPullRequestState(BaseModel):
     """
-    A pull request, as ``GET /repos/{owner}/{repo}/pulls/{number}`` returns it, with the fields that ``close_issue`` reads.
+    The fields of a pull request that ``close_issue`` reads.
 
-    :func:`close_issue` closes an issue only if ``merged`` is true. GitHub's response has many
-    more fields, which are ignored.
+    GitHub returns them from ``GET /repos/{owner}/{repo}/pulls/{number}``.
+
+    :func:`close_issue` closes an issue only if ``merged`` is true. GitHub's response has many more fields, which are
+    ignored.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")

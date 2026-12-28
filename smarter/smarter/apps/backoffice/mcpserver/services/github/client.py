@@ -19,12 +19,6 @@ so it is refused with an explanation. The public tools never use the platform's 
 The token is sent only to ``api.github.com``, without redirects, and is never logged, cached,
 stored, or passed as a tool argument, which the LLM would see. :func:`explain_failure` turns
 GitHub's errors into messages for the LLM, e.g. a token without the ``public_repo`` scope.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import re
@@ -340,12 +334,15 @@ def _is_rate_limited(response: requests.Response, message: str) -> bool:
     return "rate limit" in message.lower()
 
 
-# The default detail of the statuses that GitHub answers when it could not do what a request asked:
-# 409 when the request conflicts with the repository's state, and 422 when GitHub rejects its content.
 _COULD_NOT_DEFAULT_DETAILS = {
     409: "conflict",
     422: "validation failed",
 }
+"""
+What to say when GitHub could not do what a request asked, and gave no message.
+
+It answers 409 when the request conflicts with the repository's state, and 422 when it rejects the request's content.
+"""
 
 
 def _explain_status(

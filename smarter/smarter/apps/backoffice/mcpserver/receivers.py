@@ -9,12 +9,6 @@ generation, so that no tool answers from the old files (see
 
 The signals are defined in :mod:`smarter.apps.backoffice.mcpserver.signals`. The receivers are connected
 when :meth:`smarter.apps.backoffice.mcpserver.apps.MCPServerConfig.ready` imports this module.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 # pylint: disable=W0613,C0115

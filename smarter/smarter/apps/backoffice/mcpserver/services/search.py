@@ -1,35 +1,29 @@
 """
 Search of the indexed files of The Smarter Project's repositories, and of its blog.
 
-:func:`search_documentation`, :func:`search_code` and :func:`search_blog` search the documentation,
-the source code and the blog's posts. The MCPServer's public tools of the same names call them
-(see :mod:`smarter.apps.backoffice.mcpserver.protocol.tools.search`). They search only the indexes that are
-ready, and queue the others for indexing. All three call :func:`search_files`, which ranks the
-files that :mod:`smarter.apps.backoffice.mcpserver.services.indexing.github` and
-:mod:`smarter.apps.backoffice.mcpserver.services.indexing.blog` stored, for a query, in the database, without embeddings:
+:func:`search_documentation`, :func:`search_code` and :func:`search_blog` search the documentation, the source code and
+the blog's posts. The MCPServer's public tools of the same names call them (see
+:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.search`). They search only the indexes that are ready, and queue
+the others for indexing. All three call :func:`search_files`, which ranks the files that
+:mod:`smarter.apps.backoffice.mcpserver.services.indexing.github` and
+:mod:`smarter.apps.backoffice.mcpserver.services.indexing.blog` stored, for a query, in the database, without
+embeddings:
 
-- The query is split into at most :data:`MAX_TERMS` terms. A quoted phrase is one term, and
-  so is an identifier such as ``smarter_settings.environment_platform_domain``. Common
-  English words are dropped.
+- The query is split into at most :data:`MAX_TERMS` terms. A quoted phrase is one term, and so is an identifier such as
+  ``smarter_settings.environment_platform_domain``. Common English words are dropped.
 - A file is a candidate if its path or content contains any of the terms.
-- Each term is weighted by how rare it is among the files searched, its inverse document
-  frequency, so that a rare identifier counts for more than a common word.
-- A file's score adds up, for each term, a bonus for containing it, its number of
-  occurrences, capped at :data:`MAX_COUNTED_OCCURRENCES` so that long files do not win by
-  length alone, and bonuses for matching the file's path and title.
+- Each term is weighted by how rare it is among the files searched, its inverse document frequency, so that a rare
+  identifier counts for more than a common word.
+- A file's score adds up, for each term, a bonus for containing it, its number of occurrences, capped at
+  :data:`MAX_COUNTED_OCCURRENCES` so that long files do not win by length alone, and bonuses for matching the file's
+  path and title.
 
-Occurrences are counted in SQL, as ``(LENGTH(LOWER(content)) - LENGTH(REPLACE(LOWER(content), term, ''))) / LENGTH(term)``,
-which every database that Django supports can evaluate. Only the best files are then read,
-to extract their matching lines.
+Occurrences are counted in SQL, as
+``(LENGTH(LOWER(content)) - LENGTH(REPLACE(LOWER(content), term, ''))) / LENGTH(term)``, which every database that
+Django supports can evaluate. Only the best files are then read, to extract their matching lines.
 
-Nothing is cached here: the public tools cache their results. The only writes are those of
-queuing an index that is not ready.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+Nothing is cached here: the public tools cache their results. The only writes are those of queuing an index that is not
+ready.
 """
 
 import math
@@ -373,19 +367,20 @@ def search_files(
     """
     Search the indexed files of one or more repositories.
 
-    Only indexes that are ready are searched. The files are ranked in the database, and only the
-    best ``limit`` files are then read, to extract their matching lines.
+    Only indexes that are ready are searched. The files are ranked in the database, and only the best ``limit`` files
+    are then read, to extract their matching lines.
 
     Side effects: three database queries: the terms' weights, the ranking, and the best files' rows.
 
     :param repositories: The repositories to search, or the blog.
     :param query: The query.
     :param kind: Only documentation, or only code. Defaults to both.
-    :param path: Only files under this folder, or with this path prefix, e.g. ``smarter/smarter/apps/frontoffice/llmclient``.
+    :param path: Only files under this folder, or with this path prefix, e.g.
+        ``smarter/smarter/apps/frontoffice/llmclient``.
     :param limit: The maximum number of hits.
     :returns: The best hits, best first. Empty if the query has no terms, or nothing matches.
 
-    **Example usage**::
+    .. code-block:: python
 
         hits = search_files([get_repository("smarter")], "custom domain verification", kind="documentation")
         hits[0].documentation_url
@@ -519,7 +514,7 @@ def search_documentation(repositories: Sequence[ProjectRepository], query: str, 
     :returns: The passages, best first, and the repositories that were not searched.
     :raises SmarterMCPServerServiceError: If none of the repositories is indexed yet.
 
-    **Example usage**::
+    .. code-block:: python
 
         results = search_documentation([get_repository("smarter")], "custom domain verification", limit=8)
         results.hits[0].documentation_url

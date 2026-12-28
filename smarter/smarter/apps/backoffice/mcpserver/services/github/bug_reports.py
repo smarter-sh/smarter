@@ -17,12 +17,6 @@ personal data, with the same Guardrail detectors as ``check_reply``, and for the
 :data:`BUG_REPORT_RULES`, e.g. node names, which contain private IP addresses. A report with a
 finding is refused, with the findings, so that the agent can remove them and try again.
 :func:`~smarter.apps.backoffice.mcpserver.services.github.client.refuse_secrets` then refuses credentials.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerServiceError
