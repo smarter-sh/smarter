@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - Interview.spec.
+The ``spec`` section of an Interview manifest.
 
 An Interview is a survey or a quiz that an LLMClient holds with a person in its chat. The manifest
 declares its ``steps``, and Smarter, not the LLM, chooses each step and keeps the score.

@@ -36,13 +36,12 @@ LLMCLIENT_ID_PARAMETER = id_or_hashed_id(LLMCLIENTS.resource)
 
 def llmclient_paths() -> dict[str, OpenApiPathItem]:
     """
-    The REST reads of the LLMClients, relative to the server's ``/api/v1``.
+    Return the REST reads of the LLMClients, relative to the server's ``/api/v1``.
 
-    An LLMClient is read by its numeric id or its hashed id. Its related rows, by its numeric id only:
-    their routes take no hashed id.
+    An LLMClient is read by its numeric id or its hashed id. Its related rows, by its numeric id only: their routes take
+    no hashed id.
 
     :returns: The paths, e.g. ``{"/llm-clients/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = LLMCLIENTS
     resource = family.resource

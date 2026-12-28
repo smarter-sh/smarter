@@ -50,7 +50,11 @@ OWNERS_CONFIG = "owners.yaml"
 
 
 class RepositoryOwner(BaseModel):
-    """One folder of ``owners.yaml``, and the user who applies, and so owns, its manifests."""
+    """
+    One entry of ``owners.yaml``: a folder, and the user who owns the resources that its manifests declare.
+
+    The user applies the manifests, in the account of ``accountNumber``, which they must belong to.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -132,7 +136,6 @@ class RepositoryOwnersConfig(BaseModel):
 
         :param path: The file, relative to the repository's root, e.g. ``departments/hr/plugins/hr.yaml``.
         :returns: Its folder's owner, or None if no listed folder contains it.
-        :rtype: Optional[RepositoryOwner]
         """
         file_path = os.path.normpath(path)
         retval: Optional[RepositoryOwner] = None
@@ -154,7 +157,6 @@ def owners_config_path(local_path: str) -> str:
 
     :param local_path: The repository's clone.
     :returns: ``<local_path>/owners.yaml``.
-    :rtype: str
     """
     return os.path.join(local_path, OWNERS_CONFIG)
 
@@ -165,7 +167,6 @@ def load_owners_config(local_path: str) -> Optional[RepositoryOwnersConfig]:
 
     :param local_path: The repository's clone.
     :returns: The configuration, or None if the repository has none.
-    :rtype: Optional[RepositoryOwnersConfig]
     :raises SmarterValueError: If the file is not valid YAML, or not a valid configuration.
     """
     filespec = owners_config_path(local_path)

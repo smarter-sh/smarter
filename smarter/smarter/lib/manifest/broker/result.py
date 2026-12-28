@@ -1,15 +1,11 @@
 """
-The ``data`` of the responses to broker commands: a command that changes a resource, and ``logs``.
+Models of the ``data`` in the responses to broker commands.
 
-``apply``, ``delete``, ``deploy`` and ``undeploy`` answer with the resource that they
-changed, identified by its api version, kind and name. The journaled response adds its
-``message``, e.g. "Guardrail profanity_output applied successfully". To read the resource
-itself, describe it.
+The commands ``apply``, ``delete``, ``deploy`` and ``undeploy`` return :class:`SAMBrokerCommandResult`, which identifies
+the resource. The command ``logs`` returns :class:`CliApiLogs`.
 
-The broker's own state, e.g. its request, authentication, manifest data and cache key, is never
-returned to the client: see :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.to_json`, which is for logging.
-
-The cli api's contract, :mod:`smarter.apps.backoffice.api.v1.contract.models`, publishes :class:`CliApiLogs`.
+The state of the broker, from :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.to_json`, is intended for
+logging, and must not be returned to clients.
 """
 
 from typing import Optional
@@ -30,9 +26,9 @@ class SAMBrokerCommandResult(BaseModel):
 
     def dump(self) -> SmarterDictType:
         """
-        The result as the ``data`` of a journaled response.
+        Return the result as the ``data`` of a journaled response.
 
-        :returns: The result's JSON.
+        :returns: The JSON data.
         """
         return self.model_dump(mode="json")
 

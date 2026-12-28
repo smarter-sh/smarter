@@ -1,4 +1,15 @@
-"""The accounts' REST reads, under ``/api/v1/accounts/``, for superusers, and the user's own token usage and data exports."""
+"""
+Describes the operations under ``/api/v1/accounts/`` for the OpenAPI document.
+
+Two groups of operations share the path, with different permissions:
+
+- :func:`account_paths`: a list and a retrieve of the accounts, their users, the user profiles and the account contacts,
+  for superusers;
+- :func:`usage_paths`: the requesting user's own token usage and data exports, for every user.
+
+Both use the url patterns of the account app. The second group has its own tag, :data:`TAG_USAGE`, so that the
+documentation separates what every user may call from what only a superuser may.
+"""
 
 from smarter_types import SAMKinds
 
@@ -54,13 +65,12 @@ USAGE_TAG = OpenApiTag(name=TAG_USAGE, description="The user's own token usage a
 
 def account_paths() -> dict[str, OpenApiPathItem]:
     """
-    The accounts' REST reads, relative to the server's ``/api/v1``.
+    Return the accounts' REST reads, relative to the server's ``/api/v1``.
 
-    Only superusers may call them. Each of the four resources, the accounts, their users, the user profiles
-    (each user's membership of an account) and the account contacts, has a list and a retrieve by id.
+    Only superusers may call them. Each of the four resources, the accounts, their users, the user profiles (each user's
+    membership of an account) and the account contacts, has a list and a retrieve by id.
 
     :returns: The paths, e.g. ``{"/accounts/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = ACCOUNTS
 
@@ -124,12 +134,11 @@ OWN_DATA = "Requires an api key. Every user may call it, for their own data only
 
 def usage_paths() -> dict[str, OpenApiPathItem]:
     """
-    The requesting user's own token usage and data exports, relative to the server's ``/api/v1``.
+    Return the requesting user's own token usage and data exports, relative to the server's ``/api/v1``.
 
     They are under ``/accounts/``, whose other reads are for superusers, but every user may call them.
 
     :returns: The paths, e.g. ``{"/accounts/usage/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = ACCOUNTS
     tag = TAG_USAGE

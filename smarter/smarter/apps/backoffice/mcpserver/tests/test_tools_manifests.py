@@ -46,7 +46,11 @@ class TestManifestTools(MCPServerTestBase):
             text,
         )
         self.assertIn(f"Documentation: {SAMKinds.SECRET.docs_url}", text)
-        self.assertIn("- `spec.config.value` (string, required): The unencrypted value of the Secret.", text)
+        self.assertIn(
+            "- `spec.config.value` (string, required): The credential, in plain text. Smarter encrypts it, "
+            "and masks it in every response.",
+            text,
+        )
         self.assertNotIn("`status", text)
         self.assertNotIn("more fields", text)
 

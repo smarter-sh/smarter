@@ -66,6 +66,8 @@ from .exceptions import SmarterExtensionManifestError
 SLUG_PATTERN = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 """An extension's slug: lowercase letters and digits, in words separated by single hyphens."""
 MAX_SLUG_LENGTH = 32
+"""The most characters that an extension's slug can have."""
+
 RESERVED_SLUGS = frozenset({"accounts", "check-updates", "install", "list", "registry", "upload"})
 """
 Slugs that no extension may have: the Extensions pages' fixed endpoints in the web console's api,.
@@ -77,6 +79,8 @@ TOOL_ENTRY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_
 DEFAULT_TIMEOUT = 30
 """Seconds that a tool call may run before its result is abandoned, unless the manifest says otherwise."""
 MAX_TIMEOUT = 300
+"""The longest ``timeout``, in seconds, that a manifest can give its tool calls."""
+
 DEVELOPMENT_VERSION_MAJOR = 9999
 """The major version of an unreleased Smarter build, e.g. ``9999.9999.9999.dev9999``, which satisfies every requirement."""
 
@@ -88,12 +92,25 @@ class ExtensionSettingType(StrEnum):
     """The type of an extension setting, which determines its form field and its Python type."""
 
     STRING = "string"
+    """Text."""
+
     INTEGER = "integer"
+    """A whole number."""
+
     FLOAT = "float"
+    """A number."""
+
     BOOLEAN = "boolean"
+    """True or false."""
+
     URL = "url"
+    """A url."""
+
     CHOICE = "choice"
+    """One of the setting's ``choices``."""
+
     SECRET = "secret"
+    """A value that is stored, encrypted, in a Secret."""
 
 
 class ExtensionSettingSpec(BaseModel):
@@ -116,14 +133,25 @@ class ExtensionSettingSpec(BaseModel):
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str) -> str:
-        """A setting's name must be a Python identifier, so that the extension can read it as an attribute."""
+        """
+        Require a setting's name to be a Python identifier, so that the extension can read it as an attribute.
+
+        :param v: The name.
+        :returns: The name.
+        :raises ValueError: If it is not an identifier, or is a Python keyword.
+        """
         if not v.isidentifier() or keyword.iskeyword(v):
             raise ValueError(f"setting name {v!r} is not a Python identifier")
         return v
 
     @model_validator(mode="after")
     def validate_type(self) -> "ExtensionSettingSpec":
-        """A choice setting needs choices, a secret has no default, and a default must have the setting's type."""
+        """
+        Require choices of a choice setting, no default of a secret, and a default of the setting's type.
+
+        :returns: The setting.
+        :raises ValueError: If the setting breaks one of these rules.
+        """
         if self.type == ExtensionSettingType.CHOICE and not self.choices:
             raise ValueError(f"choice setting {self.name!r} has no choices")
         if self.type == ExtensionSettingType.SECRET and self.default is not None:
@@ -205,7 +233,13 @@ class ExtensionSwitchSpec(BaseModel):
     @field_validator("name")
     @classmethod
     def validate_name(cls, v: str) -> str:
-        """A switch's name is lowercase letters, digits and underscores."""
+        """
+        Require a switch's name to have only lowercase letters, digits and underscores.
+
+        :param v: The name.
+        :returns: The name.
+        :raises ValueError: If it has other characters.
+        """
         if not re.match(r"^[a-z][a-z0-9_]{0,63}$", v):
             raise ValueError(f"switch name {v!r} must be lowercase letters, digits and underscores")
         return v
@@ -220,6 +254,7 @@ class ExtensionAuthor(BaseModel):
     email: Optional[str] = None
 
     def __str__(self) -> str:
+        """Return the author as ``name <email>``, or whichever of the two is given."""
         if self.name and self.email:
             return f"{self.name} <{self.email}>"
         if self.name:
@@ -251,7 +286,13 @@ class ExtensionProject(BaseModel):
     @field_validator("version")
     @classmethod
     def validate_version(cls, v: str) -> str:
-        """The version must be a PEP 440 version, so that versions can be compared."""
+        """
+        Require the version to be a PEP 440 version, so that versions can be compared.
+
+        :param v: The version.
+        :returns: The version.
+        :raises ValueError: If it is not a PEP 440 version.
+        """
         try:
             Version(v)
         except InvalidVersion as e:
@@ -261,7 +302,12 @@ class ExtensionProject(BaseModel):
     @field_validator("license", mode="before")
     @classmethod
     def validate_license(cls, v: Union[None, str, dict[str, str]]) -> Optional[str]:
-        """Accept an SPDX expression (PEP 639), or the older ``{text = ...}`` and ``{file = ...}`` tables."""
+        """
+        Accept an SPDX expression (PEP 639), or the older ``{text = ...}`` and ``{file = ...}`` tables.
+
+        :param v: The license.
+        :returns: The expression, or the table's text or file.
+        """
         if isinstance(v, dict):
             return v.get("text") or v.get("file")
         return v
@@ -269,7 +315,13 @@ class ExtensionProject(BaseModel):
     @field_validator("dependencies")
     @classmethod
     def validate_dependencies(cls, v: list[str]) -> list[str]:
-        """Each dependency must be a PEP 508 requirement."""
+        """
+        Require each dependency to be a PEP 508 requirement.
+
+        :param v: The dependencies.
+        :returns: The dependencies.
+        :raises ValueError: If one is not a PEP 508 requirement.
+        """
         for dependency in v:
             try:
                 Requirement(dependency)
@@ -301,9 +353,15 @@ class ExtensionSmarterTable(BaseModel):
     @classmethod
     def refuse_lifecycle_hooks(cls, data: JsonValue) -> JsonValue:
         """
-        Refuse an extension with lifecycle hooks, which Smarter no longer runs: they ran in the app, with its credentials.
+        Refuse an extension with lifecycle hooks.
+
+        Smarter no longer runs them, because they ran in the app, with its credentials.
 
         The manifests of versions installed before then were saved with an empty ``lifecycle``, which is dropped.
+
+        :param data: The table.
+        :returns: The table, without ``lifecycle``.
+        :raises ValueError: If the table has lifecycle hooks.
         """
         if not isinstance(data, dict) or "lifecycle" not in data:
             return data
@@ -317,7 +375,13 @@ class ExtensionSmarterTable(BaseModel):
     @field_validator("slug")
     @classmethod
     def validate_slug(cls, v: str) -> str:
-        """A slug is lowercase words separated by hyphens, so that it is safe in URLs, paths and function names."""
+        """
+        Require lowercase words separated by hyphens, so that the slug is safe in URLs, paths and function names.
+
+        :param v: The slug.
+        :returns: The slug.
+        :raises ValueError: If it is too long, has other characters, or is reserved.
+        """
         if len(v) > MAX_SLUG_LENGTH or not SLUG_PATTERN.match(v):
             raise ValueError(
                 f"slug {v!r} must be at most {MAX_SLUG_LENGTH} lowercase letters and digits, "
@@ -331,7 +395,13 @@ class ExtensionSmarterTable(BaseModel):
     @field_validator("package")
     @classmethod
     def validate_package(cls, v: str) -> str:
-        """The package must be a top-level Python package name."""
+        """
+        Require the package to be a top-level Python package name.
+
+        :param v: The package's name.
+        :returns: The name.
+        :raises ValueError: If it is not the name of a top-level package.
+        """
         if not v.isidentifier() or keyword.iskeyword(v):
             raise ValueError(f"package {v!r} is not a Python package name")
         return v
@@ -339,7 +409,13 @@ class ExtensionSmarterTable(BaseModel):
     @field_validator("requires_smarter")
     @classmethod
     def validate_requires_smarter(cls, v: Optional[str]) -> Optional[str]:
-        """``requires-smarter`` must be a PEP 440 version specifier."""
+        """
+        ``requires-smarter`` must be a PEP 440 version specifier.
+
+        :param v: The specifier, e.g. ``>=1.10``.
+        :returns: The specifier.
+        :raises ValueError: If it is not a PEP 440 version specifier.
+        """
         if v:
             try:
                 SpecifierSet(v)
@@ -349,7 +425,12 @@ class ExtensionSmarterTable(BaseModel):
 
     @model_validator(mode="after")
     def validate_tools_and_settings(self) -> "ExtensionSmarterTable":
-        """Every tool must be in the extension's package, and setting names must be unique."""
+        """
+        Require every tool to be in the extension's package, and the names of the settings to be unique.
+
+        :returns: The table.
+        :raises ValueError: If a tool is not ``<module>:<class>`` in the package, or a name is used twice.
+        """
         for entry in self.tools:
             if not TOOL_ENTRY_PATTERN.match(entry):
                 raise ValueError(f"entry point {entry!r} must be <module>:<class>")
@@ -408,21 +489,26 @@ class ExtensionManifest(BaseModel):
 
     @property
     def slug(self) -> str:
-        """The extension's slug."""
+        """Return the extension's slug."""
         return self.smarter.slug
 
     @property
     def version(self) -> str:
-        """The extension's version, as written in the manifest."""
+        """Return the extension's version, as written in the manifest."""
         return self.project.version
 
     @property
     def display_name(self) -> str:
-        """The name shown to people: ``display-name``, or the slug in title case."""
+        """Return the name shown to people: ``display-name``, or the slug in title case."""
         return self.smarter.display_name or self.slug.replace("-", " ").title()
 
     def setting(self, name: str) -> Optional[ExtensionSettingSpec]:
-        """Return the declared setting named ``name``, or None."""
+        """
+        Return the declared setting named ``name``, or None.
+
+        :param name: The setting's name.
+        :returns: The setting.
+        """
         return next((setting for setting in self.smarter.settings if setting.name == name), None)
 
     def compatibility_problems(self, platform_version: str = smarter_version) -> list[str]:

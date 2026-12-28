@@ -1,8 +1,8 @@
 """
 Celery tasks for Extensions.
 
-Each is queued by a function of :mod:`smarter.apps.backoffice.llmtool.tasks.queue`, never with ``.delay()`` or ``.apply_async()``
-(ADR-030, rule 10), or sent by Celery Beat.
+Each is queued by a function of :mod:`smarter.apps.backoffice.llmtool.tasks.queue`, never with ``.delay()`` or
+``.apply_async()`` (ADR-030, rule 10), or sent by Celery Beat.
 """
 
 from smarter.apps.backoffice.llmtool.const import TASK_NAME_PREFIX
@@ -27,7 +27,6 @@ def check_extension_updates() -> list[str]:
     Does nothing while the registry is disabled.
 
     :returns: The slugs of the extensions for which an update is available.
-    :rtype: list[str]
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmtool.extension.exceptions import (

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - FileStore.metadata."""
+"""The ``metadata`` section of a FileStore manifest."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,9 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMFileStoreMetadata(AbstractSAMMetadataBase):
-    """Smarter API FileStore Manifest - Metadata class."""
+    """The ``metadata`` of a FileStore.
+
+    A FileLibraryPlugin names the store in its ``source.fileStore``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

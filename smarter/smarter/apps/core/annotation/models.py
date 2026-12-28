@@ -553,6 +553,11 @@ class Annotation(TimestampedModel):
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
+        """
+        Return the annotation's key and value.
+
+        :returns: The text, in the format ``<key>=<value>``.
+        """
         return f"{self.key}={self.value}"
 
 

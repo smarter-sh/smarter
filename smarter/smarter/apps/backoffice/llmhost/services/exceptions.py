@@ -1,4 +1,9 @@
-"""Exceptions of the LLMHost service layer."""
+"""
+The exceptions of the LLMHost service layer.
+
+All of them are an :class:`LLMHostServiceError`, which the REST api, the broker and the Celery tasks catch.
+:data:`LLMHOST_UNAVAILABLE_ERRORS` says which of them a client may retry later.
+"""
 
 from smarter.apps.backoffice.llmhost.exceptions import SmarterLLMHostException
 
@@ -28,8 +33,9 @@ class LLMHostDiscoveryError(LLMHostServiceError):
 
 
 LLMHOST_UNAVAILABLE_ERRORS: tuple[type[LLMHostServiceError], ...] = (LLMHostClusterError, LLMHostDiscoveryError)
-"""The service errors that mean a dependency is unavailable, the cluster or a model catalog: a 503, which a.
+"""
+The service errors that mean that a dependency, the cluster or a model catalog, is unavailable.
 
-client may retry later. Every other service error is the request's, a 400. The REST api and the cli's
-LLMHost broker both answer this way.
+They are a 503, which a client may retry later. Every other service error is the request's, a 400. The REST api and the
+cli's LLMHost broker both answer this way.
 """

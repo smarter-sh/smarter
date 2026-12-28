@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Django signal receivers of Smarter Extensions: installation, and calls to their tools."""
+"""
+Logs the installation of Smarter Extensions, and the calls of their tools.
+
+The arguments of a call are logged by name and length, and its response by its length, because both can hold personal
+data. The signals are in :mod:`smarter.apps.backoffice.llmtool.signals.extension`.
+"""
 
 import threading
 
@@ -29,9 +34,7 @@ logger = logging.getSmarterLogger(
 @receiver(extension_installed, dispatch_uid="extension_installed")
 def handle_extension_installed(sender, extension, version, **kwargs):
     """
-    Handle extension installed signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an extension was installed, and its version.
 
     :param sender: The class that sent the signal.
     :param extension: The extension.
@@ -43,9 +46,7 @@ def handle_extension_installed(sender, extension, version, **kwargs):
 @receiver(extension_upgraded, dispatch_uid="extension_upgraded")
 def handle_extension_upgraded(sender, extension, version, previous_version: str, **kwargs):
     """
-    Handle extension upgraded signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an extension's version changed, by an update or a rollback.
 
     :param sender: The class that sent the signal.
     :param extension: The extension.
@@ -63,9 +64,7 @@ def handle_extension_upgraded(sender, extension, version, previous_version: str,
 @receiver(extension_uninstalled, dispatch_uid="extension_uninstalled")
 def handle_extension_uninstalled(sender, slug: str, **kwargs):
     """
-    Handle extension uninstalled signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an extension was uninstalled.
 
     :param sender: The class that sent the signal.
     :param slug: The extension's slug.
@@ -76,9 +75,7 @@ def handle_extension_uninstalled(sender, slug: str, **kwargs):
 @receiver(extension_enabled, dispatch_uid="extension_enabled")
 def handle_extension_enabled(sender, extension, **kwargs):
     """
-    Handle extension enabled signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an extension was enabled.
 
     :param sender: The class that sent the signal.
     :param extension: The extension.
@@ -89,9 +86,7 @@ def handle_extension_enabled(sender, extension, **kwargs):
 @receiver(extension_disabled, dispatch_uid="extension_disabled")
 def handle_extension_disabled(sender, extension, reason: str = "", **kwargs):
     """
-    Handle extension disabled signal.
-
-    Logs it at WARNING.
+    Log, at WARNING, that an extension was disabled, and why.
 
     :param sender: The class that sent the signal.
     :param extension: The extension.
@@ -103,9 +98,7 @@ def handle_extension_disabled(sender, extension, reason: str = "", **kwargs):
 @receiver(extension_tool_called, dispatch_uid="extension_tool_called")
 def handle_extension_tool_called(sender, slug: str, version: str, tool_name: str, arguments=None, **kwargs):
     """
-    Handle extension tool called signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an LLM called an extension's tool, with its arguments' names and lengths.
 
     :param sender: The class that sent the signal.
     :param slug: The extension's slug.
@@ -127,9 +120,7 @@ def handle_extension_tool_responded(
     sender, slug: str, version: str, tool_name: str, characters: int = 0, cached: bool = False, **kwargs
 ):
     """
-    Handle extension tool responded signal.
-
-    Logs it at INFO.
+    Log, at INFO, that an extension's tool returned a result, with its length, and whether it came from the cache.
 
     :param sender: The class that sent the signal.
     :param slug: The extension's slug.
@@ -151,10 +142,10 @@ def handle_extension_tool_responded(
 @receiver(extension_tool_failed, dispatch_uid="extension_tool_failed")
 def handle_extension_tool_failed(sender, slug: str, version: str, tool_name: str, error: str, **kwargs):
     """
-    Handle extension tool failed signal.
+    Log, at WARNING, that an extension's tool failed, and why.
 
-    Logs it at WARNING, with the name of the thread that ran the tool: the signal is sent from that
-    thread, so its receivers run in it too.
+    The name of the thread that ran the tool is logged too: the signal is sent from that thread, so its receivers run in
+    it too.
 
     :param sender: The class that sent the signal.
     :param slug: The extension's slug.
@@ -177,9 +168,7 @@ def handle_extension_tool_completed(
     sender, slug: str, version: str, tool_name: str, success: bool, duration: float, **kwargs
 ):
     """
-    Handle extension tool completed signal.
-
-    Logs it at INFO.
+    Log, at INFO, that a call of an extension's tool ended, whether it succeeded, and how long it took.
 
     :param sender: The class that sent the signal.
     :param slug: The extension's slug.

@@ -1,4 +1,4 @@
-"""Smarter API Prompt Manifest Constants."""
+"""Constants of the Prompt manifest."""
 
 from smarter_types import SAMKinds
 

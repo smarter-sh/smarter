@@ -1,4 +1,16 @@
-"""The prompt history's REST reads, under ``/api/v1/prompts/history/``: the chat sessions, their tool calls and plugin usage."""
+"""
+Describes the operations under ``/api/v1/prompts/history/`` for the OpenAPI document.
+
+They read the record of past chats, newest first, each with a list and a retrieve:
+
+- ``prompt/``: the chat sessions;
+- ``tool-calls/``: the tool calls that the LLM made in them;
+- ``plugin-usage/``: the plugins that were used.
+
+The history is a feature of the prompt app rather than an app, so its
+:class:`~smarter.apps.backoffice.api.v1.contract.openapi.builders.ApiFamily` names its own tag and mount. A user reads
+only the sessions of the users whom they may manage: see :data:`HISTORY_PERMISSION`.
+"""
 
 from smarter.apps.backoffice.api.v1.contract.models import OpenApiPathItem
 from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
@@ -41,10 +53,9 @@ HISTORY_PERMISSION = (
 
 def history_paths() -> dict[str, OpenApiPathItem]:
     """
-    The prompt history's REST reads, relative to the server's ``/api/v1``, newest first.
+    Return the prompt history's REST reads, relative to the server's ``/api/v1``, newest first.
 
     :returns: The paths, e.g. ``{"/prompts/history/prompt/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = HISTORY
     row_id = integer_id("id", "The row's id.")

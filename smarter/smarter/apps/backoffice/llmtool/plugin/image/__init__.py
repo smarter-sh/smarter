@@ -7,28 +7,27 @@ A Plugin that searches for images with the Brave Image Search API, and returns a
 
     1. Smarter Secret: a Brave Search API key.
     2. Smarter ImageSearch Plugin: The plugin that configures the image search parameters and filters.
-    3. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the ImageSearch Plugin.
+    3. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the
+       ImageSearch Plugin.
 
 .. note::
 
-    The ImageSearchPlugin is powered by the
-    `Brave Image Search API <https://api-dashboard.search.brave.com/app/documentation/image-search/get-started>`__.
-    Its manifest's ``spec.imageSearchData.searchParams`` map 1:1 to the API's query parameters,
-    and its ``spec.imageSearchData.filters`` are applied by Smarter to the API's results. The
-    LLM supplies the query, and optionally a smaller number of images. The tool returns a JSON
-    list of strings, e.g. ``["https://example.com/cat.png"]``:
+    The ImageSearchPlugin is powered by the `Brave Image Search API
+    <https://api-dashboard.search.brave.com/app/documentation/image-search/get-started>`__. Its manifest's
+    ``spec.imageSearchData.searchParams`` map 1:1 to the API's query parameters, and its
+    ``spec.imageSearchData.filters`` are applied by Smarter to the API's results. The LLM supplies the query, and
+    optionally a smaller number of images. The tool returns a JSON list of strings, e.g.
+    ``["https://example.com/cat.png"]``:
 
     - Only the https urls of the original images are returned, never Brave's thumbnails.
-    - Images are filtered by file type, minimum size, and the domain of the web page that
-      they come from.
-    - The images that pass the filters are shuffled, so that each search, including one
-      answered from the cache, returns a random selection of them, in random order.
-    - Unless ``validateUrls`` is false, only urls that respond to a HEAD request with HTTP
-      200, and not with a web page, are returned. Requests are made with
-      :py:func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, so only public hosts are contacted.
-    - If the Brave Search API key is unavailable, or the search fails, the tool returns an
-      empty list, and logs a warning. When the api key is missing, the warning explains how
-      to create it.
+    - Images are filtered by file type, minimum size, and the domain of the web page that they come from.
+    - The images that pass the filters are shuffled, so that each search, including one answered from the cache, returns
+      a random selection of them, in random order.
+    - Unless ``validateUrls`` is false, only urls that respond to a HEAD request with HTTP 200, and not with a web page,
+      are returned. Requests are made with :py:func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, so only
+      public hosts are contacted.
+    - If the Brave Search API key is unavailable, or the search fails, the tool returns an empty list, and logs a
+      warning. When the api key is missing, the warning explains how to create it.
 
 .. sphinx note: /_example-manifests/ is the clone of smarter-sh/example-manifests that docs/source/conf.py makes.
 
@@ -37,13 +36,13 @@ A Plugin that searches for images with the Brave Image Search API, and returns a
     :caption: Example ImageSearch Plugin Manifest
 
 From `plugins/image-search/image-search-safe.yaml
-<https://github.com/smarter-sh/example-manifests/blob/main/smarter/plugins/image-search/image-search-safe.yaml>`__ in the
-:doc:`example manifests repository </smarter-framework/smarter-manifests/example-manifests>`.
+<https://github.com/smarter-sh/example-manifests/blob/main/smarter/plugins/image-search/image-search-safe.yaml>`__ in
+the :doc:`example manifests repository </smarter-framework/smarter-manifests/example-manifests>`.
 
 .. note::
 
-    **Experimental.** The ImageSearchPlugin was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental.
+    **Experimental.** The ImageSearchPlugin was designed and coded by Claude Code (Anthropic's Claude Opus 5.5), with
+    Lawrence McDaniel as co-author. It is experimental.
 
 :class:`ImageSearchPlugin` combines the classes of this package, each of which holds one part of the plugin:
 
@@ -74,27 +73,18 @@ from .tool_calls import ImageSearchPluginToolCalls
 
 class ImageSearchPlugin(ImageSearchPluginToolCalls, ImageSearchPluginTool, ImageSearchPluginExample):
     """
-    Implements a plugin that searches for images with the Brave Image Search API, and returns a list of image urls.
+    A plugin whose tool searches for images with the Brave Image Search API, and returns their urls.
 
-    **Key Features:**
+    The manifest sets the search's parameters (count, country, language, safe search and spellcheck), and filters the
+    images by file type, minimum size and website. Only https urls are returned, and, by default, only those that
+    respond with HTTP 200.
 
-        - Image search via the Brave Image Search API, whose query parameters (count, country,
-          language, safe search and spellcheck) are set by the manifest.
-        - Filters for file type, minimum size, and the websites that images come from.
-        - Returns only https urls, which, by default, are validated to respond with HTTP 200.
-        - Returns an empty list, and logs how to create it, when its api key is missing.
-        - Caching of search results, from which each search returns a random selection of images.
+    The search's results are cached, and each call returns a random selection of them. Without its api key, the plugin
+    returns an empty list, and logs how to create the key.
 
-    **Example Use Cases:**
+    It suits a kid-friendly image search of Wikimedia Commons, for example, or diagrams that illustrate documentation.
 
-        - Kid-friendly image search, with strict safe search, from Wikimedia Commons.
-        - Technical diagrams, or SVG images, to illustrate documentation.
-        - High resolution black and white photographs.
-
-    .. seealso::
-
-        :class:`PluginBase`
-        :class:`PluginDataImageSearch`
+    See :class:`~smarter.apps.backoffice.llmtool.models.PluginDataImageSearch`.
     """
 
     def __init__(
@@ -108,9 +98,8 @@ class ImageSearchPlugin(ImageSearchPluginToolCalls, ImageSearchPluginTool, Image
     @property
     def kind(self) -> str:
         """
-        Returns the kind identifier for this plugin.
+        Return the kind of the plugin's manifest.
 
-        :returns: ``ImageSearchPlugin``
-        :rtype: str
+        :returns: ``ImageSearchPlugin``.
         """
         return MANIFEST_KIND

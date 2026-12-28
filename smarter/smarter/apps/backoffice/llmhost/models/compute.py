@@ -27,20 +27,43 @@ from smarter.lib.typing import SmarterDictType
 
 
 class LLMHostComputeNodeGroupStatus:
-    """The status of an LLMHostCompute's node group, as the cloud reports it, or ``absent``."""
+    """
+    The status of an LLMHostCompute's node group.
+
+    All but :attr:`ABSENT` are Amazon EKS's own, as it reports them.
+    """
 
     ABSENT = "absent"
+    """The node group does not exist."""
+
     CREATING = "CREATING"
+    """The cloud is creating it."""
+
     ACTIVE = "ACTIVE"
+    """It can be scaled."""
+
     UPDATING = "UPDATING"
+    """The cloud is changing it."""
+
     DELETING = "DELETING"
+    """The cloud is deleting it, and its nodes."""
+
     CREATE_FAILED = "CREATE_FAILED"
+    """The cloud could not create it."""
+
     DELETE_FAILED = "DELETE_FAILED"
+    """The cloud could not delete it."""
+
     DEGRADED = "DEGRADED"
+    """It exists, and the cloud reports issues with it."""
 
     @classmethod
     def failed(cls) -> list[str]:
-        """The statuses of a node group that failed, and needs attention."""
+        """
+        Return the statuses of a node group that failed, and needs attention.
+
+        :returns: ``CREATE_FAILED``, ``DELETE_FAILED`` and ``DEGRADED``.
+        """
         return [cls.CREATE_FAILED, cls.DELETE_FAILED, cls.DEGRADED]
 
 
@@ -89,13 +112,14 @@ class LLMHostCompute(MetaDataWithOwnershipModel):
     last_reconciled_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
+        """Return the LLMHostCompute's name."""
         return f"{self.name}"
 
     def clone(self, new_name=None, new_version=None, user_profile=None) -> "LLMHostCompute":
         """
-        Clone the LLMHostCompute's spec, but not its node group: the clone is a new kind of node, whose node group Smarter creates when an LLMHost first needs one of its nodes.
+        Clone the LLMHostCompute's spec, but not its node group, and save the clone.
 
-        The clone's observed state is reset, and it is saved.
+        The clone is a new kind of node, whose node group Smarter creates when an LLMHost first needs one of its nodes.
 
         :param new_name: The clone's name. Defaults to the original's, suffixed with " (clone)".
         :param new_version: The clone's version. Defaults to the original's.
@@ -118,10 +142,12 @@ class LLMHostCompute(MetaDataWithOwnershipModel):
         """
         Rename the LLMHostCompute.
 
-        Refused while its node group exists, whose name includes the
-        LLMHostCompute's, or while LLMHosts use it, whose spec.compute names it.
+        It is refused while the node group exists, because the node group's name includes the LLMHostCompute's, and
+        while LLMHosts use it, because their ``spec.compute`` names it.
 
-        :raises ValueError: if it cannot be renamed.
+        :param new_name: The new name.
+        :returns: The renamed LLMHostCompute.
+        :raises ValueError: If it cannot be renamed.
         """
         if self.nodegroup_status != LLMHostComputeNodeGroupStatus.ABSENT:
             raise ValueError(f"{self.name} cannot be renamed while its node group {self.nodegroup_name} exists.")
@@ -131,58 +157,66 @@ class LLMHostCompute(MetaDataWithOwnershipModel):
 
     @property
     def has_gpu(self) -> bool:
-        """Whether the node has at least one GPU."""
+        """Return whether the node has at least one GPU."""
         return self.gpu_count > 0
 
     @property
     def node_spec(self) -> SmarterDictType:
-        """Spec.node, as stored."""
+        """
+        Return the ``node`` section of the stored spec.
+
+        :returns: The section, in camelCase. Empty if the spec has none.
+        """
         return (self.spec or {}).get("node", {}) or {}
 
     @property
     def nodegroup_spec(self) -> SmarterDictType:
-        """Spec.nodeGroup, as stored."""
+        """
+        Return the ``nodeGroup`` section of the stored spec.
+
+        :returns: The section, in camelCase. Empty if the spec has none.
+        """
         return (self.spec or {}).get("nodeGroup", {}) or {}
 
     @property
     def gpu_resource(self) -> str:
-        """The Kubernetes extended resource name of the node's GPUs, from spec.node.gpu.resource, else ``nvidia.com/gpu``."""
+        """Return the name by which Kubernetes counts the node's GPUs: the spec's, else ``nvidia.com/gpu``."""
         gpu = self.node_spec.get("gpu") or {}
         resource = gpu.get("resource") or "nvidia.com/gpu"
         return resource
 
     @property
     def disk_size_gb(self) -> int:
-        """The node's disk size in GiB, from spec.node.diskSizeGb, else 100."""
+        """Return the node's disk size in GiB, from spec.node.diskSizeGb, else 100."""
         return int(self.node_spec.get("diskSizeGb") or 100)
 
     @property
     def capacity_type(self) -> str:
-        """The node's capacity type, e.g. ``ON_DEMAND`` (the default) or ``SPOT``, from spec.node.capacityType."""
+        """Return the node's capacity type, e.g. ``ON_DEMAND`` (the default) or ``SPOT``, from spec.node.capacityType."""
         return self.node_spec.get("capacityType") or "ON_DEMAND"
 
     @property
     def ami_type(self) -> str:
-        """The node's AMI type, from spec.node.amiType, else the AL2023 NVIDIA or standard x86_64 AMI."""
+        """Return the node's AMI type, from spec.node.amiType, else the AL2023 NVIDIA or standard x86_64 AMI."""
         if self.node_spec.get("amiType"):
             return self.node_spec["amiType"]
         return "AL2023_x86_64_NVIDIA" if self.has_gpu else "AL2023_x86_64_STANDARD"
 
     @property
     def subnet_ids(self) -> list[str]:
-        """The node group's subnet ids, from spec.nodeGroup.subnetIds, or an empty list."""
+        """Return the node group's subnet ids, from spec.nodeGroup.subnetIds, or an empty list."""
         return list(self.nodegroup_spec.get("subnetIds") or [])
 
     @property
     def nodegroup_name(self) -> str:
-        """The node group's name, unique to the environment, e.g. smarter-alpha-12-gpu-l4-1x."""
+        """Return the node group's name, unique to the environment, e.g. smarter-alpha-12-gpu-l4-1x."""
         environment = re.sub(r"[^a-z0-9-]+", "-", str(smarter_settings.environment).lower())
         name = re.sub(r"[^a-z0-9-]+", "-", self.name.lower()).strip("-")
         return f"smarter-{environment}-{self.pk}-{name}"[:63].rstrip("-")
 
     @property
     def taint(self) -> dict[str, str]:
-        """The node group's taint, which LLMHost pods tolerate."""
+        """Return the node group's taint, which LLMHost pods tolerate."""
         if self.has_gpu:
             return {"key": TAINT_GPU, "value": "true", "effect": "NoSchedule"}
         return {"key": TAINT_COMPUTE, "value": self.name, "effect": "NoSchedule"}
@@ -190,17 +224,17 @@ class LLMHostCompute(MetaDataWithOwnershipModel):
     @property
     def allocatable_cpu_millicores(self) -> int:
         """
-        An estimate of the CPU that pods can request on one node.
+        Return an estimate of the CPU that pods can request on one node.
 
-        The kubelet's reservation, and the cluster's DaemonSets, e.g. the CNI, kube-proxy and the
-        NVIDIA device plugin: half a core plus 2%.
+        The kubelet's reservation, and the cluster's DaemonSets, e.g. the CNI, kube-proxy and the NVIDIA device plugin:
+        half a core plus 2%.
         """
         total = self.cpu * 1000
         return total - 500 - total * 2 // 100
 
     @property
     def allocatable_memory_mib(self) -> int:
-        """An estimate of the memory that pods can request on one node: less 1.5 GiB plus 3%."""
+        """Return an estimate of the memory that pods can request on one node: less 1.5 GiB plus 3%."""
         total = self.memory_gb * 1024
         return total - 1536 - total * 3 // 100
 

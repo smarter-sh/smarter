@@ -3,7 +3,8 @@ Post the Slack message that an LLM's action queued, through the platform's Slack
 
 The worker runs it (:func:`smarter.apps.backoffice.llmtool.tasks.actions.post_action_slack_message`). The channel comes
 from the LLMClient's manifest as it is when the message is posted, never from the prompt, and must still be one of the
-platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, so a message always goes where the manifest and the operator say.
+platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``, so a message always goes where the manifest and the operator
+say.
 
 The text is escaped, so that it is shown as it was written, and can't mention people or channels, e.g. ``<!channel>``.
 Its text was written for someone, so nothing here logs it.

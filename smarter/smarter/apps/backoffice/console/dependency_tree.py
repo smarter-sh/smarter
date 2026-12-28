@@ -164,7 +164,7 @@ def node_owner(instance: models.Model) -> Optional[str]:
     user owns, has its publisher.
 
     :param instance: The resource's Django ORM instance.
-    :return: The owner, or None if the resource has none, e.g. a Budget.
+    :returns: The owner, or None if the resource has none, e.g. a Budget.
     """
     user_profile = getattr(instance, "user_profile", None)
     user = getattr(user_profile, "user", None)
@@ -246,7 +246,7 @@ class DependencyTree:
             describes the resource alone, e.g. one of the resources that depend on another, in a list.
         :param readable: Whether the user may read the resource, when the caller already knows, e.g. for a
             whole group of siblings at once. None checks it with :meth:`readable`.
-        :return: The node.
+        :returns: The node.
         :raises SAMBrokerNotImplementedError: If a broker in the tree does not implement ``references()``.
         """
         record_locator: Optional[str] = getattr(instance, "record_locator", None)
@@ -319,7 +319,7 @@ class DependencyTree:
         that has it enabled may use, is readable.
 
         :param instance: The resource's Django ORM instance.
-        :return: Whether the user may read it.
+        :returns: Whether the user may read it.
         """
         manager = type(instance)._default_manager  # pylint: disable=protected-access
         if self.user is None:
@@ -338,7 +338,7 @@ def dependency_tree(broker: "AbstractBroker") -> Optional[SAMDependencyTreeNode]
     :attr:`~smarter.apps.core.manifest.broker.AbstractBroker.dependency_tree_instance`.
 
     :param broker: The broker of the resource at the root, with the user who reads the tree.
-    :return: The tree, or None if the resource does not exist.
+    :returns: The tree, or None if the resource does not exist.
     :raises SAMBrokerNotImplementedError: If a broker in the tree does not implement ``references()``.
     """
     instance = broker.dependency_tree_instance

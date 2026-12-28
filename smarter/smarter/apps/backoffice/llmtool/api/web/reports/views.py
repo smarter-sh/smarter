@@ -1,7 +1,8 @@
 """
 The views of the usage reports of an LLM tool (a plugin) or an Extension, in the web console's api.
 
-Each is a :mod:`smarter.apps.core.account.reports.engine.views` view, with its kind of resource: see that module for their query strings and answers.
+Each is a :mod:`smarter.apps.core.account.reports.engine.views` view, with its kind of resource: see that module for
+their query strings and answers.
 """
 
 from smarter.apps.backoffice.llmtool.reports.usage import (

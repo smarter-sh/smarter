@@ -26,3 +26,29 @@ class TestSqlConnectionFailedReceiver(SmarterTestBase):
         capture = WrappedLoggerCapture(self, receivers.logger)
         receivers.handle_sql_connection_failed(sender=None, connection=MagicMock(), error="refused")
         self.assertIn("connection failed: refused", capture.text(logging.ERROR))
+
+
+class TestSqlConnectionQueryReceivers(SmarterTestBase):
+    """Test that a query is logged without its SQL, which can hold what a person typed."""
+
+    def test_the_sql_is_not_logged(self):
+        capture = WrappedLoggerCapture(self, receivers.logger)
+        connection = MagicMock()
+        connection.get_connection_string.return_value = "mysql://user:****@db:3306/test"
+        sql = "SELECT * FROM people WHERE name = 'Jane';"
+        receivers.handle_sql_connection_query_attempted(sender=None, connection=connection, sql=sql, limit=10)
+        receivers.handle_sql_connection_query_success(sender=None, connection=connection, sql=sql, limit=10)
+        receivers.handle_sql_connection_query_failed(
+            sender=None, connection=connection, sql=sql, limit=10, error="Unknown column 'Jane' in 'where clause'"
+        )
+        self.assertEqual(capture.text().count("limit: 10"), 3)
+        self.assertIn("Unknown column '...'", capture.text(logging.ERROR))
+        self.assertNotIn("Jane", capture.text())
+        self.assertNotIn("SELECT", capture.text())
+
+    def test_an_api_error_names_only_the_host(self):
+        capture = WrappedLoggerCapture(self, receivers.logger)
+        receivers.handle_api_connection_query_failed(
+            sender=None, connection=MagicMock(), status_code=500, error="https://example.com/people/jane failed"
+        )
+        self.assertIn("HTTP 500 - error: https://example.com/... failed", capture.text())

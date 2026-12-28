@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.experiment.
+The ``spec.config.experiment`` section of an LLMClient manifest.
 
 An A/B test of an LLMClient: the LLMClient as it is, the control, whose variant is named ``a``, against one or more
 variants, each of which changes a few settings of ``spec.config.prompt``. Side by side, a share of the person's
@@ -62,7 +62,7 @@ def check_name(value: str, what: str) -> str:
 
 class SAMLLMClientSpecConfigExperimentPrompt(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.experiment.variants.prompt.
+    The prompt settings that a variant of an experiment changes.
 
     The settings of ``spec.config.prompt`` that a variant changes. Every setting that it leaves out is the control's.
 
@@ -77,33 +77,27 @@ class SAMLLMClientSpecConfigExperimentPrompt(AbstractSAMSpecBase):
 
     provider: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.provider[str]. Optional. The variant's LLM provider. Example: openai.",
+        description="The variant's LLM provider. Example: openai.",
     )
     defaultModel: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.defaultModel[str]. Optional. The variant's model. Example: gpt-6-sol.",
+        description="The variant's model. Example: gpt-6-sol.",
     )
     defaultSystemRole: Optional[str] = Field(
         default=None,
         max_length=SMARTER_MAX_SYSTEM_ROLE_LENGTH,
-        description=(
-            f"{class_identifier}.defaultSystemRole[str]. Optional. The variant's system prompt, in place of the "
-            "control's whole system prompt."
-        ),
+        description=("The variant's system prompt, in place of the " "control's whole system prompt."),
     )
     defaultTemperature: Optional[float] = Field(
         default=None,
         ge=0.0,
         le=1.0,
-        description=f"{class_identifier}.defaultTemperature[float]. Optional. The variant's temperature. Example: 0.3.",
+        description="The variant's temperature. Example: 0.3.",
     )
     defaultMaxTokens: Optional[int] = Field(
         default=None,
         ge=1,
-        description=(
-            f"{class_identifier}.defaultMaxTokens[int]. Optional. The most tokens of the variant's answers. "
-            "Example: 1024."
-        ),
+        description=("The most tokens of the variant's answers. " "Example: 1024."),
     )
 
     @model_validator(mode="after")
@@ -124,7 +118,7 @@ class SAMLLMClientSpecConfigExperimentPrompt(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigExperimentVariant(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.experiment.variants.
+    One variant of an experiment, and its share of the conversations.
 
     Example::
 
@@ -140,7 +134,7 @@ class SAMLLMClientSpecConfigExperimentVariant(AbstractSAMSpecBase):
         ...,
         max_length=EXPERIMENT_NAME_MAX_LENGTH,
         description=(
-            f"{class_identifier}.name[str]. Required. The variant's name, which the report shows. Any name but "
+            "The variant's name, which the report shows. Any name but "
             f"'{CONTROL_VARIANT}', the control's. Example: b."
         ),
     )
@@ -149,14 +143,14 @@ class SAMLLMClientSpecConfigExperimentVariant(AbstractSAMSpecBase):
         ge=1,
         le=TOTAL_WEIGHT - 1,
         description=(
-            f"{class_identifier}.weight[int]. Required in a split experiment, and not used side by side. The share of "
-            f"new chat sessions, in percent, that the variant answers. The control answers the rest. Example: 50."
+            "The percentage of new chat sessions that the variant answers. The control answers the rest. "
+            "Only in a split experiment. Example: 50."
         ),
     )
     prompt: SAMLLMClientSpecConfigExperimentPrompt = Field(
         ...,
         description=(
-            f"{class_identifier}.prompt[object]. Required. The settings of spec.config.prompt that the variant "
+            "The settings of spec.config.prompt that the variant "
             "changes: provider, defaultModel, defaultSystemRole, defaultTemperature and defaultMaxTokens."
         ),
     )
@@ -180,7 +174,7 @@ class SAMLLMClientSpecConfigExperimentVariant(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigExperimentSideBySide(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.experiment.sideBySide.
+    How many messages of a side-by-side experiment are answered twice.
 
     Example::
 
@@ -195,7 +189,7 @@ class SAMLLMClientSpecConfigExperimentSideBySide(AbstractSAMSpecBase):
         ge=1,
         le=100,
         description=(
-            f"{class_identifier}.percent[int]. Optional. The share of a person's messages, in percent, that get two "
+            "The share of a person's messages, in percent, that get two "
             "answers to choose from. Each of them costs about twice as much as a message with one answer. "
             f"{DEFAULT_SIDE_BY_SIDE_PERCENT} by default. Example: 10."
         ),
@@ -204,7 +198,7 @@ class SAMLLMClientSpecConfigExperimentSideBySide(AbstractSAMSpecBase):
 
 class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.experiment.
+    An A/B test, which compares variants of the LLMClient's prompt settings.
 
     Example::
 
@@ -225,7 +219,7 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
         ...,
         max_length=EXPERIMENT_NAME_MAX_LENGTH,
         description=(
-            f"{class_identifier}.name[str]. Required. The experiment's name. A new name starts a new experiment, "
+            "The experiment's name. A new name starts a new experiment, "
             "whose results are counted from the start, and the old experiment's results stay readable. "
             "Example: luna_vs_sol."
         ),
@@ -233,7 +227,7 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
     mode: ExperimentMode = Field(
         ...,
         description=(
-            f"{class_identifier}.mode[str]. Required. '{SIDE_BY_SIDE}': a share of the person's messages get two "
+            f"'{SIDE_BY_SIDE}': a share of the person's messages get two "
             "answers, the control's and a variant's, unnamed and in random order, and the person picks the better one. "
             f"'{SPLIT}': each new chat session is answered by the control or one variant, chosen by the variants' "
             "weights, and keeps it."
@@ -241,15 +235,13 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
     )
     sideBySide: Optional[SAMLLMClientSpecConfigExperimentSideBySide] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.sideBySide[object]. Optional, side by side only. How many messages get two answers."
-        ),
+        description="How many messages are answered twice. Only with a side-by-side experiment.",
     )
     variants: list[SAMLLMClientSpecConfigExperimentVariant] = Field(
         ...,
         min_length=1,
         description=(
-            f"{class_identifier}.variants[list]. Required. The variants that the control is compared with. Side by "
+            "The variants that the control is compared with. Side by "
             "side, each sampled message compares the control with one of them, chosen at random."
         ),
     )

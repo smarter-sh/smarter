@@ -1,68 +1,22 @@
 # pylint: disable=W0613
 """
-Custom Django context processors for the Smarter dashboard application.
+Django context processors of the platform's templates, and the links of the web console's sidebar.
 
-These processors inject template context variables into every view that renders
-a template inheriting from ``base.html``. Each processor is registered in
-``TEMPLATES['OPTIONS']['context_processors']`` in Django settings.
+A context processor adds variables to the context of every template that is rendered with a request. The settings
+register these in ``TEMPLATES``:
 
-Context processors
-------------------
+- :func:`static_version`: ``STATIC_VERSION``, which versions the urls of static files;
+- :func:`base`: ``dashboard``, who the user is, and which features are on;
+- :func:`footer`: ``footer``, the links of the page's footer;
+- :func:`cache_buster`: ``cache_buster``, only in the local environment.
 
-:func:`base`
-    Assembles the primary ``dashboard`` context dict: user identity, role
-    flags (``is_superuser``, ``is_staff``), feature toggles, resource counts,
-    and platform version metadata.  The inner result is cached per user.
+The ``branding`` variable comes from the platform app: see
+:func:`smarter.apps.core.platform.context_processors.branding`.
 
-:func:`~smarter.apps.core.platform.context_processors.branding`, in the platform app, provides the
-``branding`` dict.
+Two more functions are here, which aren't context processors:
 
-:func:`footer`
-    Provides a ``footer`` dict with links to legal, plans, support, and
-    contact pages.
-
-:func:`cache_buster`
-    Injects a ``cache_buster`` string (``v=<timestamp>``) for appending to
-    static asset URLs in local development.
-
-Sidebar links
--------------
-
-:func:`sidebar_context`
-    The urls of the web console sidebar's links, which the console's session api returns. The console
-    renders the sidebar.
-
-Cache utilities
----------------
-
-:func:`cache_invalidations`
-    Invalidates all per-user caches (account, profile, plugins, llmclients, and
-    page-level caches for the dashboard and workbench) after user data changes.
-    Called by signal handlers in the account app.
-
-    .. seealso::
-
-        - :class:`smarter.apps.core.manifest.broker.AbstractBroker`
-        - ``smarter.apps.core.account.signals.cache_invalidate``
-
-Usage
------
-
-Add the processors to your Django settings::
-
-    TEMPLATES = [
-        {
-            "OPTIONS": {
-                "context_processors": [
-                    ...
-                    "smarter.apps.backoffice.console.context_processors.base",
-                    "smarter.apps.core.platform.context_processors.branding",
-                    "smarter.apps.backoffice.console.context_processors.footer",
-                    "smarter.apps.backoffice.console.context_processors.cache_buster",
-                ],
-            },
-        }
-    ]
+- :func:`sidebar_context`: the urls of the sidebar's links, which the console's session api returns;
+- :func:`cache_invalidations`: clears a user's caches after their resources changed.
 """
 
 import sys
@@ -127,7 +81,11 @@ if TYPE_CHECKING:
 
 
 def is_sphinx_build():
-    """Determine if the current execution context is a Sphinx documentation build."""
+    """
+    Return whether Sphinx is building the documentation, i.e. its package is imported.
+
+    :returns: True during a build.
+    """
 
     return "sphinx" in sys.modules
 
@@ -156,9 +114,7 @@ def console_reverse(*args: str) -> str:
     none of the console's names, so reversing against the active urlconf raises ``NoReverseMatch`` there.
 
     :param args: The namespaces and the view name, as for :func:`smarter.lib.django.shortcuts.reverse`.
-    :type args: str
     :returns: The url path of the console view.
-    :rtype: str
     """
     return reverse(*args, urlconf=settings.ROOT_URLCONF)
 
@@ -166,10 +122,10 @@ def console_reverse(*args: str) -> str:
 @cache_results()
 def sidebar_context() -> SmarterDictType:
     """
-    The urls of the web console sidebar's links, reversed against ``settings.ROOT_URLCONF``.
+    Return the urls of the web console sidebar's links, reversed against ``settings.ROOT_URLCONF``.
 
-    The SAM resource apps' lists, the manifest drop zone and the terminal are included only when their
-    settings enable them. The result is cached.
+    The SAM resource apps' lists, the manifest drop zone and the terminal are included only when their settings enable
+    them. The result is cached.
 
     :returns: ``{"sidebar": {<link name>: <url>, ...}}``.
     """
@@ -260,22 +216,19 @@ def sidebar_context() -> SmarterDictType:
 
 def base(request: "HttpRequest") -> SmarterDictType:
     """
-    Provides the base context for all templates inheriting from ``base.html`` in the Smarter dashboard.
+    Add the ``dashboard`` variable to the context of every template.
 
-    This context processor injects a comprehensive set of user-specific and
-    application-wide variables into the template context. These variables
-    include user identity, role flags, product metadata, and resource counts
-    (such as llmclients, plugins, API keys, custom domains, connections, and
-    secrets). The context is used to render the dashboard layout and
-    personalize the user experience.
+    It says who the user is, and which features are on. An anonymous visitor gets placeholders in place of a name and an
+    email address. The variables are cached per user, except for ``profile_image_url``, so that a new profile image
+    shows at once.
 
-    The resource counts are cached for performance, and the context is dynamically
-    constructed based on the authenticated user's account and profile.
+    .. code-block:: html+django
 
-    :param request: The HTTP request object.
-    :type request: "HttpRequest"
-    :return: A dictionary containing the dashboard context variables.
-    :rtype: dict
+        {{ dashboard.product_name }}
+        {% if dashboard.is_proxy_enabled %}...{% endif %}
+
+    :param request: The request.
+    :returns: ``{"dashboard": {...}}``.
     """
     user = None
     user_profile: Optional[UserProfile] = None
@@ -292,20 +245,10 @@ def base(request: "HttpRequest") -> SmarterDictType:
     @snake_case()
     def get_cached_context(username: Optional[str]) -> SmarterDictType:
         """
-        Constructs and returns the cached dashboard context for the specified user.
+        Return the part of the context that is cached, which depends only on the user and the platform's settings.
 
-        This helper function assembles a dictionary of dashboard context variables,
-        including user identity, role flags, product metadata, and resource counts.
-        It is decorated with a cache to optimize performance and minimize redundant
-        database queries.
-
-        The context is tailored to the authenticated user and is used by the main
-        ``base`` context processor to populate the dashboard template.
-
-        :param username: The username for whom the dashboard context is being constructed.
-        :type username: Optional[str]
-        :return: A dictionary containing the dashboard context variables for the user.
-        :rtype: dict
+        :param username: The user's username, which is the cache key.
+        :returns: ``{"dashboard": {...}}``, without ``profile_image_url``.
         """
         user_email = "anonymous@mail.edu"
         username = "anonymous"
@@ -353,26 +296,17 @@ def base(request: "HttpRequest") -> SmarterDictType:
 @snake_case()
 def footer(request: "HttpRequest") -> dict[str, dict[str, Optional[Union[str, HttpUrl]]]]:
     """
-    Provides organization-specific legal context for dashboard templates.
+    Add the ``footer`` variable to the context of every template: the links of the page's footer.
 
-    This context processor injects legal and compliance-related variables into
-    the template context for all pages inheriting from ``base.html``. These
-    variables ensure that consistent legal information, such as terms of service,
-    privacy policy, and cookie policy URLs, are available throughout the dashboard user interface.
+    .. code-block:: html+django
 
-    The context includes:
+        <a href="{{ footer.legal_url }}">Legal</a>
 
-    - URLs for the terms of service, privacy policy, and cookie policy documents.
-    - A dynamically generated copyright notice that includes the current year and corporate name.
+    The links are derived from the platform's marketing site, except for ``contact_url``, which is fixed.
 
-    All values are sourced from Django settings, allowing for easy
-    customization and environment-specific overrides.
-
-    Example usage in a Django template::
-
-        {{ footer.legal_url }}
-        {{ footer.plans_url }}
-        {{ footer.contact_url }}
+    :param request: The request, not used.
+    :returns: ``{"footer": {...}}``, whose keys are ``about_url``, ``support_url``, ``legal_url``, ``plans_url`` and
+        ``contact_url``.
     """
     context = {
         "footer": {
@@ -389,45 +323,29 @@ def footer(request: "HttpRequest") -> dict[str, dict[str, Optional[Union[str, Ht
 @snake_case()
 def cache_buster(request) -> SmarterDictType:
     """
-    Adds a cache-busting query parameter to static asset URLs during development.
+    Add the ``cache_buster`` variable, which differs on each page load, to the context of every template.
 
-    This context processor is intended for use in local development environments
-    to ensure that browsers do not serve outdated versions of static files
-    (such as JavaScript, CSS, or images) from cache. It injects a ``cache_buster``
-    variable into the template context, which can be appended as a query parameter
-    to static asset URLs. The value is a version string based on the current
-    timestamp, guaranteeing uniqueness on each page load.
+    As the query string of a static file's url, it makes the browser download the file again rather than use its cached
+    copy, so that a developer sees each change. Only the settings of the local environment register it.
 
-    Example usage in a Django template::
+    .. code-block:: html+django
 
-        <script src="{{ STATIC_URL }}main.js?{{ cache_buster }}"></script>
+        <script src="{% static 'main.js' %}?{{ cache_buster }}"></script>
 
-    This approach is especially useful when making frequent changes to static
-    assets during development, as it forces the browser to fetch the latest
-    version every time the page is reloaded. In production, this processor is
-    typically disabled or omitted to allow for proper static file caching and
-    performance optimization.
-
-    The ``cache_buster`` variable is a string in the format ``v=<timestamp>``.
+    :param request: The request, not used.
+    :returns: ``{"cache_buster": "v=<timestamp>"}``.
     """
     return {"cache_buster": "v=" + str(time.time())}
 
 
 def cache_invalidations(user_profile: Optional[UserProfile]) -> None:
     """
-    Invalidates caches for all resource-counting context processors.
+    Clear a user's cached account, profile, plugins and LLMClients, after their resources changed.
 
-    This function is
-    intended to be called after any operation that modifies the underlying user data.
+    :func:`~smarter.apps.backoffice.console.receivers.cache_invalidation_receiver` calls it for each
+    ``cache_invalidate`` signal.
 
-    .. note::
-
-        This is called by signal handlers in the account app, tied to the AbstractBroker.
-
-    .. seealso::
-
-        - :class:`smarter.apps.core.manifest.broker.AbstractBroker`
-        - ``smarter.apps.core.account.signals.cache_invalidate``
+    :param user_profile: The user's profile. Without it, nothing is cleared, and a warning is logged.
     """
     if not user_profile:
         logger.warning(

@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Api utils."""
+"""
+Functions with which the platform's own code applies a manifest, in this process rather than through the cli api.
+
+- :func:`apply_manifest` applies a manifest, from a file or a string, as a user.
+- :func:`loggable_manifest` returns a manifest as a log message may show it, without a Secret's value.
+"""
 
 import os
 from typing import Optional
@@ -22,6 +27,7 @@ logger = logging.getSmarterLogger(__name__)
 
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The folder of this module."""
 
 
 def loggable_manifest(manifest: Optional[str]) -> Optional[str]:

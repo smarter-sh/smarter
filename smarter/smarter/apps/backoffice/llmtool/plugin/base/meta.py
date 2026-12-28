@@ -1,4 +1,8 @@
-"""A plugin's PluginMeta: its identity, name and owner."""
+"""
+A plugin's PluginMeta: its id, its name, its owner and its class.
+
+It is the row that a plugin's other rows point to, and that an LLMClient lists.
+"""
 
 from typing import Optional
 
@@ -17,27 +21,32 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class PluginMetaRecord(PluginState):
-    """A plugin's ``PluginMeta`` row, its serializer, and the plugin's id and name, which come from it."""
+    """
+    The part of a plugin that reads its ``PluginMeta`` row.
+
+    The row is given, or found by the manifest's name and the plugin's owner. The plugin's :attr:`id` and :attr:`name`
+    come from it.
+    """
 
     @property
     def id(self) -> Optional[int]:
         """
-        Return the Django ORM PluginMeta id.
+        Return the id of the plugin's PluginMeta.
 
-        :return: The id of the plugin.
-        :rtype: Optional[int]
+        :returns: The id, or None if the plugin does not exist yet.
         """
         return self._plugin_meta.id if self._plugin_meta else None  # type: ignore[reportAttributeAccessIssue,reportOptionalMemberAccess]
 
     @id.setter
     def id(self, value: int):
         """
-        Set the id of the plugin.
+        Set the plugin, by the id of its PluginMeta.
 
-        :param value: The id to set.
-        :type value: int
+        Everything that the plugin held of another one is dropped.
 
-        :raises SmarterPluginError: If the UserProfile is not set or the PluginMeta does not exist.
+        :param value: The id.
+        :raises SmarterPluginError: If the plugin has no user profile, or there is no such plugin that the user may
+            read.
         """
         if not self.user_profile:
             raise SmarterPluginError(
@@ -53,12 +62,10 @@ class PluginMetaRecord(PluginState):
     @property
     def name(self) -> Optional[str]:
         """
-        Return the name of the plugin.
+        Return the plugin's name.
 
-        :return: The name of the plugin.
-        :rtype: Optional[str]
-
-        :raises SmarterPluginError: If the PluginMeta is not of the expected type.
+        :returns: The name, or None if the plugin does not exist yet.
+        :raises SmarterPluginError: If the plugin's metadata is not a PluginMeta.
         """
         if self.plugin_meta:
             if not isinstance(self.plugin_meta, PluginMeta):
@@ -71,30 +78,20 @@ class PluginMetaRecord(PluginState):
     @property
     def metadata_class(self) -> Optional[str]:
         """
-        Return the metadata class, PluginMeta.plugin_class.
+        Return the plugin's class.
 
-        :return: The metadata class name.
-        :rtype: Optional[str]
-
-        See also:
-
-        - `smarter.apps.backoffice.llmtool.models.PluginMeta`
+        :returns: The class, e.g. ``static``, or None if the plugin does not exist yet.
         """
         return self.plugin_meta.plugin_class if self.plugin_meta else None
 
     @property
     def plugin_meta(self) -> Optional[PluginMeta]:
         """
-        Return the plugin meta.
+        Return the plugin's PluginMeta.
 
-        :return: The plugin meta.
-        :rtype: Optional[PluginMeta]
+        If it isn't set, it is found by the manifest's name, in the account of the plugin's user.
 
-        .. note::
-
-            This property will attempt to load the PluginMeta from the database
-            if it has not already been set and if the UserProfile and manifest
-            are available.
+        :returns: The row, or None if the plugin does not exist yet.
         """
         if self._plugin_meta:
             return self._plugin_meta
@@ -107,10 +104,9 @@ class PluginMetaRecord(PluginState):
     @property
     def plugin_meta_serializer(self) -> Optional[PluginMetaSerializer]:
         """
-        Return the plugin meta serializer.
+        Return the serializer of the PluginMeta, created on first use.
 
-        :return: The plugin meta serializer.
-        :rtype: Optional[PluginMetaSerializer]
+        :returns: The serializer, whose ``data`` is the manifest's ``metadata``.
         """
         if not self._plugin_meta_serializer:
 
@@ -124,10 +120,9 @@ class PluginMetaRecord(PluginState):
     @property
     def plugin_meta_django_model(self) -> Optional[SmarterDictType]:
         """
-        Return a dict for loading the plugin meta Django ORM model.
+        Return the values of the plugin's PluginMeta row, from its manifest.
 
-        :return: The plugin meta definition as a json object.
-        :rtype: Optional[SmarterDictType]
+        :returns: The values, or None if the plugin has no manifest or no owner.
         """
         if not self._plugin_meta_django_model:
             if self.user_profile and self._manifest:

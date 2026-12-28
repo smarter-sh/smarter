@@ -262,6 +262,189 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
    :type: readonly string[]
 
+.. js:class:: PromptChatApiAnthropicMessage
+
+   A turn of a conversation, in the format of Anthropic's Messages api.
+
+   The api has no system or tool messages: the system prompt is the request's ``system``, an assistant's tool calls are
+   its ``tool_use`` blocks, and the tools' results are ``tool_result`` blocks of the user's turn that follows.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: content
+
+      The turn's text, or its blocks: text, image, tool_use and tool_result blocks.
+
+      :type: string | JsonObject[]
+
+   .. js:attribute:: role
+
+      Whose turn it is.
+
+      :type: string
+
+.. js:class:: PromptChatApiAnthropicRequest
+
+   The chat session's conversation, as the body of a request to Anthropic's ``v1/messages`` api.
+
+   It is what Smarter sends to a Provider whose ``api`` is ``anthropic-messages``: the conversation of ``PromptChatApiProviderRequest``, translated. Fields without a value are left out.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: max_tokens
+
+      The most tokens that the answer may have, which the api requires.
+
+      :type: number
+
+   .. js:attribute:: messages
+
+      The conversation's turns, the user's and the assistant's in turn.
+
+      :type: object[]
+
+   .. js:attribute:: model
+
+      The LLM's model, e.g. claude-opus-5-5.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: output_config
+
+      The effort of the answer, e.g. ``{"effort": "low"}``.
+
+      :type: JsonObject | null | undefined
+
+   .. js:attribute:: system
+
+      The system prompt.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: tool_choice
+
+      ``{"type": "auto"}``, when the request has tools.
+
+      :type: JsonObject | null | undefined
+
+   .. js:attribute:: tools
+
+      The tools that the LLM may call: a name, a description and an input_schema each.
+
+      :type: JsonObject[] | null | undefined
+
+.. js:class:: PromptChatApiAttachment
+
+   A file that the person attached to a message, as Smarter Chat shows it.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: error
+
+      Why the file can't be read, in words for the person.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: height
+
+      An image's height, in pixels.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: kind
+
+      image or document: whether the LLM sees the file, or reads its text. null until it is ready.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: name
+
+      The file's name, e.g. budget.xlsx.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: number
+
+      The file's number in the conversation, once it is sent, counting from 1.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: size
+
+      The file's size, in bytes.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: status
+
+      processing, ready or failed.
+
+      :type: string
+
+   .. js:attribute:: token
+
+      The file's token, by which the chat names it.
+
+      :type: string
+
+   .. js:attribute:: url
+
+      The link that shows the image, or downloads the document.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: width
+
+      An image's width, in pixels.
+
+      :type: number | null | undefined
+
+.. js:class:: PromptChatApiAttachmentRequest
+
+   The attachment api's request body, once a file is uploaded: which files are ready, or which one to delete.
+
+   The upload itself is a form (``multipart/form-data``), whose ``file`` is the file.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: session_key
+
+      The chat session's key, unless the session_key query parameter has it.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_attachments
+
+      The tokens of the files that the chat asks about.
+
+      :type: string[]
+
+   .. js:attribute:: smarter_remove_attachment
+
+      The token of a file to delete.
+
+      :type: string | null | undefined
+
+.. js:class:: PromptChatApiAttachmentResponse
+
+   The attachment api's response: the uploaded file, or the files that the chat asked about.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: api
+
+      The api version, e.g. ``smarter.sh/v1``.
+
+      :type: string
+
+   .. js:attribute:: data
+
+      :type: object
+
+   .. js:attribute:: metadata
+
+      :type: object
+
 .. js:class:: PromptChatApiAudioPart
 
    An audio part of a message's content.
@@ -275,6 +458,92 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: type
 
       :type: "input_audio"
+
+.. js:class:: PromptChatApiCart
+
+   An order's cart, which an Interview's cart step fills from a Catalog, and Smarter prices.
+
+   Its amounts are decimals written as strings, e.g. ``33.50``, so that they are exact.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: currency
+
+      The ISO 4217 code of the prices' currency.
+
+      :type: string
+
+   .. js:attribute:: lines
+
+      The lines, in the order added.
+
+      :type: object[]
+
+   .. js:attribute:: subtotal
+
+      The sum of the lines' totals: a decimal.
+
+      :type: string
+
+.. js:class:: PromptChatApiCartLine
+
+   One line of an order's cart: an item, its choices, how many, and what it costs.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: item_id
+
+      The item's id in the Catalog.
+
+      :type: string
+
+   .. js:attribute:: line_id
+
+      The line's id, by which the LLM changes or removes it.
+
+      :type: number
+
+   .. js:attribute:: name
+
+      The item's name.
+
+      :type: string
+
+   .. js:attribute:: note
+
+      What the person asked for that no option covers.
+
+      :type: string
+
+   .. js:attribute:: options
+
+      The options that it picked, each with its group's name, e.g. Size: Large.
+
+      :type: string[]
+
+   .. js:attribute:: quantity
+
+      How many of it.
+
+      :type: number
+
+   .. js:attribute:: removals
+
+      The ingredients that it leaves off.
+
+      :type: string[]
+
+   .. js:attribute:: total
+
+      The unit price times the quantity: a decimal.
+
+      :type: string
+
+   .. js:attribute:: unit_price
+
+      What one costs, with its options: a decimal, e.g. 16.75.
+
+      :type: string
 
 .. js:class:: PromptChatApiChoice
 
@@ -391,6 +660,12 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
    A Zod schema, and the type of the same name that it validates.
 
+   .. js:attribute:: new_session
+
+      Start a new session, rather than continue an authenticated user's latest one.
+
+      :type: boolean
+
    .. js:attribute:: session_key
 
       The chat session's key, or null for a new session.
@@ -416,6 +691,150 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: metadata
 
       :type: object
+
+.. js:class:: PromptChatApiContentChoice
+
+   A question that the LLM or an Interview asks: a ``smarter_content_choice``.
+
+   Answer it with a ``PromptChatApiContentChoiceAnswer``, in the session's next prompt.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: allow_no_opinion
+
+      Whether the person may have no opinion about a pair.
+
+      :type: boolean
+
+   .. js:attribute:: allow_other
+
+      Whether the person may write an answer of their own.
+
+      :type: boolean
+
+   .. js:attribute:: answer
+
+      The person's answer, if its status is answered.
+
+      :type: object | null | undefined
+
+   .. js:attribute:: kind
+
+      pair, multiple_choice, rating, text, content or check.
+
+      :type: string
+
+   .. js:attribute:: max_picks
+
+      The most options that the person may pick. An answer of their own counts as one.
+
+      :type: number
+
+   .. js:attribute:: min_picks
+
+      The fewest options that the person may pick.
+
+      :type: number
+
+   .. js:attribute:: options
+
+      The options, numbered from 1.
+
+      :type: object[]
+
+   .. js:attribute:: question
+
+      :type: string
+
+   .. js:attribute:: scale
+
+      The highest number of a rating. null for anything else.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: side_by_side
+
+      Whether it is a pair of answers from an A/B test, which the feedback api answers.
+
+      :type: boolean
+
+   .. js:attribute:: smarter_message_id
+
+      The id of the LLM's message that asked it.
+
+      :type: string
+
+   .. js:attribute:: status
+
+      waiting, answered or skipped.
+
+      :type: string
+
+.. js:class:: PromptChatApiContentChoiceAnswer
+
+   A person's answer to a question that the LLM asked: a ``smarter_content_choice_answer``.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: no_opinion
+
+      The person has no opinion about a pair that allows none.
+
+      :type: boolean
+
+   .. js:attribute:: other
+
+      The answer that the person wrote themselves. The prompt's message must contain it too.
+
+      :type: string
+
+   .. js:attribute:: picks
+
+      The numbers of the options that the person picked, from 1. Empty for neither of a pair.
+
+      :type: number[]
+
+   .. js:attribute:: smarter_message_id
+
+      The id of the LLM's message that asked the question.
+
+      :type: string
+
+.. js:class:: PromptChatApiContentChoiceOption
+
+   One of the options of a question that the LLM asks.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: content
+
+      One of a pair, in full, in Markdown. Empty for a multiple choice question.
+
+      :type: string
+
+   .. js:attribute:: currency
+
+      The ISO 4217 code of the price's currency, e.g. USD.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: max_quantity
+
+      How many of it the person may pick, by picking its number that many times. null for 1.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: price
+
+      What one of it costs, for an order's item.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: title
+
+      The option's short name.
+
+      :type: string
 
 .. js:data:: PromptChatApiContentPart
 
@@ -481,6 +900,36 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: object | null | undefined
 
+.. js:class:: PromptChatApiExperimentVariant
+
+   The variant of the LLMClient's A/B test that answered: a ``smarter_experiment``.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: experiment
+
+      The name of the A/B test: the manifest's spec.config.experiment.name.
+
+      :type: string
+
+   .. js:attribute:: model
+
+      The model that wrote the variant's answer.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: temperature
+
+      The temperature of the variant's request.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: variant
+
+      a, the LLMClient's own settings, or the name of one of the variants.
+
+      :type: string
+
 .. js:class:: PromptChatApiExtensionList
 
    The LLMClient's extensions. The list itself is returned only in the complete configuration, with ``verbose``.
@@ -494,6 +943,84 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: meta_data
 
       :type: object
+
+.. js:class:: PromptChatApiFeedback
+
+   A person's like or dislike of one of the LLM's messages: a ``smarter_feedback``.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: smarter_message_id
+
+      The message's id, which the message has under the same key.
+
+      :type: string
+
+   .. js:attribute:: vote
+
+      like, dislike or neutral, or null when the person withdraws their vote.
+
+      :type: string | null
+
+.. js:class:: PromptChatApiFeedbackRequest
+
+   The feedback api's request body: a person's vote on one of the LLM's messages, which replaces their last.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: session_key
+
+      The chat session's key, unless the session_key query parameter has it.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_feedback
+
+      :type: object
+
+.. js:class:: PromptChatApiFeedbackResponse
+
+   The feedback api's response: the saved vote, the pair with the person's pick, or whether it forgot them.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: api
+
+      The api version, e.g. ``smarter.sh/v1``.
+
+      :type: string
+
+   .. js:attribute:: data
+
+      :type: object | object | object
+
+   .. js:attribute:: metadata
+
+      :type: object
+
+.. js:class:: PromptChatApiFeedbackSettings
+
+   How people say whether they like one of the LLM's messages: the manifest's ``spec.config.feedback``.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: buttons
+
+      Show a like and a dislike button beneath each of them.
+
+      :type: boolean
+
+   .. js:attribute:: profile
+
+      The LLMClient remembers something about the visitors who agree to it, and can forget them.
+
+      :type: boolean
+
+   .. js:attribute:: swipe
+
+      Dragging one to the right likes it, and to the left dislikes it.
+
+      :type: boolean
 
 .. js:class:: PromptChatApiFilePart
 
@@ -527,6 +1054,27 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: string | null | undefined
 
+.. js:class:: PromptChatApiForgetRequest
+
+   The feedback api's request body that asks the LLMClient to forget the visitor.
+
+   It deletes the visitor's profile, and the facts that the LLMClient remembers about them. Their chat sessions and
+   votes stay, and no longer name them.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: session_key
+
+      The chat session's key, unless the session_key query parameter has it.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_forget_me
+
+      Always true.
+
+      :type: true
+
 .. js:class:: PromptChatApiFunctionCall
 
    The function that a tool call calls.
@@ -552,11 +1100,35 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
    A Zod schema, and the type of the same name that it validates.
 
+   .. js:attribute:: approval
+
+      The tool call that waits for one of the LLMClient's approvers, if one does.
+
+      :type: object | null | undefined
+
    .. js:attribute:: chat_history
 
       The session's messages, which restore the chat thread.
 
       :type: object[]
+
+   .. js:attribute:: content_choices
+
+      The questions with options that the session asked, with the person's answers.
+
+      :type: object[]
+
+   .. js:attribute:: feedback
+
+      The person's likes and dislikes of the session's messages.
+
+      :type: object[]
+
+   .. js:attribute:: interview
+
+      How far the person is through the LLMClient's Interview, if the session started it.
+
+      :type: object | null | undefined
 
    .. js:attribute:: llmclient_request_history
 
@@ -618,6 +1190,72 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: string
 
+.. js:class:: PromptChatApiInterviewProgress
+
+   How far a person is through the LLMClient's Interview: a ``smarter_interview``.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: answered
+
+      The steps that the person has answered.
+
+      :type: number
+
+   .. js:attribute:: cart
+
+      An order's cart, once the person reaches its cart step.
+
+      :type: object | null | undefined
+
+   .. js:attribute:: deadline
+
+      When a quiz with a time limit must be finished, in ISO 8601.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: max_score
+
+      The points of the steps that a quiz asked.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: mode
+
+      survey, quiz, order, booking, application, triage, attestation, poll or checklist.
+
+      :type: string
+
+   .. js:attribute:: name
+
+      The Interview's name.
+
+      :type: string
+
+   .. js:attribute:: passed
+
+      Whether a finished quiz was passed.
+
+      :type: boolean | null | undefined
+
+   .. js:attribute:: score
+
+      The points that a finished quiz's answers earned.
+
+      :type: number | null | undefined
+
+   .. js:attribute:: status
+
+      in_progress, finished or timed_out.
+
+      :type: string
+
+   .. js:attribute:: steps
+
+      The most steps that the Interview has: how many remain depends on the answers.
+
+      :type: number
+
 .. js:class:: PromptChatApiJournalMetadata
 
    The ``metadata`` of a chat response.
@@ -672,6 +1310,12 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: string | null | undefined
 
+   .. js:attribute:: app_attachments
+
+      Whether the person can attach files: the manifest's spec.config.media.attachments.
+
+      :type: boolean | null | undefined
+
    .. js:attribute:: app_example_prompts
 
       :type: string[] | null | undefined
@@ -683,6 +1327,12 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: app_info_url
 
       :type: string | null | undefined
+
+   .. js:attribute:: app_microphone
+
+      Whether the chat shows a microphone: the manifest's spec.config.media.transcription.
+
+      :type: boolean | null | undefined
 
    .. js:attribute:: app_name
 
@@ -709,6 +1359,12 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: deployed
 
       :type: boolean | null | undefined
+
+   .. js:attribute:: feedback
+
+      Whether, and how, the chat asks people if they like the LLM's messages.
+
+      :type: object | null | undefined
 
    .. js:attribute:: id
 
@@ -876,6 +1532,30 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: string
 
+   .. js:attribute:: smarter_attachments
+
+      The files that the person attached to the message.
+
+      :type: object[] | null | undefined
+
+   .. js:attribute:: smarter_message_id
+
+      The id that Smarter gave the LLM's message, which the feedback api takes.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_sent_at
+
+      When the message was added to the conversation, in ISO 8601.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_source
+
+      What wrote a smarter note: interview or team. The platform's own notes have none.
+
+      :type: string | null | undefined
+
    .. js:attribute:: tool_call_id
 
       The tool call that a tool message answers.
@@ -937,6 +1617,24 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: updated_at
 
       :type: string | null | undefined
+
+.. js:class:: PromptChatApiPickRequest
+
+   The feedback api's request body for a side-by-side pair: the person's pick, which is final.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: session_key
+
+      The chat session's key, unless the session_key query parameter has it.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_content_choice_answer
+
+      The pick, whose smarter_message_id is that of the message that shows the pair.
+
+      :type: object
 
 .. js:class:: PromptChatApiPluginList
 
@@ -1106,6 +1804,13 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
    A Zod schema, and the type of the same name that it validates.
 
+   .. js:attribute:: confirmation
+
+      The answer to the tool call that the session's last prompt paused for. A prompt with an answer continues that
+      prompt, and its messages are ignored. A prompt without one declines every call that waits.
+
+      :type: object | null | undefined
+
    .. js:attribute:: messages
 
       :type: object[]
@@ -1113,6 +1818,18 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: session_key
 
       :type: string | null | undefined
+
+   .. js:attribute:: smarter_attachments
+
+      The tokens of the files that the last of the messages is sent with, once they are ready.
+
+      :type: string[] | null | undefined
+
+   .. js:attribute:: smarter_content_choice_answer
+
+      The answer to the question that the session's last prompt ended with. A prompt without one skips the question.
+
+      :type: object | null | undefined
 
 .. js:class:: PromptChatApiPromptResponse
 
@@ -1153,6 +1870,12 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: object | null | undefined
 
+   .. js:attribute:: confirmation
+
+      The tool call that the prompt paused for, until the user allows or denies it with the session's next prompt.
+
+      :type: object | null | undefined
+
    .. js:attribute:: contract
 
       :type: number
@@ -1168,6 +1891,31 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
       The plugins that Smarter selected.
 
       :type: string[]
+
+   .. js:attribute:: smarter_content_choice
+
+      The question that the LLM or an Interview asks, which the session's next prompt answers.
+
+      :type: object | null | undefined
+
+   .. js:attribute:: smarter_experiment
+
+      The variant of the LLMClient's split A/B test that answered, if the session is part of one.
+
+      :type: object | null | undefined
+
+   .. js:attribute:: smarter_interview
+
+      How far the person is through the LLMClient's Interview, if the chat started it.
+
+      :type: object | null | undefined
+
+   .. js:attribute:: smarter_provider_request
+
+      The conversation, after this prompt, as the request body that Smarter sends to the LLM provider, in the Provider's
+      own api: OpenAI's Chat Completions, or Anthropic's Messages. In the web console's workbench only.
+
+      :type: ZodLazy<object | object> | null | undefined
 
    .. js:attribute:: status
 
@@ -1203,6 +1951,18 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: number
 
+   .. js:attribute:: message_id
+
+      The smarter_message_id of the LLM's message that made it.
+
+      :type: string
+
+   .. js:attribute:: output
+
+      What the tool returned.
+
+      :type: string
+
    .. js:attribute:: plugin
 
       :type: number | null | undefined
@@ -1214,6 +1974,12 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: request
 
       :type: JsonValue | null | undefined
+
+   .. js:attribute:: resource_locator
+
+      The record locator of the plugin, MCPClient, Extension or Vectorsearch that answered it.
+
+      :type: string
 
    .. js:attribute:: response
 
@@ -1231,8 +1997,8 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    content: no ``smarter`` or ``smarter_error`` messages, no ``smarter_*`` fields, no api url or key. It can
    be sent with curl, or to the Prompt Passthrough api. Its messages are the whole conversation,
    including the latest answer, so that the next user message can be added. Its model, temperature,
-   token limit and tools are those of the session's latest prompt, or the LLMClient's, before its
-   first prompt. Fields without a value are left out.
+   token limit and tools are the latest prompt's. A prompt's result includes it, as
+   ``smarter_provider_request``, in the web console's workbench only. Fields without a value are left out.
 
    A Zod schema, and the type of the same name that it validates.
 
@@ -1274,25 +2040,23 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: JsonObject[] | null | undefined
 
-.. js:class:: PromptChatApiProviderRequestResponse
+.. js:class:: PromptChatApiRecording
 
-   The provider request api's response.
+   A recording of what a person said into the chat's microphone.
 
    A Zod schema, and the type of the same name that it validates.
 
-   .. js:attribute:: api
+   .. js:attribute:: data
 
-      The api version, e.g. ``smarter.sh/v1``.
+      The recording, base64-encoded: at most about three minutes.
 
       :type: string
 
-   .. js:attribute:: data
+   .. js:attribute:: format
 
-      :type: object
+      The recording's format.
 
-   .. js:attribute:: metadata
-
-      :type: object
+      :type: string
 
 .. js:class:: PromptChatApiRefusalPart
 
@@ -1307,6 +2071,58 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
    .. js:attribute:: type
 
       :type: "refusal"
+
+.. js:class:: PromptChatApiSmarterAttachments
+
+   The attachment api's data.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: smarter_attachments
+
+      :type: object[]
+
+.. js:class:: PromptChatApiSmarterContentChoice
+
+   One of the questions in the session's history, whose ``smarter_content_choice`` key says what it is.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: smarter_content_choice
+
+      :type: object
+
+.. js:class:: PromptChatApiSmarterFeedback
+
+   A person's feedback, wherever the api sends or returns it.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: smarter_feedback
+
+      :type: object
+
+.. js:class:: PromptChatApiSmarterForgotten
+
+   The answer to a request to forget the visitor.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: smarter_forgotten
+
+      True if the LLMClient had a profile of the visitor, which it deleted.
+
+      :type: boolean
+
+.. js:class:: PromptChatApiSmarterTranscript
+
+   The transcription api's data.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: smarter_transcription
+
+      :type: object
 
 .. js:class:: PromptChatApiStyles
 
@@ -1466,6 +2282,132 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
       :type: string
 
+.. js:class:: PromptChatApiToolConfirmation
+
+   A tool call that waits to be allowed or denied, before it runs.
+
+   A call that waits for the user is answered with a ``PromptChatApiToolDecision``, in the session's next prompt. A
+   call that waits for an approver is decided in the web console: until then, the only answer that the session accepts
+   is a deny, which cancels the call.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: arguments
+
+      The arguments that the LLM called it with.
+
+      :type: JsonValue | null | undefined
+
+   .. js:attribute:: canAlwaysAllow
+
+      Whether the user may allow the call for good.
+
+      :type: boolean
+
+   .. js:attribute:: expiresAt
+
+      When a request for an approver expires, which denies it. null while it waits for the user.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: server
+
+      The name of the resource whose tool it is, e.g. its MCPClient's.
+
+      :type: string
+
+   .. js:attribute:: tool
+
+      The tool's name.
+
+      :type: string
+
+   .. js:attribute:: toolCallId
+
+      The id of the LLM's tool call.
+
+      :type: string
+
+   .. js:attribute:: waitsFor
+
+      Who decides: user, or approver, one of the LLMClient's approvers.
+
+      :type: string
+
+.. js:class:: PromptChatApiToolDecision
+
+   The user's answer to the tool call that a prompt paused for, sent with the session's next prompt.
+
+   The call is that of the last result's ``confirmation``.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: always
+
+      With allow, whether the user agrees to this call for good, if its canAlwaysAllow is true.
+
+      :type: boolean
+
+   .. js:attribute:: decision
+
+      allow runs the call. deny tells the LLM that the user declined it.
+
+      :type: string
+
+   .. js:attribute:: toolCallId
+
+      The id of the tool call that waits: the confirmation's toolCallId.
+
+      :type: string
+
+.. js:class:: PromptChatApiTranscript
+
+   What a recording says.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: text
+
+      The text.
+
+      :type: string
+
+.. js:class:: PromptChatApiTranscriptionRequest
+
+   The transcription api's request body: a recording, to turn into text.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: session_key
+
+      The chat session's key, unless the session_key query parameter has it.
+
+      :type: string | null | undefined
+
+   .. js:attribute:: smarter_transcription
+
+      :type: object
+
+.. js:class:: PromptChatApiTranscriptionResponse
+
+   The transcription api's response: the recording's text.
+
+   A Zod schema, and the type of the same name that it validates.
+
+   .. js:attribute:: api
+
+      The api version, e.g. ``smarter.sh/v1``.
+
+      :type: string
+
+   .. js:attribute:: data
+
+      :type: object
+
+   .. js:attribute:: metadata
+
+      :type: object
+
 .. js:class:: PromptChatApiUsage
 
    A chat completion's token usage.
@@ -1588,7 +2530,7 @@ The mirrors of the platform's api contracts: the Smarter Chat api (version 2), t
 
    .. js:attribute:: errorClass
 
-      The name of the exception's class, e.g. ``SAMBrokerNotFoundError``.
+      The name of the exception's class, e.g. ``SAMBrokerErrorNotFound``.
 
       :type: string
 

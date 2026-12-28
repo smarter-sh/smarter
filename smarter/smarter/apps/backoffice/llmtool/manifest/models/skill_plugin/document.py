@@ -50,12 +50,23 @@ from smarter.lib import json
 from smarter.lib.typing import SmarterDictType
 
 SKILL_FILENAME = "SKILL.md"
+"""The name of a skill's document, at the root of the skill."""
 
-# frontmatter field constraints, per the Agent Skills specification
 MAX_NAME_LENGTH = 64
+"""The most characters of a skill's ``name``, per the Agent Skills specification."""
+
 MAX_DESCRIPTION_LENGTH = 1024
+"""The most characters of a skill's ``description``, per the Agent Skills specification."""
+
 MAX_COMPATIBILITY_LENGTH = 500
+"""The most characters of a skill's ``compatibility``, per the Agent Skills specification."""
+
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+"""
+Matches a skill's ``name``, per the Agent Skills specification.
+
+It is lower case letters and digits, in words joined by single hyphens, e.g. ``meeting-notes``.
+"""
 
 # Smarter limits, to bound database rows and LLM context
 MAX_SKILL_DOCUMENT_LENGTH = 200_000
@@ -68,15 +79,30 @@ MAX_RESOURCE_LENGTH = 500_000
 MAX_RESOURCES = 100
 """The maximum number of bundled files."""
 MAX_RESOURCE_PATH_LENGTH = 512
+"""The most characters of a bundled file's path."""
 
-# a leading YAML frontmatter block delimited by '---' lines, followed by the Markdown body
 FRONTMATTER_PATTERN = re.compile(r"\A---[ \t]*\n(.*?)^---[ \t]*$\n?(.*)\Z", re.DOTALL | re.MULTILINE)
+"""
+Matches a document that starts with YAML frontmatter, between two ``---`` lines.
 
-# markdown links, e.g. [the forms guide](references/FORMS.md "title")
+Its groups are the YAML, and the Markdown after it.
+"""
+
 MARKDOWN_LINK_PATTERN = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-# inline code that looks like a path to a bundled file, e.g. `scripts/fill_form.py`
+"""Matches a Markdown link, e.g. ``[the forms guide](references/FORMS.md "title")``.
+
+Its group is the link's target.
+"""
+
 INLINE_PATH_PATTERN = re.compile(r"`((?:\./)?(?:[\w.-]+/)+[\w.-]+\.\w+|[\w.-]+\.md)`")
+"""
+Matches inline code that looks like the path of a bundled file, e.g. ``scripts/fill_form.py`` between backticks.
+
+Its group is the path.
+"""
+
 URL_SCHEME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+"""Matches the scheme at the start of a url, e.g. ``https:``, which a bundled file's path doesn't have."""
 
 
 class SkillDocumentError(SmarterValueError):
@@ -102,32 +128,37 @@ class SkillDocument:
 
     @property
     def name(self) -> str:
-        """The skill name."""
+        """Return the skill name."""
         return self.frontmatter["name"]
 
     @property
     def description(self) -> str:
-        """What the skill does and when to use it."""
+        """Return what the skill does and when to use it."""
         return self.frontmatter["description"]
 
     @property
     def license(self) -> Optional[str]:
-        """The license applied to the skill, if any."""
+        """Return the license applied to the skill, if any."""
         return self.frontmatter.get("license")
 
     @property
     def compatibility(self) -> Optional[str]:
-        """The environment requirements of the skill, if any."""
+        """Return the environment requirements of the skill, if any."""
         return self.frontmatter.get("compatibility")
 
     @property
     def metadata(self) -> SmarterDictType:
-        """The ``metadata`` frontmatter field: additional properties not defined by the specification."""
+        """Return the ``metadata`` frontmatter field: additional properties not defined by the specification."""
         return self.frontmatter.get("metadata") or {}
 
 
 def normalize_line_endings(text: str) -> str:
-    """Normalize line endings to ``\\n`` and remove a leading byte order mark."""
+    """
+    Normalize line endings to ``\\n`` and remove a leading byte order mark.
+
+    :param text: The text.
+    :returns: The normalized text.
+    """
     return text.replace("\r\n", "\n").replace("\r", "\n").lstrip("﻿")
 
 
@@ -141,7 +172,7 @@ def parse_allowed_tools(value: Any) -> list[str]:
     both common in practice, are accepted too.
 
     :param value: The raw frontmatter value.
-    :return: The tool names, in order.
+    :returns: The tool names, in order.
     :raises SkillDocumentError: If the value is neither a string nor a list of strings.
 
     **Example:**
@@ -169,7 +200,7 @@ def _split_allowed_tools_string(value: str) -> list[str]:
     Split an ``allowed-tools`` string into tool names, at spaces and commas outside parentheses.
 
     :param value: The ``allowed-tools`` string, e.g. ``Bash(git status:*) Read, Grep``.
-    :return: The tool names, in order, e.g. ``['Bash(git status:*)', 'Read', 'Grep']``.
+    :returns: The tool names, in order, e.g. ``['Bash(git status:*)', 'Read', 'Grep']``.
     """
     tools: list[str] = []
     current = ""
@@ -270,7 +301,7 @@ def parse_skill_document(document: str) -> SkillDocument:
     Parse and validate a ``SKILL.md`` document.
 
     :param document: The verbatim contents of a SKILL.md file.
-    :return: The parsed document.
+    :returns: The parsed document.
     :raises SkillDocumentError: If the document is too long, has no frontmatter block, the
         frontmatter is not a valid YAML mapping, or a standard frontmatter field is invalid.
 
@@ -317,7 +348,7 @@ def normalize_resource_path(path: str) -> str:
     Normalize the path of a bundled file, relative to the skill root.
 
     :param path: A relative path, e.g. ``./references/FORMS.md``.
-    :return: The normalized path, e.g. ``references/FORMS.md``.
+    :returns: The normalized path, e.g. ``references/FORMS.md``.
     :raises SkillDocumentError: If the path is empty, absolute, a URL, contains a backslash
         or control characters, or escapes the skill root.
     """
@@ -343,7 +374,7 @@ def normalize_resources(resources: Optional[dict[str, Optional[str]]]) -> dict[s
     A ``None`` value denotes a file whose contents are unavailable, such as a binary asset.
 
     :param resources: The bundled files, keyed by path relative to the skill root.
-    :return: The bundled files, keyed by normalized path, in sorted order.
+    :returns: The bundled files, keyed by normalized path, in sorted order.
     :raises SkillDocumentError: If a path is invalid or duplicated after normalization, a
         file is SKILL.md itself, a file is too long, or there are too many files.
     """
@@ -379,7 +410,7 @@ def find_resource_references(body: str) -> list[str]:
     anchors and paths that escape the skill root are ignored.
 
     :param body: The Markdown body of a SKILL.md document.
-    :return: The normalized paths, without duplicates, in order of first reference.
+    :returns: The normalized paths, without duplicates, in order of first reference.
     """
     candidates = MARKDOWN_LINK_PATTERN.findall(body) + INLINE_PATH_PATTERN.findall(body)
     paths: list[str] = []

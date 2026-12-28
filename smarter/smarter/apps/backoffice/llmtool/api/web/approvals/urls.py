@@ -26,8 +26,8 @@ class ToolCallApprovalsApiWebReverseNames:
     """
     Reverse view names of the Approvals page api.
 
-    Example
-    -------
+    For example:
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

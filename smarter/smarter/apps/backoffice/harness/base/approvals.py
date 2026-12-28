@@ -173,9 +173,9 @@ class ApprovalsMixin(ContentChoicesMixin):
 
     def pending_approval(self) -> Optional[ToolCallApproval]:
         """
-        Return the session's request for approval that waits, unless the worker is finishing the prompt with its.
+        Return the session's request for approval that still waits, if there is one.
 
-        decision.
+        A worker that is finishing the prompt with the approver's decision gets None, since nothing waits any more.
 
         :returns: The request, or None.
         """

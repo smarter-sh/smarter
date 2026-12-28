@@ -29,7 +29,9 @@ def queue_create_plugin_selector_history(
     search_term: str,
 ) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.plugins.create_plugin_selector_history`, which records why a plugin was selected.
+    Queue the record of why a plugin was selected.
+
+    The task is :func:`~smarter.apps.backoffice.llmtool.tasks.plugins.create_plugin_selector_history`.
 
     The ``plugin_selected`` receiver calls it. It is a record, so there is nothing to check. It is queued once the
     current transaction commits.
@@ -54,11 +56,13 @@ def queue_run_tool_call(
     kind: str, call_token: str, label_json: Optional[str], queue_name: str, expires: float, call_id: str
 ) -> AsyncResult:
     """
-    Send :func:`~smarter.apps.backoffice.llmtool.tasks.tool_calls.run_tool_call` to the worker that runs a kind of tool call.
+    Send a tool call to the worker that runs its kind.
 
-    The tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`) calls it, and waits for the result. Unlike every other queue
-    function, it sends the task at once, not when the transaction commits: its caller waits for the result in the
-    same request, so it can't wait for a commit that comes after it.
+    The task is :func:`~smarter.apps.backoffice.llmtool.tasks.tool_calls.run_tool_call`.
+
+    The tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`) calls it, and waits for the result. Unlike every
+    other queue function, it sends the task at once, not when the transaction commits: its caller waits for the result
+    in the same request, so it can't wait for a commit that comes after it.
 
     :param kind: The call's ``kind``, e.g. ``http``.
     :param call_token: The call, as JSON, encrypted with its own key
@@ -76,7 +80,9 @@ def queue_run_tool_call(
 
 def queue_post_action_slack_message(llmclient_id: int, prompt_id: Optional[int], text: str) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.actions.post_action_slack_message`, which posts the Slack message of an LLM's action.
+    Queue the Slack message of an LLM's action.
+
+    The task is :func:`~smarter.apps.backoffice.llmtool.tasks.actions.post_action_slack_message`.
 
     An action tool calls it once the message's text has passed the LLMClient's Guardrails. The task reads the channel
     from the manifest itself, and checks that the platform still allows it. It is queued once the current transaction
@@ -96,10 +102,12 @@ def queue_post_action_slack_message(llmclient_id: int, prompt_id: Optional[int],
 
 def queue_record_tool_call_approval(request: ToolCallApprovalRequest) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.approvals.record_tool_call_approval`, which records a request for approval and emails its approvers.
+    Queue the record of a request for approval, and the emails to its approvers.
 
-    The harness calls it when a tool call stops for an approver. The task's recording is idempotent, so there is
-    nothing to check. It is queued once the current transaction commits.
+    The task is :func:`~smarter.apps.backoffice.llmtool.tasks.approvals.record_tool_call_approval`.
+
+    The harness calls it when a tool call stops for an approver. The task's recording is idempotent, so there is nothing
+    to check. It is queued once the current transaction commits.
 
     :param request: The request.
     """
@@ -109,7 +117,9 @@ def queue_record_tool_call_approval(request: ToolCallApprovalRequest) -> None:
 
 def queue_decide_tool_call_approval(approval_id: int, status: str, decided_by_id: Optional[int], reason: str) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.approvals.decide_tool_call_approval`, which decides a request for approval and continues its prompt.
+    Queue the decision of a request for approval, after which its prompt continues.
+
+    The task is :func:`~smarter.apps.backoffice.llmtool.tasks.approvals.decide_tool_call_approval`.
 
     An approver's decision and a cancel by the person chatting call it. The task acts only on a request that still
     waits, so a second decision does nothing. It is queued once the current transaction commits.
@@ -130,7 +140,9 @@ def queue_decide_tool_call_approval(approval_id: int, status: str, decided_by_id
 
 def queue_send_action_email(llmclient_id: int, prompt_id: Optional[int], subject: str, body: str) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.llmtool.tasks.actions.send_action_email`, which sends the email of an LLM's action.
+    Queue the email of an LLM's action.
+
+    The task is :func:`~smarter.apps.backoffice.llmtool.tasks.actions.send_action_email`.
 
     An action tool calls it once the email's text has passed the LLMClient's Guardrails. The task reads the addresses
     from the manifest itself, so nothing here checks them. It is queued once the current transaction commits.

@@ -1,4 +1,9 @@
-"""Reverse names for the server log stream and the terminal's ticket api, in the web console's api."""
+"""
+Provides the url names of the server log stream and of the terminal's ticket api.
+
+- :class:`ConsoleLogsApiReverseNames`: ``/api/web/console/logs/``;
+- :class:`ConsoleTerminalApiReverseNames`: ``/api/web/console/terminal/``.
+"""
 
 from smarter.apps.backoffice.console.const import namespace as console_namespace
 from smarter.apps.backoffice.console.views.terminal_emulator.const import (
@@ -18,10 +23,8 @@ from .tickets import (
 
 class ConsoleLogsApiReverseNames:
     """
-    Reverse view names for the server log stream, at ``/api/web/console/logs/``.
+    The url name of the server log stream, at ``/api/web/console/logs/``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
@@ -36,10 +39,8 @@ class ConsoleLogsApiReverseNames:
 
 class ConsoleTerminalApiReverseNames:
     """
-    Reverse view names for the terminal's ticket api, at ``/api/web/console/terminal/``.
+    The url name of the terminal's ticket api, at ``/api/web/console/terminal/``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

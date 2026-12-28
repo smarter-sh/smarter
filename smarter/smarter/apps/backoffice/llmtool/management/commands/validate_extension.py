@@ -1,4 +1,8 @@
-"""Validate a Smarter Extension's source directory or archive, as the registry and the installer will."""
+"""
+``manage.py validate_extension``: validate a Smarter Extension's source directory or archive.
+
+It makes the checks that the registry and the installer make, so that an author can find a mistake before publishing.
+"""
 
 from pathlib import Path
 
@@ -15,7 +19,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py validate_extension command."""
+    """Validate an extension, load its code, and print the definition of each of its tools."""
 
     help = (
         "Validate a Smarter Extension: its pyproject.toml, its compatibility with this platform, that its code "

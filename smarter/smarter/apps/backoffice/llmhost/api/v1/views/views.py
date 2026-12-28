@@ -1,9 +1,9 @@
 # pylint: disable=W0718,W0613
 """
-LLMHost api/v1/llmhosts views.
+The views of the LLMHost REST api, mounted at ``/api/v1/llmhosts/``.
 
-LLMHosts are created and updated by applying manifests, with ``smarter apply``, so these
-views do not create or update them:
+LLMHosts are created and updated by applying manifests, with ``smarter apply``, so these views do not create or update
+them:
 
 - ``GET llmhosts/``: the LLMHosts that the user may read.
 - ``GET llmhosts/report/``: a summary of the user's LLMHosts: status, GPUs and cost.
@@ -16,8 +16,8 @@ views do not create or update them:
 - ``GET llmhosts/<hashed_id>/plan/``: the Kubernetes resources that deploy would apply, without secrets.
 - ``POST llmhosts/<hashed_id>/deploy/`` and ``POST llmhosts/<hashed_id>/undeploy/``.
 
-The responses are built from the models of :mod:`smarter.apps.backoffice.llmhost.contract.models`, which the
-Smarter api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``.
+The responses are built from the models of :mod:`smarter.apps.backoffice.llmhost.contract.models`, which the Smarter
+api's OpenAPI document publishes. Errors are Django REST framework's ``{"detail": ...}``.
 """
 
 from http import HTTPStatus
@@ -63,11 +63,12 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_HOST_LOGGING])
 
 MAX_DISCOVERY_RESULTS = 50
+"""The most models that a search of a catalog returns."""
 
 
 def error(message: str, status: int = HTTPStatus.BAD_REQUEST) -> Response:
     """
-    An error response: Django REST framework's ``{"detail": ...}``, as every error of the REST api.
+    Return an error response: Django REST framework's ``{"detail": ...}``, as every error of the REST api.
 
     :param message: The error's detail.
     :param status: The HTTP status.
@@ -78,7 +79,7 @@ def error(message: str, status: int = HTTPStatus.BAD_REQUEST) -> Response:
 
 def service_error(e: LLMHostServiceError) -> Response:
     """
-    An error response: 503 if the cluster or a catalog is unavailable, else 400.
+    Return an error response: 503 if the cluster or a catalog is unavailable, else 400.
 
     :param e: The service's error.
     :returns: The response, whose detail is the error's message.
@@ -91,7 +92,7 @@ def service_error(e: LLMHostServiceError) -> Response:
 
 def host_status(llmhost: LLMHost, observation, status: int = HTTPStatus.OK) -> Response:
     """
-    The response of a status check or a deployment: the observation, with the LLMHost's name.
+    Return the response of a status check or a deployment: the observation, with the LLMHost's name.
 
     :param llmhost: The LLMHost.
     :param observation: Its :class:`~smarter.apps.backoffice.llmhost.services.observability.LLMHostObservation`.
@@ -142,17 +143,33 @@ class LLMHostViewBase(SmarterAuthenticatedAPIView):
         return llmhost
 
     def get_service(self) -> LLMHostService:
-        """A new instance of :attr:`service_class`, which tests may replace."""
+        """
+        Return a new instance of :attr:`service_class`, which tests may replace.
+
+        :returns: The service.
+        """
         return self.service_class()
 
 
 class LLMHostView(LLMHostViewBase):
-    """Read, or destroy and delete, an LLMHost."""
+    """
+    The view of one LLMHost, which reads it, or destroys and deletes it.
+
+    LLMHosts are created and updated with manifests, so it has no ``POST`` or ``PUT``.
+    """
 
     serializer_class = LLMHostSerializer
 
     def get(self, request: Request, *args, **kwargs):
-        """Return an LLMHost that the user may read."""
+        """
+        Return an LLMHost that the user may read.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The url's ``hashed_id`` or ``llmhost_id``.
+        :returns: The LLMHost, as a :class:`~smarter.apps.backoffice.llmhost.contract.models.LLMHostApiLLMHost`.
+        :raises Http404: If there is no such LLMHost that the user may read.
+        """
         llmhost = self.get_llmhost(request, **kwargs)
         return Response(LLMHostApiLLMHost.from_model(llmhost, request.user).model_dump(mode="json"))
 
@@ -160,7 +177,12 @@ class LLMHostView(LLMHostViewBase):
         """
         Queue the deletion of an LLMHost that the user owns: its Kubernetes resources, then the LLMHost.
 
-        :returns: 202. The infrastructure worker deletes it (``delete_llmhost``).
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The url's ``hashed_id`` or ``llmhost_id``.
+        :returns: A 202. The infrastructure worker deletes it (``delete_llmhost``). It is a 400 or a 503 if the service
+            refuses.
+        :raises Http404: If there is no such LLMHost that the user owns.
         """
         llmhost = self.get_llmhost(request, owner=True, **kwargs)
         user_profile = llmhost.user_profile
@@ -240,7 +262,8 @@ class LLMHostDeployView(LLMHostViewBase):
         The infrastructure worker applies its Kubernetes resources (``launch_llmhost``).
 
         :param request: The request.
-        :returns: 202 with the LLMHost's status, and the message :attr:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage.LAUNCH`
+        :returns: 202 with the LLMHost's status, and the message
+            :attr:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage.LAUNCH`
         """
         llmhost = self.get_llmhost(request, owner=True, **kwargs)
         try:
@@ -259,12 +282,13 @@ class LLMHostUndeployView(LLMHostViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Queue the destruction of the Kubernetes resources of an LLMHost that the user owns, and invalidate the cache.
+        Queue the destruction of the Kubernetes resources of an LLMHost that the user owns.
 
         The infrastructure worker destroys them (``destroy_llmhost``).
 
         :param request: The request. ``?purge=true`` also deletes the model volume.
-        :returns: 202 with the LLMHost's status, and the message :attr:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage.UNDEPLOY`
+        :returns: 202 with the LLMHost's status, and the message
+            :attr:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage.UNDEPLOY`
         """
         llmhost = self.get_llmhost(request, owner=True, **kwargs)
         purge = str(request.query_params.get("purge", "false")).lower() == "true"
@@ -296,7 +320,12 @@ class LLMHostReportView(SmarterAuthenticatedAPIView):
 
 
 class LLMHostDiscoverView(SmarterAuthenticatedAPIView):
-    """Search a model catalog: ``?q=``, ``?task=text-generation|embedding``, ``?catalog=huggingface|builtin``, ``?limit=``."""
+    """
+    Search a model catalog for models to host.
+
+    The query string is ``q``, the text to search for, ``task`` (``text-generation`` or ``embedding``), ``catalog``
+    (``huggingface``, the default, or ``builtin``) and ``limit``.
+    """
 
     def get(self, request: Request, *args, **kwargs):
         """
@@ -358,15 +387,30 @@ class LLMHostDiscoverManifestView(SmarterAuthenticatedAPIView):
 
 
 class LLMHostListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The LLMHosts that the user may read."""
+    """
+    The list of the LLMHosts that the user may read, by name.
+
+    They are all in one response, without pages.
+    """
 
     serializer_class = LLMHostSerializer
     contract_model = LLMHostApiLLMHost
 
     def item(self, row):
-        """An LLMHost of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return an LLMHost as an item of the response.
+
+        :param row: The LLMHost.
+        :returns: Its JSON, whose ``canDelete`` says whether the requesting user may delete it.
+        """
         return LLMHostApiLLMHost.from_model(row, self.request.user).model_dump(mode="json")
 
     def get_queryset(self, *args, **kwargs) -> QuerySet[LLMHost]:
-        """The LLMHosts that the user may read, by name."""
+        """
+        Return the LLMHosts that the user may read, by name.
+
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The LLMHosts.
+        """
         return LLMHost.objects.with_read_permission_for(user=self.request.user).order_by("name")  # type: ignore[attr-defined]

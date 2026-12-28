@@ -1,31 +1,32 @@
 """
 The base class of every cloud drive of a FileLibraryPlugin: its http client, Secrets, listing walk and streaming.
 
-A FileLibraryPlugin whose source is a cloud drive (ADR-040, rule 6), e.g. ``dropbox``, ``oneDrive`` or
-``googleDrive``, reads one folder of the drive, and its subfolders. Each drive is a :class:`CloudDrive` subclass, in a
-module of its own, registered in :data:`smarter.apps.backoffice.llmtool.plugin.file.drives.CLOUD_DRIVES` by its source.
-Adding a drive is that module, its registration, its source in
+A FileLibraryPlugin whose source is a cloud drive (ADR-040, rule 6), e.g. ``dropbox``, ``oneDrive`` or ``googleDrive``,
+reads one folder of the drive, and its subfolders. Each drive is a :class:`CloudDrive` subclass, in a module of its own,
+registered in :data:`smarter.apps.backoffice.llmtool.plugin.file.drives.CLOUD_DRIVES` by its source. Adding a drive is
+that module, its registration, its source in
 :class:`~smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.enum.FileLibrarySourceType` and its
 manifest model. A drive does three things:
 
 - **lists** the folder's files, as :class:`~smarter.apps.core.infrastructure.services.remote_storage.RemoteFile` rows
-  whose ``key`` is the file's path inside the folder, e.g. ``week-1/slides.pdf``, whose ``id`` is the drive's own id
-  of the file, and whose ``content_type`` is the type that the drive reports. A drive that lists one folder at a time
+  whose ``key`` is the file's path inside the folder, e.g. ``week-1/slides.pdf``, whose ``id`` is the drive's own id of
+  the file, and whose ``content_type`` is the type that the drive reports. A drive that lists one folder at a time
   implements :meth:`CloudDrive.children`, and :meth:`CloudDrive.walk` visits the subfolders, up to
   :data:`~smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.const.MAX_DRIVE_FOLDERS` folders and
   :data:`~smarter.apps.core.infrastructure.services.remote_storage.MAX_REMOTE_FILES` files.
 - **opens** a file, by its id: either with a temporary url, to which the link redirects the browser
   (:meth:`CloudDrive.download_url`, e.g. Dropbox), or by streaming its bytes through Smarter (:meth:`CloudDrive.stream`,
-  e.g. OneDrive and Google Drive), as a :class:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.StreamedFile` of at most
+  e.g. OneDrive and Google Drive), as a
+  :class:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.StreamedFile` of at most
   :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
-- **signs in**, with OAuth tokens (:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives.oauth`) or a service account's
-  key, read from Smarter Secrets of the plugin's owner by :meth:`CloudDrive.owner_secret`.
+- **signs in**, with OAuth tokens (:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives.oauth`) or a service
+  account's key, read from Smarter Secrets of the plugin's owner by :meth:`CloudDrive.owner_secret`.
 
-Everything a drive needs to do that is on :class:`CloudDrive`, so a new drive is a subclass and nothing else. Its
-errors are in :mod:`~smarter.apps.backoffice.llmtool.plugin.file.drives.exceptions`. Every
-request goes through :meth:`CloudDrive.http_client`, a synchronous httpx2 client that follows no redirect, to the
-drives' fixed https endpoints. Tests replace that method to fake every request. No token, key, download url or
-client secret is ever logged, nor put in an error's message.
+Everything a drive needs to do that is on :class:`CloudDrive`, so a new drive is a subclass and nothing else. Its errors
+are in :mod:`~smarter.apps.backoffice.llmtool.plugin.file.drives.exceptions`. Every request goes through
+:meth:`CloudDrive.http_client`, a synchronous httpx2 client that follows no redirect, to the drives' fixed https
+endpoints. Tests replace that method to fake every request. No token, key, download url or client secret is ever logged,
+nor put in an error's message.
 """
 
 from abc import ABC, abstractmethod
@@ -224,7 +225,9 @@ class CloudDrive(ABC):
     @staticmethod
     def require_streamable_size(name: str, size: Optional[int]) -> None:
         """
-        Refuse a file larger than :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
+        Refuse a file that is too large to stream.
+
+        The limit is :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
 
         :param name: The file's name, for the error.
         :param size: Its size in bytes, or None if the drive doesn't say, e.g. for an export.

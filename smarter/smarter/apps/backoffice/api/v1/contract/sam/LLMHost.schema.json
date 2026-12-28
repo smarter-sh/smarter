@@ -1,15 +1,15 @@
 {
   "$defs": {
     "SAMDependency": {
-      "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
+      "description": "A reference to a dependent resource, in the ``status.dependencies`` of a manifest.\n\nA resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if\nthe LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``\nreturns the Guardrail with the dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. To delete the Guardrail,\nfirst remove it from the LLMClient's manifest, or delete the LLMClient.\n\nThe list contains only the resources that the caller may read. A deletion can therefore fail although the list is\nempty, because a resource in another account refers to this one.\n\n**Fields**\n\n- ``kind``: the dependent resource's SAM kind.\n- ``name``: the dependent resource's name.",
       "properties": {
         "kind": {
-          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "description": "The dependent resource's SAM kind, e.g. LLMClient. Read only.",
           "title": "Kind",
           "type": "string"
         },
         "name": {
-          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "description": "The dependent resource's name, e.g. support_bot. Read only.",
           "title": "Name",
           "type": "string"
         }
@@ -23,11 +23,11 @@
     },
     "SAMLLMHostEngineConfig": {
       "additionalProperties": false,
-      "description": "Spec.engine: the inference server.\n\nThe common settings, e.g. ``contextLength``, are translated into each engine's own\narguments, e.g. vLLM's ``--max-model-len`` and llama.cpp's ``--ctx-size``. ``args`` and\n``env`` are passed to the engine as they are, for everything else.",
+      "description": "The inference server that runs the model.\n\nThe common settings, e.g. ``contextLength``, are translated into each engine's own\narguments, e.g. vLLM's ``--max-model-len`` and llama.cpp's ``--ctx-size``. ``args`` and\n``env`` are passed to the engine as they are, for everything else.",
       "properties": {
         "apiFormat": {
           "default": "openai_compatible",
-          "description": "LLMHost.spec.engine.apiFormat[str]: the wire protocol. One of: ['openai_compatible', 'huggingface', 'ollama_native', 'custom'].",
+          "description": "The format of the API that the server offers. One of: ['openai_compatible', 'huggingface', 'ollama_native', 'custom'].",
           "enum": [
             "openai_compatible",
             "huggingface",
@@ -38,7 +38,7 @@
           "type": "string"
         },
         "args": {
-          "description": "LLMHost.spec.engine.args[list]: additional arguments, passed to the engine as they are.",
+          "description": "Additional command-line arguments for the server, passed to it unchanged.",
           "items": {
             "type": "string"
           },
@@ -58,7 +58,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.command[list]: overrides the image's entrypoint. For custom engines.",
+          "description": "The command that replaces the image's entrypoint. Used with custom engines.",
           "title": "Command"
         },
         "contextLength": {
@@ -72,7 +72,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.contextLength[int]: the maximum context the server allocates, in tokens.",
+          "description": "The largest context for which the server allocates memory, in tokens.",
           "title": "Contextlength"
         },
         "dtype": {
@@ -85,14 +85,14 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.dtype[str]: e.g. auto, bfloat16, float16.",
+          "description": "The number format in which the weights are loaded, e.g. auto, bfloat16 or float16.",
           "title": "Dtype"
         },
         "env": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "LLMHost.spec.engine.env[dict]: additional environment variables.",
+          "description": "Additional environment variables for the server.",
           "title": "Env",
           "type": "object"
         },
@@ -108,7 +108,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.gpuMemoryUtilization[float]: the fraction of GPU memory the server may use.",
+          "description": "The fraction of the GPU's memory that the server may use, from 0 to 1.",
           "title": "Gpumemoryutilization"
         },
         "image": {
@@ -121,7 +121,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.image[str]: the container image. Defaults to the engine's official image. Pin a version in production. Required for custom.",
+          "description": "The container image. Defaults to the engine's official image. Pin a version in production. Required for custom.",
           "title": "Image"
         },
         "maxConcurrentRequests": {
@@ -135,11 +135,11 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.maxConcurrentRequests[int]: the requests that one replica serves at once.",
+          "description": "The number of requests that one replica serves at the same time.",
           "title": "Maxconcurrentrequests"
         },
         "name": {
-          "description": "LLMHost.spec.engine.name[str]: the inference server. One of: ['vllm', 'tgi', 'sglang', 'llama_cpp', 'ollama', 'tei', 'custom'].",
+          "description": "The inference server that runs the model. One of: ['vllm', 'tgi', 'sglang', 'llama_cpp', 'ollama', 'tei', 'custom'].",
           "enum": [
             "vllm",
             "tgi",
@@ -164,7 +164,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.port[int]: the container port. Defaults to the engine's port. Required for custom.",
+          "description": "The container port. Defaults to the engine's port. Required for custom.",
           "title": "Port"
         },
         "tensorParallelSize": {
@@ -179,12 +179,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.engine.tensorParallelSize[int]: the GPUs that one replica shards the model across.",
+          "description": "The number of GPUs across which each replica splits the model.",
           "title": "Tensorparallelsize"
         },
         "trustRemoteCode": {
           "default": false,
-          "description": "LLMHost.spec.engine.trustRemoteCode[bool]: run Python code from the model repository. Only for repositories that you trust.",
+          "description": "Whether to run Python code from the model's repository. Enable it only for repositories that you trust.",
           "title": "Trustremotecode",
           "type": "boolean"
         }
@@ -197,7 +197,7 @@
     },
     "SAMLLMHostHealthCheck": {
       "additionalProperties": false,
-      "description": "Spec.healthCheck: the probes that decide when a replica is ready.",
+      "description": "The Kubernetes probes that decide when a replica is ready.",
       "properties": {
         "path": {
           "anyOf": [
@@ -209,12 +209,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.healthCheck.path[str]: the HTTP health path. Defaults to the engine's, e.g. /health.",
+          "description": "The HTTP health path. Defaults to the engine's, e.g. /health.",
           "title": "Path"
         },
         "periodSeconds": {
           "default": 10,
-          "description": "LLMHost.spec.healthCheck.periodSeconds[int]: how often the probes run.",
+          "description": "The number of seconds between probes.",
           "maximum": 300,
           "minimum": 1,
           "title": "Periodseconds",
@@ -222,7 +222,7 @@
         },
         "startupTimeoutSeconds": {
           "default": 3600,
-          "description": "LLMHost.spec.healthCheck.startupTimeoutSeconds[int]: the time the server has to download and load the weights before it is restarted. Large models need more.",
+          "description": "The time the server has to download and load the weights before it is restarted. Large models need more.",
           "maximum": 21600,
           "minimum": 60,
           "title": "Startuptimeoutseconds",
@@ -233,7 +233,7 @@
       "type": "object"
     },
     "SAMLLMHostMetadata": {
-      "description": "Smarter API LLMHost Manifest - Metadata class.",
+      "description": "The ``metadata`` of an LLMHost: the name and description of a self-hosted model.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -265,11 +265,11 @@
               "type": "null"
             }
           ],
-          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "description": "The purpose of the resource, in fewer than 255 characters.",
           "title": "Description"
         },
         "name": {
-          "description": "The camelCase name of the manifest resource",
+          "description": "The name of the resource, in snake case, e.g. support_bot. At most 50 characters.",
           "title": "Name",
           "type": "string"
         },
@@ -285,7 +285,7 @@
               "type": "null"
             }
           ],
-          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "description": "Labels for categorizing and finding resources. Example: ['support', 'english'].",
           "title": "Tags"
         },
         "version": {
@@ -297,7 +297,7 @@
               "type": "null"
             }
           ],
-          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "description": "The author's own version of the manifest, as a semantic version, e.g. 0.1.0.",
           "title": "Version"
         }
       },
@@ -311,7 +311,7 @@
     },
     "SAMLLMHostModel": {
       "additionalProperties": false,
-      "description": "Spec.model: what is served, and where its weights come from.",
+      "description": "The model that an LLMHost serves, and the source of its weights.",
       "properties": {
         "architecture": {
           "anyOf": [
@@ -323,12 +323,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.architecture[str]: e.g. llama, qwen3, gemma3.",
+          "description": "The architecture of the model, e.g. llama, qwen3 or gemma3.",
           "title": "Architecture"
         },
         "capabilities": {
           "$ref": "#/$defs/SAMLLMHostModelCapabilities",
-          "description": "LLMHost.spec.model.capabilities[object]: what the model can do."
+          "description": "The features that the model supports, such as tool calls or images. Informational."
         },
         "contextWindow": {
           "anyOf": [
@@ -341,7 +341,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.contextWindow[int]: the model's maximum context, in tokens.",
+          "description": "The largest context that the model supports, in tokens.",
           "title": "Contextwindow"
         },
         "embeddingDimensions": {
@@ -355,7 +355,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.embeddingDimensions[int]: for embedding models.",
+          "description": "The number of dimensions of the vectors that an embedding model returns.",
           "title": "Embeddingdimensions"
         },
         "file": {
@@ -368,7 +368,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.file[str]: a single weights file within the repository, e.g. a GGUF file for llama_cpp. For ollama with a Hugging Face source, the quantization tag, e.g. Q4_K_M.",
+          "description": "A single weights file within the repository, e.g. a GGUF file for llama_cpp. For ollama with a Hugging Face source, the quantization tag, e.g. Q4_K_M.",
           "title": "File"
         },
         "license": {
@@ -381,7 +381,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.license[str]: e.g. apache-2.0.",
+          "description": "The license of the model's weights, e.g. apache-2.0.",
           "title": "License"
         },
         "parameterCount": {
@@ -395,12 +395,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.parameterCount[int]: the number of parameters.",
+          "description": "The number of parameters of the model.",
           "title": "Parametercount"
         },
         "quantization": {
           "default": "none",
-          "description": "LLMHost.spec.model.quantization[str]: the weights' precision. One of: ['none', 'fp32', 'fp16', 'bf16', 'fp8', 'mxfp4', 'int8', 'int4', 'gguf', 'awq', 'gptq'].",
+          "description": "The precision of the weights. One of: ['none', 'fp32', 'fp16', 'bf16', 'fp8', 'mxfp4', 'int8', 'int4', 'gguf', 'awq', 'gptq'].",
           "enum": [
             "none",
             "fp32",
@@ -418,7 +418,7 @@
           "type": "string"
         },
         "repository": {
-          "description": "LLMHost.spec.model.repository[str]: the model, in the source's terms: a Hugging Face repository id, e.g. Qwen/Qwen3-8B; an Ollama tag, e.g. llama3.1:8b; an S3 prefix, e.g. s3://bucket/models/qwen3; a URL; or, for pvc, a path within the volume.",
+          "description": "The model, in the source's terms: a Hugging Face repository id, e.g. Qwen/Qwen3-8B; an Ollama tag, e.g. llama3.1:8b; an S3 prefix, e.g. s3://bucket/models/qwen3; a URL; or, for pvc, a path within the volume.",
           "title": "Repository",
           "type": "string"
         },
@@ -432,7 +432,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.revision[str]: a Hugging Face branch, tag or commit SHA. Pin a commit SHA for reproducible deployments. Defaults to main.",
+          "description": "A Hugging Face branch, tag or commit SHA. Pin a commit SHA for reproducible deployments. Defaults to main.",
           "title": "Revision"
         },
         "servedName": {
@@ -445,12 +445,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.servedName[str]: the model name that clients send in their requests. Defaults to the LLMHost's name. Ollama always uses repository.",
+          "description": "The model name that clients send in their requests. Defaults to the LLMHost's name. Ollama always uses repository.",
           "title": "Servedname"
         },
         "source": {
           "default": "huggingface",
-          "description": "LLMHost.spec.model.source[str]: where the weights come from. One of: ['huggingface', 'ollama', 's3', 'url', 'pvc'].",
+          "description": "Where the weights come from. One of: ['huggingface', 'ollama', 's3', 'url', 'pvc'].",
           "enum": [
             "huggingface",
             "ollama",
@@ -463,7 +463,7 @@
         },
         "task": {
           "default": "text-generation",
-          "description": "LLMHost.spec.model.task[str]: what the model does. One of: ['text-generation', 'embedding'].",
+          "description": "The task that the model performs. One of: ['text-generation', 'embedding'].",
           "enum": [
             "text-generation",
             "embedding"
@@ -481,7 +481,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.model.tokenSecret[str]: the name of a Smarter Secret with a Hugging Face access token, for gated models, e.g. Llama and Gemma. You must also accept the model's license on huggingface.co.",
+          "description": "The name of a Smarter Secret with a Hugging Face access token, for gated models, e.g. Llama and Gemma. You must also accept the model's license on huggingface.co.",
           "title": "Tokensecret"
         }
       },
@@ -493,29 +493,29 @@
     },
     "SAMLLMHostModelCapabilities": {
       "additionalProperties": false,
-      "description": "What the model can do.\n\nInformational, for discovery and for the LLMClients that use it.",
+      "description": "The features that a model supports, such as tool calls or images.\n\nInformational, for discovery and for the LLMClients that use it.",
       "properties": {
         "functionCalling": {
           "default": false,
-          "description": "LLMHost.spec.model.capabilities.functionCalling[bool]: supports tool calls. Some engines also require args, e.g. vLLM's --enable-auto-tool-choice and --tool-call-parser.",
+          "description": "Whether the model supports tool calls. Some engines also require args, e.g. vLLM's --enable-auto-tool-choice and --tool-call-parser.",
           "title": "Functioncalling",
           "type": "boolean"
         },
         "reasoning": {
           "default": false,
-          "description": "LLMHost.spec.model.capabilities.reasoning[bool]: a reasoning model.",
+          "description": "Whether the model reasons before it answers.",
           "title": "Reasoning",
           "type": "boolean"
         },
         "streaming": {
           "default": true,
-          "description": "LLMHost.spec.model.capabilities.streaming[bool]: streams responses.",
+          "description": "Whether the model can stream its responses.",
           "title": "Streaming",
           "type": "boolean"
         },
         "vision": {
           "default": false,
-          "description": "LLMHost.spec.model.capabilities.vision[bool]: accepts images.",
+          "description": "Whether the model accepts images.",
           "title": "Vision",
           "type": "boolean"
         }
@@ -525,11 +525,11 @@
     },
     "SAMLLMHostNetwork": {
       "additionalProperties": false,
-      "description": "Spec.network: how the LLMHost is reached.\n\nIt is always reachable inside the cluster, at its Service. With ``ingress``, it is also\nreachable at ``https://<hostname>``, with a TLS certificate from cert-manager. A public\nendpoint requires an API key, unless ``allowUnauthenticated``.",
+      "description": "How clients reach an LLMHost.\n\nIt is always reachable inside the cluster, at its Service. With ``ingress``, it is also\nreachable at ``https://<hostname>``, with a TLS certificate from cert-manager. A public\nendpoint requires an API key, unless ``allowUnauthenticated``.",
       "properties": {
         "allowUnauthenticated": {
           "default": false,
-          "description": "LLMHost.spec.network.allowUnauthenticated[bool]: permit an Ingress for an engine that does not authenticate requests, e.g. tgi and ollama. Anyone who knows the hostname can use the model.",
+          "description": "Whether to permit an Ingress for an engine that does not authenticate requests, e.g. tgi or ollama. Anyone who knows the hostname can then use the model.",
           "title": "Allowunauthenticated",
           "type": "boolean"
         },
@@ -543,7 +543,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.network.apiKeySecret[str]: the name of a Smarter Secret with the API key that clients must send as a Bearer token. If omitted, Smarter generates one when the LLMHost is launched, and stores it in the Secret llmhost_<name>_api_key.",
+          "description": "The name of a Smarter Secret with the API key that clients must send as a Bearer token. If omitted, Smarter generates one when the LLMHost is launched, and stores it in the Secret llmhost_<name>_api_key.",
           "title": "Apikeysecret"
         },
         "hostname": {
@@ -556,12 +556,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.network.hostname[str]: the Ingress hostname. Defaults to <name>.llmhost.<account number>.<environment API domain>.",
+          "description": "The Ingress hostname. Defaults to <name>.llmhost.<account number>.<environment API domain>.",
           "title": "Hostname"
         },
         "ingress": {
           "default": false,
-          "description": "LLMHost.spec.network.ingress[bool]: create an Ingress.",
+          "description": "Whether to create an Ingress, which makes the LLMHost reachable from outside the cluster.",
           "title": "Ingress",
           "type": "boolean"
         }
@@ -571,7 +571,7 @@
     },
     "SAMLLMHostResources": {
       "additionalProperties": false,
-      "description": "Spec.resources: the compute that each replica, one pod, requests.\n\nThese are the pod's resource requests, not a node's capacity. They must fit a node of the\nLLMHost's compute, which also determines the GPU model.",
+      "description": "The GPUs, CPU and memory that each replica, one pod, requests.\n\nThese are the pod's resource requests, not a node's capacity. They must fit a node of the\nLLMHost's compute, which also determines the GPU model.",
       "properties": {
         "cpu": {
           "anyOf": [
@@ -583,12 +583,12 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.resources.cpu[str]: the pod's CPU request, e.g. 4 or 3500m.",
+          "description": "The CPU request of each pod, e.g. 4 or 3500m.",
           "title": "Cpu"
         },
         "gpuCount": {
           "default": 0,
-          "description": "LLMHost.spec.resources.gpuCount[int]: the GPUs per replica. 0 runs on CPU.",
+          "description": "The number of GPUs of each replica. With 0, the model runs on the CPU.",
           "maximum": 16,
           "minimum": 0,
           "title": "Gpucount",
@@ -596,7 +596,7 @@
         },
         "gpuResource": {
           "default": "nvidia.com/gpu",
-          "description": "LLMHost.spec.resources.gpuResource[str]: the Kubernetes extended resource, e.g. nvidia.com/gpu.",
+          "description": "The Kubernetes extended resource that represents a GPU, e.g. nvidia.com/gpu.",
           "title": "Gpuresource",
           "type": "string"
         },
@@ -610,14 +610,14 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.resources.memory[str]: the pod's memory request and limit, e.g. 24Gi.",
+          "description": "The memory request and limit of each pod, e.g. 24Gi.",
           "title": "Memory"
         },
         "nodeSelector": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "LLMHost.spec.resources.nodeSelector[dict]: additional node labels.",
+          "description": "Additional labels that a node must have for the pods to run on it.",
           "title": "Nodeselector",
           "type": "object"
         },
@@ -631,17 +631,17 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.resources.serviceAccountName[str]: e.g. for IRSA access to an S3 model source.",
+          "description": "The Kubernetes service account of the pods, e.g. one whose IAM role can read an S3 model source.",
           "title": "Serviceaccountname"
         },
         "shmSize": {
           "default": "8Gi",
-          "description": "LLMHost.spec.resources.shmSize[str]: the size of /dev/shm.",
+          "description": "The size of the shared memory volume, /dev/shm, of each pod.",
           "title": "Shmsize",
           "type": "string"
         },
         "tolerations": {
-          "description": "LLMHost.spec.resources.tolerations[list]: Kubernetes tolerations. When gpuCount > 0, a toleration of the gpuResource taint is added.",
+          "description": "The Kubernetes tolerations of the pods. If gpuCount is more than 0, a toleration of the gpuResource taint is added.",
           "items": {
             "additionalProperties": true,
             "type": "object"
@@ -660,7 +660,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.resources.vramRequiredGb[int]: the GPU memory the model requires. Informational.",
+          "description": "The GPU memory that the model requires, in GB. Informational.",
           "title": "Vramrequiredgb"
         }
       },
@@ -669,11 +669,11 @@
     },
     "SAMLLMHostScaling": {
       "additionalProperties": false,
-      "description": "Spec.scaling: the replicas.",
+      "description": "The number of replicas that serve the model.",
       "properties": {
         "replicas": {
           "default": 1,
-          "description": "LLMHost.spec.scaling.replicas[int]: the replicas. More than one requires storage.accessMode ReadWriteMany or ReadOnlyMany.",
+          "description": "The number of replicas. More than one requires the storage.accessMode ReadWriteMany or ReadOnlyMany.",
           "maximum": 16,
           "minimum": 1,
           "title": "Replicas",
@@ -685,7 +685,7 @@
     },
     "SAMLLMHostSpec": {
       "additionalProperties": false,
-      "description": "Smarter API LLMHost Manifest LLMHost.spec.",
+      "description": "The ``spec`` of an LLMHost manifest: the model, the server that runs it, and the resources that it needs.",
       "properties": {
         "compute": {
           "anyOf": [
@@ -697,32 +697,31 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.compute[str]: the LLMHostCompute that the LLMHost runs on, e.g. gpu_l4_1x. Defaults to the cheapest one that its resources fit.",
+          "description": "The LLMHostCompute that the LLMHost runs on, e.g. gpu_l4_1x. Defaults to the cheapest one that its resources fit.",
           "title": "Compute"
         },
         "engine": {
           "$ref": "#/$defs/SAMLLMHostEngineConfig",
-          "description": "LLMHost.spec.engine[object]: the inference server."
+          "description": "The inference server that runs the model."
         },
         "healthCheck": {
           "$ref": "#/$defs/SAMLLMHostHealthCheck",
-          "description": "LLMHost.spec.healthCheck[object]: probes."
+          "description": "The probes that decide when a replica is ready."
         },
         "model": {
           "$ref": "#/$defs/SAMLLMHostModel",
-          "description": "LLMHost.spec.model[object]: what is served."
+          "description": "The model to serve, and the source of its weights."
         },
         "network": {
           "$ref": "#/$defs/SAMLLMHostNetwork",
-          "description": "LLMHost.spec.network[object]: reachability."
+          "description": "How clients reach the LLMHost."
         },
         "resources": {
           "$ref": "#/$defs/SAMLLMHostResources",
-          "description": "LLMHost.spec.resources[object]: compute."
+          "description": "The GPUs, CPU and memory of each replica."
         },
         "scaling": {
-          "$ref": "#/$defs/SAMLLMHostScaling",
-          "description": "LLMHost.spec.scaling[object]: replicas."
+          "$ref": "#/$defs/SAMLLMHostScaling"
         },
         "sharing": {
           "anyOf": [
@@ -743,7 +742,7 @@
         },
         "storage": {
           "$ref": "#/$defs/SAMLLMHostStorage",
-          "description": "LLMHost.spec.storage[object]: the model volume."
+          "description": "The volume that holds the model's weights."
         }
       },
       "required": [
@@ -754,10 +753,10 @@
       "type": "object"
     },
     "SAMLLMHostStatus": {
-      "description": "Smarter API LLMHost Manifest - Status class.\n\nRead only. Besides ownership, it reports the LLMHost's lifecycle state, where it can be\nreached, and its accumulated cost, as of its most recent status check.",
+      "description": "The state, address and cost of an LLMHost.\n\nRead only. Besides ownership, it reports the LLMHost's lifecycle state, where it can be\nreached, and its accumulated cost, as of its most recent status check.",
       "properties": {
         "accountNumber": {
-          "description": "LLMHost.status.account_number: The account owner of this LLMHost. Read only.",
+          "description": "The account number of the LLMHost's owner. Read only.",
           "title": "Accountnumber",
           "type": "string"
         },
@@ -771,11 +770,11 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.apiKeySecret: the Smarter Secret with the API key, if any. Read only.",
+          "description": "The name of the Secret that holds the LLMHost's API key, if it has one. Read only.",
           "title": "Apikeysecret"
         },
         "created": {
-          "description": "The date in which this resource was created. Read only.",
+          "description": "When the resource was created. Read only.",
           "format": "date-time",
           "title": "Created",
           "type": "string"
@@ -793,7 +792,7 @@
             }
           ],
           "default": null,
-          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "description": "The resources that refer to this one. It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.",
           "title": "Dependencies"
         },
         "deployedAt": {
@@ -807,7 +806,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.deployedAt: when it was last launched. Read only.",
+          "description": "When the LLMHost was last deployed. Read only.",
           "title": "Deployedat"
         },
         "endpoint": {
@@ -820,7 +819,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.endpoint: the base URL inside the cluster, e.g. for LLMClients. Read only.",
+          "description": "The base URL at which programs in the cluster, such as LLMClients, reach the LLMHost. Read only.",
           "title": "Endpoint"
         },
         "estimatedCost": {
@@ -836,7 +835,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.estimatedCost: uptimeHours times replicas times each replica's share of its compute's node price. Read only.",
+          "description": "The estimated cost since deployedAt: uptimeHours, times replicas, times each replica's share of the price of its node. Read only.",
           "title": "Estimatedcost"
         },
         "healthy": {
@@ -849,7 +848,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.healthy: the result of the last health check. Read only.",
+          "description": "Whether the last health check succeeded. Read only.",
           "title": "Healthy"
         },
         "hostStatus": {
@@ -862,7 +861,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.hostStatus: the lifecycle state, e.g. pending, active or error. Read only.",
+          "description": "The lifecycle state, e.g. pending, active or error. Read only.",
           "title": "Hoststatus"
         },
         "lastCheckedAt": {
@@ -876,7 +875,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.lastCheckedAt: when its status was last checked. Read only.",
+          "description": "When Smarter last checked the LLMHost's status. Read only.",
           "title": "Lastcheckedat"
         },
         "message": {
@@ -889,11 +888,11 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.message: why the LLMHost is in its state, e.g. a container error. Read only.",
+          "description": "Why the LLMHost is in its state, e.g. a container error. Read only.",
           "title": "Message"
         },
         "modified": {
-          "description": "The date in which this resource was most recently changed. Read only.",
+          "description": "When the resource was last changed. Read only.",
           "format": "date-time",
           "title": "Modified",
           "type": "string"
@@ -908,7 +907,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.publicUrl: the base URL of the Ingress, if any. Read only.",
+          "description": "The base URL at which programs outside the cluster reach the LLMHost, if it has an Ingress. Read only.",
           "title": "Publicurl"
         },
         "readyReplicas": {
@@ -921,11 +920,11 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.readyReplicas: ready. Read only.",
+          "description": "The number of replicas that are ready. Read only.",
           "title": "Readyreplicas"
         },
         "recordLocator": {
-          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "description": "The resource's unique identifier in Smarter's reports and logs. Read only.",
           "title": "Recordlocator",
           "type": "string"
         },
@@ -939,7 +938,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.replicas: desired. Read only.",
+          "description": "The number of replicas that should be running. Read only.",
           "title": "Replicas"
         },
         "uptimeHours": {
@@ -952,11 +951,11 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.status.uptimeHours: hours since deployedAt. Read only.",
+          "description": "The number of hours since deployedAt. Read only.",
           "title": "Uptimehours"
         },
         "username": {
-          "description": "LLMHost.status.username: The Smarter user who created this LLMHost. Read only.",
+          "description": "The username of the LLMHost's owner. Read only.",
           "title": "Username",
           "type": "string"
         }
@@ -973,11 +972,11 @@
     },
     "SAMLLMHostStorage": {
       "additionalProperties": false,
-      "description": "Spec.storage: the model volume, a PersistentVolumeClaim mounted at /models.\n\nIt caches the weights, so that a restarted server does not download them again. The\ncluster's storage class provisions its PersistentVolume.",
+      "description": "The volume that holds the model's weights: a PersistentVolumeClaim, mounted at /models.\n\nIt caches the weights, so that a restarted server does not download them again. The\ncluster's storage class provisions its PersistentVolume.",
       "properties": {
         "accessMode": {
           "default": "ReadWriteOnce",
-          "description": "LLMHost.spec.storage.accessMode[str]: One of: ['ReadWriteOnce', 'ReadWriteMany', 'ReadOnlyMany'].",
+          "description": "The access mode of the volume. One of: ['ReadWriteOnce', 'ReadWriteMany', 'ReadOnlyMany'].",
           "enum": [
             "ReadWriteOnce",
             "ReadWriteMany",
@@ -996,18 +995,18 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.storage.existingClaim[str]: an existing PersistentVolumeClaim to mount, instead of creating one. Required when model.source is pvc.",
+          "description": "An existing PersistentVolumeClaim to mount, instead of creating one. Required when model.source is pvc.",
           "title": "Existingclaim"
         },
         "retain": {
           "default": true,
-          "description": "LLMHost.spec.storage.retain[bool]: keep the volume, and its downloaded weights, on undeploy. It is always deleted when the LLMHost is deleted.",
+          "description": "Whether to keep the volume, and the weights on it, when the LLMHost is undeployed. The volume is always deleted with the LLMHost.",
           "title": "Retain",
           "type": "boolean"
         },
         "size": {
           "default": "50Gi",
-          "description": "LLMHost.spec.storage.size[str]: e.g. 50Gi.",
+          "description": "The size of the volume that holds the model's weights, e.g. 50Gi.",
           "title": "Size",
           "type": "string"
         },
@@ -1021,7 +1020,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHost.spec.storage.storageClass[str]: defaults to the cluster's default class.",
+          "description": "The Kubernetes storage class of the volume. Defaults to the cluster's default class.",
           "title": "Storageclass"
         }
       },
@@ -1029,29 +1028,29 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - LLMHost.",
+  "description": "The manifest of an LLMHost: a model that Smarter runs on the platform's own Kubernetes cluster.",
   "externalDocs": {
     "description": "The documentation of LLMHost.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-llmhost.html"
   },
   "properties": {
     "apiVersion": {
-      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "description": "The version of the manifest's format: smarter.sh/v1.",
       "title": "Apiversion",
       "type": "string"
     },
     "kind": {
-      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "description": "The kind of resource that the manifest declares.",
       "title": "Kind",
       "type": "string"
     },
     "metadata": {
       "$ref": "#/$defs/SAMLLMHostMetadata",
-      "description": "LLMHost.metadata[obj]: Required, the LLMHost metadata."
+      "description": "The name, description, version, tags and annotations of the LLMHost."
     },
     "spec": {
       "$ref": "#/$defs/SAMLLMHostSpec",
-      "description": "LLMHost.spec[obj]: Required, the LLMHost specification."
+      "description": "The settings of the LLMHost."
     },
     "status": {
       "anyOf": [
@@ -1063,7 +1062,7 @@
         }
       ],
       "default": null,
-      "description": "LLMHost.status[obj]: Optional, Read-only. Stateful status information about the LLMHost."
+      "description": "What Smarter reports about the LLMHost. Read only: it is ignored when a manifest is applied."
     }
   },
   "required": [

@@ -1,5 +1,5 @@
-"""Python-social-auth authentication backends: LinkedIn.
+"""
+Authentication backends for python-social-auth.
 
-The multitenant backends, which check the hosted platform subscription and read the accounts, are the account
-app's: :mod:`smarter.apps.core.account.auth.multitenant`.
+The multitenant backends, which depend on accounts, are in :mod:`smarter.apps.core.account.auth.multitenant`.
 """

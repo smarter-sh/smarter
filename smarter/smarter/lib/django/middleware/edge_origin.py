@@ -1,21 +1,21 @@
 """
-Middleware that refuses a request for the platform or api host that didn't come through the edge.
+Middleware that rejects requests that bypass the content delivery network and its firewall.
 
-When smarter-infrastructure puts Amazon CloudFront and AWS WAF in front of an environment's platform
-and api hosts (``edge_waf_enabled``, issue #1301), the load balancer behind them is still on the
-internet: it serves the deployed chatbots and custom domains, which CloudFront doesn't front. A client
-could send ``Host: platform.example.com`` straight to it, and skip the WAF.
+An environment's platform and API hosts can be placed behind Amazon CloudFront and AWS WAF (``edge_waf_enabled`` in
+smarter-infrastructure). The load balancer remains publicly accessible, since it also serves deployed chatbots and
+custom domains, which don't use CloudFront. A client could therefore bypass the WAF by sending a request with the header
+``Host: platform.example.com`` directly to the load balancer.
 
-So CloudFront adds a secret header, ``X-Smarter-Edge``, to every request it forwards, and this
-middleware refuses, with a ``403``, a request from the internet for either host that doesn't carry
-one of :attr:`~smarter.common.conf.SmarterSettings.platform_edge_origin_secrets`. It leaves alone:
+To prevent this, CloudFront adds a secret header, ``X-Smarter-Edge``, to each request that it forwards. This middleware
+responds with ``403`` to requests for these hosts without one of the secrets in
+:attr:`~smarter.common.conf.Settings.platform_edge_origin_secrets`. The following requests aren't checked:
 
-- every other host, e.g. a deployed chatbot's, which reaches the load balancer directly;
-- a request with no public client address, e.g. Kubernetes' probes, which reach the pod directly;
-- every request, while the setting is empty, which is the default.
+- Requests for other hosts, e.g. deployed chatbots.
+- Requests without a public client address, e.g. Kubernetes probes, which are sent directly to the pod.
+- All requests, if the setting is empty, which is the default.
 
-The header is removed from the request once it is checked, so that nothing after this middleware,
-e.g. the journal, can record the secret.
+The header is removed from the request after the check, so that the secret can't be recorded by subsequent code, such as
+the journal.
 """
 
 from __future__ import annotations
@@ -34,20 +34,17 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MIDDLEWARE_LOGGING])
 
 EDGE_HEADER = "X-Smarter-Edge"
-"""The header in which CloudFront sends the secret.
-
-smarter-infrastructure's distribution sets it.
-"""
+"""The name of the header that contains the secret, which the CloudFront distribution adds."""
 
 EDGE_META_KEY = "HTTP_X_SMARTER_EDGE"
-"""The ``request.META`` key of :data:`EDGE_HEADER`."""
+"""The key of :data:`EDGE_HEADER` in ``request.META``."""
 
 
 def edge_secrets() -> list[str]:
     """
-    Return the secrets that a request may carry, from ``platform_edge_origin_secrets``.
+    Return the accepted secrets, from the comma-separated ``platform_edge_origin_secrets`` setting.
 
-    :returns: The secrets, in order, or an empty list when the check is off.
+    :returns: The secrets. The list is empty if the check is disabled.
     """
     setting = smarter_settings.platform_edge_origin_secrets
     if setting is None:
@@ -62,9 +59,9 @@ def edge_secrets() -> list[str]:
 
 def edge_hosts() -> set[str]:
     """
-    Return the hosts that CloudFront fronts: the environment's platform and api domains.
+    Return the hosts behind CloudFront, which are the platform and API domains of the environment.
 
-    :returns: The host names, in lower case, without a port.
+    :returns: The host names, in lower case and without a port.
     """
     hosts = {
         smarter_settings.environment_platform_domain.lower(),
@@ -75,15 +72,14 @@ def edge_hosts() -> set[str]:
 
 def request_host(request: HttpRequest) -> str:
     """
-    Return the host that Django routes the request by, its ``Host`` header, without its port.
+    Return the host name in the ``Host`` header of a request, without the port.
 
-    Unlike ``request.get_host()``, it doesn't check the host against ``ALLOWED_HOSTS``, which
-    :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` does, and skips for
-    a health check's path. ``USE_X_FORWARDED_HOST`` is off, so a client's ``X-Forwarded-Host`` can't
-    change it.
+    Unlike ``request.get_host()``, this function doesn't validate the host against ``ALLOWED_HOSTS``. That is the
+    responsibility of :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`, which
+    exempts health checks. The ``X-Forwarded-Host`` header is ignored, since ``USE_X_FORWARDED_HOST`` is disabled.
 
-    :param request: The incoming request.
-    :returns: The host, in lower case, or an empty string.
+    :param request: The HTTP request.
+    :returns: The host name in lower case, or an empty string if it is missing or invalid.
     """
     raw_host = request.META.get("HTTP_HOST", "")
     domain, _ = split_domain_port(raw_host)
@@ -92,11 +88,13 @@ def request_host(request: HttpRequest) -> str:
 
 def carries_secret(value: str, secrets: list[str]) -> bool:
     """
-    Whether a header's value is one of the secrets, compared in constant time.
+    Return whether the value of a header is one of the accepted secrets.
 
-    :param value: The header's value, or an empty string.
-    :param secrets: The secrets that are accepted.
-    :returns: True if it is one of them.
+    The values are compared in constant time.
+
+    :param value: The value of the header, or an empty string if it is missing.
+    :param secrets: The accepted secrets.
+    :returns: True if the value is an accepted secret.
     """
     found = False
     for secret in secrets:
@@ -106,14 +104,21 @@ def carries_secret(value: str, secrets: list[str]) -> bool:
 
 
 class SmarterEdgeOriginMiddleware(SmarterMiddlewareMixin):
-    """Refuse a request from the internet for the platform or api host without CloudFront's secret header."""
+    """
+    Reject requests for the platform and API hosts that CloudFront and its firewall didn't forward.
+
+    A request is accepted if its ``X-Smarter-Edge`` header contains one of the secrets in the
+    ``platform_edge_origin_secrets`` setting. If the setting is empty, which is the default, nothing is rejected.
+    Several secrets can be valid at the same time, so that an operator can replace one without an interruption.
+    :mod:`smarter.lib.django.middleware.edge_origin` lists the requests that aren't checked.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Refuse the request, or hand it on.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        :param request: The incoming request.
-        :returns: A ``403``, or the response of the rest of the chain (a coroutine in async mode).
+        :param request: The HTTP request.
+        :returns: The response, ``403`` if the request is rejected, or a coroutine in async mode.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -124,10 +129,10 @@ class SmarterEdgeOriginMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Refuse the request, or hand it on, in async mode.
+        Process a request in async mode.
 
-        :param request: The incoming request.
-        :returns: A ``403``, or the response of the rest of the chain.
+        :param request: The HTTP request.
+        :returns: The response, or ``403`` if the request is rejected.
         """
         refusal = self.refusal(request)
         if refusal is not None:
@@ -137,10 +142,10 @@ class SmarterEdgeOriginMiddleware(SmarterMiddlewareMixin):
 
     def refusal(self, request: HttpRequest) -> HttpResponseForbidden | None:
         """
-        Check the request, and remove the secret header from it.
+        Check a request, and remove the secret header from it.
 
-        :param request: The incoming request.
-        :returns: A ``403`` if the request must be refused, otherwise None.
+        :param request: The HTTP request.
+        :returns: A ``403`` response if the request must be rejected, otherwise None.
         """
         secrets = edge_secrets()
         if not secrets:

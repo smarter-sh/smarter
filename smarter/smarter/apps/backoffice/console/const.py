@@ -1,4 +1,10 @@
-"""Constants of the web console's backend."""
+"""
+Provides the names of the web console's backend.
+
+They are its url namespace, its display name, and the prefix of its tasks' names. The constants of the dashboard page
+are in :mod:`smarter.apps.backoffice.console.dashboard.const`, and those of the terminal in
+:mod:`smarter.apps.backoffice.console.views.terminal_emulator.api.const`.
+"""
 
 from django.utils.translation import gettext_noop
 

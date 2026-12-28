@@ -1,15 +1,15 @@
 {
   "$defs": {
     "SAMDependency": {
-      "description": "A resource that uses the described resource, and prevents its deletion.\n\n``describe`` returns one for each such resource, in the manifest's ``status.dependencies``. For example, if the\nLLMClient ``support_bot`` lists a Guardrail in its ``spec.guardrails``, the description of the Guardrail contains\nthe dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. The Guardrail can be deleted once the LLMClient no\nlonger lists it, or is deleted.\n\nThe list includes only the resources that the caller may read. Deleting can therefore fail although the list is\nempty, because a resource in another account uses this one.\n\n**Fields**\n\n- ``kind`` and ``name``: the SAM kind and the name of the resource that uses this one.",
+      "description": "A reference to a dependent resource, in the ``status.dependencies`` of a manifest.\n\nA resource can't be deleted while other resources refer to it. ``status.dependencies`` lists them. For example, if\nthe LLMClient ``support_bot`` lists the Guardrail ``pii_redactor`` in its ``spec.guardrails``, then ``describe``\nreturns the Guardrail with the dependency ``{\"kind\": \"LLMClient\", \"name\": \"support_bot\"}``. To delete the Guardrail,\nfirst remove it from the LLMClient's manifest, or delete the LLMClient.\n\nThe list contains only the resources that the caller may read. A deletion can therefore fail although the list is\nempty, because a resource in another account refers to this one.\n\n**Fields**\n\n- ``kind``: the dependent resource's SAM kind.\n- ``name``: the dependent resource's name.",
       "properties": {
         "kind": {
-          "description": "kind[String]: The SAM kind of the resource that depends on this resource, e.g. LLMClient. Read only.",
+          "description": "The dependent resource's SAM kind, e.g. LLMClient. Read only.",
           "title": "Kind",
           "type": "string"
         },
         "name": {
-          "description": "name[String]: The name of the resource that depends on this resource. Read only.",
+          "description": "The dependent resource's name, e.g. support_bot. Read only.",
           "title": "Name",
           "type": "string"
         }
@@ -23,11 +23,11 @@
     },
     "SAMLLMHostComputeCost": {
       "additionalProperties": false,
-      "description": "Spec.cost: the price of one node, from which LLMHosts' costs are reported.",
+      "description": "The price of a node, from which Smarter estimates the cost of each LLMHost.",
       "properties": {
         "currency": {
           "default": "USD",
-          "description": "LLMHostCompute.spec.cost.currency[str]: e.g. USD.",
+          "description": "The ISO 4217 code of the price's currency, e.g. USD.",
           "title": "Currency",
           "type": "string"
         },
@@ -45,7 +45,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.spec.cost.perHour[decimal]: the cost per hour of one node, e.g. its on-demand price.",
+          "description": "The price of one node per hour, e.g. its on-demand price.",
           "title": "Perhour"
         }
       },
@@ -54,29 +54,29 @@
     },
     "SAMLLMHostComputeGpu": {
       "additionalProperties": false,
-      "description": "Spec.node.gpu: the node's GPUs.",
+      "description": "The GPUs of a node.",
       "properties": {
         "count": {
-          "description": "LLMHostCompute.spec.node.gpu.count[int]: the node's GPUs.",
+          "description": "The number of GPUs of each node.",
           "maximum": 16,
           "minimum": 1,
           "title": "Count",
           "type": "integer"
         },
         "memoryGb": {
-          "description": "LLMHostCompute.spec.node.gpu.memoryGb[int]: the memory of one GPU, in GB.",
+          "description": "The memory of one GPU, in GB.",
           "minimum": 1,
           "title": "Memorygb",
           "type": "integer"
         },
         "resource": {
           "default": "nvidia.com/gpu",
-          "description": "LLMHostCompute.spec.node.gpu.resource[str]: the Kubernetes extended resource that advertises the GPUs.",
+          "description": "The Kubernetes extended resource that advertises the GPUs.",
           "title": "Resource",
           "type": "string"
         },
         "type": {
-          "description": "LLMHostCompute.spec.node.gpu.type[str]: the GPU model, e.g. L4, A10G, H100-80GB.",
+          "description": "The GPU model, e.g. L4, A10G, H100-80GB.",
           "title": "Type",
           "type": "string"
         }
@@ -90,7 +90,7 @@
       "type": "object"
     },
     "SAMLLMHostComputeMetadata": {
-      "description": "Smarter API LLMHostCompute Manifest - Metadata class.",
+      "description": "The ``metadata`` of an LLMHostCompute.\n\nAn LLMHost names the compute in its ``spec.compute``.",
       "properties": {
         "annotations": {
           "anyOf": [
@@ -122,11 +122,11 @@
               "type": "null"
             }
           ],
-          "description": "The description for this resource. Be brief. Keep it under 255 characters.",
+          "description": "The purpose of the resource, in fewer than 255 characters.",
           "title": "Description"
         },
         "name": {
-          "description": "The camelCase name of the manifest resource",
+          "description": "The name of the resource, in snake case, e.g. support_bot. At most 50 characters.",
           "title": "Name",
           "type": "string"
         },
@@ -142,7 +142,7 @@
               "type": "null"
             }
           ],
-          "description": "The tags of the manifest. Used for generic resource categorization and search. Example: ['tag1', 'tag2']",
+          "description": "Labels for categorizing and finding resources. Example: ['support', 'english'].",
           "title": "Tags"
         },
         "version": {
@@ -154,7 +154,7 @@
               "type": "null"
             }
           ],
-          "description": "The semantic version of the manifest. Example: 0.1.0",
+          "description": "The author's own version of the manifest, as a semantic version, e.g. 0.1.0.",
           "title": "Version"
         }
       },
@@ -168,7 +168,7 @@
     },
     "SAMLLMHostComputeNode": {
       "additionalProperties": false,
-      "description": "Spec.node: the kind of node.",
+      "description": "The instance type of a node, and its CPUs, memory and GPUs.",
       "properties": {
         "amiType": {
           "anyOf": [
@@ -180,25 +180,25 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.spec.node.amiType[str]: e.g. AL2023_x86_64_NVIDIA. Defaults to the NVIDIA AMI for a GPU node, else the standard AMI.",
+          "description": "The EKS AMI type of the node, e.g. AL2023_x86_64_NVIDIA. Defaults to the NVIDIA type for a node with GPUs, and otherwise to the standard one.",
           "title": "Amitype"
         },
         "capacityType": {
           "default": "ON_DEMAND",
-          "description": "LLMHostCompute.spec.node.capacityType[str]: ON_DEMAND or SPOT.",
+          "description": "The purchase option of the instances: ON_DEMAND or SPOT.",
           "pattern": "^(ON_DEMAND|SPOT)$",
           "title": "Capacitytype",
           "type": "string"
         },
         "cpu": {
-          "description": "LLMHostCompute.spec.node.cpu[int]: the node's vCPUs.",
+          "description": "The number of vCPUs of the node.",
           "minimum": 1,
           "title": "Cpu",
           "type": "integer"
         },
         "diskSizeGb": {
           "default": 100,
-          "description": "LLMHostCompute.spec.node.diskSizeGb[int]: the node's root volume, for container images. Model weights are on the LLMHosts' own volumes.",
+          "description": "The size of the node's root volume, in GiB, which holds the container images. The model weights are on the LLMHosts' own volumes.",
           "minimum": 20,
           "title": "Disksizegb",
           "type": "integer"
@@ -213,15 +213,15 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.spec.node.gpu[object]: the node's GPUs. None for a CPU node."
+          "description": "The GPUs of the node. Omitted for a node without GPUs."
         },
         "instanceType": {
-          "description": "LLMHostCompute.spec.node.instanceType[str]: e.g. g6.2xlarge.",
+          "description": "The cloud's instance type, e.g. g6.2xlarge.",
           "title": "Instancetype",
           "type": "string"
         },
         "memoryGb": {
-          "description": "LLMHostCompute.spec.node.memoryGb[int]: the node's memory, in GiB.",
+          "description": "The memory of the node, in GiB.",
           "minimum": 1,
           "title": "Memorygb",
           "type": "integer"
@@ -237,18 +237,18 @@
     },
     "SAMLLMHostComputeNodeGroup": {
       "additionalProperties": false,
-      "description": "Spec.nodeGroup: the node group of the nodes.",
+      "description": "The node group that Smarter creates for the nodes, and its limits.",
       "properties": {
         "maxNodes": {
           "default": 4,
-          "description": "LLMHostCompute.spec.nodeGroup.maxNodes[int]: the most nodes that Smarter adds to the node group.",
+          "description": "The largest number of nodes to which Smarter scales the node group.",
           "maximum": 100,
           "minimum": 1,
           "title": "Maxnodes",
           "type": "integer"
         },
         "subnetIds": {
-          "description": "LLMHostCompute.spec.nodeGroup.subnetIds[list]: the node group's subnets. Defaults to the platform's. One subnet keeps the nodes in one availability zone, with the LLMHosts' model volumes.",
+          "description": "The node group's subnets. Defaults to the platform's. One subnet keeps the nodes in one availability zone, with the LLMHosts' model volumes.",
           "items": {
             "type": "string"
           },
@@ -261,19 +261,17 @@
     },
     "SAMLLMHostComputeSpec": {
       "additionalProperties": false,
-      "description": "Smarter API LLMHostCompute Manifest LLMHostCompute.spec.",
+      "description": "The ``spec`` of an LLMHostCompute manifest: the node, its node group and its price.",
       "properties": {
         "cost": {
-          "$ref": "#/$defs/SAMLLMHostComputeCost",
-          "description": "LLMHostCompute.spec.cost[object]: for reporting."
+          "$ref": "#/$defs/SAMLLMHostComputeCost"
         },
         "node": {
           "$ref": "#/$defs/SAMLLMHostComputeNode",
-          "description": "LLMHostCompute.spec.node[object]: the kind of node."
+          "description": "The instance type of each node, and its CPUs, memory and GPUs."
         },
         "nodeGroup": {
-          "$ref": "#/$defs/SAMLLMHostComputeNodeGroup",
-          "description": "LLMHostCompute.spec.nodeGroup[object]: the node group of the nodes."
+          "$ref": "#/$defs/SAMLLMHostComputeNodeGroup"
         },
         "sharing": {
           "anyOf": [
@@ -300,15 +298,15 @@
       "type": "object"
     },
     "SAMLLMHostComputeStatus": {
-      "description": "Smarter API LLMHostCompute Manifest - Status class.\n\nRead only. Besides ownership, it reports the node group, as of its most recent reconcile.",
+      "description": "The state of the node group of an LLMHostCompute.\n\nRead only. Besides ownership, it reports the node group, as of its most recent reconcile.",
       "properties": {
         "accountNumber": {
-          "description": "LLMHostCompute.status.account_number: The account owner of this LLMHostCompute. Read only.",
+          "description": "The account number of the LLMHostCompute's owner. Read only.",
           "title": "Accountnumber",
           "type": "string"
         },
         "created": {
-          "description": "The date in which this resource was created. Read only.",
+          "description": "When the resource was created. Read only.",
           "format": "date-time",
           "title": "Created",
           "type": "string"
@@ -326,7 +324,7 @@
             }
           ],
           "default": null,
-          "description": "dependencies[List]: The resources that depend on this resource, and that must be deleted, or stop referring to it, before it can be deleted. Lists only the resources that you can read. Read only.",
+          "description": "The resources that refer to this one. It can't be deleted until each of them is deleted, or no longer refers to it. Lists only the resources that you can read. Read only.",
           "title": "Dependencies"
         },
         "desiredNodes": {
@@ -339,7 +337,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.desiredNodes: the node group's desired size. Read only.",
+          "description": "The number of nodes that the node group should have. Read only.",
           "title": "Desirednodes"
         },
         "lastReconciledAt": {
@@ -353,7 +351,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.lastReconciledAt: when it was last reconciled. Read only.",
+          "description": "When Smarter last updated the node group. Read only.",
           "title": "Lastreconciledat"
         },
         "llmhosts": {
@@ -366,7 +364,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.llmhosts: the LLMHosts that run on it. Read only.",
+          "description": "The LLMHosts that run on this compute. Read only.",
           "title": "Llmhosts"
         },
         "message": {
@@ -379,11 +377,11 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.message: the result of the last reconcile. Read only.",
+          "description": "The outcome of the last time that Smarter updated the node group. Read only.",
           "title": "Message"
         },
         "modified": {
-          "description": "The date in which this resource was most recently changed. Read only.",
+          "description": "When the resource was last changed. Read only.",
           "format": "date-time",
           "title": "Modified",
           "type": "string"
@@ -398,7 +396,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.nodeGroupName: the cloud's name of the node group. Read only.",
+          "description": "The name of the node group in the cloud. Read only.",
           "title": "Nodegroupname"
         },
         "nodeGroupStatus": {
@@ -411,7 +409,7 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.nodeGroupStatus: e.g. absent, CREATING or ACTIVE. Read only.",
+          "description": "The state of the node group, e.g. absent, CREATING or ACTIVE. Read only.",
           "title": "Nodegroupstatus"
         },
         "readyNodes": {
@@ -424,16 +422,16 @@
             }
           ],
           "default": null,
-          "description": "LLMHostCompute.status.readyNodes: the nodes that have joined the cluster. Read only.",
+          "description": "The number of nodes that have joined the cluster. Read only.",
           "title": "Readynodes"
         },
         "recordLocator": {
-          "description": "recordLocator[String]: An optional identifier used to locate the resource record associated with this manifest. Read only.",
+          "description": "The resource's unique identifier in Smarter's reports and logs. Read only.",
           "title": "Recordlocator",
           "type": "string"
         },
         "username": {
-          "description": "LLMHostCompute.status.username: The Smarter user who created this LLMHostCompute. Read only.",
+          "description": "The username of the LLMHostCompute's owner. Read only.",
           "title": "Username",
           "type": "string"
         }
@@ -449,29 +447,29 @@
       "type": "object"
     }
   },
-  "description": "Smarter API Manifest - LLMHostCompute.",
+  "description": "The manifest of an LLMHostCompute: a type of Kubernetes node on which LLMHosts run.",
   "externalDocs": {
     "description": "The documentation of LLMHostCompute.",
     "url": "https://docs.smarter.sh/smarter-resources/smarter-llmhost.html"
   },
   "properties": {
     "apiVersion": {
-      "description": "apiVersion[String]: Required. The API version of the AbstractSAMBase.",
+      "description": "The version of the manifest's format: smarter.sh/v1.",
       "title": "Apiversion",
       "type": "string"
     },
     "kind": {
-      "description": "kind[String]: Required. The kind of resource described by the manifest.",
+      "description": "The kind of resource that the manifest declares.",
       "title": "Kind",
       "type": "string"
     },
     "metadata": {
       "$ref": "#/$defs/SAMLLMHostComputeMetadata",
-      "description": "LLMHostCompute.metadata[obj]: Required, the LLMHostCompute metadata."
+      "description": "The name, description, version, tags and annotations of the LLMHostCompute."
     },
     "spec": {
       "$ref": "#/$defs/SAMLLMHostComputeSpec",
-      "description": "LLMHostCompute.spec[obj]: Required, the LLMHostCompute specification."
+      "description": "The settings of the LLMHostCompute."
     },
     "status": {
       "anyOf": [
@@ -483,7 +481,7 @@
         }
       ],
       "default": null,
-      "description": "LLMHostCompute.status[obj]: Optional, Read-only. Stateful status information about the LLMHostCompute."
+      "description": "What Smarter reports about the LLMHostCompute. Read only: it is ignored when a manifest is applied."
     }
   },
   "required": [

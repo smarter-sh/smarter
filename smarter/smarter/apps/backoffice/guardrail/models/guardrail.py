@@ -33,73 +33,185 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class GuardrailStage(models.TextChoices):
-    """When a guardrail runs."""
+    """
+    When a guardrail runs, i.e. which text it screens.
+
+    :meth:`Guardrail.runs_on` says which stages ``both`` and ``all`` cover.
+    """
 
     INPUT = "input", "Input (the user's message)"
+    """The user's message, before it is sent to the LLM."""
+
     OUTPUT = "output", "Output (the LLM's reply)"
+    """The LLM's reply, before it is returned to the user."""
+
     TOOL = "tool", "Tool (what a tool returns)"
+    """What a tool returns, before the LLM reads it."""
+
     BOTH = "both", "Input & Output"
+    """The user's message and the LLM's reply."""
+
     ALL = "all", "Input, Output & Tool"
+    """The user's message, the LLM's reply, and what a tool returns.
+
+    It includes neither definitions nor arguments.
+    """
+
     DEFINITION = "definition", "Definition (an MCP server's tools and instructions)"
+    """What an MCP server says about its tools, and its instructions, before the LLM is offered them."""
+
     ARGUMENTS = "arguments", "Arguments (a tool call's arguments)"
+    """The arguments that the LLM chose for a tool call, before the call runs."""
 
 
 class GuardrailCategory(models.TextChoices):
-    """The risk that a guardrail addresses."""
+    """
+    The risk that a guardrail addresses.
+
+    Reports group events by it. It also decides how an event's excerpt is masked: see
+    :func:`smarter.apps.backoffice.guardrail.services.events.mask`.
+    """
 
     PII = "pii", "PII / Personal Data"
+    """Personal data, e.g. a credit card number.
+
+    A guardrail's event masks what it matched.
+    """
+
     SECRETS = "secrets", "Secrets / Credentials"
+    """Passwords, API keys and other credentials.
+
+    A guardrail's event records only the length of what it matched.
+    """
+
     PROMPT_INJECTION = "prompt_injection", "Prompt Injection"
+    """Text that tries to give the LLM instructions of its own."""
+
     JAILBREAK = "jailbreak", "Jailbreak"
+    """Text that tries to make the LLM ignore its rules."""
+
     TOXICITY = "toxicity", "Toxicity / Harassment"
+    """Insults, harassment and hate."""
+
     SELF_HARM = "self_harm", "Self-harm"
+    """Text about hurting oneself."""
+
     HALLUCINATION = "hallucination", "Hallucination / Factuality"
+    """A reply that states something untrue."""
+
     OFF_TOPIC = "off_topic", "Off-topic / Scope"
+    """Text outside of the application's subject."""
+
     COMPLIANCE = "compliance", "Regulatory / Compliance"
+    """Text that breaks a law, or a policy of the organization."""
+
     FORMATTING = "formatting", "Formatting"
+    """Text that doesn't have the required form."""
+
     CUSTOM = "custom", "Custom"
+    """Any other risk.
+
+    It is the default.
+    """
 
 
 class GuardrailStrategy(models.TextChoices):
-    """How a guardrail detects what it guards against."""
+    """
+    How a guardrail detects what it guards against.
+
+    The first three match characters, without a call to an LLM provider. The others call one, whose tokens are charged.
+    """
 
     REGEX = "regex", "Regular Expression"
+    """Match a regular expression."""
+
     KEYWORD = "keyword", "Keyword List"
+    """Match a list of words or phrases."""
+
     DETECTOR = "detector", "Built-in Detectors"
+    """Match the built-in detectors of personal data and secrets."""
+
     SEMANTIC = "semantic", "Semantic Similarity"
+    """Compare the text's embedding with those of reference texts."""
+
     MODERATION = "moderation", "Moderation Model"
+    """Ask a moderation model of an LLM provider."""
+
     LLM_JUDGE = "llm_judge", "LLM-as-Judge"
+    """Ask an LLM to judge the text, with a prompt."""
 
 
 class GuardrailAction(models.TextChoices):
-    """What a guardrail does when it triggers."""
+    """
+    What a guardrail does when it triggers.
+
+    In monitor mode it does none of these: see :class:`GuardrailMode`.
+    """
 
     LOG = "log", "Log"
+    """Record the event, and continue."""
+
     FLAG = "flag", "Flag for Review"
+    """Record the event for review, and continue."""
+
     REDACT = "redact", "Redact & Continue"
+    """Replace every match with the replacement text, and continue."""
+
     TRANSFORM = "transform", "Transform & Continue"
+    """Replace every match, as ``redact`` does, but a regular expression's replacement may refer to its groups."""
+
     BLOCK = "block", "Block"
+    """Stop, and return the guardrail's message."""
+
     ESCALATE = "escalate", "Escalate to Human Review"
+    """Record the event for human review, send the ``guardrail_escalated`` signal, and continue."""
 
 
 class GuardrailMode(models.TextChoices):
-    """Whether a guardrail acts, or only records what it would do."""
+    """
+    Whether a guardrail acts, or only records what it would do.
+
+    Monitor mode evaluates a new guardrail against real prompts, before it is enforced.
+    """
 
     ENFORCE = "enforce", "Enforce"
+    """Take the action."""
+
     MONITOR = "monitor", "Monitor"
+    """Record that the guardrail triggered, and take no action."""
 
 
 class GuardrailDisposition(models.TextChoices):
-    """What a guardrail did, as recorded in a :class:`GuardrailEvent`."""
+    """
+    What a guardrail did, as recorded in a :class:`GuardrailEvent`.
+
+    It can differ from the guardrail's action, e.g. in monitor mode, or when a match could not be redacted and was
+    flagged instead.
+    """
 
     LOGGED = "logged", "Logged"
+    """It recorded the event only."""
+
     FLAGGED = "flagged", "Flagged"
+    """It recorded the event for review."""
+
     REDACTED = "redacted", "Redacted"
+    """It replaced what it matched."""
+
     TRANSFORMED = "transformed", "Transformed"
+    """It rewrote what it matched."""
+
     BLOCKED = "blocked", "Blocked"
+    """It stopped the prompt, because it triggered, or because it failed to run and is ``failClosed``."""
+
     ESCALATED = "escalated", "Escalated"
+    """It recorded the event for human review."""
+
     MONITORED = "monitored", "Monitored (would have acted)"
+    """It triggered in monitor mode, and took no action."""
+
     ERROR = "error", "Error"
+    """It failed to run, and the prompt continued."""
 
 
 AWAITING_REVIEW = (GuardrailDisposition.FLAGGED, GuardrailDisposition.ESCALATED)
@@ -107,7 +219,11 @@ AWAITING_REVIEW = (GuardrailDisposition.FLAGGED, GuardrailDisposition.ESCALATED)
 
 
 def awaiting_review() -> models.Q:
-    """The condition of the :class:`GuardrailEvent` rows that await review: flagged or escalated, and not reviewed."""
+    """
+    Return the condition of the events that await review.
+
+    :returns: The condition, for ``filter()`` or ``exclude()``: flagged or escalated, and not reviewed.
+    """
     retval = models.Q(disposition__in=AWAITING_REVIEW, reviewed=False)
     return retval
 
@@ -167,17 +283,29 @@ class Guardrail(MetaDataWithOwnershipModel):
 
     @property
     def settings(self) -> SmarterDictType:
-        """The strategy's fields, from ``config``."""
+        """
+        Return the fields of the guardrail's strategy, from ``config``.
+
+        :returns: The fields, by their manifest names, e.g. ``keywords``. Empty if ``config`` is null.
+        """
         return self.config if isinstance(self.config, dict) else {}
 
     @property
     def effective_replacement(self) -> str:
-        """What redact and transform replace each match with."""
+        """
+        Return the text that replaces each match of redact.
+
+        :returns: ``replacement``, or the default if it is null. An empty ``replacement`` deletes the matches.
+        """
         return DEFAULT_REPLACEMENT if self.replacement is None else self.replacement
 
     @property
     def effective_message(self) -> str:
-        """What block returns to the user."""
+        """
+        Return the message that the user gets when the guardrail blocks.
+
+        :returns: ``message``, or the default if it is empty.
+        """
         return self.message or DEFAULT_MESSAGE
 
     def runs_on(self, stage: str) -> bool:
@@ -281,6 +409,7 @@ class GuardrailEvent(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """Return the guardrail's name, the stage and the disposition."""
         return f"{self.guardrail_name} {self.stage} {self.disposition}"
 
 

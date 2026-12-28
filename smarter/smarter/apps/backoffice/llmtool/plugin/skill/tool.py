@@ -1,4 +1,8 @@
-"""A SkillPlugin's tool definition: the skill's description, and the bundled files the LLM may ask for."""
+"""
+A SkillPlugin's tool definition, which a prompt sends to the LLM.
+
+The tool's description is the skill's own, and its one, optional argument is the path of a bundled file.
+"""
 
 from typing import Optional
 
@@ -9,7 +13,11 @@ from .records import SkillPluginRecords
 
 
 class SkillPluginTool(SkillPluginRecords):
-    """A SkillPlugin's tool definition: the skill's description, and the bundled files the LLM may ask for."""
+    """
+    The part of a SkillPlugin that defines its tool.
+
+    The tool's description is the skill's own, and its one, optional argument is the path of a bundled file.
+    """
 
     @property
     def custom_tool(self) -> Optional[SmarterDictType]:  # type: ignore[override]
@@ -23,8 +31,7 @@ class SkillPluginTool(SkillPluginRecords):
         See the OpenAI documentation:
         https://platform.openai.com/docs/assistants/tools/function-calling/quickstart
 
-        :return: The tool definition, or ``None`` if the plugin is not ready.
-        :rtype: Optional[SmarterDictType]
+        :returns: The tool definition, or ``None`` if the plugin is not ready.
 
         **Example:**
 

@@ -1,4 +1,12 @@
-"""The Smarter Journal's REST reads, under ``/api/v1/journal/``: a record of every journaled request to the Smarter api."""
+"""
+Describes the operations under ``/api/v1/journal/`` for the OpenAPI document.
+
+The Smarter Journal records every journaled request to the Smarter api. Its operations, which only superusers may call,
+are:
+
+- ``""``: a page of its entries, which can be searched and sorted, without their request and response documents;
+- ``{key}/``: one entry, with both documents, from which credentials are redacted.
+"""
 
 from smarter.apps.backoffice.api.v1.contract.models import (
     OpenApiParameter,
@@ -30,12 +38,11 @@ JOURNAL = ApiFamily(
 
 def journal_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Smarter Journal's REST reads, relative to the server's ``/api/v1``.
+    Return the Smarter Journal's REST reads, relative to the server's ``/api/v1``.
 
     Only superusers may call them.
 
     :returns: The paths, e.g. ``{"/journal/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = JOURNAL
     # Each sortable column, ascending (``createdAt``) and descending (``-createdAt``).

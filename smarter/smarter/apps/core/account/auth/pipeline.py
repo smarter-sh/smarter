@@ -69,14 +69,26 @@ class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, Smarte
     # the stubs of social_django say HttpResponse, but get_response may return any HttpResponseBase,
     # e.g. a StreamingHttpResponse.
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:  # type: ignore[override]
+        """
+        Forward the request.
 
+        ``process_exception()`` handles the exceptions of a failed sign-in.
+
+        :param request: The request.
+        :returns: The response, or an awaitable of it on an ASGI server.
+        """
         if self.async_mode:
             return self.__acall__(request)
 
         return self.get_response(request)
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
+        """
+        Forward the request on an ASGI server.
 
+        :param request: The request.
+        :returns: The response.
+        """
         logger.debug("Request received: %s %s", request.method, request.path)
 
         get_response = cast(AsyncGetResponseCallable, self.get_response)

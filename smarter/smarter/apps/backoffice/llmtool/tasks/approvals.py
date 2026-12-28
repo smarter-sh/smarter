@@ -45,7 +45,8 @@ def record_tool_call_approval(request: SmarterDictType) -> Optional[int]:
 
     Recording is idempotent: a retried task finds the row it wrote and sends no second email.
 
-    :param request: The request, a :class:`~smarter.apps.backoffice.llmtool.approvals.requests.ToolCallApprovalRequest` as JSON.
+    :param request: The request, a :class:`~smarter.apps.backoffice.llmtool.approvals.requests.ToolCallApprovalRequest`
+        as JSON.
     :returns: The request's id, or None if it was recorded already.
     """
     approval_request = ToolCallApprovalRequest.model_validate(request)

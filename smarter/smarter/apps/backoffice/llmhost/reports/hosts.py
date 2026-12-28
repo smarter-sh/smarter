@@ -2,14 +2,15 @@
 The LLMHosts report: what is running, what it did over a range of days, and what its nodes cost.
 
 :func:`build_llmhosts_report` is made of what Smarter records anyway. An LLMHost's
-:class:`~smarter.apps.backoffice.llmhost.models.LLMHostEvent` rows have its launches, its errors, and each change of its status,
-from which :func:`status_hours` adds up how long it was deployed, and serving. The charges of each LLMHostCompute
-(:func:`~smarter.apps.backoffice.llmhost.tasks.compute.charge_llmhost_computes`), an hour of its ready nodes at a time, are what
-the nodes cost. A charge names the compute, not the LLMHosts that ran on it, so an LLMHost has only an estimate.
+:class:`~smarter.apps.backoffice.llmhost.models.LLMHostEvent` rows have its launches, its errors, and each change of its
+status, from which :func:`status_hours` adds up how long it was deployed, and serving. The charges of each
+LLMHostCompute (:func:`~smarter.apps.backoffice.llmhost.tasks.compute.charge_llmhost_computes`), an hour of its ready
+nodes at a time, are what the nodes cost. A charge names the compute, not the LLMHosts that ran on it, so an LLMHost has
+only an estimate.
 
-Who sees whose LLMHosts is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: everyone's for a superuser,
-their account's for its administrator, else only their own. A deleted LLMHost's events name no owner, so only a
-superuser sees them.
+Who sees whose LLMHosts is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: everyone's for a
+superuser, their account's for its administrator, else only their own. A deleted LLMHost's events name no owner, so only
+a superuser sees them.
 """
 
 from collections.abc import Iterable
@@ -55,7 +56,12 @@ SERVING = (SAMLLMHostStatusEnum.ACTIVE.value, SAMLLMHostStatusEnum.DEGRADED.valu
 
 
 def number(value: Optional[Decimal]) -> Optional[float]:
-    """An amount as a number, or None if there is none."""
+    """
+    Return an amount as a number, or None if there is none.
+
+    :param value: The amount, or None.
+    :returns: The number.
+    """
     if value is None:
         return None
     return float(value)
@@ -66,7 +72,11 @@ def number(value: Optional[Decimal]) -> Optional[float]:
 ###############################################################################
 @dataclass
 class StatusHours:
-    """How long an LLMHost was deployed, and serving."""
+    """
+    How long an LLMHost was deployed, and serving, in a range of time.
+
+    It adds up the periods between the LLMHost's events. The hours in which it served are deployed hours too.
+    """
 
     deployed: float = 0.0
     serving: float = 0.0
@@ -92,7 +102,7 @@ def status_hours(
     llmhosts: Iterable[LLMHost], first_time: datetime, after_last_time: datetime
 ) -> dict[int, StatusHours]:
     """
-    How long each LLMHost was deployed, and serving, in a range of time, by its events.
+    Return how long each LLMHost was deployed, and serving, in a range of time, by its events.
 
     Each event has the status that the LLMHost had after it, which lasts until its next event.
 
@@ -124,7 +134,7 @@ def status_hours(
 
 def event_counts(events: QuerySet[LLMHostEvent]) -> dict[int, tuple[int, int]]:
     """
-    How often each LLMHost was launched, and had an error.
+    Return how often each LLMHost was launched, and had an error.
 
     :param events: The range's events.
     :returns: Each LLMHost's launches and errors, by its id.
@@ -140,7 +150,7 @@ def event_counts(events: QuerySet[LLMHostEvent]) -> dict[int, tuple[int, int]]:
 
 def llmhost_row(llmhost: LLMHost, counts: tuple[int, int], hours: StatusHours) -> LLMHostReportRow:
     """
-    One LLMHost's row.
+    Return the report's row of one LLMHost.
 
     :param llmhost: The LLMHost, with its owner and compute.
     :param counts: Its launches and errors in the range.
@@ -185,7 +195,7 @@ def llmhost_row(llmhost: LLMHost, counts: tuple[int, int], hours: StatusHours) -
 
 def row_order(row: LLMHostReportRow) -> tuple[int, str, int]:
     """
-    Where a row is in the report: those in error first, then the others that are deployed, then the rest, by name.
+    Return the key that sorts a row: those in error first, then the others that are deployed, then the rest, by name.
 
     :param row: The row.
     :returns: Its sort key.
@@ -205,7 +215,7 @@ def compute_rows(
     profiles: QuerySet[UserProfile], granularity: Granularity, start: date, end: date
 ) -> tuple[list[LLMHostComputeRow], list[LLMHostCostPeriod]]:
     """
-    What the nodes of some users' LLMHostComputes cost over a range.
+    Return what the nodes of some users' LLMHostComputes cost over a range.
 
     :param profiles: The users' profiles.
     :param granularity: The length of the periods.
@@ -257,7 +267,7 @@ def compute_rows(
 ###############################################################################
 def visible_events(profiles: QuerySet[UserProfile], scope: UsageScope) -> QuerySet[LLMHostEvent]:
     """
-    The events that a user may see: those of the LLMHosts that they may, and for a superuser, of deleted ones.
+    Return the events that a user may see: those of the LLMHosts that they may, and for a superuser, of deleted ones.
 
     :param profiles: The profiles that the user may see.
     :param scope: Their :func:`~smarter.apps.core.account.reports.scope.usage_scope`.
@@ -272,7 +282,7 @@ def visible_events(profiles: QuerySet[UserProfile], scope: UsageScope) -> QueryS
 
 def report_event(event: LLMHostEvent) -> LLMHostReportEvent:
     """
-    One event, as the report lists it.
+    Return an event as the report lists it.
 
     :param event: The event.
     :returns: It, without its ``details``.
@@ -294,7 +304,7 @@ def report_event(event: LLMHostEvent) -> LLMHostReportEvent:
 ###############################################################################
 def report_totals(rows: list[LLMHostReportRow], computes: list[LLMHostComputeRow]) -> LLMHostReportTotals:
     """
-    The report's rows, added up.
+    Return the report's rows, added up.
 
     :param rows: The LLMHosts.
     :param computes: The computes.
@@ -319,7 +329,7 @@ def report_totals(rows: list[LLMHostReportRow], computes: list[LLMHostComputeRow
 
 def build_llmhosts_report(user_profile: UserProfile, query: LLMHostsQuery) -> LLMHostsReport:
     """
-    The LLMHosts of the users whom a user may see, over a range of days.
+    Return the LLMHosts of the users whom a user may see, over a range of days.
 
     :param user_profile: The signed-in user's profile.
     :param query: The report's granularity and range.

@@ -1,4 +1,4 @@
-"""Smarter API Manifest - FileStore.status."""
+"""The read-only ``status`` section of a FileStore manifest."""
 
 import os
 from typing import ClassVar
@@ -13,7 +13,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 class SAMFileStoreStatus(SAMStoredDataStatus):
     """
-    Smarter API FileStore Manifest - Status class.
+    The state and size of a FileStore, and when its files will be deleted.
 
     Read only.
     """

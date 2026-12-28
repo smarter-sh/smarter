@@ -1,4 +1,8 @@
-"""An ApiPlugin's HTTP request, and how the LLM's arguments join the manifest's static values."""
+"""
+Provides :class:`ApiPluginRequest`, the HTTP request of one tool call.
+
+The manifest gives the request's static values, and :func:`merge_arguments` adds the LLM's arguments to them.
+"""
 
 from dataclasses import dataclass
 from typing import Any, Optional, Union

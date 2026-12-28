@@ -1,21 +1,20 @@
 """
-The newest posts and announcements of the platform's blog, for the dashboard's Latest Blog Posts and Latest Releases widgets.
+Reads the newest posts and announcements of the platform's blog, for the dashboard's widgets.
 
 The blog is ``smarter_settings.platform_branding_blog_url``, the blog that the MCP server reads too
-(:func:`smarter.apps.backoffice.mcpserver.services.repositories.project_blog`), a WordPress site whose REST
-api is public. Its announcements are the posts of its ``announcements`` category
+(:func:`smarter.apps.backoffice.mcpserver.services.repositories.project_blog`), a WordPress site whose REST api is
+public. Its announcements are the posts of its ``announcements`` category
 (:data:`~smarter.apps.backoffice.console.const.BLOG_ANNOUNCEMENTS_CATEGORY`):
 
-- :func:`latest_blog_posts`: the newest posts outside that category, or every post if the blog
-  has no such category.
+- :func:`latest_blog_posts`: the newest posts outside that category, or every post if the blog has no such category.
 - :func:`latest_announcements`: the newest posts in it, or none.
 
-Each WordPress request is cached with ``@cache_results``, the posts for an hour and the category's
-id for a day, so the app asks the blog at most once an hour, whoever opens the dashboard. A failed
-request is never cached: it is logged, and the widget gets an empty list, and hides itself.
+Each WordPress request is cached with ``@cache_results``, the posts for an hour and the category's id for a day, so the
+app asks the blog at most once an hour, whoever opens the dashboard. A failed request is never cached: it is logged, and
+the widget gets an empty list, and hides itself.
 
-The url is the platform's configured blog, not a user-supplied one, so the requests do not go
-through :mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`, as the blog's indexer's don't.
+The url is the platform's configured blog, not a user-supplied one, so the requests do not go through
+:mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`, as the blog's indexer's don't.
 """
 
 import html
@@ -132,7 +131,7 @@ def shortened(text: str, length: int) -> str:
 
 def blog_post(post: WordPressPostSummary) -> BlogPost:
     """
-    Return the dashboard's :class:`~smarter.apps.backoffice.console.dashboard.community.models.BlogPost` of a WordPress post.
+    Convert a WordPress post to the dashboard's model of a post.
 
     :param post: The post.
     :returns: Its title, permalink, publication time in UTC, and the beginning of its excerpt, as plain text.

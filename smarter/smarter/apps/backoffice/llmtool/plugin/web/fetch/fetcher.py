@@ -1,4 +1,9 @@
-"""Fetching a page: its domain policy and robots.txt checked on every redirect, and its content read."""
+"""
+Reads a web page for the LLM.
+
+:func:`fetch_page` checks that the plugin's domain policy and the website's robots.txt permit reading the page, on every
+redirect too, requests it through the tool runner, and returns its main content as text. The response is cached.
+"""
 
 from datetime import datetime, timezone
 from typing import Optional
@@ -28,6 +33,11 @@ def fetch_page_response(
     """
     Fetch a page through the tool runner, as a :class:`WebFetchToolCall`.
 
+    :param url: The page's url.
+    :param allowed: The domains that may be read. If empty, all may.
+    :param blocked: The domains that may not be read.
+    :param respect_robots_txt: Whether to obey each website's robots.txt.
+    :param timeout: How long the request may take, in seconds.
     :returns: The response.
     :raises SafeHttpError: If the page, or a redirect, is refused or can't be read.
     """
@@ -71,7 +81,7 @@ def _page_title_and_content(response: safe_http.SafeResponse, content_type: str)
 
     :param response: The page's response.
     :param content_type: The page's Content-Type, one of :data:`SUPPORTED_TYPES`.
-    :return: The page's title, which is None unless it is a web page, and its content.
+    :returns: The page's title, which is None unless it is a web page, and its content.
     """
     title: Optional[str] = None
     if content_type in HTML_TYPES:
@@ -109,7 +119,7 @@ def fetch_page(
     :param timeout: Seconds to wait for each request.
     :param respect_robots_txt: Whether to obey the website's robots.txt.
     :param cache_ttl: Seconds to cache the HTTP response. 0 disables caching.
-    :return: The page.
+    :returns: The page.
     :raises WebFetchError: If the page cannot be read. The message is safe to show to the LLM.
 
     **Example:**

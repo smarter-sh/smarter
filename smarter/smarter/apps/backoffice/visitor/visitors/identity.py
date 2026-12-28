@@ -11,8 +11,8 @@ isn't an id (:data:`VISITOR_ID_PATTERN`) is ignored with a warning that doesn't 
 - **a signed-in user** of the embedding application is their chat sessions' ``end_user`` hash, so that their profile
   follows them across browsers and devices. Signing in is not consent: the header must still be there.
 - **an anonymous visitor** is :func:`visitor_key`, an HMAC of the LLMClient's id and the random id, keyed with the
-  platform's secret key and :data:`HASH_SALT`. Keyed, so that a database leak can't be matched against browsers' cookies;
-  per LLMClient, so that one person's visits to two LLMClients can't be joined.
+  platform's secret key and :data:`HASH_SALT`. Keyed, so that a database leak can't be matched against browsers'
+  cookies; per LLMClient, so that one person's visits to two LLMClients can't be joined.
 
 Nothing here writes to the database.
 """
@@ -42,7 +42,7 @@ The chat makes it from 16 random bytes, as base64url, so that nobody can guess a
 """
 
 ChatRequestType = Union[HttpRequest, Request]
-"""A request of the chat: Django's, from the configuration and feedback apis, or REST framework's, from the prompt api."""
+"""A request of the chat: Django's in the configuration and feedback apis, REST framework's in the prompt api."""
 
 HASH_SALT = "smarter.apps.backoffice.visitor.visitors"
 """Keeps the hashes of :func:`visitor_key` apart from the platform's other keyed hashes."""

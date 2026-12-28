@@ -6,12 +6,12 @@ requests, tokens and cost in one month. An account's detail has its attributes, 
 resource it has (the dashboard's counts, for the whole account), its users' latest journaled commands (the dashboard's
 Recent Activity), and its usage by month.
 
-An account's usage is its own charges (:data:`~smarter.apps.core.account.reports.charges.ACCOUNT_PREFIX`): every LLM call
-that any of its users made, aggregated or not, as its budgets read it. Its last activity is the later of its last
+An account's usage is its own charges (:data:`~smarter.apps.core.account.reports.charges.ACCOUNT_PREFIX`): every LLM
+call that any of its users made, aggregated or not, as its budgets read it. Its last activity is the later of its last
 charge, at any time, and its users' last sign-in.
 
-Who sees which accounts is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: a superuser every account, an
-account's administrator their account. Anyone else sees none: an account's usage is every one of its users'.
+Who sees which accounts is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision: a superuser every
+account, an account's administrator their account. Anyone else sees none: an account's usage is every one of its users'.
 """
 
 from datetime import date, datetime, timedelta
@@ -61,7 +61,7 @@ from smarter.lib.reports.periods import (
 
 def month_range(month: Optional[str], today: date) -> tuple[date, date]:
     """
-    The days of a month.
+    Return the first and last days of a month.
 
     :param month: The month, YYYY-MM, already validated, or None for the month of today.
     :param today: Today, in UTC.
@@ -79,7 +79,7 @@ def month_range(month: Optional[str], today: date) -> tuple[date, date]:
 
 def month_actuals(locators: list[str], start: date, end: date) -> dict[str, Actuals]:
     """
-    What each of several resources spent in a range of days.
+    Return what each of several resources spent in a range of days.
 
     :param locators: The resources' record locators.
     :param start: The range's first day.
@@ -101,7 +101,7 @@ def month_actuals(locators: list[str], start: date, end: date) -> dict[str, Actu
 
 def latest(first: Optional[datetime], second: Optional[datetime]) -> Optional[datetime]:
     """
-    The later of two times.
+    Return the later of two times.
 
     :param first: A time, or None.
     :param second: Another, or None.
@@ -118,7 +118,7 @@ def latest(first: Optional[datetime], second: Optional[datetime]) -> Optional[da
 
 def build_account_summary(user_profile: UserProfile, query: AccountSummaryQuery) -> AccountSummaryReport:
     """
-    The account summary, as a user may see it.
+    Return the account summary, as a user may see it.
 
     :param user_profile: The signed-in user's profile.
     :param query: The month, and the Account filter.
@@ -185,7 +185,7 @@ ACTIVITY_SIZE = 10
 
 def detail_account(user_profile: UserProfile, account_id: int) -> Optional[Account]:
     """
-    An account whose detail a user may see.
+    Return an account whose detail a user may see.
 
     :param user_profile: The signed-in user's profile.
     :param account_id: The account's id.
@@ -202,7 +202,7 @@ def detail_account(user_profile: UserProfile, account_id: int) -> Optional[Accou
 
 def account_resources(account: Account) -> list[ResourceCount]:
     """
-    How many resources of each kind an account's users own.
+    Return how many resources of each kind an account's users own.
 
     :param account: The account.
     :returns: A count for every kind that a user may own, by kind, including the kinds that it has none of.
@@ -218,7 +218,7 @@ def account_resources(account: Account) -> list[ResourceCount]:
 
 def account_activity(account: Account) -> list[AccountActivity]:
     """
-    The latest journaled commands of an account's users, as the dashboard's Recent Activity lists them.
+    Return the latest journaled commands of an account's users, as the dashboard's Recent Activity lists them.
 
     :param account: The account.
     :returns: The latest :data:`ACTIVITY_SIZE` of them, newest first.
@@ -245,7 +245,7 @@ def account_activity(account: Account) -> list[AccountActivity]:
 
 def build_account_detail(user_profile: UserProfile, account: Account, query: AccountDetailQuery) -> AccountDetailReport:
     """
-    An account's detail: its attributes, users, resources, recent activity and usage by month.
+    Return an account's detail: its attributes, users, resources, recent activity and usage by month.
 
     :param user_profile: The signed-in user's profile.
     :param account: The account to report on, one that :func:`detail_account` found.

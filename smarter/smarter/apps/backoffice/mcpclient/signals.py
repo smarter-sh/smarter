@@ -1,87 +1,87 @@
 """
-Signals for the mcpclient app.
+The Django signals of the mcpclient app.
 
-These signals report the lifecycle of connections to MCP servers, and of the tool
-calls and resource reads that LLMs make through them.
+They report the lifecycle of the connections to MCP servers, and of the tool calls and resource reads that LLMs make
+through them. :mod:`smarter.apps.backoffice.mcpclient.receivers` logs each one.
 
-.. note::
-
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+- Connections: :data:`mcpclient_connected` and :data:`mcpclient_connection_failed`, from
+  :func:`~smarter.apps.backoffice.mcpclient.caching.connect`.
+- Tool calls: :data:`mcpclient_tool_called`, then one of :data:`mcpclient_tool_responded`,
+  :data:`mcpclient_resource_read` or :data:`mcpclient_tool_failed`, from
+  :meth:`MCPToolkit.call() <smarter.apps.backoffice.mcpclient.toolkit.MCPToolkit.call>`.
+- Definitions that await approval: :data:`mcpclient_tool_pin_pending`, from
+  :func:`~smarter.apps.backoffice.mcpclient.pins.sync_pins`.
+- Requests to the REST api: :data:`mcpclient_called`.
 """
 
 from django.dispatch import Signal
 
 mcpclient_called = Signal()
 """
-Signal sent when an MCPClient api endpoint is called.
+Sent when a REST api view has found the MCPClient of a request, before the view does its work.
 
-Arguments:
-    mcpclient (MCPClient): The mcpclient instance.
-    request (HttpRequest): The HTTP request object.
-    args: Positional arguments.
-    kwargs: Keyword arguments.
+:param mcpclient: The MCPClient.
+:param request: The HTTP request.
+:param args: The view's positional arguments, always empty.
+:param kwargs: The view's url arguments.
 
-Example::
+.. code-block:: python
 
-    mcpclient_called.send(sender=self.__class__, mcpclient=self.mcpclient, request=request, args=args, kwargs=kwargs)
+    mcpclient_called.send(sender=self.__class__, mcpclient=mcpclient, request=request, args=(), kwargs=kwargs)
 """
 
 mcpclient_connected = Signal()
 """
-Signal sent when Smarter connects to an MCP server and fetches its catalog.
+Sent when Smarter has connected to an MCP server and read its catalog.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    catalog (MCPServerCatalog): What the server reported.
+A catalog that comes from the cache sends nothing.
 
-Example::
+:param mcpclient: The MCPClient, with its new connection status.
+:param catalog: The :class:`~smarter.apps.backoffice.mcpclient.connection.MCPServerCatalog` that the server reported.
 
-    mcpclient_connected.send(sender=self.__class__, mcpclient=mcpclient, catalog=catalog)
+.. code-block:: python
+
+    mcpclient_connected.send(sender=get_cached_catalog, mcpclient=mcpclient, catalog=catalog)
 """
 
 mcpclient_connection_failed = Signal()
 """
-Signal sent when Smarter cannot connect to an MCP server, or fetch its catalog.
+Sent when Smarter could not connect to an MCP server, or read its catalog.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    error (str): A description of the error.
-    repeated (bool): Whether the MCPClient's last connection had failed too. Optional, default False.
+:param mcpclient: The MCPClient.
+:param error: A description of the error.
+:param repeated: Whether the MCPClient's last connection had failed too. Optional; receivers default it to False.
 
-Example::
+.. code-block:: python
 
-    mcpclient_connection_failed.send(sender=self.__class__, mcpclient=mcpclient, error=str(e), repeated=False)
+    mcpclient_connection_failed.send(sender=get_cached_catalog, mcpclient=mcpclient, error=e.message, repeated=False)
 """
 
 mcpclient_tool_called = Signal()
 """
-Signal sent when an LLM calls an MCP server's tool, before the call.
+Sent when an LLM calls an MCP server's tool, or reads a resource, before the call.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    tool_name (str): The name of the tool, as the server reports it.
-    arguments (dict): The tool's arguments.
+:param mcpclient: The MCPClient.
+:param tool_name: The name of the tool, as the server reports it, or ``read_resource``.
+:param arguments: The call's arguments, which may contain a person's data: never log them.
 
-Example::
+.. code-block:: python
 
     mcpclient_tool_called.send(sender=self.__class__, mcpclient=mcpclient, tool_name=name, arguments=arguments)
 """
 
 mcpclient_tool_responded = Signal()
 """
-Signal sent when an MCP server's tool returns a result.
+Sent when an MCP server's tool has returned a result, including an error that the tool itself reports.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    tool_name (str): The name of the tool.
-    is_error (bool): True if the tool reported an error.
-    characters (int): The length of the result returned to the LLM.
-    cached (bool): True if the result came from the cache, without calling the tool. Only
-        read-only tools are cached, and errors never are.
+:param mcpclient: The MCPClient.
+:param tool_name: The name of the tool.
+:param is_error: Whether the tool reported an error.
+:param characters: The length of the result that the LLM reads.
+:param cached: Whether the result came from the cache, without calling the tool. Only read-only tools are cached, and
+    errors never are.
 
-Example::
+.. code-block:: python
 
     mcpclient_tool_responded.send(
         sender=self.__class__, mcpclient=mcpclient, tool_name=name, is_error=False, characters=1234, cached=False
@@ -90,45 +90,42 @@ Example::
 
 mcpclient_tool_failed = Signal()
 """
-Signal sent when an MCP server's tool cannot be called, e.g. because the server is unreachable.
+Sent when an MCP server's tool could not be called, e.g. because the server is unreachable.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    tool_name (str): The name of the tool.
-    error (str): A description of the error, which is also returned to the LLM.
+:param mcpclient: The MCPClient.
+:param tool_name: The name of the tool, or ``read_resource``.
+:param error: A description of the error, without the id of the chat's signed-in user.
 
-Example::
+.. code-block:: python
 
-    mcpclient_tool_failed.send(sender=self.__class__, mcpclient=mcpclient, tool_name=name, error=str(e))
+    mcpclient_tool_failed.send(sender=self.__class__, mcpclient=mcpclient, tool_name=name, error=error)
 """
 
 mcpclient_resource_read = Signal()
 """
-Signal sent when an LLM reads an MCP server's resource.
+Sent when an LLM has read an MCP server's resource.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    uri (str): The URI of the resource.
-    characters (int): The length of the content returned to the LLM.
-    cached (bool): True if the content came from the cache, without reading the resource.
+:param mcpclient: The MCPClient.
+:param uri: The URI of the resource.
+:param characters: The length of the content that the LLM reads.
+:param cached: Whether the content came from the cache, without reading the resource.
 
-Example::
+.. code-block:: python
 
     mcpclient_resource_read.send(sender=self.__class__, mcpclient=mcpclient, uri=uri, characters=1234, cached=False)
 """
 
 mcpclient_tool_pin_pending = Signal()
 """
-Signal sent when an MCP server's tool, or its instructions, has a definition that awaits approval.
+Sent when an MCP server's tool, or its instructions, has a new definition that awaits approval.
 
 The LLM is not offered the tool, or the instructions, until the MCPClient's owner approves the definition. See
 :mod:`smarter.apps.backoffice.mcpclient.pins`.
 
-Arguments:
-    mcpclient (MCPClient): The MCPClient.
-    pin (MCPToolPin): The pending definition.
+:param mcpclient: The MCPClient.
+:param pin: The pending :class:`~smarter.apps.backoffice.mcpclient.models.MCPToolPin`.
 
-Example::
+.. code-block:: python
 
     mcpclient_tool_pin_pending.send(sender=sync_pins, mcpclient=mcpclient, pin=pin)
 """

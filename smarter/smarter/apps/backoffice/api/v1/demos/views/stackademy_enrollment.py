@@ -1,8 +1,8 @@
 """
 The tools of Stackademy's enrollment Interview, under ``/api/v1/demos/stackademy/``.
 
-Stackademy, https://github.com/smarter-sh/stackademy, is a fictional online code academy. Its enrollment Interview
-sells its courses from a Catalog, and calls three tools, each an ApiPlugin that POSTs to one of these endpoints:
+Stackademy, https://github.com/smarter-sh/stackademy, is a fictional online code academy. Its enrollment Interview sells
+its courses from a Catalog, and calls three tools, each an ApiPlugin that POSTs to one of these endpoints:
 
 - ``promo-codes/check/``, the ``validator.tool`` of its promo code field, answers with the validator protocol:
   ``valid``, ``invalid``, or ``suggestions`` for a code that is nearly one.
@@ -11,9 +11,9 @@ sells its courses from a Catalog, and calls three tools, each an ApiPlugin that 
 - ``enrollments/``, its ``submit.tool``, accepts the record with a confirmation number.
 
 They read the promotions and the taxes from the ``stackademy`` database, through the Smarter account's SqlConnection
-named :data:`~smarter.apps.backoffice.api.v1.demos.const.STACKADEMY_WEB_CONNECTION_NAME`, as its read-only ``stackademy_web``
-user. They never write: an enrollment is a demonstration, and nothing is charged or reserved. Each request must send
-the Stackademy password as a bearer token, as the course catalogue's do.
+named :data:`~smarter.apps.backoffice.api.v1.demos.const.STACKADEMY_WEB_CONNECTION_NAME`, as its read-only
+``stackademy_web`` user. They never write: an enrollment is a demonstration, and nothing is charged or reserved. Each
+request must send the Stackademy password as a bearer token, as the course catalogue's do.
 """
 
 import difflib
@@ -82,7 +82,12 @@ STACKADEMY_QUERIES: dict[str, str] = {
 
 
 class StackademyUnavailableError(APIException):
-    """The ``stackademy`` database can't be read, e.g. because the platform hasn't loaded the Stackademy project."""
+    """
+    The ``stackademy`` database can't be read, so the request is answered with a 503.
+
+    It is raised when the Smarter account has no SqlConnection to the database, i.e. the platform hasn't loaded the
+    Stackademy project, or when a query fails. The reason is logged, and the response has only a general message.
+    """
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_detail = "Stackademy's database is not available."
@@ -90,7 +95,11 @@ class StackademyUnavailableError(APIException):
 
 
 class StackademyPromoCode(BaseModel):
-    """A row of ``stackademy.promo_codes``: a promotion, and when it may be used."""
+    """
+    A promotion: a row of the ``promo_codes`` table.
+
+    It may be used from :attr:`valid_from` to :attr:`valid_to`, both days included. See :func:`check_promo_code`.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -101,7 +110,12 @@ class StackademyPromoCode(BaseModel):
 
 
 class StackademyTaxRate(BaseModel):
-    """A row of ``stackademy.tax_rates``: the sales tax on online courses in one place."""
+    """
+    The sales tax on online courses in one place: a row of the ``tax_rates`` table.
+
+    A row with a :attr:`region` applies to that region, and one without applies to the rest of its country. See
+    :func:`tax_rate_of`.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -113,7 +127,12 @@ class StackademyTaxRate(BaseModel):
 
 
 class StackademyValidationArguments(BaseModel):
-    """The arguments of a validator's call: see :func:`~smarter.apps.frontoffice.interview.modes.validations.validation_arguments`."""
+    """
+    The body of a promo code check: the arguments that an Interview sends to a field's ``validator.tool``.
+
+    :func:`~smarter.apps.frontoffice.interview.modes.validations.validation_arguments` builds them. The check reads only
+    :attr:`answer`. Any other key is ignored.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -124,7 +143,11 @@ class StackademyValidationArguments(BaseModel):
 
 
 class StackademySubmission(BaseModel):
-    """What the submit tool answers: the record is accepted, with a confirmation number."""
+    """
+    The response of the enrollment Interview's ``submit.tool``: whether the enrollment was accepted.
+
+    An accepted enrollment has a :attr:`confirmation` number and a :attr:`message`, and a rejected one a :attr:`reason`.
+    """
 
     status: Literal["accepted", "rejected"] = Field(..., description="accepted, or rejected.")
     confirmation: str = Field(default="", description="The enrollment's confirmation number, e.g. STK-4F2A9C1E.")
@@ -426,7 +449,15 @@ class StackademyPromoCodeCheckView(SmarterUnauthenticatedAPIView):
     permission_classes = [HasStackademyBearerToken]
 
     def post(self, request: Request, *args, **kwargs):
-        """Check the promo code in the body's ``answer``."""
+        """
+        Check the promo code in the body's ``answer``, against the promotions that are valid today.
+
+        :param request: The request, whose body is a :class:`StackademyValidationArguments`.
+        :returns: The :class:`~smarter.apps.frontoffice.interview.modes.InterviewValidation`, always with a 200: an
+            invalid code is a result, not an error.
+        :raises ParseError: If the body has no answer.
+        :raises StackademyUnavailableError: If the promotions can't be read.
+        """
         try:
             arguments = StackademyValidationArguments.model_validate(request.data)
         except ValidationError as e:
@@ -447,7 +478,15 @@ class StackademyEnrollmentQuoteView(SmarterUnauthenticatedAPIView):
     permission_classes = [HasStackademyBearerToken]
 
     def post(self, request: Request, *args, **kwargs):
-        """Price the order in the body's record."""
+        """
+        Price the order in the body's record.
+
+        :param request: The request, whose body is an
+            :class:`~smarter.apps.frontoffice.interview.modes.InterviewRecord`.
+        :returns: The :class:`~smarter.apps.frontoffice.interview.modes.InterviewQuote`: see :func:`quote_enrollment`.
+        :raises ParseError: If the body isn't a record.
+        :raises StackademyUnavailableError: If the promotions or the taxes can't be read.
+        """
         record = record_of(request)
         quote = quote_enrollment(record, promo_codes(), tax_rates(), timezone.localdate())
         logger.info("quoted run %s: %s, with %s charges.", record.run, quote.status, len(quote.charges))
@@ -465,7 +504,14 @@ class StackademyEnrollmentView(SmarterUnauthenticatedAPIView):
     permission_classes = [HasStackademyBearerToken]
 
     def post(self, request: Request, *args, **kwargs):
-        """Accept the enrollment in the body's record."""
+        """
+        Accept the enrollment in the body's record, without saving it.
+
+        :param request: The request, whose body is an
+            :class:`~smarter.apps.frontoffice.interview.modes.InterviewRecord`.
+        :returns: The :class:`StackademySubmission`: see :func:`submit_enrollment`.
+        :raises ParseError: If the body isn't a record.
+        """
         record = record_of(request)
         submission = submit_enrollment(record)
         logger.info("enrollment of run %s: %s.", record.run, submission.status)

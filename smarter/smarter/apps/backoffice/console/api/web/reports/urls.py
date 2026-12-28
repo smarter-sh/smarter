@@ -51,10 +51,8 @@ app_name = namespace
 
 class AccountReportsApiWebReverseNames:
     """
-    Reverse view names for the account reports in the web console's api.
+    The url names of the account reports in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

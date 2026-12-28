@@ -1,4 +1,14 @@
-"""The installed Django apps, the middleware chain, and the template engine."""
+"""
+The installed Django apps, the middleware and the template engine.
+
+These settings determine which code runs, and in which order. The order of :data:`MIDDLEWARE` matters most: each request
+passes through the list from top to bottom, and its response from bottom to top. Several entries depend on what an
+earlier one has done, e.g. on the user that ``AuthenticationMiddleware`` has determined. The comments in the list
+explain why each entry is where it is.
+
+A new Smarter app must be added to :data:`INSTALLED_APPS`. In debug mode, except in unit tests, django-debug-toolbar is
+added too.
+"""
 
 import sys
 
@@ -11,8 +21,6 @@ from .core import BASE_DIR
 
 logger = logging.getSmarterLogger(__name__)
 
-
-# Application definition
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -70,6 +78,15 @@ INSTALLED_APPS = [
     "social_django",
     "waffle",
 ]
+"""
+The Django apps of the platform: Django's own, Smarter's, and those of third parties.
+
+Smarter's apps are in three groups. ``core`` contains what all others depend on, ``backoffice`` contains the resources
+behind an LLMClient, and ``frontoffice`` contains the applications that people use. If two apps provide a template, a
+static file or a management command with the same name, Django uses that of the first app in the list.
+
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#installed-apps
+"""
 
 MIDDLEWARE = [
     # notes when the request started, for its journal entry's duration. It is first, so that the time
@@ -200,6 +217,15 @@ MIDDLEWARE = [
     "smarter.lib.django.middleware.json.SmarterJsonErrorMiddleware",
     "smarter.lib.django.middleware.html_minify.HTMLMinifyMiddleware",
 ]
+"""
+The middleware, in the order in which it processes a request.
+
+Several entries replace a middleware of Django or of a third party with a subclass that adds behavior for Smarter, such
+as the hosts of deployed LLMClients. Don't add the original as well. Middleware that rejects unwanted requests is near
+the top, so that they are rejected before the database is queried.
+
+See: https://docs.djangoproject.com/en/6.0/topics/http/middleware/
+"""
 
 if smarter_settings.debug_mode and "test" not in sys.argv:
     INSTALLED_APPS += [
@@ -244,3 +270,12 @@ TEMPLATES: list[SmarterDictType] = [
         },
     },
 ]
+"""
+The configuration of Django's template engine.
+
+Templates are loaded from ``smarter/templates``, then from the ``templates`` folder of each app. The context processors
+add variables to every template, e.g. the branding of the platform. The local environment also disables the caching of
+templates.
+
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#templates
+"""

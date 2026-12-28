@@ -1,4 +1,10 @@
-"""The plugins' REST reads, under ``/api/v1/plugins/``: the llmtool app's plugins."""
+"""
+Describes the operations under ``/api/v1/plugins/`` for the OpenAPI document.
+
+They are the list of the plugins that the user owns, of every kind, and the retrieve of one plugin's manifest. The
+llmtool app serves them, but the document names them after their resource, the plugin. Plugins are created and changed
+by applying their manifests, with the cli api.
+"""
 
 from smarter.apps.backoffice.api.v1.contract.models import OpenApiPathItem
 from smarter.apps.backoffice.api.v1.contract.openapi.builders import (
@@ -19,18 +25,14 @@ PLUGINS = ApiFamily(
     urlconf="smarter.apps.backoffice.llmtool.api.v1.urls",
     description="The {plural}' REST reads.",
 )
-"""The plugins' family.
-
-The llmtool app serves it, but its operations are named after its resource.
-"""
+"""The plugins' family, named after its resource rather than after the llmtool app, which serves it."""
 
 
 def plugin_paths() -> dict[str, OpenApiPathItem]:
     """
-    The plugins' REST reads, relative to the server's ``/api/v1``.
+    Return the plugins' REST reads, relative to the server's ``/api/v1``.
 
     :returns: The paths, e.g. ``{"/plugins/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = PLUGINS
     resource = family.resource

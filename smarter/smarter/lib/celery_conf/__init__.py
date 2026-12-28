@@ -1,11 +1,12 @@
 """
-The Smarter platform's Celery app.
+The Celery app of the Smarter platform.
 
-It is configured from the Django settings whose names start with ``CELERY_``, and finds the
-``tasks`` modules of every installed Django app. Each worker then registers only its own tasks
-(ADR-030, rule 6): the tool worker, ``smarter-worker-tools``, and the Extension worker only
-:data:`TOOL_WORKER_TASKS`, and every other worker only the tasks of the queues it consumes
-(:func:`restrict_worker_tasks`).
+The app is configured by the Django settings with the prefix ``CELERY_``, and loads the ``tasks`` modules of the
+installed Django apps.
+
+Each worker unregisters the tasks that it isn't meant to run (ADR-030, rule 6). The tool worker,
+``smarter-worker-tools``, and the Extension worker keep only :func:`tool_worker_tasks`. The other workers keep only the
+tasks of the queues that they consume. See :func:`restrict_worker_tasks`.
 """
 
 import gc
@@ -17,7 +18,7 @@ from celery.signals import worker_init, worker_process_init
 from django.dispatch import Signal
 
 APP = Celery("smarter")
-"""The Celery app that the Smarter workers and Celery Beat run."""
+"""The Celery app of the Smarter workers and Celery Beat."""
 APP.conf.task_protocol = 1
 # Using a string here means the worker doesn't have to serialize
 # the configuration object to child processes.
@@ -26,17 +27,12 @@ APP.config_from_object("django.conf:settings", namespace="CELERY")
 
 def set_redbeat_conf(app: Celery) -> None:
     """
-    Set RedBeat's settings on the app under their own, unprefixed names.
+    Add RedBeat's settings to the app's configuration without the ``CELERY_`` prefix.
 
-    RedBeat decides whether ``redbeat_redis_url`` and ``redbeat_redis_options`` are set by looking for
-    those exact keys in ``app.conf.keys()``. Under the ``CELERY`` namespace the keys are still
-    ``CELERY_REDBEAT_REDIS_URL`` and ``CELERY_REDBEAT_REDIS_OPTIONS``, so it found neither, warned that
-    it falls back to the broker's url and transport options, and RedBeat 2.5.0 removes that fallback
-    (issue #945). Setting them unprefixed is what RedBeat finds. ``redbeat_lock_timeout`` is set the
-    same way (issue #964).
+    RedBeat looks up ``redbeat_redis_url``, ``redbeat_redis_options`` and ``redbeat_lock_timeout`` by these exact names,
+    and so doesn't find the prefixed settings.
 
-    :param app: The Celery app that Celery Beat runs.
-    :returns: None
+    :param app: The Celery app.
     """
     # pylint: disable=import-outside-toplevel
     from django.conf import settings
@@ -51,15 +47,12 @@ set_redbeat_conf(APP)
 
 def set_result_backend(app: Celery) -> None:
     """
-    Store task results in the broker's Redis, unless a result backend is configured.
+    Use the broker as the result backend, unless another one is configured.
 
-    The tool runner (``smarter.apps.backoffice.llmtool.runner``) waits for the result of ``run_tool_call``, which the
-    tool worker returns. The broker's url, as the deployment sets it, e.g. with
-    ``DJANGO_CELERY_BROKER_URL``, is read here, after the settings' overrides, so that the results go to
-    the same Redis. ``CELERY_TASK_IGNORE_RESULT`` keeps every other task's result out of it.
+    The tool runner, ``smarter.apps.backoffice.llmtool.runner``, waits for the result of ``run_tool_call``. The results
+    of other tasks aren't stored, because of ``CELERY_TASK_IGNORE_RESULT``.
 
     :param app: The Celery app.
-    :returns: None
     """
     if not app.conf.result_backend:
         app.conf.update(result_backend=app.conf.broker_url)
@@ -70,26 +63,22 @@ set_result_backend(APP)
 
 def configure_tool_worker(app: Celery) -> None:
     """
-    In the tool worker, consume its queue without declaring it, and take no remote control.
+    Restrict the tool worker and the Extension worker to consuming their queues.
 
-    The tool worker authenticates to Redis as its own ACL user, which may touch only its queue's keys, its
-    results and a few cache keys (ADR-030, rule 8). Declaring a queue adds it to kombu's routing set,
-    ``_kombu.binding.<queue>``, which the app reads to route each task. A tool worker that could write that
-    set could bind its queue's exchange to another queue, such as the infrastructure queue, whose worker
-    holds the platform's credentials, and the app would deliver tool calls, with their credentials, there.
-    So the queue is ``no_declare``: the app declares it, when it sends the first tool call. The same goes
-    for the Extension worker (issue #1077), which runs the same code on the Extensions queue: both queues
-    are defined, ``no_declare``, and each worker's ``-Q`` picks its own.
+    These workers connect to Redis as a user whose ACL permits access only to the keys that they need (ADR-030, rule 8).
+    Two features of Celery require more:
 
-    Remote control (``celery inspect``, ``celery control``), mingle, gossip and heartbeats all go through
-    fanout exchanges and pidbox queues, which the ACL user can't reach. The worker turns off remote control
-    here, and the others with ``--without-mingle --without-gossip --without-heartbeat`` on its command line.
-    Its liveness probe looks for its process instead of pinging it.
+    - **Queue declaration** writes to ``_kombu.binding.<queue>``, which determines the queues to which the app's tasks
+      are routed. A compromised worker with this permission could redirect tool calls, and the credentials in them, to
+      another queue. The queues are therefore configured with ``no_declare``, and are declared by the app when it sends
+      a task.
+    - **Remote control** (``celery inspect`` and ``celery control``) uses fanout exchanges, and is disabled. Mingle,
+      gossip and heartbeats are disabled on the worker's command line. The liveness probe checks the worker's process
+      instead of sending a ping.
 
-    Only the tool worker (``smarter_settings.database_unavailable``): the other workers are unchanged.
+    The configuration applies only if ``smarter_settings.database_unavailable`` is set.
 
     :param app: The Celery app.
-    :returns: None
     """
     # pylint: disable=import-outside-toplevel
     from kombu import Exchange, Queue
@@ -116,23 +105,22 @@ configure_tool_worker(APP)
 
 class HideTaskDataFilter(logging.Filter):
     """
-    Keep a task's arguments and result out of Celery's log records.
+    Logging filter that removes the arguments and results of tasks from Celery's log records.
 
-    Celery logs each task's success with its return value, and passes its arguments, and those of a
-    failed task, in the record's ``data``. In the tool worker, the arguments are a tool call, with its
-    credentials, and the result is what the tool answered. Its pool also logs, at DEBUG, each task's
-    message, which holds the arguments: that record is dropped.
+    In the tool worker, the arguments of a task are a tool call with its credentials, and the result is the output of
+    the tool. Celery logs the result of each successful task, and the arguments of each failed one. At DEBUG level, its
+    pool also logs the message of each task, which contains the arguments. These records are dropped.
     """
 
     HIDDEN = "(hidden)"
-    """What replaces a hidden value."""
+    """The placeholder for a removed value."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         """
-        Hide the task data in a record of Celery's, or drop the record.
+        Remove the task data from a record.
 
-        :param record: The record.
-        :returns: False for the pool's record of a task's message; otherwise True.
+        :param record: The log record.
+        :returns: False if the record is the pool's copy of a task message, otherwise True.
         """
         if record.name == "celery.pool":
             return not str(record.msg).startswith("TaskPool: Apply")
@@ -146,19 +134,17 @@ class HideTaskDataFilter(logging.Filter):
 
 
 TASK_DATA_LOGGERS = ("celery.app.trace", "celery.pool")
-"""The loggers whose records can hold a task's arguments or result."""
+"""The Celery loggers whose records can contain the arguments or result of a task."""
 
 
 def hide_tool_calls_from_logs(**kwargs) -> None:
     """
-    In the tool worker, keep every task's arguments and result out of Celery's log.
+    Add :class:`HideTaskDataFilter` to Celery's loggers in the tool worker and the Extension worker.
 
-    Connected to ``worker_init`` and ``worker_process_init``, so that the pool's processes have the
-    filter too. Only the tool worker (``smarter_settings.database_unavailable``), whose tasks are tool
-    calls: the other workers' logs are unchanged.
+    Connected to both ``worker_init`` and ``worker_process_init``, so that the filter also applies in the processes of
+    the pool.
 
-    :param kwargs: The signal's arguments, unused.
-    :returns: None
+    :param kwargs: The arguments of the signal, which are unused.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.common.conf import smarter_settings
@@ -175,26 +161,51 @@ worker_init.connect(hide_tool_calls_from_logs, weak=False)
 worker_process_init.connect(hide_tool_calls_from_logs, weak=False)
 
 
-TOOL_WORKER_TASKS = ("smarter.apps.llmtool.tasks.run_tool_call",)
-"""The names of the only tasks that the tool worker, ``smarter-worker-tools``, runs (ADR-038)."""
-
-TOOL_WORKER_TASK_PACKAGES = ("smarter.apps.backoffice.llmtool",)
-"""The packages whose ``tasks`` modules the tool worker imports: those of :data:`TOOL_WORKER_TASKS`."""
-
 CELERY_BUILTIN_TASK_PREFIX = "celery."
-"""The prefix of Celery's own tasks, e.g. ``celery.chord_unlock``, which every worker keeps."""
+"""The prefix of the names of Celery's built-in tasks, e.g. ``celery.chord_unlock``, which every worker keeps."""
+
+
+def declared_tool_worker_tasks() -> dict[str, tuple[str, ...]]:
+    """
+    Return the tasks that each app declares for the tool worker.
+
+    An app declares them in the ``tool_worker_tasks`` attribute of its
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+
+    :returns: The names of the tasks, keyed by the package of the app. Apps without such tasks are omitted.
+    """
+    # pylint: disable=import-outside-toplevel
+    from django.apps import apps
+
+    retval: dict[str, tuple[str, ...]] = {}
+    for config in apps.get_app_configs():
+        task_names: tuple[str, ...] = getattr(config, "tool_worker_tasks", ())
+        if task_names:
+            retval[config.name] = task_names
+    return retval
+
+
+def tool_worker_tasks() -> list[str]:
+    """
+    Return the names of the tasks that the tool worker runs (ADR-038).
+
+    :returns: The tasks of all apps in :func:`declared_tool_worker_tasks`.
+    """
+    retval: list[str] = []
+    for task_names in declared_tool_worker_tasks().values():
+        retval.extend(task_names)
+    return retval
 
 
 def task_packages() -> list[str]:
     """
-    Name the packages whose ``tasks`` modules the Celery app imports.
+    Return the packages whose ``tasks`` modules the Celery app imports.
 
-    Every installed Django app's, except in the tool worker (``smarter_settings.database_unavailable``),
-    which imports only :data:`TOOL_WORKER_TASK_PACKAGES`. The tool worker runs third parties' code,
-    so it imports no more of the platform than it needs. It is called lazily, when the app is
-    finalized, after Django is set up.
+    These are the packages of all installed Django apps. The tool worker runs third-party code, and imports only the
+    packages that declare a task for it. Celery calls the function when the app is finalized, after Django has been set
+    up.
 
-    :returns: The packages' dotted names.
+    :returns: The dotted names of the packages.
     """
     # pylint: disable=import-outside-toplevel
     from django.apps import apps
@@ -202,21 +213,20 @@ def task_packages() -> list[str]:
     from smarter.common.conf import smarter_settings
 
     if smarter_settings.database_unavailable:
-        return list(TOOL_WORKER_TASK_PACKAGES)
+        return list(declared_tool_worker_tasks())
     packages = [config.name for config in apps.get_app_configs()]
     return packages
 
 
 def keep_only_tasks(app: Celery, kept: Sequence[str]) -> list[str]:
     """
-    Remove every task from the app's registry except ``kept`` and Celery's own.
+    Unregister all tasks of the app except the given ones and Celery's built-in tasks.
 
-    A worker rejects a message for a task that isn't in its registry ("Received unregistered task"), so
-    after this it runs nothing but ``kept``, whatever lands on its queue.
+    The worker then rejects messages for any other task, regardless of the queue on which they arrive.
 
     :param app: The Celery app.
     :param kept: The names of the tasks to keep.
-    :returns: The names of the tasks removed, sorted.
+    :returns: The names of the unregistered tasks, sorted.
     """
     registry = app.tasks
     removed = []
@@ -232,39 +242,41 @@ def keep_only_tasks(app: Celery, kept: Sequence[str]) -> list[str]:
 
 def keep_only_tool_worker_tasks(app: Celery) -> list[str]:
     """
-    Remove every task from the app's registry except :data:`TOOL_WORKER_TASKS` and Celery's own.
+    Unregister all tasks of the app except :func:`tool_worker_tasks` and Celery's built-in tasks.
 
-    Django's app loading imports many apps' ``tasks`` modules, through their receivers, whatever
-    :func:`task_packages` says, and so registers tasks that deploy LLMClients, write DNS records or
-    charge accounts. The tool worker must never run them. The tool worker and the Extension worker keep
-    this list, rather than the tasks of the queue they consume (:func:`keep_only_queue_tasks`), because the
-    Extension worker runs ``run_tool_call`` from the Extensions queue, which the task doesn't declare.
+    Although the tool worker loads only the packages in :func:`task_packages`, Django's app loading imports the tasks of
+    other apps, such as those that deploy LLMClients or write DNS records. The tasks to keep are listed explicitly, and
+    not selected by queue, because the Extension worker runs ``run_tool_call`` from a queue that the task doesn't
+    declare.
 
     :param app: The Celery app.
-    :returns: The names of the tasks removed, sorted.
-    :raises SmarterConfigurationError: If a task of :data:`TOOL_WORKER_TASKS` isn't registered: the
-        worker would run nothing.
+    :returns: The names of the unregistered tasks, sorted.
+    :raises SmarterConfigurationError: If no app declares a task for the tool worker, or a declared task isn't
+        registered.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.common.exceptions import SmarterConfigurationError
 
     registry = app.tasks
-    for name in TOOL_WORKER_TASKS:
+    task_names = tool_worker_tasks()
+    if not task_names:
+        raise SmarterConfigurationError("No app declares a task for the tool worker.")
+    for name in task_names:
         if name not in registry:
             raise SmarterConfigurationError(f"The tool worker's task {name} is not registered.")
-    removed = keep_only_tasks(app, TOOL_WORKER_TASKS)
+    removed = keep_only_tasks(app, task_names)
     return removed
 
 
 def consumed_queue_names(app: Celery) -> list[str]:
     """
-    Name the queues that this worker consumes, as its ``-Q`` selected them.
+    Return the names of the queues that the worker consumes.
 
-    The worker selects its queues before it sends ``worker_init``. Without ``-Q``, it consumes the app's
-    default queue.
+    These are the queues of its ``-Q`` option, or else the app's default queue. They are available when the worker sends
+    ``worker_init``.
 
-    :param app: The worker's Celery app.
-    :returns: The queues' names, sorted.
+    :param app: The Celery app of the worker.
+    :returns: The names, sorted.
     """
     consume_from = app.amqp.queues.consume_from
     names = sorted(consume_from.keys())
@@ -273,14 +285,14 @@ def consumed_queue_names(app: Celery) -> list[str]:
 
 def queue_task_names(app: Celery, queue_names: Sequence[str]) -> list[str]:
     """
-    Name the platform's tasks that declare one of the queues, in their ``@app.task(queue=...)``.
+    Return the names of the tasks that are sent to the given queues.
 
-    A task that declares no queue is sent to the app's default queue. Celery's own tasks are left out:
-    every worker keeps them.
+    The queue of a task is that of its decorator, ``@app.task(queue=...)``, or else the app's default queue. Celery's
+    built-in tasks are omitted.
 
     :param app: The Celery app.
-    :param queue_names: The queues.
-    :returns: The tasks' names, sorted.
+    :param queue_names: The names of the queues.
+    :returns: The names of the tasks, sorted.
     """
     names = []
     for name in sorted(app.tasks.keys()):
@@ -298,22 +310,16 @@ def queue_task_names(app: Celery, queue_names: Sequence[str]) -> list[str]:
 
 def keep_only_queue_tasks(app: Celery) -> list[str]:
     """
-    Remove every task from the app's registry except those of the queues this worker consumes, and Celery's own.
+    Unregister all tasks of the app except those of the worker's queues and Celery's built-in tasks.
 
-    ADR-030, rule 6. Every worker registers every task, because Django's app loading imports every
-    app's ``tasks`` modules. Without this, the queue a task runs in would be routing, not a permission: a
-    message for an infrastructure task, e.g. ``delete_default_api``, pushed onto the operational queue
-    would run in ``smarter-worker``, and an operational task pushed onto the infrastructure queue would
-    run with the Kubernetes Role and the IAM role. After this, ``smarter-worker`` runs only the operational
-    queue's tasks, and ``smarter-worker-infrastructure`` only the infrastructure queue's.
+    Django's app loading registers the tasks of all apps in every worker. Without this restriction, a worker would run
+    any task that is placed on its queue: for example, an operational task on the infrastructure queue would run with
+    the permissions of the infrastructure worker (ADR-030, rule 6).
 
-    The queues are the worker's own, from its ``-Q`` (:func:`consumed_queue_names`), not from a setting,
-    so the registry always matches what the worker takes.
-
-    :param app: The worker's Celery app.
-    :returns: The names of the tasks removed, sorted.
-    :raises SmarterConfigurationError: If no task declares a queue that the worker consumes: the worker
-        would run nothing, e.g. one started without ``-Q``.
+    :param app: The Celery app of the worker.
+    :returns: The names of the unregistered tasks, sorted.
+    :raises SmarterConfigurationError: If no task belongs to the worker's queues, e.g. because the worker was started
+        without ``-Q``.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.common.exceptions import SmarterConfigurationError
@@ -330,18 +336,15 @@ def keep_only_queue_tasks(app: Celery) -> list[str]:
 
 def restrict_worker_tasks(**kwargs) -> None:
     """
-    Keep only this worker's own tasks in its registry (ADR-030, rule 6).
+    Unregister the tasks that the worker isn't meant to run (ADR-030, rule 6).
 
-    The tool worker and the Extension worker (``smarter_settings.database_unavailable``) keep only
-    :data:`TOOL_WORKER_TASKS` (:func:`keep_only_tool_worker_tasks`). Every other worker keeps the tasks of
-    the queues it consumes (:func:`keep_only_queue_tasks`), and logs how many it runs.
+    The tool worker and the Extension worker use :func:`keep_only_tool_worker_tasks`, and all other workers
+    :func:`keep_only_queue_tasks`.
 
-    Connected to ``worker_init``, which the worker sends after it selects its queues, and before it prints
-    its banner and its pool's processes fork, so that they inherit the restricted registry. Only workers
-    send it: the app, beat and the Jobs keep every task, which they send.
+    Connected to ``worker_init``, which a worker sends after it has selected its queues and before its pool forks.
+    Processes that only send tasks don't send this signal, and keep all tasks.
 
-    :param kwargs: The signal's arguments, unused.
-    :returns: None
+    :param kwargs: The arguments of the signal, which are unused.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.common.conf import smarter_settings
@@ -367,23 +370,20 @@ worker_init.connect(restrict_worker_tasks, weak=False)
 
 worker_starting = Signal()
 """
-Sent once when a Celery worker starts, so that the apps can check what the worker depends on.
+Signal that is sent when a Celery worker starts, with which apps can verify the worker's dependencies.
 
-It is sent by :func:`send_worker_starting`, in the worker's main process, after :func:`restrict_worker_tasks` has left
-only the worker's own tasks in the registry, and before :func:`freeze_imported_objects`, so that what its receivers
-import is frozen too. A receiver gets ``tasks``, the names of the tasks that the worker runs, without Celery's own.
-Connect a receiver in an ``AppConfig.ready()``: Celery sets Django up, and so readies every app, before it sends
-``worker_init``. The infrastructure app runs its startup checks this way
-(:func:`smarter.apps.core.infrastructure.startup.run_worker_startup_checks`).
+The argument ``tasks`` contains the names of the tasks that the worker runs, without Celery's built-in tasks. The signal
+is sent by :func:`send_worker_starting` in the main process of the worker. Connect receivers in ``AppConfig.ready()``.
+For an example, see :func:`smarter.apps.core.infrastructure.startup.run_worker_startup_checks`.
 """
 
 
 def worker_task_names(app: Celery) -> list[str]:
     """
-    Return the names of the tasks in an app's registry, without Celery's own, in order.
+    Return the names of the registered tasks, without Celery's built-in tasks.
 
     :param app: The Celery app.
-    :returns: The task names.
+    :returns: The names, sorted.
     """
     retval = []
     for name in sorted(app.tasks.keys()):
@@ -394,12 +394,12 @@ def worker_task_names(app: Celery) -> list[str]:
 
 def send_worker_starting(**kwargs) -> None:
     """
-    Send :data:`worker_starting`, with the names of the tasks that the worker runs.
+    Send :data:`worker_starting`.
 
-    Connected to ``worker_init`` after :func:`restrict_worker_tasks` and before :func:`freeze_imported_objects`.
+    Connected to ``worker_init`` after :func:`restrict_worker_tasks`, so that only the worker's own tasks are reported,
+    and before :func:`freeze_imported_objects`, so that objects that the receivers import are frozen as well.
 
-    :param kwargs: The signal's arguments, unused.
-    :returns: None
+    :param kwargs: The arguments of the signal, which are unused.
     """
     tasks = worker_task_names(APP)
     worker_starting.send(sender=APP.__class__, tasks=tasks)
@@ -410,21 +410,17 @@ worker_init.connect(send_worker_starting, weak=False)
 
 def freeze_imported_objects(**kwargs) -> int:
     """
-    Move every object that the worker's main process holds out of the garbage collector's reach, before the pool forks.
+    Exclude the objects that exist before the pool forks from garbage collection.
 
-    A prefork pool's processes are forked from the main process once it has imported Django, every app and every task
-    module, about 400 MiB, so at first they share its memory pages. But Python's garbage collector writes to each
-    object that it scans, and each write copies the object's page into the process that wrote it, so a process that
-    collects slowly stops sharing the pages. :func:`gc.freeze` moves the objects to a permanent generation, which no
-    collection scans, so the pages stay shared (issue #1118). The objects that a process creates later are collected
-    as before.
+    The processes of a prefork pool initially share the memory of the main process, about 400 MiB. The garbage collector
+    modifies each object that it examines, which causes the operating system to copy the memory pages of these objects.
+    :func:`gc.freeze` moves them to a permanent generation that the collector ignores, so the pages remain shared.
+    Objects that are created later are collected as usual.
 
-    It collects first, so that the garbage of the imports isn't kept forever. Connected to ``worker_init`` last, after
-    :func:`restrict_worker_tasks` and :func:`send_worker_starting`, whose receivers' imports it freezes too. A worker whose
-    pool doesn't fork, e.g. a thread pool, is no worse off: its collections skip the frozen objects.
+    Connected to ``worker_init`` as the last receiver, so that all imports are included.
 
-    :param kwargs: The signal's arguments, unused.
-    :returns: The number of objects frozen.
+    :param kwargs: The arguments of the signal, which are unused.
+    :returns: The number of frozen objects.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.lib import logging as smarter_logging

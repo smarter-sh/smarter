@@ -1,9 +1,9 @@
 # pylint: disable=C0115,W1113
 """
-Smarter's html responses, which render an error or information page.
+Response classes that render an HTML page with a message.
 
-These are wrappers around the Django HttpResponse class,
-with a custom error_message attribute for the custom templates, and default error messages.
+Each class renders the template for its status code, e.g. ``404.html``, with a single context variable, ``message``.
+Each has a default message, which should be replaced with a more specific one where possible.
 """
 
 from http import HTTPStatus
@@ -17,48 +17,29 @@ from smarter.lib.typing import SmarterDictType
 
 class SmarterHttpResponse(HttpResponse):
     """
-    A generic HTTP response class for Smarter applications, extending Django's ``HttpResponse``.
+    A response that renders a template with a message.
 
-    This class is designed to render a specified template with a customizable error message and HTTP status code.
-    It is intended to standardize error handling and response rendering across Smarter Django views.
+    :param request: The HTTP request.
+    :param error_message: The message, available in the template as ``message``. Defaults to a generic message.
+    :param status_code: The HTTP status code. Defaults to 200.
+    :param template_file: The name of the template. Defaults to ``"200.html"``.
+    :param args: Additional positional arguments for ``HttpResponse``.
+    :param kwargs: Additional keyword arguments for ``HttpResponse``. The default ``content_type`` is ``"text/html"``.
+    :raises django.template.TemplateDoesNotExist: If the template doesn't exist.
 
-    :param request: The Django ``HttpRequest`` object associated with the response.
-    :param error_message: An optional custom error message to display in the rendered template. If not provided, a default message is used.
-    :param status_code: The HTTP status code for the response. Defaults to 200 (OK).
-    :param template_file: The name of the Django template file to render. Defaults to ``"200.html"``.
-    :param args: Additional positional arguments passed to the parent ``HttpResponse``.
-    :param kwargs: Additional keyword arguments passed to the parent ``HttpResponse``. The ``content_type`` is set to ``"text/html"`` by default.
-
-    **Context:**
-
-    The template is rendered with a context dictionary containing a single key:
-
-    - ``message``: The error message to display.
-
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
         from smarter.lib.django.http.shortcuts import SmarterHttpResponse
 
         def my_view(request):
-            # Custom error message and template
             return SmarterHttpResponse(
                 request,
                 error_message="Custom error occurred.",
                 status_code=400,
                 template_file="400.html"
             )
-
-    **Notes:**
-
-    - This class is intended for use in Django views where a standardized error or informational response is required.
-    - The ``template_file`` should exist in your Django templates directory and be designed to display the ``message`` context variable.
-
-    **Warning:**
-
-    - If the specified template file does not exist, Django will raise a ``TemplateDoesNotExist`` exception.
-    - The default error message is generic; always provide a specific message for better user experience.
     """
 
     status_code: int
@@ -85,32 +66,23 @@ class SmarterHttpResponse(HttpResponse):
 
 class SmarterHttpErrorResponse(SmarterHttpResponse):
     """
-    Base class of the Smarter html error responses, e.g. :class:`SmarterHttpResponseBadRequest`.
+    The base class of the responses that report an error to the user.
 
-    It adds nothing to :class:`SmarterHttpResponse`; it lets callers tell an error page from a normal one.
+    It allows code that processes responses, e.g. a test or a middleware, to recognize every kind of error with one
+    ``isinstance()`` check. Return one of the subclasses, which set the status code.
     """
 
 
 class SmarterHttpResponseBadRequest(SmarterHttpErrorResponse):
     """
-    Specialized HTTP 400 (Bad Request) response for Smarter Django applications.
+    A ``400 Bad Request`` response, which renders the ``400.html`` template.
 
-    This class extends :class:`SmarterHttpErrorResponse` to provide a standardized way to return
-    a "Bad Request" response, rendering the ``400.html`` template with a customizable error message.
+    :param request: The HTTP request.
+    :param error_message: The message. Defaults to a generic message.
+    :param args: Additional positional arguments for :class:`SmarterHttpErrorResponse`.
+    :param kwargs: Additional keyword arguments for :class:`SmarterHttpErrorResponse`.
 
-    :param request: The Django ``HttpRequest`` object associated with the response.
-    :param error_message: An optional custom error message to display in the rendered template.
-        If not provided, a default message is used: "Dohhhh, that's a bad request my friend."
-    :param args: Additional positional arguments passed to the parent ``SmarterHttpErrorResponse``.
-    :param kwargs: Additional keyword arguments passed to the parent ``SmarterHttpErrorResponse``.
-
-    **Context:**
-
-    The template is rendered with a context dictionary containing:
-
-    - ``message``: The error message to display.
-
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
@@ -122,17 +94,6 @@ class SmarterHttpResponseBadRequest(SmarterHttpErrorResponse):
                     request,
                     error_message="Missing required parameter: important_param"
                 )
-            # ... rest of the view logic ...
-
-    **Notes:**
-
-    - The ``400.html`` template should exist in your Django templates directory and be designed to display the ``message`` context variable.
-    - This class is intended for use in views where you want to provide a user-friendly error page for bad requests.
-
-    **Warning:**
-
-    - If the specified template file does not exist, Django will raise a ``TemplateDoesNotExist`` exception.
-    - Always provide a clear error message to help users understand what went wrong.
     """
 
     def __init__(self, request: HttpRequest, error_message: Optional[str] = None, *args, **kwargs):
@@ -152,24 +113,14 @@ class SmarterHttpResponseBadRequest(SmarterHttpErrorResponse):
 
 class SmarterHttpResponseForbidden(SmarterHttpErrorResponse):
     """
-    Specialized HTTP 403 (Forbidden) response for Smarter Django applications.
+    A ``403 Forbidden`` response, which renders the ``403.html`` template.
 
-    This class extends :class:`SmarterHttpErrorResponse` to provide a standardized way to return
-    a "Forbidden" response, rendering the ``403.html`` template with a customizable error message.
+    :param request: The HTTP request.
+    :param error_message: The message. Defaults to a generic message.
+    :param args: Additional positional arguments for :class:`SmarterHttpErrorResponse`.
+    :param kwargs: Additional keyword arguments for :class:`SmarterHttpErrorResponse`.
 
-    :param request: The Django ``HttpRequest`` object associated with the response.
-    :param error_message: An optional custom error message to display in the rendered template.
-        If not provided, a default message is used: "Awe shucks, you're not allowed to do that."
-    :param args: Additional positional arguments passed to the parent ``SmarterHttpErrorResponse``.
-    :param kwargs: Additional keyword arguments passed to the parent ``SmarterHttpErrorResponse``.
-
-    **Context:**
-
-    The template is rendered with a context dictionary containing:
-
-    - ``message``: The error message to display.
-
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
@@ -181,17 +132,6 @@ class SmarterHttpResponseForbidden(SmarterHttpErrorResponse):
                     request,
                     error_message="You do not have permission to access this resource."
                 )
-            # ... rest of the view logic ...
-
-    **Notes:**
-
-    - The ``403.html`` template should exist in your Django templates directory and be designed to display the ``message`` context variable.
-    - This class is intended for use in views where you want to provide a user-friendly error page for forbidden actions.
-
-    **Warning:**
-
-    - If the specified template file does not exist, Django will raise a ``TemplateDoesNotExist`` exception.
-    - Always provide a clear error message to help users understand why access was denied.
     """
 
     def __init__(self, request: HttpRequest, error_message: Optional[str] = None, *args, **kwargs):
@@ -211,47 +151,26 @@ class SmarterHttpResponseForbidden(SmarterHttpErrorResponse):
 
 class SmarterHttpResponseNotFound(SmarterHttpErrorResponse):
     """
-    Specialized HTTP 404 (Not Found) response for Smarter Django applications.
+    A ``404 Not Found`` response, which renders the ``404.html`` template.
 
-    This class extends :class:`SmarterHttpErrorResponse` to provide a standardized way to return
-    a "Not Found" response, rendering the ``404.html`` template with a customizable error message.
+    :param request: The HTTP request.
+    :param error_message: The message. Defaults to a generic message.
+    :param args: Additional positional arguments for :class:`SmarterHttpErrorResponse`.
+    :param kwargs: Additional keyword arguments for :class:`SmarterHttpErrorResponse`.
 
-    :param request: The Django ``HttpRequest`` object associated with the response.
-    :param error_message: An optional custom error message to display in the rendered template.
-        If not provided, a default message is used: "Oh no!!! We couldn't find that page."
-    :param args: Additional positional arguments passed to the parent ``SmarterHttpErrorResponse``.
-    :param kwargs: Additional keyword arguments passed to the parent ``SmarterHttpErrorResponse``.
-
-    **Context:**
-
-    The template is rendered with a context dictionary containing:
-
-    - ``message``: The error message to display.
-
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
         from smarter.lib.django.http.shortcuts import SmarterHttpResponseNotFound
 
-        def my_view(request):
-            obj = get_object_or_404(MyModel, pk=some_id)
-            if not obj:
+        def my_view(request, pk):
+            obj = MyModel.objects.filter(pk=pk).first()
+            if obj is None:
                 return SmarterHttpResponseNotFound(
                     request,
                     error_message="The requested object does not exist."
                 )
-            # ... rest of the view logic ...
-
-    **Notes:**
-
-    - The ``404.html`` template should exist in your Django templates directory and be designed to display the ``message`` context variable.
-    - This class is intended for use in views where you want to provide a user-friendly error page for missing resources.
-
-    **Warning:**
-
-    - If the specified template file does not exist, Django will raise a ``TemplateDoesNotExist`` exception.
-    - Always provide a clear error message to help users understand what could not be found.
     """
 
     def __init__(self, request: HttpRequest, error_message: Optional[str] = None, *args, **kwargs):
@@ -271,24 +190,14 @@ class SmarterHttpResponseNotFound(SmarterHttpErrorResponse):
 
 class SmarterHttpResponseServerError(SmarterHttpErrorResponse):
     """
-    Specialized HTTP 500 (Internal Server Error) response for Smarter Django applications.
+    A ``500 Internal Server Error`` response, which renders the ``500.html`` template.
 
-    This class extends :class:`SmarterHttpErrorResponse` to provide a standardized way to return
-    an "Internal Server Error" response, rendering the ``500.html`` template with a customizable error message.
+    :param request: The HTTP request.
+    :param error_message: The message. Defaults to a generic message.
+    :param args: Additional positional arguments for :class:`SmarterHttpErrorResponse`.
+    :param kwargs: Additional keyword arguments for :class:`SmarterHttpErrorResponse`.
 
-    :param request: The Django ``HttpRequest`` object associated with the response.
-    :param error_message: An optional custom error message to display in the rendered template.
-        If not provided, a default message is used: "Ugh!!! Something went wrong on our end."
-    :param args: Additional positional arguments passed to the parent ``SmarterHttpErrorResponse``.
-    :param kwargs: Additional keyword arguments passed to the parent ``SmarterHttpErrorResponse``.
-
-    **Context:**
-
-    The template is rendered with a context dictionary containing:
-
-    - ``message``: The error message to display.
-
-    **Example Usage:**
+    **Example:**
 
     .. code-block:: python
 
@@ -296,24 +205,13 @@ class SmarterHttpResponseServerError(SmarterHttpErrorResponse):
 
         def my_view(request):
             try:
-                # ... some logic that may raise an exception ...
-                pass
+                process(request)
             except Exception:
                 logger.exception("failed")
                 return SmarterHttpResponseServerError(
                     request,
                     error_message="An unexpected error occurred."
                 )
-
-    **Notes:**
-
-    - The ``500.html`` template should exist in your Django templates directory and be designed to display the ``message`` context variable.
-    - This class is intended for use in views where you want to provide a user-friendly error page for server errors.
-
-    **Warning:**
-
-    - If the specified template file does not exist, Django will raise a ``TemplateDoesNotExist`` exception.
-    - Always provide a clear error message to help users understand that a server error has occurred.
     """
 
     def __init__(self, request: HttpRequest, error_message: Optional[str] = None, *args, **kwargs):

@@ -1,89 +1,90 @@
-"""Signals of FileLibraryPlugin tool calls."""
+"""
+The signals of FileLibraryPlugin tool calls.
+
+One tool call sends ``started``, then ``authenticated`` or ``authentication_failed`` if it lists the storage, then
+``responded`` or ``failed``, and always ``completed``.
+
+The receivers in :mod:`smarter.apps.backoffice.llmtool.receivers.file_library` log them.
+"""
 
 from django.dispatch import Signal
 
 file_library_plugin_request_started = Signal()
 """
-Signal sent when a FileLibraryPlugin tool call begins: a request for files.
+Sent when a FileLibraryPlugin tool call begins: a request for files.
 
-Arguments:
-    plugin: The FileLibraryPlugin instance.
-    function_args: The tool call's arguments, as the LLM sent them.
+:param plugin: The FileLibraryPlugin instance.
+:param function_args: The tool call's arguments, as the LLM sent them.
 
-Example::
+.. code-block:: python
 
     file_library_plugin_request_started.send(sender=self.__class__, plugin=self, function_args=function_args)
 """
 
 file_library_plugin_authenticated = Signal()
 """
-Signal sent when the operator's storage lets Smarter list its files, through the plugin's IAM role.
+Sent when the operator's storage lets Smarter list its files, through the plugin's IAM role.
 
 Not sent when the listing is served from the cache.
 
-Arguments:
-    plugin: The FileLibraryPlugin instance.
-    provider: The storage, ``s3``.
+:param plugin: The FileLibraryPlugin instance.
+:param provider: The storage, ``s3``.
 
-Example::
+.. code-block:: python
 
     file_library_plugin_authenticated.send(sender=self.__class__, plugin=self, provider="s3")
 """
 
 file_library_plugin_authentication_failed = Signal()
 """
-Signal sent when Smarter can't list the operator's files: the IAM role refused to be assumed, e.g. for a trust policy without the plugin's external id, or the role may not list the bucket.
+Sent when Smarter can't list the operator's files: the IAM role refused to be assumed, e.g. for a trust policy without the plugin's external id, or the role may not list the bucket.
 
-Arguments:
-    plugin: The FileLibraryPlugin instance.
-    provider: The storage, ``s3``.
-    error: What went wrong. It never contains credentials.
+:param plugin: The FileLibraryPlugin instance.
+:param provider: The storage, ``s3``.
+:param error: What went wrong. It never contains credentials.
 
-Example::
+.. code-block:: python
 
     file_library_plugin_authentication_failed.send(sender=self.__class__, plugin=self, provider="s3", error="the role could not be assumed")
 """
 
 file_library_plugin_responded = Signal()
 """
-Signal sent when a FileLibraryPlugin tool call returns its response to the LLM.
+Sent when a FileLibraryPlugin tool call returns its response to the LLM.
 
-Arguments:
-    plugin: The FileLibraryPlugin instance.
-    response: The files returned to the LLM, each with its name, type and link.
-    cached: True if the listing of the files was served from the cache. The filters and selection run either way.
-    query: The words that the LLM matched against the files' names, or an empty string.
+:param plugin: The FileLibraryPlugin instance.
+:param response: The files returned to the LLM, each with its name, type and link.
+:param cached: True if the listing of the files was served from the cache. The filters and selection run either way.
+:param query: The words that the LLM matched against the files' names, or an empty string.
 
-Example::
+.. code-block:: python
 
     file_library_plugin_responded.send(sender=self.__class__, plugin=self, response=[{"name": "week-1.pdf", ...}], cached=False, query="week 1")
 """
 
 file_library_plugin_failed = Signal()
 """
-Signal sent when a FileLibraryPlugin tool call fails, whether it raises or returns an empty response to the LLM.
+Sent when a FileLibraryPlugin tool call fails, whether it raises or returns an empty response to the LLM.
 
-Arguments:
-    plugin: The FileLibraryPlugin instance.
-    error: What went wrong. It never contains credentials.
+:param plugin: The FileLibraryPlugin instance.
+:param error: What went wrong. It never contains credentials.
 
-Example::
+.. code-block:: python
 
     file_library_plugin_failed.send(sender=self.__class__, plugin=self, error="the bucket could not be listed.")
 """
 
 file_library_plugin_request_completed = Signal()
 """
-Signal sent when a FileLibraryPlugin tool call ends, successfully or not.
+Sent when a FileLibraryPlugin tool call ends, successfully or not.
 
 It is always the last signal of the call.
 
-Arguments:
-    plugin: The FileLibraryPlugin instance.
-    success: False if file_library_plugin_failed was sent.
-    duration: The seconds that the tool call took.
+:param plugin: The FileLibraryPlugin instance.
+:param success: False if file_library_plugin_failed was sent.
+:param duration: The seconds that the tool call took.
 
-Example::
+.. code-block:: python
 
     file_library_plugin_request_completed.send(sender=self.__class__, plugin=self, success=True, duration=0.42)
 """

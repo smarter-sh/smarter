@@ -1,4 +1,10 @@
-"""Constants for the dashboard's server logs api and the web console terminal."""
+"""
+Provides the limits of the web console's terminal, and the command and WebSocket path that it uses.
+
+A session runs a shell with the server's credentials, so it must not outlive its use: these constants end one that is
+idle or old. The others bound what a server process spends on terminals: how many sessions, and how much output waits
+for a slow browser. See :mod:`.consumers` and :mod:`.shell`.
+"""
 
 TERMINAL_WEBSOCKET_PATH = "ws/terminal/"
 """The path of the terminal's WebSocket, relative to the site's root.

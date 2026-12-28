@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - ImageSearchPlugin.spec.
+The ``spec`` section of an ImageSearchPlugin manifest.
 
 An ImageSearchPlugin gives the LLM an image search, powered by the
 `Brave Image Search API <https://api-dashboard.search.brave.com/app/documentation/image-search/get-started>`__.
@@ -72,9 +72,13 @@ from .enum import ImageSearchFileType, ImageSearchSafeSearch
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this part of the manifest in the messages of validation errors, e.g. ``ImageSearchPlugin.spec``."""
 
 COUNTRY_PATTERN = re.compile(r"^([a-z]{2}|all)$")
+"""Matches a two-letter country code, or ``all``."""
+
 SEARCH_LANG_PATTERN = re.compile(r"^[a-z]{2}(-[a-z]{2,4})?$")
+"""Matches a language code, e.g. ``en`` or ``pt-br``."""
 
 
 def normalize_file_types(value: Any) -> Optional[str]:
@@ -82,7 +86,7 @@ def normalize_file_types(value: Any) -> Optional[str]:
     Validate and normalize a ``fileType`` filter.
 
     :param value: File types separated by ``|``, e.g. ``jpg|png``. ``jpeg`` is read as ``jpg``.
-    :return: The normalized value, e.g. ``jpg|png``, or None if the value is empty.
+    :returns: The normalized value, e.g. ``jpg|png``, or None if the value is empty.
     :raises ValueError: If a file type is not permitted.
     """
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -103,7 +107,7 @@ def normalize_country(value: Any) -> Optional[str]:
     Validate and normalize a ``country`` search parameter.
 
     :param value: A two letter country code, or ``all`` for worldwide results.
-    :return: The lower case value, or None if the value is empty.
+    :returns: The lower case value, or None if the value is empty.
     :raises ValueError: If the value is not a two letter country code, nor ``all``.
     """
     if value is None or not str(value).strip():
@@ -119,7 +123,7 @@ def normalize_search_lang(value: Any) -> Optional[str]:
     Validate and normalize a ``searchLang`` search parameter.
 
     :param value: A language code, e.g. ``en`` or ``pt-br``.
-    :return: The lower case value, or None if the value is empty.
+    :returns: The lower case value, or None if the value is empty.
     :raises ValueError: If the value is not a language code.
     """
     if value is None or not str(value).strip():
@@ -132,7 +136,7 @@ def normalize_search_lang(value: Any) -> Optional[str]:
 
 class ImageSearchParams(SmarterBasePydanticModel):
     """
-    Smarter API - ImageSearchPlugin.spec.imageSearchData.searchParams.
+    The parameters of each request to the Brave Image Search API.
 
     These map 1:1 to the query parameters of the Brave Image Search API, except for ``q``, the
     query itself, which the LLM supplies. See ``imageSearchData.queryTerms``.
@@ -144,29 +148,37 @@ class ImageSearchParams(SmarterBasePydanticModel):
         default=DEFAULT_COUNT,
         ge=1,
         le=MAX_COUNT,
-        description=f"{class_identifier}.count[int]: the maximum number of images per search, 1 to {MAX_COUNT}.",
+        description=f"The largest number of images that one search returns, from 1 to {MAX_COUNT}.",
     )
     country: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.country[str]: a two letter country code, e.g. us, or all for worldwide results.",
+        description=(
+            "The two-letter code of the country whose results are preferred, e.g. us, or all for worldwide " "results."
+        ),
     )
     searchLang: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.searchLang[str]: prefer images from content in this language, e.g. en or pt-br.",
+        description="Prefer images from content in this language, e.g. en or pt-br.",
     )
     safesearch: Literal[tuple(ImageSearchSafeSearch.all())] = Field(  # type: ignore[valid-type]
         default=ImageSearchSafeSearch.STRICT.value,
-        description=f"{class_identifier}.safesearch[str]: adult content filtering. One of: {ImageSearchSafeSearch.all()}",
+        description=f"Adult content filtering. One of: {ImageSearchSafeSearch.all()}",
     )
     spellcheck: bool = Field(
         default=True,
-        description=f"{class_identifier}.spellcheck[bool]: whether Brave may correct the spelling of the query.",
+        description="Whether Brave may correct the spelling of the query.",
     )
 
     @field_validator("country")
     @classmethod
     def validate_country(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the country code."""
+        """
+        Validate the country code.
+
+        :param v: The code, or None.
+        :returns: The normalized code, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_country(v)
         except ValueError as e:
@@ -175,7 +187,13 @@ class ImageSearchParams(SmarterBasePydanticModel):
     @field_validator("searchLang")
     @classmethod
     def validate_search_lang(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the language code."""
+        """
+        Validate the language code.
+
+        :param v: The code, or None.
+        :returns: The normalized code, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_search_lang(v)
         except ValueError as e:
@@ -184,7 +202,13 @@ class ImageSearchParams(SmarterBasePydanticModel):
     @field_validator("safesearch", mode="before")
     @classmethod
     def validate_safesearch(cls, v: str) -> str:
-        """Validate the safe search level."""
+        """
+        Validate the safe search level.
+
+        :param v: The level.
+        :returns: The level, in lower case.
+        :raises SAMValidationError: If there is no such level.
+        """
         v = str(v).strip().lower()
         if v not in ImageSearchSafeSearch.all():
             raise SAMValidationError(
@@ -195,7 +219,7 @@ class ImageSearchParams(SmarterBasePydanticModel):
 
 class ImageSearchFilters(SmarterBasePydanticModel):
     """
-    Smarter API - ImageSearchPlugin.spec.imageSearchData.filters.
+    The rules by which Smarter discards images from the search results.
 
     Smarter applies these to the Brave Image Search API's results.
     """
@@ -205,8 +229,7 @@ class ImageSearchFilters(SmarterBasePydanticModel):
     fileType: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.fileType[str]: only images of these file types, separated by '|', e.g. jpg|png. "
-            f"Any of: {ImageSearchFileType.all()}"
+            "Only images of these file types, separated by '|', e.g. jpg|png. " f"Any of: {ImageSearchFileType.all()}"
         ),
     )
     minWidth: Optional[int] = Field(
@@ -214,8 +237,7 @@ class ImageSearchFilters(SmarterBasePydanticModel):
         ge=1,
         le=MAX_DIMENSION,
         description=(
-            f"{class_identifier}.minWidth[int]: only images at least this many pixels wide. Images whose width "
-            "Brave does not report are skipped."
+            "Only images at least this many pixels wide. Images whose width " "Brave does not report are skipped."
         ),
     )
     minHeight: Optional[int] = Field(
@@ -223,29 +245,28 @@ class ImageSearchFilters(SmarterBasePydanticModel):
         ge=1,
         le=MAX_DIMENSION,
         description=(
-            f"{class_identifier}.minHeight[int]: only images at least this many pixels high. Images whose height "
-            "Brave does not report are skipped."
+            "Only images at least this many pixels high. Images whose height " "Brave does not report are skipped."
         ),
     )
     allowedDomains: Optional[list[str]] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.allowedDomains[list]: if not empty, only images from web pages on these domains, "
-            "and their subdomains."
-        ),
+        description=("If not empty, only images from web pages on these domains, " "and their subdomains."),
     )
     blockedDomains: Optional[list[str]] = Field(
         default=None,
-        description=(
-            f"{class_identifier}.blockedDomains[list]: never images on these domains, nor from web pages on them, "
-            "including their subdomains."
-        ),
+        description=("Never images on these domains, nor from web pages on them, " "including their subdomains."),
     )
 
     @field_validator("fileType")
     @classmethod
     def validate_file_type(cls, v: Optional[str]) -> Optional[str]:
-        """Validate the file types."""
+        """
+        Validate the file types.
+
+        :param v: The file types, or None.
+        :returns: The normalized file types, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         try:
             return normalize_file_types(v)
         except ValueError as e:
@@ -254,7 +275,13 @@ class ImageSearchFilters(SmarterBasePydanticModel):
     @field_validator("allowedDomains", "blockedDomains")
     @classmethod
     def validate_domains(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        """Validate and normalize domain names."""
+        """
+        Validate and normalize domain names.
+
+        :param v: The domain names, or None.
+        :returns: The normalized domain names, or None.
+        :raises SAMValidationError: If it is not valid.
+        """
         if v is None:
             return None
         try:
@@ -264,14 +291,14 @@ class ImageSearchFilters(SmarterBasePydanticModel):
 
 
 class ImageSearchData(SmarterBasePydanticModel):
-    """Smarter API - ImageSearchPlugin.spec.imageSearchData."""
+    """The API key, parameters, filters and cache lifetime of an ImageSearchPlugin's searches."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     apiKey: str = Field(
         default=DEFAULT_API_KEY_SECRET_NAME,
         description=(
-            f"{class_identifier}.apiKey[str]: the name of the Smarter Secret that contains a Brave Search API key. "
+            "The name of the Smarter Secret that contains a Brave Search API key. "
             "The api key itself is never included in the manifest."
         ),
     )
@@ -279,7 +306,7 @@ class ImageSearchData(SmarterBasePydanticModel):
         default=None,
         max_length=MAX_QUERY_LENGTH,
         description=(
-            f"{class_identifier}.queryTerms[str]: optional search terms appended to every query that the LLM "
+            "Optional search terms appended to every query that the LLM "
             "sends, e.g. 'black and white photograph'. The LLM always supplies the query itself, e.g. 'formula 1 "
             "race cars', so that Brave searches for 'formula 1 race cars black and white photograph'."
         ),
@@ -287,23 +314,23 @@ class ImageSearchData(SmarterBasePydanticModel):
     llmSearchParams: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.llmSearchParams[bool]: whether the LLM may set every Brave Image Search API "
+            "Whether the LLM may set every Brave Image Search API "
             f"parameter in each tool call: count (up to {MAX_COUNT}), country, search_lang, safesearch and "
             "spellcheck. searchParams are then the defaults. If false, the LLM may only lower the count."
         ),
     )
     searchParams: ImageSearchParams = Field(
         default_factory=ImageSearchParams,
-        description=f"{class_identifier}.searchParams[obj]: the Brave Image Search API query parameters.",
+        description="The parameters of each request to the Brave Image Search API.",
     )
     filters: ImageSearchFilters = Field(
         default_factory=ImageSearchFilters,
-        description=f"{class_identifier}.filters[obj]: the filters that Smarter applies to the search results.",
+        description="The rules by which Smarter discards images from the search results.",
     )
     validateUrls: bool = Field(
         default=True,
         description=(
-            f"{class_identifier}.validateUrls[bool]: only return image urls that respond to a request with "
+            "Only return image urls that respond to a request with "
             "HTTP 200, and not with a web page. Urls are always https."
         ),
     )
@@ -311,19 +338,24 @@ class ImageSearchData(SmarterBasePydanticModel):
         default=DEFAULT_TIMEOUT,
         ge=1,
         le=MAX_TIMEOUT,
-        description=f"{class_identifier}.timeout[int]: seconds to wait for each web request, 1 to {MAX_TIMEOUT}.",
+        description=f"The number of seconds to wait for each web request, from 1 to {MAX_TIMEOUT}.",
     )
     cacheTtl: int = Field(
         default=PluginCacheTtl.IMAGE_SEARCH,
         ge=0,
         le=PluginCacheTtl.IMAGE_SEARCH,
-        description=f"{class_identifier}.cacheTtl[int]: seconds to cache search results. 0 disables caching.",
+        description="The number of seconds for which search results are cached. 0 disables the cache.",
     )
 
     @field_validator("queryTerms")
     @classmethod
     def validate_query_terms(cls, v: Optional[str]) -> Optional[str]:
-        """Normalize the query terms."""
+        """
+        Normalize the query terms.
+
+        :param v: The terms, or None.
+        :returns: The terms, separated by single spaces, or None if there are none.
+        """
         if v is None:
             return None
         v = " ".join(str(v).split())
@@ -332,18 +364,24 @@ class ImageSearchData(SmarterBasePydanticModel):
     @field_validator("apiKey")
     @classmethod
     def validate_api_key(cls, v: str) -> str:
-        """Validate that the api key is the name of a Secret, not empty."""
+        """
+        Validate that the api key is the name of a Secret, not empty.
+
+        :param v: The Secret's name.
+        :returns: The name.
+        :raises SAMValidationError: If it is empty.
+        """
         if not isinstance(v, str) or not v.strip():
             raise SAMValidationError(f"{cls.class_identifier}.apiKey must be the name of a Smarter Secret.")
         return v.strip()
 
 
 class SAMImageSearchPluginSpec(SAMPluginCommonSpec):
-    """Smarter API Manifest - ImageSearchPlugin.spec."""
+    """The ``spec`` of an ImageSearchPlugin manifest: the plugin fields, and the settings of the image search."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     imageSearchData: ImageSearchData = Field(
         default_factory=ImageSearchData,
-        description=f"{class_identifier}.imageSearchData[obj]: the image search configuration of the {MANIFEST_KIND}.",
+        description="The API key, parameters, filters and cache lifetime of the image search.",
     )

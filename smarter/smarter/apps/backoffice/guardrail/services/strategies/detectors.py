@@ -28,7 +28,12 @@ MAX_MATCHES = 100
 
 
 def luhn_valid(digits: str) -> bool:
-    """Return whether a string of digits passes the Luhn checksum of credit card numbers."""
+    """
+    Return whether a string of digits passes the Luhn checksum of credit card numbers.
+
+    :param digits: The digits, without separators.
+    :returns: True if it passes.
+    """
     total = 0
     for i, char in enumerate(reversed(digits)):
         value = int(char)
@@ -41,13 +46,23 @@ def luhn_valid(digits: str) -> bool:
 
 
 def credit_card_valid(text: str) -> bool:
-    """Return whether text is a plausible credit card number: 13 to 19 digits, not all the same, that pass Luhn."""
+    """
+    Return whether a text is a plausible credit card number.
+
+    :param text: The text, which may have spaces and hyphens.
+    :returns: True if it has 13 to 19 digits, not all the same, that pass the Luhn checksum.
+    """
     digits = re.sub(r"[ -]", "", text)
     return 13 <= len(digits) <= 19 and len(set(digits)) > 1 and luhn_valid(digits)
 
 
 def iban_valid(text: str) -> bool:
-    """Return whether text passes the ISO 13616 mod-97 checksum of IBANs."""
+    """
+    Return whether a text passes the checksum of international bank account numbers, ISO 13616 mod-97.
+
+    :param text: The text, which may have spaces.
+    :returns: True if it has 15 to 34 characters, and passes.
+    """
     iban = text.replace(" ", "").upper()
     if not 15 <= len(iban) <= 34:
         return False
@@ -57,7 +72,12 @@ def iban_valid(text: str) -> bool:
 
 
 def ip_address_valid(text: str) -> bool:
-    """Return whether text is a valid IPv4 or IPv6 address."""
+    """
+    Return whether a text is a valid IPv4 or IPv6 address.
+
+    :param text: The text.
+    :returns: True if it is.
+    """
     try:
         ipaddress.ip_address(text)
     except ValueError:
@@ -81,10 +101,6 @@ class Detector:
     validator: Optional[Callable[[str], bool]] = None
 
 
-#: The built-in detectors that match a pattern, by name. ``nested_encoding`` is not one of them: it reads a text's
-#: decoded views (see :data:`VIEW_DETECTORS`).
-#:
-#: :meta hide-value:
 DETECTORS: dict[str, Detector] = {
     detector.name: detector
     for detector in (
@@ -160,6 +176,13 @@ DETECTORS: dict[str, Detector] = {
         ),
     )
 }
+"""
+The built-in detectors that match a pattern, by name.
+
+``nested_encoding`` is not one of them: it reads a text's decoded views. See :data:`VIEW_DETECTORS`.
+
+:meta hide-value:
+"""
 
 
 VIEW_DETECTORS = frozenset({SAMGuardrailDetector.NESTED_ENCODING.value})

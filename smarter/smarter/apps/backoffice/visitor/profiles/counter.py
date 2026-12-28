@@ -5,14 +5,15 @@ The counter that turns a visitor's votes into preference rows.
 :mod:`~smarter.apps.backoffice.visitor.profiles.counting` feeds it their votes. For each voted answer, it counts:
 
 - **the content's traits**: it splits the answer into its text, images and charts
-  (:mod:`smarter.apps.backoffice.visitor.dossiers`), finds each piece's dossier, and counts each of its labels once as liked or
-  disliked. A dossier that hasn't been analyzed is analyzed now, at most :data:`MAXIMUM_ANALYSES` per count, so that a
-  count stays quick; the rest wait for the next vote, and their traits are counted then.
+  (:mod:`smarter.apps.backoffice.visitor.dossiers`), finds each piece's dossier, and counts each of its labels once as
+  liked or disliked. A dossier that hasn't been analyzed is analyzed now, at most :data:`MAXIMUM_ANALYSES` per count, so
+  that a count stays quick; the rest wait for the next vote, and their traits are counted then.
 - **the tool calls' choices**: the parameters of the tools that wrote the answer which name a choice
   (:mod:`~smarter.apps.backoffice.visitor.profiles.tools`), for the tools that count.
 
 It writes nothing. :meth:`ProfileCounter.preferences` returns unsaved
-:class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` rows, one per trait and value, for the caller to save.
+:class:`~smarter.apps.backoffice.visitor.models.VisitorPreference` rows, one per trait and value, for the caller to
+save.
 """
 
 from collections import Counter

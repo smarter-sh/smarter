@@ -73,6 +73,7 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         """Test the plugin_cloned receiver."""
         signals.plugin_cloned.send(sender=self.__class__, plugin=self.static_plugin)
         self.assertIn("plugin_cloned", self.logged())
+        self.assertNotIn("systemRole", self.logged())
 
     def test_plugin_updated(self):
         """Test the plugin_updated receiver."""
@@ -103,33 +104,30 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         self.assertIn("couponCodes", self.logged())
 
     def test_plugin_responded(self):
-        """Test that plugin_responded logs the response's length at INFO, and the response at DEBUG only."""
+        """Test that plugin_responded logs the response's length, and never the response."""
         response = {"name": "Willy"}
         signals.plugin_responded.send(
             sender=self.__class__, plugin=self.static_plugin, inquiry_type="contact", response=response
         )
         self.assertIn(f"characters: {receivers.response_characters(response)}", self.logged_at_info())
-        self.assertNotIn("Willy", self.logged_at_info())
-        self.assertIn("Willy", self.logged())
+        self.assertNotIn("Willy", self.logged())
 
     def test_plugin_responded_json_string(self):
-        """Test that the plugin_responded receiver decodes a JSON string response, and logs it at DEBUG only."""
+        """Test that the plugin_responded receiver never logs a response that is a JSON string."""
         response = '{"name": "Wonka"}'
         signals.plugin_responded.send(
             sender=self.__class__, plugin=self.static_plugin, inquiry_type="contact", response=response
         )
         self.assertIn(f"characters: {len(response)}", self.logged_at_info())
-        self.assertNotIn("Wonka", self.logged_at_info())
-        self.assertIn("Wonka", self.logged())
+        self.assertNotIn("Wonka", self.logged())
 
     def test_plugin_responded_plain_string(self):
-        """Test that the plugin_responded receiver logs a response that is not JSON as is, at DEBUG only."""
+        """Test that the plugin_responded receiver never logs a response that is plain text."""
         signals.plugin_responded.send(
             sender=self.__class__, plugin=self.static_plugin, inquiry_type="contact", response="not json"
         )
         self.assertIn("characters: 8", self.logged_at_info())
-        self.assertNotIn("not json", self.logged_at_info())
-        self.assertIn("not json", self.logged())
+        self.assertNotIn("not json", self.logged())
 
     def test_plugin_ready(self):
         """Test the plugin_ready receiver."""
@@ -167,6 +165,20 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
             messages=[],
             search_term=kwargs["search_term"],
         )
+        self.assertNotIn(kwargs["input_text"], self.logged())
+
+    def test_search_term_matched(self):
+        """Test that the search_term_matched receiver logs the plugin's search term, and nothing that a person typed."""
+        signals.search_term_matched.send(
+            sender=self.__class__,
+            prompt="my neighbor Jane sells automobiles",
+            search_term="car",
+            method="thesaurus",
+            matched_text="automobiles",
+        )
+        self.assertIn("search_term: car method: thesaurus", self.logged())
+        self.assertNotIn("automobiles", self.logged())
+        self.assertNotIn("Jane", self.logged())
 
     def test_plugin_selected_messages(self):
         """Test that the plugin_selected receiver queues the selector history task, for messages."""
@@ -217,8 +229,8 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
             result_count=5,
             cached=False,
         )
-        self.assertIn("gobstoppers", self.logged())
-        self.assertIn("brave", self.logged())
+        self.assertIn("query characters: 11 provider: brave", self.logged())
+        self.assertNotIn("gobstoppers", self.logged())
 
     def test_websearch_fetched(self):
         """Test the websearch_fetched receiver."""
@@ -231,7 +243,8 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
             truncated=False,
             cached=True,
         )
-        self.assertIn("https://example.com/b", self.logged())
+        self.assertIn("final_url: https://example.com/...", self.logged())
+        self.assertNotIn("https://example.com/b", self.logged())
 
     def test_websearch_failed(self):
         """Test that the websearch_failed receiver logs a warning."""
@@ -239,11 +252,12 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
             sender=self.__class__,
             plugin=self.static_plugin,
             operation="fetch",
-            target="https://example.com/a",
-            error="HTTP 404",
+            target="https://example.com/jane",
+            error="https://example.com/jane could not be read: HTTP 404.",
         )
         self.assertEqual(self.capture.count(logging.WARNING), 1)
-        self.assertIn("HTTP 404", self.logged())
+        self.assertIn("https://example.com/... could not be read: HTTP 404.", self.logged())
+        self.assertNotIn("jane", self.logged())
 
     # -------------------------------------------------------------------------
     # model receivers
@@ -322,7 +336,13 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         for family in ("sql", "api", "file_library", "image_search", "skill"):
             cases: dict[str, SmarterDictType] = {
                 "request_started": {"function_args": {"q": "gobstoppers"}},
-                "responded": {"response": [{"name": "Willy"}], "cached": True, "sql": "SELECT 1;", "query": "q"},
+                "responded": {
+                    "response": [{"name": "Willy"}],
+                    "cached": True,
+                    "sql": "SELECT 'Slugworth';",
+                    "query": "Slugworth",
+                    "endpoint": "/people/Slugworth/",
+                },
                 "failed": {"error": "it broke"},
                 "request_completed": {"success": False, "duration": 0.25},
             }
@@ -339,6 +359,8 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
                     if event == "request_started":
                         self.assertIn("function_args: q (11 characters)", self.logged())
                         self.assertNotIn("gobstoppers", self.logged())
+                    self.assertNotIn("Willy", self.logged())
+                    self.assertNotIn("Slugworth", self.logged())
                     if event in ("failed", "authentication_failed"):
                         self.assertEqual(self.capture.count(logging.WARNING), 1)
                         self.assertIn(kwargs["error"], self.logged())
@@ -349,6 +371,13 @@ class TestPluginReceivers(PluginAppTestBase, TestLLMToolQueuedTasksMixin):
         self.assertIn("characters: 3", self.logged())
         signals.sql_plugin_request_completed.send(sender=self.__class__, plugin=plugin, success=True, duration=1.5)
         self.assertIn("duration: 1.500s", self.logged())
+
+    def test_sql_error_without_its_values(self):
+        """Test that a database's error is logged without the value that it quotes."""
+        error = "(1062, \"Duplicate entry 'jane@example.com' for key 'email'\")"
+        signals.sql_plugin_failed.send(sender=self.__class__, plugin=self.static_plugin, error=error)
+        self.assertIn("Duplicate entry '...'", self.logged())
+        self.assertNotIn("jane", self.logged())
 
     def test_response_characters(self):
         """Test the length of a response, as the responded receivers log it."""

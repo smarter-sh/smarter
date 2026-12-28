@@ -40,9 +40,16 @@ if TYPE_CHECKING:
     import paramiko
 
 DEFAULT_SSH_PORT = 22
+"""The port of the SSH server when the connection has no ``proxyPort``."""
+
 LOOPBACK = "127.0.0.1"
+"""The address on which a tunnel listens, which only processes on the same machine can reach."""
+
 FORWARD_BUFFER_BYTES = 32768
+"""The largest number of bytes that the tunnel copies at a time, 32 KiB."""
+
 SELECT_TIMEOUT_SECONDS = 1.0
+"""How often, in seconds, the tunnel's threads check whether the tunnel has been closed."""
 
 
 class SshTunnelError(SmarterValueError):
@@ -128,6 +135,13 @@ class SshTunnel:
         self.threads: list[threading.Thread] = []
 
     def __repr__(self) -> str:
+        """
+        Return the tunnel's two ends, e.g. ``<SshTunnel bastion.example.com:22 -> 127.0.0.1:3306>``.
+
+        The username and the password are left out, since the text is also the name of the tunnel's threads.
+
+        :returns: The text.
+        """
         return f"<SshTunnel {self.ssh_host}:{self.ssh_port} -> {self.remote_host}:{self.remote_port}>"
 
     def open(self) -> SshTunnel:
@@ -277,9 +291,24 @@ class SshTunnel:
         self.threads = []
 
     def __enter__(self) -> SshTunnel:
+        """
+        Open the tunnel at the start of a ``with`` block.
+
+        :returns: This tunnel, whose :attr:`local_port` is ready to use.
+        :raises SshTunnelError: If the tunnel can't be opened. See :meth:`open`.
+        """
         return self.open()
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
+        """
+        Close the tunnel at the end of a ``with`` block.
+
+        An exception raised in the block propagates.
+
+        :param exc_type: The type of the exception raised in the block, or None.
+        :param exc_value: The exception, or None.
+        :param traceback: Its traceback, or None.
+        """
         self.close()
 
 

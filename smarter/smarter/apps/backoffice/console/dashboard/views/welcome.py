@@ -99,15 +99,13 @@ class WelcomeApiResponse(BaseModel):
 @cache_results()
 def user_was_welcomed(user_id: int) -> bool:
     """
-    Whether the user has closed the welcome dialog before, in any of their accounts.
+    Return whether the user has closed the welcome dialog before, in any of their accounts.
 
-    The console's session asks on every page load, so the answer is cached until
-    :class:`WelcomeDismissView` invalidates it.
+    The console's session asks on every page load, so the answer is cached until :class:`WelcomeDismissView` invalidates
+    it.
 
     :param user_id: The id of the Django user.
-    :type user_id: int
     :returns: True once the user has closed the welcome dialog.
-    :rtype: bool
     """
     return UserProfile.objects.filter(user_id=user_id, welcomed_at__isnull=False).exists()
 
@@ -115,29 +113,25 @@ def user_was_welcomed(user_id: int) -> bool:
 @cache_results()
 def user_shows_welcome_at_startup(user_id: int) -> bool:
     """
-    Whether the user ticked the welcome dialog's **Show at startup** box, in any of their accounts.
+    Return whether the user ticked the welcome dialog's **Show at startup** box, in any of their accounts.
 
-    The console's session asks on every page load, so the answer is cached until
-    :class:`WelcomeDismissView` invalidates it.
+    The console's session asks on every page load, so the answer is cached until :class:`WelcomeDismissView` invalidates
+    it.
 
     :param user_id: The id of the Django user.
-    :type user_id: int
     :returns: True while the dialog opens by itself each time the user signs in.
-    :rtype: bool
     """
     return UserProfile.objects.filter(user_id=user_id, show_welcome_at_startup=True).exists()
 
 
 def welcome_opens_at_sign_in(user_id: int) -> bool:
     """
-    Whether the welcome dialog opens by itself when the user signs in.
+    Return whether the welcome dialog opens by itself when the user signs in.
 
     It does until the user first closes it, and from then on while its **Show at startup** box is ticked.
 
     :param user_id: The id of the Django user.
-    :type user_id: int
     :returns: True if the dialog opens by itself at the user's next sign-in.
-    :rtype: bool
     """
     if not user_was_welcomed(user_id):
         return True
@@ -146,15 +140,13 @@ def welcome_opens_at_sign_in(user_id: int) -> bool:
 
 def weather_llmclient_url(user: User) -> str | None:
     """
-    The Prompt Workbench chat of the Get Weather example LLMClient, ``llm-clients/<hashed_id>/prompt/``.
+    Return the Prompt Workbench chat of the Get Weather example LLMClient, ``llm-clients/<hashed_id>/prompt/``.
 
-    The user's own copy wins, if they have one. Otherwise, the one that their
-    account, or the platform, shares with them.
+    The user's own copy wins, if they have one. Otherwise, the one that their account, or the platform, shares with
+    them.
 
     :param user: The Django user.
-    :type user: django.contrib.auth.models.User
     :returns: The url path of the chat, or None if the user can't read a Get Weather LLMClient.
-    :rtype: str | None
     """
     readable = LLMClient.objects.with_read_permission_for(user).filter(name=WEATHER_LLMCLIENT_NAME)
     llmclient = readable.filter(user_profile__user=user).first() or readable.order_by("id").first()
@@ -168,25 +160,22 @@ def weather_llmclient_url(user: User) -> str | None:
 
 def not_signed_in() -> JsonResponse:
     """
-    The response to a request without a signed-in user.
+    Return the response to a request without a signed-in user.
 
-    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedWebView` redirects anonymous requests to the
-    login page, so this is only for a user that :func:`get_resolved_user` can't resolve.
+    :class:`~smarter.apps.core.account.views.base.SmarterAuthenticatedWebView` redirects anonymous requests to the login
+    page, so this is only for a user that :func:`get_resolved_user` can't resolve.
 
     :returns: A 401 response.
-    :rtype: django.http.JsonResponse
     """
     return JsonResponse({"error": "Not signed in."}, status=HTTPStatus.UNAUTHORIZED)
 
 
 def welcome_response(user: User) -> WelcomeApiResponse:
     """
-    The welcome dialog's state and links, for this user.
+    Return the welcome dialog's state and links, for this user.
 
     :param user: The Django user.
-    :type user: django.contrib.auth.models.User
     :returns: The response of the welcome dialog api views.
-    :rtype: WelcomeApiResponse
     """
     return WelcomeApiResponse(
         welcomed=user_was_welcomed(user.pk),

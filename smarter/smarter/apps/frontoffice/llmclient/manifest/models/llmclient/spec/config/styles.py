@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.styles.
+The ``spec.config.styles`` section of an LLMClient manifest.
 
 The look of the chat in which an LLMClient's users talk to it: Smarter Chat, the
 ``@smarter.sh/ui-chat`` React component, which the Smarter workbench and every page that embeds the
@@ -206,15 +206,15 @@ class SAMLLMClientStylesMainContainer(SAMLLMClientStyleSection):
 
     backgroundColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.backgroundColor[str]. Optional. The color behind the whole chat. chatscope's $main-container-bg-color. Example: '#ffffff'.",
+        description="The color behind the whole chat. chatscope's $main-container-bg-color. Example: '#ffffff'.",
     )
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The default text color of the chat. chatscope's $main-container-color. Example: '#212121'.",
+        description="The default text color of the chat. chatscope's $main-container-color. Example: '#212121'.",
     )
     borderColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.borderColor[str]. Optional. The color of the line around the chat. chatscope's $main-container-border. Example: '#ff5733'.",
+        description="The color of the line around the chat. chatscope's $main-container-border. Example: '#ff5733'.",
     )
 
 
@@ -230,19 +230,19 @@ class SAMLLMClientStylesConversationHeader(SAMLLMClientStyleSection):
 
     backgroundColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.backgroundColor[str]. Optional. The header's background color. chatscope's $conversation-header-bg-color. Example: '#1b1f3b'.",
+        description="The header's background color. chatscope's $conversation-header-bg-color. Example: '#1b1f3b'.",
     )
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The color of the LLMClient's name, and of the header's buttons: new chat, show or hide the Console, sandbox or production, and Docs. Choose a color that contrasts with backgroundColor. chatscope's $conversation-header-user-name-color. Example: '#ffffff'.",
+        description="The color of the LLMClient's name, and of the header's buttons: new chat, show or hide the Console, sandbox or production, and Docs. Choose a color that contrasts with backgroundColor. chatscope's $conversation-header-user-name-color. Example: '#ffffff'.",
     )
     infoColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.infoColor[str]. Optional. The color of the line under the name, which names the LLM provider and model. chatscope's $conversation-header-info-color. Example: '#c0c4e0'.",
+        description="The color of the line under the name, which names the LLM provider and model. chatscope's $conversation-header-info-color. Example: '#c0c4e0'.",
     )
     borderColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.borderColor[str]. Optional. The color of the line under the header. chatscope's $conversation-header-border-bottom. Example: '#ff5733'.",
+        description="The color of the line under the header. chatscope's $conversation-header-border-bottom. Example: '#ff5733'.",
     )
 
 
@@ -258,11 +258,11 @@ class SAMLLMClientStylesMessageList(SAMLLMClientStyleSection):
 
     backgroundColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.backgroundColor[str]. Optional. The color of the conversation's background. Over a background image, use a semi-transparent color, such as 'rgba(255, 255, 255, 0.6)', which tints the image. chatscope's $message-list-bg-color. Example: '#f6fbff'.",
+        description="The color of the conversation's background. Over a background image, use a semi-transparent color, such as 'rgba(255, 255, 255, 0.6)', which tints the image. chatscope's $message-list-bg-color. Example: '#f6fbff'.",
     )
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The color of text in the conversation outside of the messages, such as the typing indicator's. chatscope's $message-list-color. Example: '#212121'.",
+        description="The color of text in the conversation outside of the messages, such as the typing indicator's. chatscope's $message-list-color. Example: '#212121'.",
     )
 
 
@@ -278,19 +278,19 @@ class SAMLLMClientStylesMessage(SAMLLMClientStyleSection):
 
     backgroundColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.backgroundColor[str]. Optional. The bubble's color. chatscope's $message-content-incoming-bg-color and $message-content-outgoing-bg-color. Example: '#c6e3fa'.",
+        description="The bubble's color. chatscope's $message-content-incoming-bg-color and $message-content-outgoing-bg-color. Example: '#c6e3fa'.",
     )
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The color of the text in the bubble. chatscope's $message-content-incoming-color and $message-content-outgoing-color. Example: '#212121'.",
+        description="The color of the text in the bubble. chatscope's $message-content-incoming-color and $message-content-outgoing-color. Example: '#212121'.",
     )
     borderColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.borderColor[str]. Optional. The color of a thin line around the bubble, which has none by default. Example: '#6ea9d7'.",
+        description="The color of a thin line around the bubble, which has none by default. Example: '#6ea9d7'.",
     )
     linkColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.linkColor[str]. Optional. The color of links in the bubble. Example: '#0b57d0'.",
+        description="The color of links in the bubble. Example: '#0b57d0'.",
     )
 
 
@@ -305,23 +305,23 @@ class SAMLLMClientStylesMessageInput(SAMLLMClientStyleSection):
 
     backgroundColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.backgroundColor[str]. Optional. The color of the strip around the box. chatscope's $message-input-bg-color. Example: '#ffffff'.",
+        description="The color of the strip around the box. chatscope's $message-input-bg-color. Example: '#ffffff'.",
     )
     editorBackgroundColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.editorBackgroundColor[str]. Optional. The color of the box itself. chatscope's $message-input-content-editor-wrapper-bg-color. Example: '#c6e3fa'.",
+        description="The color of the box itself. chatscope's $message-input-content-editor-wrapper-bg-color. Example: '#c6e3fa'.",
     )
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The color of the text that the user types. chatscope's $message-input-content-editor-color. Example: '#212121'.",
+        description="The color of the text that the user types. chatscope's $message-input-content-editor-color. Example: '#212121'.",
     )
     placeholderColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.placeholderColor[str]. Optional. The color of the placeholder, the hint in the empty box (spec.config.prompt.appPlaceholder). chatscope's $message-input-placeholder-color. Example: '#9e9e9e'.",
+        description="The color of the placeholder, the hint in the empty box (spec.config.prompt.appPlaceholder). chatscope's $message-input-placeholder-color. Example: '#9e9e9e'.",
     )
     borderColor: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.borderColor[str]. Optional. The color of the line above the box. chatscope's $chat-container-message-input-border-top. Example: '#d1dbe3'.",
+        description="The color of the line above the box. chatscope's $chat-container-message-input-border-top. Example: '#d1dbe3'.",
     )
 
 
@@ -339,7 +339,7 @@ class SAMLLMClientStylesButtons(SAMLLMClientStyleSection):
 
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The color of the send and attach buttons' icons, on the message input. The header's buttons use conversationHeader.color, or this color if it is not set. chatscope's $button-color. Example: '#6ea9d7'.",
+        description="The color of the send and attach buttons' icons, on the message input. The header's buttons use conversationHeader.color, or this color if it is not set. chatscope's $button-color. Example: '#6ea9d7'.",
     )
 
 
@@ -354,13 +354,13 @@ class SAMLLMClientStylesTypingIndicator(SAMLLMClientStyleSection):
 
     color: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.color[str]. Optional. The color of the text and of the animated dots. chatscope's $typing-indicator-text-color and $typing-indicator-dot-bg-color. Example: '#6ea9d7'.",
+        description="The color of the text and of the animated dots. chatscope's $typing-indicator-text-color and $typing-indicator-dot-bg-color. Example: '#6ea9d7'.",
     )
 
 
 class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.styles.
+    The colors, fonts and spacing of an LLMClient's chat.
 
     The look of Smarter Chat for this LLMClient. Every setting is optional. See the module's docstring.
     """
@@ -369,66 +369,62 @@ class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
 
     appLogoUrl: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.appLogoUrl[str]. Optional. The url of the LLMClient's logo, a square image that is displayed in a circle at the left of the chat's header, and on the LLMClient's card in the web console. chatscope's Avatar. Example: 'https://cdn.example.com/images/logo.png'.",
+        description="The url of the LLMClient's logo, a square image that is displayed in a circle at the left of the chat's header, and on the LLMClient's card in the web console. chatscope's Avatar. Example: 'https://cdn.example.com/images/logo.png'.",
     )
     appBackgroundImageUrl: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.appBackgroundImageUrl[str]. Optional. The url of an image that is displayed behind the conversation. Choose a quiet image, so that the messages stay readable, or tint it with a semi-transparent messageList.backgroundColor. Example: 'https://cdn.example.com/images/background.png'.",
+        description="The url of an image that is displayed behind the conversation. Choose a quiet image, so that the messages stay readable, or tint it with a semi-transparent messageList.backgroundColor. Example: 'https://cdn.example.com/images/background.png'.",
     )
     appBackgroundImageSize: Optional[Literal["cover", "contain", "auto"]] = Field(
         None,
-        description=f"{class_identifier}.appBackgroundImageSize[str]. Optional. How the background image fills the conversation: 'cover' (the default) fills it and crops the image's edges, 'contain' shows the whole image, and 'auto' shows the image at its own size, repeated like tiles.",
+        description="How the background image fills the conversation: 'cover' (the default) fills it and crops the image's edges, 'contain' shows the whole image, and 'auto' shows the image at its own size, repeated like tiles.",
     )
     assistantAvatarUrl: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.assistantAvatarUrl[str]. Optional. The url of a small square picture, displayed in a circle beside each of the assistant's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/assistant.png'.",
+        description="The url of a small square picture, displayed in a circle beside each of the assistant's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/assistant.png'.",
     )
     userAvatarUrl: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.userAvatarUrl[str]. Optional. The url of a small square picture, displayed in a circle beside each of the user's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/user.png'.",
+        description="The url of a small square picture, displayed in a circle beside each of the user's messages. chatscope's Message Avatar. Example: 'https://cdn.example.com/images/user.png'.",
     )
     fontFamily: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.fontFamily[str]. Optional. The chat's fonts, the first that the visitor's browser has, in order. chatscope's $default-font-family. Example: '\"Fredoka\", system-ui, sans-serif'.",
+        description="The chat's fonts, the first that the visitor's browser has, in order. chatscope's $default-font-family. Example: '\"Fredoka\", system-ui, sans-serif'.",
     )
     googleFont: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.googleFont[str]. Optional. The name of a font from https://fonts.google.com, which the chat downloads. When fontFamily is not set, the chat uses this font. Example: 'Fredoka'.",
+        description="The name of a font from https://fonts.google.com, which the chat downloads. When fontFamily is not set, the chat uses this font. Example: 'Fredoka'.",
     )
     fontSize: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.fontSize[str]. Optional. The size of the chat's text, of which every other size is a proportion. chatscope's $main-container-font-size. Example: '16px' or '1.1rem'.",
+        description="The size of the chat's text, of which every other size is a proportion. chatscope's $main-container-font-size. Example: '16px' or '1.1rem'.",
     )
     borderRadius: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.borderRadius[str]. Optional. How round the corners of the message bubbles and of the message input box are. '0' is square. chatscope's $default-border-radius. Example: '0.7em' (the default) or '18px'.",
+        description="How round the corners of the message bubbles and of the message input box are. '0' is square. chatscope's $default-border-radius. Example: '0.7em' (the default) or '18px'.",
     )
     mainContainer: Optional[SAMLLMClientStylesMainContainer] = Field(
-        None, description=f"{class_identifier}.mainContainer[object]. Optional. The frame around the whole chat."
+        None, description="The frame around the whole chat."
     )
     conversationHeader: Optional[SAMLLMClientStylesConversationHeader] = Field(
-        None, description=f"{class_identifier}.conversationHeader[object]. Optional. The bar at the top of the chat."
+        None, description="The bar at the top of the chat."
     )
     messageList: Optional[SAMLLMClientStylesMessageList] = Field(
-        None, description=f"{class_identifier}.messageList[object]. Optional. The area that holds the conversation."
+        None, description="The area that holds the conversation."
     )
     incomingMessage: Optional[SAMLLMClientStylesMessage] = Field(
         None,
-        description=f"{class_identifier}.incomingMessage[object]. Optional. The assistant's message bubbles, on the left.",
+        description="The assistant's message bubbles, on the left.",
     )
     outgoingMessage: Optional[SAMLLMClientStylesMessage] = Field(
         None,
-        description=f"{class_identifier}.outgoingMessage[object]. Optional. The user's message bubbles, on the right.",
+        description="The user's message bubbles, on the right.",
     )
-    messageInput: Optional[SAMLLMClientStylesMessageInput] = Field(
-        None, description=f"{class_identifier}.messageInput[object]. Optional. The box in which the user types."
-    )
-    buttons: Optional[SAMLLMClientStylesButtons] = Field(
-        None, description=f"{class_identifier}.buttons[object]. Optional. The chat's buttons."
-    )
+    messageInput: Optional[SAMLLMClientStylesMessageInput] = Field(None, description="The box in which the user types.")
+    buttons: Optional[SAMLLMClientStylesButtons] = Field(None, description="The chat's buttons.")
     typingIndicator: Optional[SAMLLMClientStylesTypingIndicator] = Field(
         None,
-        description=f"{class_identifier}.typingIndicator[object]. Optional. The indicator that the assistant is answering.",
+        description="The indicator that the assistant is answering.",
     )
 
     @field_validator("appLogoUrl", "appBackgroundImageUrl", "assistantAvatarUrl", "userAvatarUrl")

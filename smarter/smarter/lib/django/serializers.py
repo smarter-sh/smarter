@@ -1,4 +1,10 @@
-"""Helpers of the Django REST Framework serializers."""
+"""
+Prevent the serializers of Django REST Framework from querying the database once per row.
+
+A serializer that reads a relation of each object, e.g. the plugins of an LLMClient, causes one query per object in a
+list. The list api avoids this by prefetching the relations of the entire page. :func:`related_rows` uses the prefetched
+rows, and queries the database only if there are none.
+"""
 
 from typing import TypeVar
 
@@ -9,11 +15,11 @@ _RowT = TypeVar("_RowT", bound=models.Model)
 
 def related_rows(obj: models.Model, accessor: str, row_type: type[_RowT], *select_related: str) -> list[_RowT]:
     """
-    Return the rows of a reverse or many-to-many relation, from the prefetch cache when it holds them.
+    Return the related instances of a reverse or many-to-many relation, from the prefetch cache if available.
 
-    A list api prefetches the relations that its serializer reads, for a whole page in one query
-    per relation (see :class:`smarter.apps.core.account.api.web.listview.views.SmarterListApiView`). Elsewhere, e.g. when a
-    single resource is serialized, the relation is queried as before, joined to ``select_related``.
+    A list API prefetches the relations that its serializer needs, with one query per relation for the entire page
+    (:class:`smarter.apps.core.account.api.web.listview.views.SmarterListApiView`). If the relation wasn't prefetched,
+    e.g. when a single resource is serialized, this function queries it.
 
     .. code-block:: python
 
@@ -22,10 +28,10 @@ def related_rows(obj: models.Model, accessor: str, row_type: type[_RowT], *selec
             return LLMClientPluginMiniSerializer(rows, many=True).data
 
     :param obj: The model instance, e.g. an LLMClient.
-    :param accessor: The relation's accessor, e.g. ``llmclientplugin_set``.
-    :param row_type: The related rows' model, e.g. ``LLMClientPlugin``, which types the result.
-    :param select_related: The forward relations of the related rows to join, when querying.
-    :returns: The related rows.
+    :param accessor: The name of the relation's accessor, e.g. ``llmclientplugin_set``.
+    :param row_type: The model of the related instances, e.g. ``LLMClientPlugin``.
+    :param select_related: The foreign keys to join if the relation is queried.
+    :returns: The related instances.
     """
     manager = getattr(obj, accessor)
     prefetched = getattr(obj, "_prefetched_objects_cache", {})

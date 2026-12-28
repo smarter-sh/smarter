@@ -230,6 +230,11 @@ class LLMPrices(TimestampedModel):
         ]
 
     def __str__(self) -> str:
+        """
+        Return the type of charge, the provider, the model and the price.
+
+        :returns: The four values, separated by hyphens.
+        """
         return f"{self.charge_type} - {self.provider} - {self.model} - {self.price}"
 
     def save(self, *args, **kwargs):

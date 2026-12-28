@@ -1,33 +1,25 @@
 """
-Smarter.apps.backoffice.harness.providers
-=========================================
+How the rest of Smarter obtains a harness: the factory that builds one for a Provider.
 
-Service-level entry point for text completions supporting multiple LLM provider companies.
-This module provides a unified interface for accessing and managing prompt completion providers,
-enabling seamless integration with a variety of large language model (LLM) backends.
+Code that runs a prompt, e.g. the chat api's view or an Orchestrator's worker, uses :data:`smarter_compatible_client`,
+the one instance of :class:`OpenAICompatibleClientFactory`:
 
-**Protocol:**
+.. code-block:: python
 
-The Smarter prompt protocol (SmarterChatHarnessProtocol), which returns a
-SmarterChatCompletionResponseType. It runs an LLMClient's prompts, with Smarter's
-plugins and tools. A request that should reach a provider unchanged goes through
-a Proxy instead (:mod:`smarter.apps.backoffice.proxy`).
+    handler = smarter_compatible_client.get_smarter_harness(request=None, provider_name="openai")
+    response = handler(user_profile, prompt, data, plugins=plugins)
 
-**Key Features:**
+The handler (:class:`~smarter.apps.backoffice.harness.protocols.SmarterChatHarnessProtocol`) does the following each
+time that it is called:
 
-- Centralized access to all configured prompt providers and their handlers.
-- Provides default provider selection and handler resolution.
-- Abstracts provider-specific complexities, including authentication and model selection.
-- Caches provider ORM retrieval, to reduce redundant database queries.
-- Logging is switched by the ``PROMPT_LOGGING`` waffle switch.
+1. It finds the Provider by its name, among those that the LLMClient's owner may use. Without a name, it uses the
+   platform's default Provider.
+2. It reads the Provider's API key from its Secret.
+3. It creates a :class:`~smarter.apps.backoffice.harness.harness.SmarterHarness` for the Provider, which runs the one
+   prompt.
 
-**Singletons:**
-
-.. py:data:: smarter_compatible_client
-   :type: OpenAICompatibleClientFactory
-
-   Singleton instance of :class:`OpenAICompatibleClientFactory`.
-   This is the main entry point for consumers needing Smarter-native prompt completion handling.
+A request that should reach a provider unchanged doesn't use a harness. It goes through a Proxy
+(:mod:`smarter.apps.backoffice.proxy`).
 """
 
 from typing import List, Optional, Union
@@ -59,11 +51,17 @@ from .protocols import (
 )
 
 ProviderRequestType = Union[ASGIRequest, Request, HttpRequest]
+"""The request types that a caller may pass to the factory: Django's, or REST framework's."""
 
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the ``PROMPT_LOGGING`` waffle switch is on.
+
+    :param level: The level of the log entry, unused.
+    :returns: True if the switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
@@ -72,25 +70,25 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class OpenAICompatibleClientFactory(SmarterHelperMixin):
     """
-    Service-level factory for OpenAI-compatible prompt completion clients.
+    Builds the handler that runs a prompt with a given Provider.
 
-    This class provides a unified interface for the Smarter prompt protocol's handlers,
-    across multiple LLM provider backends, abstracting provider-specific complexities such as
-    authentication, model selection, and handler resolution.
+    The factory holds no state of its own, so the platform shares one instance, :data:`smarter_compatible_client`:
+
+    - :meth:`get_smarter_harness` returns the handler of a Provider. :meth:`handler` and :meth:`default_handler` are
+      shorter forms of it.
+    - :attr:`all` and :attr:`default_handler_name` list the active Providers and name the default one.
     """
 
     @property
     def default_handler_name(self) -> str:
         """
-        Returns the name of the platform-wide default provider.
+        Return the name of the platform's default Provider.
 
-        Read from the cached list of active providers, so that a change of default provider
-        applies within seconds, without a restart. If no default provider is found, it raises
-        a SmarterValueError.
+        It is read from the cached list of active Providers, so that a change of the default applies within seconds,
+        without a restart.
 
-        :return: The name of the default provider.
-        :rtype: str
-        :raises SmarterValueError: If no default provider is found.
+        :returns: The Provider's name.
+        :raises SmarterValueError: If no active Provider is the default.
         """
 
         provider = next((provider for provider in get_providers() if provider.is_default), None)
@@ -100,13 +98,14 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
 
     def get_client_orm_by_provider_name_and_user(self, provider_name: str, user: User) -> Provider:
         """
-        Retrieves the Provider ORM instance for the given provider name and user.
+        Return the active Provider of a name that a user may read.
 
-        :param provider_name: The name of the provider to retrieve.
-        :param user: The user for whom to retrieve the provider.
-        :return: The Provider ORM instance.
-        :rtype: Provider
-        :raises SmarterValueError: If the provider is not found for the user.
+        The result is cached by the names of the Provider and the user.
+
+        :param provider_name: The Provider's name, e.g. ``openai``.
+        :param user: The user, whose own Providers and those shared with them are searched.
+        :returns: The Provider.
+        :raises SmarterValueError: If the user may read no active Provider of that name.
         """
 
         @cache_results()
@@ -145,17 +144,15 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
         self, request: Optional[ProviderRequestType], provider_name: Optional[str] = None, **kwargs
     ) -> SmarterChatHarnessProtocol:
         """
-        A convenience method to get a handler by provider name.
+        Return the handler that runs prompts with a Provider.
 
-        The handler doesn't read ``request``, so code without one, e.g. an Orchestrator's run in a Celery task,
-        passes None.
+        The Provider is looked up when the handler is called, not here.
 
-        :param request: The incoming HTTP request object.
-        :param provider_name: The name of the provider for which to retrieve the handler. If not provided, the default
-            provider will be used.
-        :return: A handler function that can be used to process prompt completion requests according to the Smarter
-            prompt protocol.
-        :rtype: SmarterChatHarnessProtocol
+        :param request: The HTTP request. The handler doesn't read it, so code without one, e.g. an Orchestrator's run
+            in a Celery task, passes None.
+        :param provider_name: The Provider's name, or None for the platform's default Provider.
+        :param kwargs: Unused.
+        :returns: The handler.
         """
 
         def get_handler(
@@ -204,12 +201,9 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
     @property
     def all(self) -> List[str]:
         """
-        Returns a list of all provider names.
+        Return the names of the active Providers, from the cached list.
 
-        Read from the cached list of active providers.
-
-        :return: A list of all active provider names.
-        :rtype: List[str]
+        :returns: The names.
         """
         return [provider.name for provider in get_providers()]
 
@@ -217,25 +211,26 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
         self, request: ProviderRequestType, provider_name: Optional[str] = None, **kwargs
     ) -> SmarterChatHarnessProtocol:
         """
-        A convenience method to get a handler by provider name.
+        Return the handler that runs prompts with a Provider: see :meth:`get_smarter_harness`.
 
-        :param request: The incoming HTTP request object.
-        :param provider_name: The name of the provider for which to retrieve the handler. If not provided, the default
-            provider will be used.
-        :return: A handler function that can be used to process prompt completion requests.
-        :rtype: SmarterChatHarnessProtocol
+        :param request: The HTTP request, which the handler doesn't read.
+        :param provider_name: The Provider's name, or None for the platform's default Provider.
+        :param kwargs: Unused.
+        :returns: The handler.
         """
         return self.get_smarter_harness(request=request, provider_name=provider_name, **kwargs)
 
     def default_handler(self, request: ProviderRequestType, **kwargs) -> SmarterChatHarnessProtocol:
         """
-        A convenience method to get the default handler.
+        Return the handler that runs prompts with the platform's default Provider.
 
-        :param request: The incoming HTTP request object.
-        :return: A handler function that can be used to process prompt completion requests.
-        :rtype: SmarterChatHarnessProtocol
+        :param request: The HTTP request, which the handler doesn't read.
+        :param kwargs: Unused.
+        :returns: The handler.
+        :raises SmarterValueError: If no active Provider is the default.
         """
         return self.handler(request=request, provider_name=self.default_handler_name, **kwargs)
 
 
 smarter_compatible_client = OpenAICompatibleClientFactory()
+"""The factory that all of Smarter shares."""

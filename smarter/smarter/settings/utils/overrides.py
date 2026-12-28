@@ -69,9 +69,10 @@ OVERRIDES_FILE_VARIABLE = "SMARTER_OVERRIDES_FILE"
 
 DEFAULT_OVERRIDES_FILE = "/home/smarter_user/overrides/settings.yaml"
 """
-Where the overrides file is when ``SMARTER_OVERRIDES_FILE`` is unset: in the containers'.
+The path of the overrides file if ``SMARTER_OVERRIDES_FILE`` isn't set.
 
-home, where Docker Compose mounts ``overrides/`` locally.
+It is in the home directory of the containers' user, where Docker Compose mounts ``overrides/`` in the local
+environment.
 """
 
 ENVIRONMENT_PREFIX = "DJANGO_"
@@ -107,7 +108,11 @@ TRUE_STRINGS = ("1", "true", "yes", "on")
 
 
 class SmarterOverridesError(Exception):
-    """The overrides file, or a ``DJANGO_*`` environment variable, can't be applied."""
+    """
+    Raised if the overrides file, or a ``DJANGO_*`` environment variable, can't be applied.
+
+    The process then doesn't start, rather than run with a setting other than the one the operator intended.
+    """
 
 
 def overrides_file_path(environ: Mapping[str, str]) -> Path:

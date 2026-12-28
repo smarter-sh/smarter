@@ -17,10 +17,11 @@ def load_toolkit(host: ToolkitHost) -> Optional[MemoryToolkit]:
     """
     Load the memory tools, for a visitor whom the LLMClient remembers.
 
-    The LLMClient api view loads the visitor's facts for the prompt (see :mod:`smarter.apps.backoffice.visitor.memories`).
-    The tools are left out while personalization is paused, e.g. during an Interview, and for a model that can't call
-    tools. Smarter answers them itself, so they cost nothing but the LLM's tokens. The tool that saves a fact is
-    withdrawn once another tool's result entered the prompt (see :meth:`MemoryToolkit.withdraw_after_tool_results`).
+    The LLMClient api view loads the visitor's facts for the prompt (see
+    :mod:`smarter.apps.backoffice.visitor.memories`). The tools are left out while personalization is paused, e.g.
+    during an Interview, and for a model that can't call tools. Smarter answers them itself, so they cost nothing but
+    the LLM's tokens. The tool that saves a fact is withdrawn once another tool's result entered the prompt (see
+    :meth:`MemoryToolkit.withdraw_after_tool_results`).
 
     :param host: The prompt's harness.
     :returns: The toolkit, or None if the prompt doesn't remember its visitor.

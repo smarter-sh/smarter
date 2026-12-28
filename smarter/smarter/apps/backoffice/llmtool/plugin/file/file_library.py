@@ -5,8 +5,9 @@ A Plugin that shows files from an operator's own storage: images, slides, handou
 
     This is a complex AI resource that exists within the following class hierarchy
 
-    1. The operator's storage: an S3 bucket, and the IAM role in their AWS account through which Smarter reads it, or
-       a folder of a cloud drive, e.g. Dropbox, OneDrive or Google Drive (:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives`).
+    1. The operator's storage: an S3 bucket, and the IAM role in their AWS account through which Smarter reads it, or a
+       folder of a cloud drive, e.g. Dropbox, OneDrive or Google Drive
+       (:mod:`smarter.apps.backoffice.llmtool.plugin.file.drives`).
     2. Smarter Secret: optionally, the private key that signs the urls of a CloudFront distribution in front of a
        bucket, or a drive's OAuth client secret and tokens, or its service account's key.
     3. Smarter FileLibrary Plugin: which files the LLM may show, and how it chooses them.
@@ -20,10 +21,10 @@ A Plugin that shows files from an operator's own storage: images, slides, handou
       it generated for the plugin. The listing is cached for the manifest's ``cacheTtl``.
     - The manifest's filters keep the files with permitted extensions and content types, and the words that the LLM
       passes, if any, keep the files whose names and folders contain them.
-    - The ``selection`` rule chooses up to ``count`` of them: at random, the newest or oldest, or by how often they
-      were shown or opened in every chat of the plugin.
-    - Each file is returned with its name, type and a link to Smarter, ``/files/<token>/``, and recorded as shown in
-      the chat session. The LLM shows an image with Markdown's image syntax, and links to any other file.
+    - The ``selection`` rule chooses up to ``count`` of them: at random, the newest or oldest, or by how often they were
+      shown or opened in every chat of the plugin.
+    - Each file is returned with its name, type and a link to Smarter, ``/files/<token>/``, and recorded as shown in the
+      chat session. The LLM shows an image with Markdown's image syntax, and links to any other file.
     - Opening a link records the open, then redirects the browser to a url that S3, CloudFront or the drive, e.g.
       Dropbox, signs for a few minutes, or, for a drive that streams, e.g. OneDrive or Google Drive, streams the file
       through Smarter. A link names its chat session, and stops working when the session is deleted, or after seven
@@ -128,7 +129,12 @@ from .drives import (
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PLUGIN_LOGGING)
 
 
@@ -160,7 +166,7 @@ _random = secrets.SystemRandom()
 
 
 class SmarterFileLibraryPluginError(SmarterPluginError):
-    """Base class for all FileLibrary plugin errors."""
+    """Raised when a FileLibraryPlugin can't be created, read or called."""
 
 
 class SmarterFileLibraryListingError(SmarterFileLibraryPluginError):
@@ -172,13 +178,13 @@ class FileLink:
     A signed link to one file of a FileLibraryPlugin, in one chat session.
 
     The token holds the plugin's id, the file's key and the chat session's id, signed with Django's ``SECRET_KEY``, so
-    that nobody can make one for another file, plugin or session. A cloud drive's file also has the drive's id of
-    the file, by which Smarter opens it, and the content type that the drive reported.
+    that nobody can make one for another file, plugin or session. A cloud drive's file also has the drive's id of the
+    file, by which Smarter opens it, and the content type that the drive reported.
 
     :param plugin_id: The id of the plugin's :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`.
     :param key: The file's key.
-    :param chat_session_id: The id of the chat session's :class:`~smarter.apps.backoffice.prompt.models.Prompt`, or None outside
-        a chat, e.g. in a test of the tool.
+    :param chat_session_id: The id of the chat session's :class:`~smarter.apps.backoffice.prompt.models.Prompt`, or None
+        outside a chat, e.g. in a test of the tool.
     :param file_id: The cloud drive's id of the file, or None in a bucket.
     :param content_type: The content type that the drive reported, or None to go by the key's extension.
     """
@@ -414,27 +420,18 @@ def file_store_fields(file_store: FileLibraryFileStoreSource, user_profile: Opti
 
 class FileLibraryPlugin(PluginBase):
     """
-    Implements a plugin that shows files from an operator's own storage, through links to Smarter.
+    A plugin whose tool finds files in an operator's own storage, and returns links to them.
 
-    **Key Features:**
+    The files are in an S3 bucket, which Smarter reads through an IAM role with an external id, or in one of the other
+    sources that the manifest can name, e.g. a cloud drive. The manifest filters them by folder, extension and content
+    type, and says how to choose among those that match: at random, by date, or by how often they were shown or opened.
 
-        - Reads an S3 bucket in the operator's AWS account through an IAM role, with an external id, and no stored
-          access key.
-        - Optionally serves the files through the operator's CloudFront distribution.
-        - Filters by folder, extension and content type, and matches the LLM's words against names and folders.
-        - Chooses files at random, by date, or by how often they were shown or opened.
-        - Records each file that it shows, and each open, in the chat session.
+    The links go through Smarter, so each file that is shown, and each that is opened, is recorded in the chat session.
+    The tool's answers are therefore never cached.
 
-    **Example Use Cases:**
+    A teaching assistant finds a course's slides with it, and a sales assistant a product's brochures.
 
-        - A course's slides and handouts, which a teaching assistant finds for a student.
-        - A product's brochures and data sheets, for a sales assistant.
-        - A rotating gallery of images, each shown about as often as the others.
-
-    .. seealso::
-
-        :class:`PluginBase`
-        :class:`PluginDataFileLibrary`
+    See :class:`~smarter.apps.backoffice.llmtool.models.PluginDataFileLibrary`.
     """
 
     SAMPluginType = SAMFileLibraryPlugin
@@ -457,10 +454,9 @@ class FileLibraryPlugin(PluginBase):
     @property
     def kind(self) -> str:
         """
-        Returns the kind identifier for this plugin.
+        Return the kind of the plugin's manifest.
 
-        :returns: ``FileLibraryPlugin``
-        :rtype: str
+        :returns: ``FileLibraryPlugin``.
         """
         return MANIFEST_KIND
 
@@ -472,8 +468,7 @@ class FileLibraryPlugin(PluginBase):
         If the manifest has not been set but the plugin is in a ready state, it is
         reconstructed from the Django ORM data, using :meth:`to_json`.
 
-        :return: The manifest, or ``None`` if unavailable.
-        :rtype: Optional[SAMFileLibraryPlugin]
+        :returns: The manifest, or ``None`` if unavailable.
         """
         if not self._manifest and self.ready:
             manifest_json = self.to_json()
@@ -486,8 +481,7 @@ class FileLibraryPlugin(PluginBase):
         """
         Return the plugin data as a Django ORM instance.
 
-        :return: The file library configuration, or ``None`` if unavailable.
-        :rtype: Optional[PluginDataFileLibrary]
+        :returns: The file library configuration, or ``None`` if unavailable.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -534,7 +528,7 @@ class FileLibraryPlugin(PluginBase):
 
         The external id is left out: Smarter generates it when the plugin is first saved, and never changes it.
 
-        :return: A dictionary of :class:`PluginDataFileLibrary` fields, or ``None`` if the manifest is not available.
+        :returns: A dictionary of :class:`PluginDataFileLibrary` fields, or ``None`` if the manifest is not available.
         """
         if not self._manifest:
             return None
@@ -574,7 +568,7 @@ class FileLibraryPlugin(PluginBase):
 
     @property
     def tool_description(self) -> str:
-        """The tool description presented to the LLM: what the plugin does, and how to show its files."""
+        """Return the tool description presented to the LLM: what the plugin does, and how to show its files."""
         plugin_data = self.plugin_data
         if not plugin_data:
             return ""
@@ -596,7 +590,7 @@ class FileLibraryPlugin(PluginBase):
         """
         Return the plugin tool definition for OpenAI function calling.
 
-        :return: The tool definition, or ``None`` if the plugin is not ready.
+        :returns: The tool definition, or ``None`` if the plugin is not ready.
 
         **Example:**
 
@@ -657,14 +651,10 @@ class FileLibraryPlugin(PluginBase):
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Use Pydantic models to generate an example manifest for a FileLibraryPlugin.
+        Return an example manifest of a FileLibraryPlugin, as JSON-compatible data.
 
-        :param kwargs: Optional keyword arguments to customize the example manifest.
-        :return: An example manifest as a dictionary.
-
-        See Also:
-
-        - :class:`SAMFileLibraryPlugin`
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         metadata = SAMPluginCommonMetadata(
             name="course_slides",
@@ -737,7 +727,7 @@ class FileLibraryPlugin(PluginBase):
 
         :param plugin_request: The tool call's request lifecycle signals, if any. Its authentication and failure
             signals are sent from here, and its ``cached`` is set.
-        :return: The files, or an empty list if the bucket or the drive can't be read.
+        :returns: The files, or an empty list if the bucket or the drive can't be read.
         """
         plugin_data: PluginDataFileLibrary = self.plugin_data  # type: ignore[assignment]
         # whether the files were listed from the storage, rather than from the cache.
@@ -1011,7 +1001,7 @@ class FileLibraryPlugin(PluginBase):
         :param match: Words from the names or folders of the files wanted, or None for any file.
         :param count: How many files, up to the plugin's ``limit``, which is also the default.
         :param plugin_request: The tool call's request lifecycle signals, if any. See :py:meth:`files`.
-        :return: The files, each described by :py:meth:`describe_file`. Empty if none match, or the bucket can't be
+        :returns: The files, each described by :py:meth:`describe_file`. Empty if none match, or the bucket can't be
             listed.
         """
         plugin_data: PluginDataFileLibrary = self.plugin_data  # type: ignore[assignment]
@@ -1117,7 +1107,8 @@ class FileLibraryPlugin(PluginBase):
 
         :param file_id: The id, from the link.
         :returns: The id.
-        :raises SmarterFileLibraryPluginError: If the link has none, e.g. it was made before the plugin's source changed.
+        :raises SmarterFileLibraryPluginError: If the link has none, e.g. it was made before the plugin's source
+            changed.
         """
         if not file_id:
             raise SmarterFileLibraryPluginError(f"plugin {self.name}: the link names no file of its drive.")
@@ -1151,7 +1142,7 @@ class FileLibraryPlugin(PluginBase):
             ]
 
         :param function_args: The function arguments, as a dict or as the JSON string sent by OpenAI.
-        :return: A list of files. Empty if none match, or the bucket can't be listed.
+        :returns: A list of files. Empty if none match, or the bucket can't be listed.
         :raises SmarterFileLibraryPluginError: If the plugin is not ready, or has no data.
 
         Sends the FileLibraryPlugin request lifecycle signals, from ``file_library_plugin_request_started`` to

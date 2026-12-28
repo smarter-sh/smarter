@@ -23,7 +23,10 @@ from smarter.apps.core.account.admin.site import SmarterSuperUserOnlyModelAdmin
 from .views import detail_url, list_url
 
 TEMPLATES = "admin/llmtool/extension/"
+"""The folder of the admin's own templates."""
+
 BADGE_COLORS = {"official": "#0b6e4f", "verified": "#1f5fbf", "community": "#6c757d", "unverified": "#b8860b"}
+"""The background color of each trust badge."""
 
 
 def badge_html(badge: str, label: str) -> str:
@@ -43,7 +46,11 @@ def badge_html(badge: str, label: str) -> str:
 
 
 class ReadOnlyInline(admin.TabularInline):
-    """An inline that can't be added to, changed or deleted."""
+    """
+    An inline of the Django admin whose rows can't be added, changed or deleted.
+
+    Extensions are managed in the web console, so the admin only shows them.
+    """
 
     extra = 0
     can_delete = False
@@ -70,7 +77,7 @@ class ReadOnlyInline(admin.TabularInline):
 
 
 class ExtensionVersionInline(ReadOnlyInline):
-    """An extension's installed versions."""
+    """The installed versions of an extension, on its page of the Django admin."""
 
     model = ExtensionVersion
     fields = ("version", "sha256", "source_url", "installed_by", "created_at")
@@ -78,7 +85,7 @@ class ExtensionVersionInline(ReadOnlyInline):
 
 
 class ExtensionResourceInline(ReadOnlyInline):
-    """The SAM resources that an extension created."""
+    """The SAM resources that an extension created, on its page of the Django admin."""
 
     model = ExtensionResource
     fields = ("kind", "name", "user_profile", "version", "managed")
@@ -86,7 +93,11 @@ class ExtensionResourceInline(ReadOnlyInline):
 
 
 class UpdateAvailableFilter(admin.SimpleListFilter):
-    """Filter extensions by whether the registry offers an update."""
+    """
+    Filters the extensions by whether the registry offers an update.
+
+    It compares versions in Python, because the database can't order them.
+    """
 
     title = "update available"
     parameter_name = "update_available"
@@ -117,7 +128,12 @@ class UpdateAvailableFilter(admin.SimpleListFilter):
 
 
 class ExtensionAdmin(SmarterSuperUserOnlyModelAdmin):
-    """The installed extensions, read-only, each linked to its page in the web console."""
+    """
+    The Django admin of the installed extensions, which is read only.
+
+    Each extension links to its page in the web console, where a superuser can update, configure, disable or uninstall
+    it.
+    """
 
     change_list_template = TEMPLATES + "change_list.html"
     change_form_template = TEMPLATES + "change_form.html"
@@ -154,34 +170,64 @@ class ExtensionAdmin(SmarterSuperUserOnlyModelAdmin):
     # -------------------------------------------------------------------------
     @admin.display(description="installed")
     def installed(self, obj: Extension) -> str:
-        """Return the installed version, or ``-``."""
+        """
+        Return the installed version, or ``-``.
+
+        :param obj: The extension.
+        :returns: The version.
+        """
         return obj.installed_version.version if obj.installed_version else "-"
 
     @admin.display(description="update")
     def update(self, obj: Extension) -> str:
-        """Return the registry's newer version, highlighted, or ``-`` if no update is available."""
+        """
+        Return the registry's newer version, highlighted, or ``-`` if no update is available.
+
+        :param obj: The extension.
+        :returns: The version, as HTML.
+        """
         if obj.update_available:
             return format_html('<strong style="color:#b8860b">{} available</strong>', obj.latest_version)
         return "-"
 
     @admin.display(description="trust", ordering="trust_badge")
     def badge(self, obj: Extension) -> str:
-        """Return the extension's trust badge as a colored label."""
+        """
+        Return the extension's trust badge as a colored label.
+
+        :param obj: The extension.
+        :returns: The label, as HTML.
+        """
         return badge_html(obj.trust_badge, obj.get_trust_badge_display())  # type: ignore[attr-defined]
 
     @admin.display(description="error", boolean=True)
     def has_error(self, obj: Extension) -> bool:
-        """Return whether the extension has an error."""
+        """
+        Return whether the extension has an error.
+
+        :param obj: The extension.
+        :returns: True if it does.
+        """
         return bool(obj.error)
 
     @admin.display(description="console")
     def manage(self, obj: Extension) -> str:
-        """Return a link to the extension's page in the web console."""
+        """
+        Return a link to the extension's page in the web console.
+
+        :param obj: The extension.
+        :returns: The link, as HTML.
+        """
         return format_html('<a href="{}">Manage</a>', detail_url(obj.slug))
 
     @admin.display(description="documentation")
     def documentation(self, obj: Extension) -> str:
-        """Return the installed version's rendered documentation, or ``-``."""
+        """
+        Return the installed version's rendered documentation, or ``-``.
+
+        :param obj: The extension.
+        :returns: The documentation, as HTML.
+        """
         if obj.installed_version is None:
             return "-"
         # docs_html is rendered with raw html and file inclusion disabled: see .docs.

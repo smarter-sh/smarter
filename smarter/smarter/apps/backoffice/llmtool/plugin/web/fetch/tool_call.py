@@ -1,4 +1,8 @@
-"""A page fetch as a tool call, which the tool runner executes."""
+"""
+Provides :class:`WebFetchToolCall`, the reading of a page as a call that the tool worker executes.
+
+The call has the domain policy with it, so that the tool worker checks every redirect.
+"""
 
 from typing import Callable, Final, Literal
 

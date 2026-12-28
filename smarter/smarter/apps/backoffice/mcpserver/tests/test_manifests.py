@@ -11,8 +11,8 @@ import yaml
 
 from smarter.apps.backoffice.mcpserver.exceptions import SmarterMCPServerServiceError
 from smarter.apps.backoffice.mcpserver.services.manifests import (
+    MAX_DESCRIPTION_LENGTH,
     MAX_MANIFEST_LENGTH,
-    field_description,
     find_kind,
     manifest_example,
     manifest_fields,
@@ -50,12 +50,14 @@ class TestManifests(SmarterTestBase):
                 self.assertEqual(manifest_example(kind)["kind"], kind)
 
     def test_secret(self):
-        """A field has its path, type, required flag and description, without a redundant prefix."""
+        """A field has its path, type, required flag and description."""
         fields = {field.path: field for field in manifest_fields(manifest_schema("Secret"))}
         value = fields["spec.config.value"]
         self.assertEqual(value.type, "string")
         self.assertTrue(value.required)
-        self.assertEqual(value.description, "The unencrypted value of the Secret.")
+        self.assertEqual(
+            value.description, ("The credential, in plain text. Smarter encrypts it, and masks it in every response.")
+        )
         expiration = fields["spec.config.expiration_date"]
         self.assertEqual(expiration.type, "string (date-time)")
         self.assertFalse(expiration.required)
@@ -101,20 +103,13 @@ class TestManifests(SmarterTestBase):
         self.assertNotIn("status", fields)
         self.assertLess(max(path.count(".") for path in fields), 12)
 
-    def test_field_description(self):
-        """The path, type and required flag at the start of a description are removed."""
-        cases = {
-            "LLMClient.spec.config.prompt.appName[str]. Optional. The name.": "The name.",
-            "apiVersion[String]: Required. The API version.": "The API version.",
-            "Secret.spec.configuration.value[list[str]]. Required. the value.": "The value.",
-            "Required, the LLMClient metadata.": "The LLMClient metadata.",
-            "A plain   description.": "A plain description.",
-            "": "",
-        }
-        for description, expected in cases.items():
-            with self.subTest(description=description):
-                self.assertEqual(field_description(description), expected)
-        self.assertTrue(field_description("word " * 100).endswith("…"))
+    def test_long_descriptions_are_clipped(self):
+        """A field's description is collapsed to one line, and clipped to MAX_DESCRIPTION_LENGTH characters."""
+        schema = {"properties": {"name": {"type": "string", "description": "two  words\n" * 100}}, "type": "object"}
+        description = manifest_fields(schema)[0].description
+        self.assertTrue(description.startswith("two words two words"))
+        self.assertTrue(description.endswith("…"))
+        self.assertLessEqual(len(description), MAX_DESCRIPTION_LENGTH)
 
     # -------------------------------------------------------------------------
     # parse_manifest, validate_manifest_text

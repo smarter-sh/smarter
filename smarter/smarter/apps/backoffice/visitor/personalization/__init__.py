@@ -1,14 +1,14 @@
 """
 Personalization: what a visitor's profile changes in the prompts that answer them.
 
-Once a visitor has a profile (:mod:`smarter.apps.backoffice.visitor.profiles`), each of their prompts uses it in three ways, and
-only while the LLMClient's manifest keeps ``spec.config.profile`` on and the person keeps their consent:
+Once a visitor has a profile (:mod:`smarter.apps.backoffice.visitor.profiles`), each of their prompts uses it in three
+ways, and only while the LLMClient's manifest keeps ``spec.config.profile`` on and the person keeps their consent:
 
 - **the system prompt** gets a short summary of what they liked and disliked, and of the tool choices they favored, as
   advice that their own request always overrides. Never during an Interview, whose questions must be the same for
   everyone.
-- **image search** shows first the images like those they liked, with about one in five chosen at random, so the
-  profile keeps learning.
+- **image search** shows first the images like those they liked, with about one in five chosen at random, so the profile
+  keeps learning.
 - **the answer cache** is skipped for their first message, since the answer is meant for them alone.
 
 The package's modules:

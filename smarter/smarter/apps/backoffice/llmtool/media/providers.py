@@ -2,7 +2,8 @@
 The Provider that makes an LLMClient's media, and its OpenAI client.
 
 An LLMClient's ``spec.config.media`` names a Provider for each kind of media, or uses the LLMClient's own. Apply checks
-it (:meth:`~smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.conversion.LLMClientBrokerConversion.verify_media_model`),
+it
+(:meth:`~smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.conversion.LLMClientBrokerConversion.verify_media_model`),
 and the tools find it again when the LLM calls one, with the same rules: an active Provider that the LLMClient's owner
 may read, which speaks OpenAI's api, whose image, speech and transcription endpoints Smarter calls.
 """

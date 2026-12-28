@@ -1,4 +1,9 @@
-"""An HTML page, rendered as Markdown for the LLM: the tags that are dropped, and the renderer of each tag."""
+"""
+Converts an HTML page to Markdown for the LLM.
+
+:func:`html_to_markdown` leaves out what isn't content, e.g. scripts, forms and navigation, and renders each tag that
+remains with a function of its own.
+"""
 
 import re
 from typing import Callable, Optional
@@ -31,9 +36,11 @@ REMOVED_TAGS = (
     "meta",
     "head",
 )
+"""The tags that are left out, with everything in them."""
 
 
 BOILERPLATE_TAGS = ("nav", "header", "footer", "aside")
+"""The tags around a page's content, e.g. its navigation."""
 
 
 BLOCK_TAGS = (
@@ -54,13 +61,20 @@ BLOCK_TAGS = (
     "dd",
     "center",
 )
+"""The tags that are rendered as paragraphs."""
 
 
 HEADINGS = {f"h{level}": level for level in range(1, 7)}
+"""The heading tags, ``h1`` to ``h6``, and their levels."""
 
 
 def collapse_whitespace(text: str) -> str:
-    """Collapse runs of whitespace to single spaces."""
+    """
+    Collapse runs of whitespace to single spaces.
+
+    :param text: The text.
+    :returns: The text, on one line.
+    """
     return re.sub(r"\s+", " ", text)
 
 
@@ -344,7 +358,7 @@ def html_to_markdown(html: bytes, base_url: str, encoding: Optional[str] = None)
     :param html: The HTML document.
     :param base_url: The URL of the page, to make links absolute.
     :param encoding: The character encoding declared by the server, if any.
-    :return: A tuple of the page title and its main content as Markdown.
+    :returns: A tuple of the page title and its main content as Markdown.
     """
     soup = BeautifulSoup(html, "lxml", from_encoding=encoding)
     title = collapse_whitespace(soup.title.get_text()).strip() if soup.title else None

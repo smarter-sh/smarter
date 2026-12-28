@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Utility for applying any Smarter manifest using the api/v1/cli endpoint."""
+"""
+``manage.py apply_manifest``: apply one Smarter manifest, from a file or from the command line.
+
+It does what ``smarter apply`` does, in this process rather than over HTTP, so it needs no API key.
+:class:`~smarter.apps.backoffice.api.repositories.loader.RepositoryLoader` calls it for each manifest of a repository.
+"""
 
 import os
 from typing import Optional
@@ -19,43 +24,27 @@ from smarter.lib.django.management.base import SmarterCommand
 from smarter.lib.manifest.parsing import parse_manifest
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The folder of this module."""
+
 logger = logging.getSmarterLogger(__name__)
 
 
 class Command(SmarterCommand):
     """
-    Utility for running ``api/v1/cli/`` endpoints to verify their functionality.
+    Apply a manifest, as a user, with the broker of the manifest's kind.
 
-    This management command serves both as a utility and an instructional tool for interacting with Smarter manifests via the API. It is designed to help developers and administrators understand and validate the process of applying manifests through the CLI endpoint.
+    .. code-block:: console
 
-    **Key Features and Demonstrations:**
+        python manage.py apply_manifest --filespec=my-llmclient.yaml --username=admin
+        python manage.py apply_manifest --filespec=hr-assistant.yaml --username=hr_admin --account_number=2718-2818-0001
 
-    - Shows how to generate an API key for a user, which is required for authenticated requests.
-    - Demonstrates how to include the API key in HTTP requests to ``api/v1/cli/`` endpoints.
-    - Explains how to construct and send HTTP requests to the manifest application endpoint.
-    - Illustrates how to handle and interpret the response object returned by the API.
+    The command parses the manifest, YAML or JSON, finds the broker of its kind, and calls the broker's ``apply()`` with
+    a request that is made to look as if the user had sent it. The broker checks the user's permissions, as it does for
+    a request to the api. A manifest whose kind is disabled on this platform is skipped, and the command succeeds.
 
-    **Usage:**
-
-    This command can be invoked via Django's ``manage.py`` interface. It accepts either a manifest file (YAML or JSON) or a manifest string directly, along with the username of the admin user who will apply the manifest. The command will:
-
-    1. Validate the provided manifest input.
-    2. Retrieve the specified user and ensure they have an associated admin profile.
-    3. Parse the manifest and find the broker for its kind.
-    4. Apply the manifest with that broker, as the user, through a request built with Django's ``RequestFactory``.
-    5. Report success, or log the manifest and the broker's response and raise ``CommandError``.
-
-    **Error Handling:**
-
-    The command provides clear error messages for common failure scenarios, such as missing user profiles, invalid manifest input, or unsuccessful API responses. All failures are reported with context to aid trouble shooting.
-
-    **Intended Audience:**
-
-    This tool is intended for developers, system administrators, and anyone interested in learning how Smarter manifests are applied programmatically. It is especially useful for instructional purposes, demonstrations, and manual verification of API endpoint behavior.
-
-    .. seealso::
-
-        - :py:class:`smarter.apps.core.manifest.broker.abstract_broker_class.AbstractBroker`
+    A user, profile or broker that doesn't exist fails the command with a message. An apply that the broker refuses is
+    logged, with the manifest and the response, and raises :class:`~django.core.management.CommandError`. The content of
+    a Secret's manifest is never logged. See :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
     """
 
     help = "Apply a Smarter manifest."
@@ -66,7 +55,14 @@ class Command(SmarterCommand):
 
     @property
     def data(self) -> str:
-        """Open and validate the structure of the Manifest data."""
+        """
+        Return the manifest's text, from ``--manifest``, or else from the file of ``--filespec``.
+
+        The file is read once.
+
+        :returns: The text, as YAML or JSON. It is not validated.
+        :raises SmarterValueError: If the file doesn't exist, or neither option gives a manifest.
+        """
 
         if self._data is None:
             if self.manifest:
@@ -84,7 +80,11 @@ class Command(SmarterCommand):
         return self._data
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the options that name the manifest, and the user and account that apply it.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "--filespec",
             type=str,
@@ -150,10 +150,13 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Prepare and get a response from the api/v1/cli/apply endpoint.
+        Apply the manifest, and report the result.
 
-        We need to be mindful of the environment we are in, as the
-        endpoint may be hosted over https or http.
+        :param args: Unused.
+        :param options: The parsed options: ``filespec`` or ``manifest``, ``username``, ``account_number`` and
+            ``verbose``.
+        :raises SmarterValueError: If there is no manifest, or its file doesn't exist.
+        :raises CommandError: If the broker returns no response, or one whose status is not 200.
         """
         self.handle_begin()
 

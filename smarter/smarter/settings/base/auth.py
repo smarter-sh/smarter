@@ -1,11 +1,20 @@
-"""Authentication settings: the backends, Python Social Auth, login urls and password validators."""
+"""
+Authentication settings: how users sign in to the web console.
+
+Users sign in with a password, or with an account of a social provider, by default Google or GitHub. `python-social-auth
+<https://python-social-auth.readthedocs.io/>`__ implements the social sign-in. It reads settings whose names consist of
+``SOCIAL_AUTH``, the name of the backend and the name of the option, e.g. ``SOCIAL_AUTH_GOOGLE_OAUTH2_KEY``.
+
+To offer a provider, an operator registers the platform with it, and sets the client id and the client secret that the
+provider issues, e.g. ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GITHUB_KEY`` and ``SMARTER_SUBSYSTEM_SOCIAL_AUTH_GITHUB_SECRET``.
+See :mod:`smarter.common.conf.settings.integrations`.
+
+Requests to the api are authenticated with API keys instead. See :mod:`smarter.settings.base.drf`.
+"""
 
 import urllib.parse
 
 from smarter.common.conf import smarter_settings
-
-# https://python-social-auth.readthedocs.io/en/latest/configuration/django.html
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
 AUTHENTICATION_BACKENDS = [
     "social_core.backends.google.GoogleOAuth2",
@@ -13,36 +22,23 @@ AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
 ]
 """
-The authentication backends for Smarter, including social authentication.
+The authentication backends, which Django tries in this order: Google, GitHub, and Django's own passwords.
 
-Google's and GitHub's, and Django's model backend. Smarter additionally implements its own
-key-based REST API authentication backend.
+A deployment can replace them with ``DJANGO_AUTHENTICATION_BACKENDS``, a comma-separated list, e.g. to use the
+multitenant backends in :mod:`smarter.apps.core.account.auth.multitenant`. See :mod:`smarter.settings.utils.overrides`.
 
-A deployment overrides them with ``DJANGO_AUTHENTICATION_BACKENDS``, comma-separated, e.g. the
-multitenant backends in ``smarter.apps.core.account.auth.multitenant`` (see
-:mod:`smarter.settings.utils.overrides`).
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#authentication-backends
-- https://docs.smarter.sh/smarter-framework/developer-reference/smarter-drf.html
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#authentication-backends
 """
 
 SOCIAL_AUTH_CREATE_USERS = False
 """
-A boolean that determines whether to automatically create user accounts.
+This setting has no effect: neither python-social-auth nor Smarter reads it.
 
-when a user authenticates via a social authentication provider.
-
-IMPORTANT: Smarter defaults this to False for security reasons to prevent
-what is effectively random virtually-anonymous user account creation via
-social authentication. User accounts should be created via the Smarter
-platform console by an administrator, then linked to social authentication
-providers as needed.
-
-SETTING THIS TO TRUE IS A SECURITY AND A FINANCIAL RISK BECAUSE IT
-WILL ALLOW ANY USERS (E.G. BOTNETS) TO CREATE ACCOUNTS AND ACCESS PAID
-SERVICES WITHOUT RESTRICTION OR OVERSIGHT.
+Smarter creates a user on their first social sign-in, whatever its value. The user is inactive, and can't use the
+platform until an administrator activates them. This prevents strangers and bots from using paid services. See
+:func:`smarter.apps.core.account.auth.pipeline.create_user` and
+:func:`smarter.apps.core.account.auth.pipeline.redirect_inactive_account`, both of which are in
+:data:`SOCIAL_AUTH_PIPELINE`.
 """
 
 SOCIAL_AUTH_PIPELINE = (
@@ -80,6 +76,18 @@ SOCIAL_AUTH_PIPELINE = (
     # Custom: Redirect inactive accounts before finalizing login
     "smarter.apps.core.account.auth.pipeline.redirect_inactive_account",
 )
+"""
+The functions that python-social-auth calls, in this order, when a user signs in with a social provider.
+
+Each function receives the results of the previous ones. The pipeline identifies the user, links the social account to
+the user with the same email address or creates an inactive user, and updates the user's details. The last function
+stops the sign-in of an inactive user. Smarter's own functions are in :mod:`smarter.apps.core.account.auth.pipeline`.
+
+``associate_by_email`` trusts the email address that the provider returns. Enable only providers that verify the
+addresses of their users.
+
+See: https://python-social-auth.readthedocs.io/en/latest/pipeline.html
+"""
 
 SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = (
     smarter_settings.subsystem_social_auth_google_oauth2_key.get_secret_value()
@@ -90,16 +98,9 @@ SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = (
     else None
 )
 """
-Python Social Auth Google OAuth2 client ID for Smarter.
+The client id of the platform at Google, from ``smarter_settings.subsystem_social_auth_google_oauth2_key``.
 
-The chain of custody for this secret should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SOCIAL_AUTH_GOOGLE_OAUTH2_KEY.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/google.html
-    - smarter_settings.subsystem_social_auth_google_oauth2_key
+See: https://python-social-auth.readthedocs.io/en/latest/backends/google.html
 """
 
 SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = (
@@ -111,35 +112,25 @@ SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = (
     else None
 )
 """
-Python Social Auth Google OAuth2 client secret for Smarter.
+The client secret of the platform at Google, from ``smarter_settings.subsystem_social_auth_google_oauth2_secret``.
 
-The chain of custody for this secret should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/google.html
-    - smarter_settings.subsystem_social_auth_google_oauth2_secret
+It is a credential and must not be logged.
 """
 
 SOCIAL_AUTH_GOOGLE_OAUTH2_REDIRECT_URI = urllib.parse.urljoin(
     smarter_settings.environment_url, "/social-auth/complete/google-oauth2/"
 )
 """
-The redirect URI for Google OAuth2 social authentication in Smarter.
+The url to which Google returns the user after the sign-in.
 
-Do not change this value unless you know what you are doing.
+Register it with Google as an authorized redirect URI.
 
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/google.html
-    - smarter_settings.environment_url
+python-social-auth doesn't read this setting. It creates the same url from its url pattern.
 """
 
 SOCIAL_AUTH_GOOGLE_OAUTH2_SCOPE = ["openid", "email", "profile"]
 """
-The OAuth2 scopes for Google social authentication in Smarter.
+The permissions that Smarter requests from Google: the user's identity, email address and profile.
 
 See: https://python-social-auth.readthedocs.io/en/latest/backends/google.html
 """
@@ -153,16 +144,9 @@ SOCIAL_AUTH_GITHUB_KEY = (
     else None
 )
 """
-Python Social Auth GitHub OAuth2 client ID for Smarter.
+The client id of the platform at GitHub, from ``smarter_settings.subsystem_social_auth_github_key``.
 
-The chain of custody for this secret should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SOCIAL_AUTH_GITHUB_KEY.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/github.html
-    - smarter_settings.subsystem_social_auth_github_key
+See: https://python-social-auth.readthedocs.io/en/latest/backends/github.html
 """
 
 SOCIAL_AUTH_GITHUB_SECRET = (
@@ -174,16 +158,9 @@ SOCIAL_AUTH_GITHUB_SECRET = (
     else None
 )
 """
-Python Social Auth GitHub OAuth2 client secret for Smarter.
+The client secret of the platform at GitHub, from ``smarter_settings.subsystem_social_auth_github_secret``.
 
-The chain of custody for this secret should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SOCIAL_AUTH_GITHUB_SECRET.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/github.html
-    - smarter_settings.subsystem_social_auth_github_secret
+It is a credential and must not be logged.
 """
 
 SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY = (
@@ -195,16 +172,12 @@ SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY = (
     else None
 )
 """
-Python Social Auth LinkedIn OAuth2 client ID for Smarter.
+The client id of the platform at LinkedIn, from ``smarter_settings.subsystem_social_auth_linkedin_oauth2_key``.
 
-The chain of custody for this secret should be:
-
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html
-    - smarter_settings.subsystem_social_auth_linkedin_oauth2_key
+The ``SOCIAL_AUTH_LINKEDIN_OAUTH2_*`` settings apply only to the ``linkedin-oauth2`` backend, which isn't among the
+default :data:`AUTHENTICATION_BACKENDS`. LinkedIn has deprecated sign-in with its OAuth2 api. The settings exist for
+installations that still use it. A new installation should use the ``linkedin-openidconnect`` backend in
+:mod:`smarter.lib.social_core.backends.linkedin`, whose settings begin with ``SOCIAL_AUTH_LINKEDIN_OPENIDCONNECT``.
 """
 SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET = (
     smarter_settings.subsystem_social_auth_linkedin_oauth2_secret.get_secret_value()
@@ -215,60 +188,36 @@ SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET = (
     else None
 )
 """
-Python Social Auth LinkedIn OAuth2 client secret for Smarter.
+The client secret of the platform at LinkedIn, from ``smarter_settings.subsystem_social_auth_linkedin_oauth2_secret``.
 
-NOTE: (Nov-2025) LinkedIn has deprecated OAuth2 client secrets for security reasons. The Smarter reference
-cloud platform is no longer using LinkedIn OAuth2 for social authentication, but the configuration settings remain
-here for backward compatibility with existing Smarter deployments that may still be using LinkedIn OAuth2.
-
-The chain of custody for this secret should be:
-GitHub Secrets -> GitHub Actions -> environment variable -> smarter_settings -> Django SOCIAL_AUTH_LINKEDIN_OAUTH2_SECRET.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html
-    - smarter_settings.subsystem_social_auth_linkedin_oauth2_secret
+It is a credential and must not be logged. See :data:`SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY`.
 """
 
 SOCIAL_AUTH_LINKEDIN_OAUTH2_SCOPE = ["openid", "profile", "email"]
 """
-The OAuth2 scopes for LinkedIn social authentication in Smarter.
+The permissions that Smarter requests from LinkedIn: the user's identity, profile and email address.
 
-NOTE: (Nov-2025) LinkedIn has deprecated OAuth2 client secrets for security reasons. The Smarter reference
-cloud platform is no longer using LinkedIn OAuth2 for social authentication, but the configuration settings remain
-here for backward compatibility with existing Smarter deployments that may still be using LinkedIn OAuth2.
-
-See: https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html
+See :data:`SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY`.
 """
 
 
 SOCIAL_AUTH_LINKEDIN_OAUTH2_FIELD_SELECTORS = ["id", "first-name", "last-name", "email-address"]
 """
-The OAuth2 field selectors for LinkedIn social authentication in Smarter.
+The fields of the user's profile to request from LinkedIn.
 
-NOTE: (Nov-2025) LinkedIn has deprecated OAuth2 client secrets for security reasons. The Smarter reference
-cloud platform is no longer using LinkedIn OAuth2 for social authentication, but the configuration settings remain
-here for backward compatibility with existing Smarter deployments that may still be using LinkedIn OAuth2.
-
-See: https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html
+See :data:`SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY`.
 """
 
 SOCIAL_AUTH_LINKEDIN_OAUTH2_REDIRECT_URI = urllib.parse.urljoin(
     smarter_settings.environment_url, "/social-auth/complete/linkedin-oauth2/"
 )
 """
-The redirect URI for LinkedIn OAuth2 social authentication in Smarter.
+The url to which LinkedIn returns the user after the sign-in.
 
-NOTE: (Nov-2025) LinkedIn has deprecated OAuth2 client secrets for security reasons. The Smarter reference
-cloud platform is no longer using LinkedIn OAuth2 for social authentication, but the configuration settings remain
-here for backward compatibility with existing Smarter deployments that may still be using LinkedIn OAuth2.
+Register it with LinkedIn as a redirect URL.
 
-Do not change this value unless you know what you are doing.
-
-See:
-
-    - https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html
-    - smarter_settings.environment_url
+python-social-auth doesn't read this setting. It creates the same url from its url pattern. See
+:data:`SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY`.
 """
 
 SOCIAL_AUTH_LINKEDIN_OAUTH2_EXTRA_DATA = [
@@ -278,48 +227,35 @@ SOCIAL_AUTH_LINKEDIN_OAUTH2_EXTRA_DATA = [
     ("emailAddress", "email_address"),
 ]
 """
-The extra data fields to retrieve from LinkedIn during social authentication in Smarter.
+The fields of LinkedIn's response to store with the social account, as pairs of LinkedIn's name and the stored name.
 
-NOTE: (Nov-2025) LinkedIn has deprecated OAuth2 client secrets for security reasons. The Smarter reference
-cloud platform is no longer using LinkedIn OAuth2 for social authentication, but the configuration settings remain
-here for backward compatibility with existing Smarter deployments that may still be using LinkedIn OAuth2.
-
-See: https://python-social-auth.readthedocs.io/en/latest/backends/linkedin.html
+See :data:`SOCIAL_AUTH_LINKEDIN_OAUTH2_KEY`.
 """
 
 SOCIAL_AUTH_ADMIN_USER_SEARCH_FIELDS = ["username", "first_name", "email"]
 """
-The user fields that can be searched in the Django admin interface for social authentication users.
+The fields of the user by which social accounts can be searched in the Django admin.
 
-See: https://python-social-auth.readthedocs.io/en/latest/configuration/django.html#admin-integration
+See: https://python-social-auth.readthedocs.io/en/latest/configuration/django.html
 """
 
 LOGIN_URL = "/login/"
 """
-The URL to redirect users to for login.
-
-Default is '/login/'. Do not change this
-value unless you know what you are doing.
+The path of the sign-in page, to which a view that requires a signed-in user redirects.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#login-url
 """
 
 LOGIN_REDIRECT_URL = "/"
 """
-The URL to redirect users to after successful login.
-
-Default is '/'.
-Do not change this value unless you know what you are doing.
+The path to which the user is redirected after signing in, unless the request names a ``next`` page.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#login-redirect-url
 """
 
 LOGOUT_REDIRECT_URL = "/"
 """
-The URL to redirect users to after logout.
-
-Default is '/'.
-Do not change this value unless you know what you are doing.
+The path to which the user is redirected after signing out.
 
 See: https://docs.djangoproject.com/en/6.0/ref/settings/#logout-redirect-url
 """
@@ -340,11 +276,10 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 """
-The password validation settings for Smarter, using Django's built-in.
+The rules for new passwords, all of which Django provides with their default options.
 
-password validators. These validators help ensure that user passwords
-meet minimum security requirements. These rules should be sufficient
-for most use cases, but can be customized as needed.
+A password must not resemble the user's name or email address, must have at least 8 characters, and must be neither a
+common password nor entirely numeric.
 
-See: https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
+See: https://docs.djangoproject.com/en/6.0/topics/auth/passwords/#password-validation
 """

@@ -1,17 +1,16 @@
 # pylint: disable=W0718,C0302,R0904
 """
-Smarter API LLMHost Manifest handler.
-
-The broker implements the ``smarter`` CLI commands for LLMHosts:
+The broker of LLMHost manifests, which carries out the cli's commands for the kind.
 
 - ``apply``: create or update the LLMHost from its manifest. It does not launch it.
 - ``deploy``: launch the LLMHost on Kubernetes.
-- ``undeploy``: destroy its Kubernetes resources. The model volume is kept, unless
-  ``storage.retain`` is false.
+- ``undeploy``: destroy its Kubernetes resources. The model volume is kept, unless ``storage.retain`` is false.
 - ``describe``: the manifest, with the status of the last status check.
-- ``get``: the user's LLMHosts.
+- ``get``: the LLMHosts that the user may read.
 - ``logs``: the inference server's recent logs.
 - ``delete``: destroy its Kubernetes resources, including the model volume, then delete it.
+
+The infrastructure worker does the work of deploy, undeploy and delete, so those commands return at once.
 """
 
 import datetime
@@ -86,15 +85,19 @@ logger = logging.getSmarterLogger(
 )
 
 MAX_RESULTS = 1000
+"""The most LLMHosts that the ``get`` command returns."""
 
 
 def spec_to_django_orm(spec: SAMLLMHostSpec, name: str, compute: Optional[LLMHostCompute] = None) -> SmarterDictType:
     """
-    The LLMHost fields of a spec: the spec itself, and copies of the parts that are queried and reported on.
+    Return the LLMHost fields of a spec: the spec itself, and copies of the parts that are queried and reported on.
 
+    :param spec: The spec.
+    :param name: The LLMHost's name, which is the served model name, unless the spec sets one.
     :param compute: The LLMHost's compute, from
-        :func:`~smarter.apps.backoffice.llmhost.services.compute.resolve_compute`. Its name is stored in the
-        spec, so that an LLMHost whose spec did not choose one keeps the one chosen for it.
+        :func:`~smarter.apps.backoffice.llmhost.services.compute.resolve_compute`. Its name is stored in the spec, so
+        that an LLMHost whose spec did not choose one keeps the one chosen for it.
+    :returns: The model's fields, by name.
     """
     model = spec.model
     engine = get_engine(spec.engine.name)
@@ -134,7 +137,7 @@ class SAMLLMHostBrokerError(SAMBrokerError):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter API LLMHost Manifest Broker Error"
 
 
@@ -166,19 +169,25 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the LLMHost."""
+        """Return the Django ORM model serializer class for the LLMHost."""
         return LLMHostSerializer
 
     @property
     def service(self) -> LLMHostService:
-        """The LLMHost service."""
+        """Return the LLMHost service."""
         if self._service is None:
             self._service = LLMHostService()
         return self._service
 
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """
+        Return whether the broker can carry out a command: it has a manifest, or an account.
+
+        The first time that it is, it sends the ``broker_ready`` signal.
+
+        :returns: True if it can.
+        """
         if self._ready:
             return self._ready
         if not super().ready:
@@ -190,7 +199,8 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
     @property
     def llmhost(self) -> Optional[LLMHost]:
-        """The user's LLMHost with the broker's name, if it exists.
+        """
+        Return the user's LLMHost with the broker's name, if it exists.
 
         It is never created here: :meth:`apply` does that.
         """
@@ -202,7 +212,13 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         return self._llmhost
 
     def manifest_to_django_orm(self) -> SmarterDictType:
-        """Convert the manifest into a dict of Django ORM LLMHost fields."""
+        """
+        Convert the manifest into the fields of an LLMHost, and choose its compute.
+
+        :returns: The model's fields, by name.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
+        :raises SAMLLMHostBrokerError: If the compute doesn't exist, or no compute fits the LLMHost's resources.
+        """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         try:
@@ -217,7 +233,12 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         }
 
     def status_for(self, llmhost: LLMHost) -> SmarterDictType:
-        """The LLMHost's state, as of its last status check."""
+        """
+        Return the LLMHost's state, as of its last status check.
+
+        :param llmhost: The LLMHost.
+        :returns: The fields of the manifest's ``status``. The API key is given as the name of its Secret.
+        """
         return {
             "hostStatus": llmhost.status,
             "message": llmhost.status_message or None,
@@ -234,7 +255,12 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         }
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
-        """Convert the LLMHost into a manifest dict, with its status."""
+        """
+        Convert the LLMHost into a manifest, with its status.
+
+        :returns: The manifest, or None if there is no such LLMHost.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -271,17 +297,17 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """Return the class name, for logging."""
         return self.formatted_text(f"{SAMLLMHostBroker.__name__}[{id(self)}]")
 
     @property
     def kind(self) -> str:
-        """The manifest kind: LLMHost."""
+        """Return the manifest kind: LLMHost."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMLLMHost]:
-        """The LLMHost manifest, as a Pydantic model, from the client's manifest data."""
+        """Return the LLMHost manifest, as a Pydantic model, from the client's manifest data."""
         if self._manifest:
             if not isinstance(self._manifest, SAMLLMHost):
                 raise SAMLLMHostBrokerError("Cached manifest is not a SAMLLMHost instance", thing=self.kind)
@@ -307,11 +333,18 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
     @property
     def ORMModelClass(self) -> Type[LLMHost]:
-        """The Django model of an LLMHost: :class:`~smarter.apps.backoffice.llmhost.models.LLMHost`."""
+        """Return the Django model of an LLMHost: :class:`~smarter.apps.backoffice.llmhost.models.LLMHost`."""
         return LLMHost
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example LLMHost manifest: Llama 3.1 8B Instruct, served by vLLM on one A10G GPU."""
+        """
+        Return an example manifest: Llama 3.1 8B Instruct, served by vLLM on one A10G GPU.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMLLMHostMetadata(
             name="example_llmhost",
@@ -356,7 +389,15 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         return self.json_response_ok(command=command, data=model.model_dump(mode="json", exclude_none=True))
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the LLMHosts that the user may read, optionally filtered by name."""
+        """
+        Return the LLMHosts that the user may read, by name.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The command's options: ``name``, to return one, and an annotation selector.
+        :returns: At most :data:`MAX_RESULTS` LLMHosts, with the titles of their columns.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -389,12 +430,15 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         """
         Create or update the LLMHost from the manifest.
 
-        Applying does not launch, nor relaunch, the LLMHost: ``deploy`` does.
+        It doesn't launch, nor relaunch, the LLMHost: ``deploy`` does. An LLMHost that the manifest doesn't change is
+        not saved. The tags are set after it is saved, because they are rows of their own.
 
-        .. note::
-
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMLLMHostBrokerError: If the LLMHost can't be saved, or no compute fits it.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -429,16 +473,29 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: an LLMHost cannot be prompted through its broker.
+        Refuse the ``prompt`` command: an LLMHost cannot be prompted through its broker.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the LLMHost as a manifest, with the status of its last status check."""
+        """
+        Return the LLMHost as a manifest, with the status of its last status check.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest. An LLMHost that the user doesn't own is found if it is shared with them.
+        :raises SAMBrokerNotReadyError: If the command names no LLMHost.
+        :raises SAMBrokerNotFoundError: If there is no such LLMHost that the user may read.
+        :raises SAMLLMHostBrokerError: If the LLMHost can't be converted into a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -460,9 +517,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         No other resource refers to an LLMHost.
 
         :param instance: The LLMHost.
-        :type instance: LLMHost
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 
@@ -490,9 +545,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         """Return the resources that an LLMHost uses: its LLMHostCompute, and the Secrets of its api key and its model.
 
         :param instance: The LLMHost.
-        :type instance: LLMHost
-        :return: Its LLMHostCompute and Secrets.
-        :rtype: SAMDependents
+        :returns: Its LLMHostCompute and Secrets.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmhost.models import LLMHostCompute
@@ -515,8 +568,7 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
         No other resource refers to an LLMHost.
 
-        :return: An empty list.
-        :rtype: List[SAMDependency]
+        :returns: An empty list.
         """
         return []
 
@@ -526,6 +578,14 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
 
         The infrastructure worker does it (``delete_llmhost``). The LLMHost is listed, with the message
         :attr:`~smarter.apps.backoffice.llmhost.enum.SAMLLMHostQueuedMessage.DELETE`, until its resources are destroyed.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerNotFoundError: If the user owns no such LLMHost.
+        :raises SAMBrokerNotReadyError: If the cluster is unavailable.
+        :raises SAMLLMHostBrokerError: If the deletion can't be queued.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         llmhost = self.llmhost
@@ -551,10 +611,17 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         """
         Check that the LLMHost can be launched on Kubernetes, then queue its launch.
 
-        It returns at once. What can be checked without the cluster's write access is an error now: a
-        budget that refuses, an invalid spec, a missing Secret, a cluster that can't be reached. The
-        infrastructure worker launches it (``launch_llmhost``). Use ``describe`` to follow the status,
-        which Celery Beat refreshes every few minutes.
+        It returns at once. What can be checked without the cluster's write access is an error now: a budget that
+        refuses, an invalid spec, a missing Secret, a cluster that can't be reached. The infrastructure worker launches
+        it (``launch_llmhost``). Use ``describe`` to follow the status, which Celery Beat refreshes every few minutes.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: What is known of the LLMHost now.
+        :raises SAMBrokerNotFoundError: If the user owns no such LLMHost.
+        :raises SAMBrokerNotReadyError: If the cluster is unavailable.
+        :raises SAMLLMHostBrokerError: If a check refuses the launch.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         llmhost = self.llmhost
@@ -574,8 +641,16 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         """
         Queue the destruction of the LLMHost's Kubernetes resources.
 
-        Its model volume is kept, unless storage.retain is false. The infrastructure worker does it
+        Its model volume is kept, unless ``storage.retain`` is false. The infrastructure worker does it
         (``destroy_llmhost``).
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The LLMHost's status, and its status message.
+        :raises SAMBrokerNotFoundError: If the user owns no such LLMHost.
+        :raises SAMBrokerNotReadyError: If the cluster is unavailable.
+        :raises SAMLLMHostBrokerError: If the service refuses for another reason.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         llmhost = self.llmhost
@@ -594,7 +669,17 @@ class SAMLLMHostBroker(AbstractBroker[LLMHost, LLMHost]):
         )
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the most recent log lines of the LLMHost's inference server."""
+        """
+        Return the most recent log lines of the LLMHost's inference server.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The log lines.
+        :raises SAMBrokerNotFoundError: If the user owns no such LLMHost.
+        :raises SAMBrokerNotReadyError: If the cluster is unavailable.
+        :raises SAMLLMHostBrokerError: If the service refuses for another reason.
+        """
         command = SmarterJournalCliCommands(self.logs.__name__)
         llmhost = self.llmhost
         if self.name is None or not llmhost:

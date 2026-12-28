@@ -1,17 +1,21 @@
 """
-Django Signal Receivers for mcpclient.
+The signal receivers of the mcpclient app.
 
-.. note::
+- When an MCPClient is saved, its catalog is refreshed in a worker. When it is deleted, its cached catalog and the
+  Secret of its OAuth refresh token are deleted with it.
+- Each signal of :mod:`smarter.apps.backoffice.mcpclient.signals` is logged, with the MCPClient's name, never with a
+  tool's arguments or result.
+- The cached MCPClient and Secret lists of the web console are invalidated when the rows that they show change.
 
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+:meth:`SmarterAppConfig.ready() <smarter.apps.core.platform.app_config.SmarterAppConfig.ready>` imports the module,
+which connects the receivers.
 """
 
 # pylint: disable=W0613,C0115
 
 from django.db.models.signals import post_delete, post_save, pre_delete
 from django.dispatch import receiver
+from smarter_types import SAMKinds
 
 from smarter.apps.core.secret.models import Secret
 from smarter.lib import logging
@@ -39,11 +43,15 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(post_save, sender=MCPClient)
 def mcpclient_saved(sender, instance: MCPClient, created: bool, **kwargs):
     """
-    Log the MCPClient's name and id, and refresh its catalog once the transaction commits.
+    Log the MCPClient's name and id, and queue the refresh of its catalog for when the transaction commits.
 
-    Its serialized fields are not logged: they include the owner's user profile, whose
-    email address is personal data. Status updates are made with queryset updates, which
-    do not send ``post_save``, so this runs only when the MCPClient's configuration is saved.
+    Its serialized fields are not logged: they include the owner's user profile, whose email address is personal data.
+    Status updates are made with queryset updates, which do not send ``post_save``, so this runs only when the
+    MCPClient's configuration is saved.
+
+    :param sender: The model class.
+    :param instance: The MCPClient that was saved.
+    :param created: Whether it is new.
     """
     action = "created" if created else "updated"
     logger.info("%s %s (id %s)", action, instance, instance.pk)
@@ -134,9 +142,13 @@ def handle_mcpclient_connection_failed(sender, mcpclient: MCPClient, error: str,
 
 @receiver(mcpclient_tool_called, dispatch_uid="mcpclient_tool_called")
 def handle_mcpclient_tool_called(sender, mcpclient: MCPClient, tool_name: str, arguments: SmarterDictType, **kwargs):
-    """Log a tool call.
+    """
+    Log a tool call, without its arguments, which may contain a person's data.
 
-    The arguments are not logged, because they may contain user data.
+    :param sender: The signal's sender.
+    :param mcpclient: The MCPClient.
+    :param tool_name: The tool's name.
+    :param arguments: The call's arguments (unused).
     """
     logger.info(
         "%s %s",
@@ -232,3 +244,5 @@ def handle_mcpclient_resource_read(
 
 # the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("MCPClient", "mcpclient.MCPClient", "llmclient.LLMClientMCPClients")
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "mcpclient.MCPClient")

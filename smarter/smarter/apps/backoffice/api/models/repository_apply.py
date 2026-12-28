@@ -1,10 +1,10 @@
 """
 A batch apply of a GitHub repository's manifests, which a user starts from the web console's Apply page.
 
-The Celery task :func:`smarter.apps.backoffice.api.tasks.repositories.apply_repository` clones the repository, records each
-manifest that it finds as a :class:`RepositoryApplyManifest`, pending, then applies them one by one, as
-``manage.py load_from_github`` does, and records each one's result: applied, skipped or failed, with why.
-The web console polls the run, and shows each manifest's state. See :mod:`smarter.apps.backoffice.api.repositories.apply`.
+The Celery task :func:`smarter.apps.backoffice.api.tasks.repositories.apply_repository` clones the repository, records
+each manifest that it finds as a :class:`RepositoryApplyManifest`, pending, then applies them one by one, as
+``manage.py load_from_github`` does, and records each one's result: applied, skipped or failed, with why. The web
+console polls the run, and shows each manifest's state. See :mod:`smarter.apps.backoffice.api.repositories.apply`.
 """
 
 from datetime import timedelta
@@ -16,29 +16,62 @@ from smarter.apps.core.account.models import UserProfile
 from smarter.lib.django.models import TimestampedModel
 
 REPOSITORY_APPLY_STALE_AFTER = timedelta(minutes=30)
-"""A run that has neither finished nor failed after this long is abandoned, e.g. its worker restarted.
+"""
+The time after which a run that has neither finished nor failed is considered abandoned.
 
-The user may then start another.
+Its worker may have restarted, for example. The user may then start another run.
 """
 
 
 class RepositoryApplyStatus(models.TextChoices):
-    """Where a batch apply is in its life."""
+    """
+    The status of a batch apply.
+
+    A run is ``QUEUED`` when the user starts it. A worker then makes it ``CLONING``, ``APPLYING`` and ``FINISHED``, in
+    that order, or ``FAILED`` at any step. ``FINISHED`` doesn't mean that every manifest was applied: each manifest has
+    a status of its own, a :class:`RepositoryApplyManifestStatus`.
+    """
 
     QUEUED = "queued", "Waiting for a worker"
+    """The run was started, and waits for a worker."""
+
     CLONING = "cloning", "Cloning the repository"
+    """The worker is cloning the repository."""
+
     APPLYING = "applying", "Applying the manifests"
+    """The worker is applying the manifests, one at a time."""
+
     FINISHED = "finished", "Finished: each manifest was applied, skipped or failed"
+    """Every manifest was applied, skipped or failed."""
+
     FAILED = "failed", "Failed as a whole, e.g. the repository couldn't be cloned"
+    """The run failed as a whole, e.g. the repository couldn't be cloned.
+
+    :attr:`RepositoryApply.error` says why.
+    """
 
 
 class RepositoryApplyManifestStatus(models.TextChoices):
-    """What became of one manifest of a batch apply."""
+    """
+    The result of applying one manifest of a batch apply.
+
+    A manifest that fails doesn't stop the others.
+    """
 
     PENDING = "pending", "Pending"
+    """The manifest was found, and has not been applied yet."""
+
     APPLIED = "applied", "Applied"
+    """The resource was created or updated."""
+
     SKIPPED = "skipped", "Skipped"
+    """The manifest was left out on purpose, e.g. because its kind is disabled on this platform."""
+
     FAILED = "failed", "Failed"
+    """The manifest couldn't be applied.
+
+    :attr:`RepositoryApplyManifest.message` says why.
+    """
 
 
 class RepositoryApply(TimestampedModel):
@@ -62,24 +95,33 @@ class RepositoryApply(TimestampedModel):
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        """Metadata for the model."""
+        """The names in the Django admin, and the default order: the newest run first."""
 
         verbose_name = "Repository Apply"
         verbose_name_plural = "Repository Applies"
         ordering = ("-created_at",)
 
     def __str__(self) -> str:
+        """Return the repository's url and the run's status."""
         return f"{self.url} ({self.status})"
 
     @property
     def is_finished(self) -> bool:
-        """Whether it finished or failed."""
+        """
+        Return whether the run is over: it finished, or failed as a whole.
+
+        :returns: True if its status is ``FINISHED`` or ``FAILED``.
+        """
         finished = (RepositoryApplyStatus.FINISHED, RepositoryApplyStatus.FAILED)
         return self.status in finished
 
     @property
     def is_stale(self) -> bool:
-        """Whether it was abandoned: unfinished for longer than :data:`REPOSITORY_APPLY_STALE_AFTER`."""
+        """
+        Return whether the run was abandoned: it is unfinished after :data:`REPOSITORY_APPLY_STALE_AFTER`.
+
+        :returns: True if it was abandoned. False if it is over, or has not been saved yet.
+        """
         if self.is_finished:
             return False
         if self.created_at is None:
@@ -90,7 +132,13 @@ class RepositoryApply(TimestampedModel):
 
     @property
     def is_in_progress(self) -> bool:
-        """Whether it is queued, cloning or applying, and not abandoned."""
+        """
+        Return whether the run is queued, cloning or applying, and not abandoned.
+
+        A user can't start another run meanwhile.
+
+        :returns: True if it is in progress.
+        """
         if self.is_finished:
             return False
         return not self.is_stale
@@ -122,7 +170,7 @@ class RepositoryApplyManifest(TimestampedModel):
     output = models.TextField(blank=True, default="")
 
     class Meta:
-        """Metadata for the model."""
+        """The names in the Django admin, the default order, and one manifest at each position of a run."""
 
         verbose_name = "Repository Apply Manifest"
         verbose_name_plural = "Repository Apply Manifests"
@@ -134,6 +182,7 @@ class RepositoryApplyManifest(TimestampedModel):
         ]
 
     def __str__(self) -> str:
+        """Return the manifest's path and status."""
         return f"{self.path} ({self.status})"
 
 

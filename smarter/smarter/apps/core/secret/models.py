@@ -312,6 +312,11 @@ class Secret(MetaDataWithOwnershipModel):
         return timezone.now() > expiration
 
     def __str__(self) -> str:
+        """
+        Return the name of the Secret, which doesn't reveal its value.
+
+        :returns: The name, or ``no name - <user profile>`` if it isn't set.
+        """
         name = str(self.name)
         if name:
             return name

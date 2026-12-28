@@ -1,21 +1,18 @@
 """
 The LLMHost service: the lifecycle of the models that Smarter hosts on Kubernetes.
 
-:class:`LLMHostService` is the API that the manifest broker, Celery tasks, views and
-management commands use. It covers:
+:class:`LLMHostService` is the API that the manifest broker, Celery tasks, views and management commands use. It covers:
 
 - **discovery**: :meth:`~LLMHostService.search_models`, :meth:`~LLMHostService.get_model` and
   :meth:`~LLMHostService.draft_manifest`, from pluggable model catalogs.
-- **launch**: :meth:`~LLMHostService.plan` previews, and :meth:`~LLMHostService.launch` applies,
-  an LLMHost's Kubernetes resources, and adds a node to its compute's node group if it needs one.
-- **observability**: :meth:`~LLMHostService.observe` checks an LLMHost's status and health,
-  :meth:`~LLMHostService.logs` returns its server's logs, and :meth:`~LLMHostService.report`
-  summarizes LLMHosts' status, GPUs and cost.
-- **destruction**: :meth:`~LLMHostService.destroy` deletes an LLMHost's Kubernetes resources,
-  and removes its node if no other LLMHost uses it, and :meth:`~LLMHostService.delete` deletes the
-  LLMHost itself.
+- **launch**: :meth:`~LLMHostService.plan` previews, and :meth:`~LLMHostService.launch` applies, an LLMHost's Kubernetes
+  resources, and adds a node to its compute's node group if it needs one.
+- **observability**: :meth:`~LLMHostService.observe` checks an LLMHost's status and health, :meth:`~LLMHostService.logs`
+  returns its server's logs, and :meth:`~LLMHostService.report` summarizes LLMHosts' status, GPUs and cost.
+- **destruction**: :meth:`~LLMHostService.destroy` deletes an LLMHost's Kubernetes resources, and removes its node if no
+  other LLMHost uses it, and :meth:`~LLMHostService.delete` deletes the LLMHost itself.
 
-Example::
+.. code-block:: python
 
     from smarter.apps.backoffice.llmhost.services import LLMHostService
 
@@ -97,13 +94,15 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 Status = SAMLLMHostStatusEnum
 EventType = SAMLLMHostEventType
 REDACTED = "**redacted**"
+"""What :meth:`LLMHostService.plan` shows instead of the value of a Secret."""
 
 
 class LLMHostService:
     """
     The lifecycle of LLMHosts: discover, launch, observe and destroy.
 
-    :param cluster: The Kubernetes cluster. Defaults to :func:`~smarter.apps.backoffice.llmhost.services.cluster.get_cluster`.
+    :param cluster: The Kubernetes cluster. Defaults to
+        :func:`~smarter.apps.backoffice.llmhost.services.cluster.get_cluster`.
     :param prober: The health checker. Defaults to a :class:`HealthProber`, which only probes inside the cluster.
     :param provisioner: The nodes of LLMHosts' compute. Defaults to a :class:`ComputeProvisioner` of the cluster.
     """
@@ -120,14 +119,23 @@ class LLMHostService:
 
     @property
     def cluster(self) -> ClusterBackend:
-        """The Kubernetes cluster, from :func:`~smarter.apps.backoffice.llmhost.services.cluster.get_cluster` unless one was given."""
+        """
+        Return the Kubernetes cluster.
+
+        :returns: The one given, else that of :func:`~smarter.apps.backoffice.llmhost.services.cluster.get_cluster`.
+        """
         if self._cluster is None:
             self._cluster = get_cluster()
         return self._cluster
 
     @property
     def provisioner(self) -> ComputeProvisioner:
-        """The :class:`~smarter.apps.backoffice.llmhost.services.compute.ComputeProvisioner` of LLMHosts' node groups, on this service's cluster."""
+        """
+        Return what reconciles the node groups of LLMHosts' computes, on this service's cluster.
+
+        :returns: The one given, else a new
+            :class:`~smarter.apps.backoffice.llmhost.services.compute.ComputeProvisioner`.
+        """
         if self._provisioner is None:
             self._provisioner = ComputeProvisioner(cluster=self.cluster)
         return self._provisioner
@@ -172,7 +180,17 @@ class LLMHostService:
         """
         Draft an LLMHost manifest for a model in a catalog, sized for its GPU memory.
 
+        See :func:`~smarter.apps.backoffice.llmhost.services.discovery.draft_manifest`.
+
+        :param repository: The model's repository id.
+        :param catalog: The catalog's name, e.g. ``huggingface`` or ``builtin``.
+        :param engine: The engine, or None for the one that best serves the model.
+        :param name: The LLMHost's name, or None for the repository's.
+        :param token_secret: The name of a Smarter Secret with a Hugging Face token, for a gated model.
         :param user_profile: Choose from the LLMHostComputes that this user may read. Defaults to the built-in ones.
+        :returns: The manifest.
+        :raises LLMHostDiscoveryError: If the catalog or the model does not exist, the catalog is unavailable, or no
+            compute fits the model.
         """
         computes = None
         if user_profile is not None:
@@ -185,9 +203,12 @@ class LLMHostService:
 
     @staticmethod
     def spec_of(llmhost: LLMHost) -> SAMLLMHostSpec:
-        """The LLMHost's spec.
+        """
+        Return the LLMHost's spec.
 
-        Raises LLMHostConfigurationError if it is not valid.
+        :param llmhost: The LLMHost.
+        :returns: The stored spec, as its Pydantic model.
+        :raises LLMHostConfigurationError: If it is not valid.
         """
         try:
             return SAMLLMHostSpec(**(llmhost.spec or {}))
@@ -196,7 +217,13 @@ class LLMHostService:
 
     @staticmethod
     def base_name(llmhost: LLMHost) -> str:
-        """The base name of the LLMHost's Kubernetes resources."""
+        """
+        Return the base name of the LLMHost's Kubernetes resources.
+
+        :param llmhost: The LLMHost.
+        :returns: The name, e.g. ``llmhost-12-llama``.
+        :raises LLMHostConfigurationError: If the LLMHost is not saved, and so has no id.
+        """
         if llmhost.pk is None:
             raise LLMHostConfigurationError(f"LLMHost {llmhost.name} must be saved first.")
         return resource_name(llmhost.pk, llmhost.name)
@@ -204,11 +231,11 @@ class LLMHostService:
     @staticmethod
     def default_hostname(llmhost: LLMHost, base_name: str) -> str:
         """
-        <base name>.<account number>.<environment API domain>, without a port, e.g. in local development.
+        Return the hostname of the LLMHost's Ingress, unless its manifest sets one.
 
         :param llmhost: The LLMHost, whose owner's account number is part of the hostname.
         :param base_name: The base name of its Kubernetes resources.
-        :returns: The hostname.
+        :returns: ``<base name>.<account number>.<environment API domain>``, without the domain's port, if any.
         """
         domain = smarter_settings.environment_api_domain.split(":")[0]
         account_number = llmhost.user_profile.account.account_number
@@ -217,9 +244,14 @@ class LLMHostService:
     @staticmethod
     def compute_of(llmhost: LLMHost, spec: SAMLLMHostSpec) -> LLMHostCompute:
         """
-        The LLMHost's compute, which it is saved with when it is applied.
+        Return the LLMHost's compute, which it is saved with when it is applied.
 
-        :raises LLMHostConfigurationError: if it has none, and none fits it, or if it does not fit it.
+        An LLMHost that has none is given one, and saved.
+
+        :param llmhost: The LLMHost.
+        :param spec: Its spec.
+        :returns: The compute.
+        :raises LLMHostConfigurationError: If it has none, and none fits it.
         """
         try:
             if llmhost.compute is None:
@@ -231,7 +263,7 @@ class LLMHostService:
 
     def context_for(self, llmhost: LLMHost, spec: Optional[SAMLLMHostSpec] = None) -> RenderContext:
         """
-        The render context of the LLMHost's Kubernetes resources.
+        Return the render context of the LLMHost's Kubernetes resources.
 
         Saves the LLMHost's compute, if it has none yet: see :meth:`compute_of`.
 
@@ -265,7 +297,7 @@ class LLMHostService:
     @staticmethod
     def find_secret(llmhost: LLMHost, name: str) -> Secret:
         """
-        A Smarter Secret that the LLMHost's owner may read: their own, else one shared with them.
+        Return a Smarter Secret that the LLMHost's owner may read: their own, else one shared with them.
 
         :param llmhost: The LLMHost.
         :param name: The Secret's name.
@@ -282,7 +314,7 @@ class LLMHostService:
 
     def secret_value(self, llmhost: LLMHost, name: str) -> str:
         """
-        The decrypted value of a Smarter Secret that the LLMHost's owner may read.
+        Return the decrypted value of a Smarter Secret that the LLMHost's owner may read.
 
         :param llmhost: The LLMHost.
         :param name: The Secret's name.
@@ -296,10 +328,15 @@ class LLMHostService:
 
     def ensure_api_key(self, llmhost: LLMHost, spec: SAMLLMHostSpec) -> tuple[Secret, str]:
         """
-        The Smarter Secret with the LLMHost's API key, and its value.
+        Return the Smarter Secret with the LLMHost's API key, and its value.
 
-        ``network.apiKeySecret`` if set, else the Secret llmhost_<name>_api_key, which is
-        created, with a random key, the first time.
+        It is the Secret of ``network.apiKeySecret`` if set, else ``llmhost_<name>_api_key``, which is created, with a
+        random key, the first time.
+
+        :param llmhost: The LLMHost.
+        :param spec: Its spec.
+        :returns: The Secret, and the decrypted key.
+        :raises LLMHostConfigurationError: If the Secret does not exist, or is empty or expired.
         """
         if spec.network.apiKeySecret:
             secret = self.find_secret(llmhost, spec.network.apiKeySecret)
@@ -328,7 +365,11 @@ class LLMHostService:
         """
         Preview the Kubernetes resources that :meth:`launch` would apply.
 
-        Secret values are redacted, and nothing is created.
+        Secret values are redacted, and nothing is created in the cluster.
+
+        :param llmhost: The LLMHost.
+        :returns: The resources, as Kubernetes API dicts.
+        :raises LLMHostConfigurationError: If the spec is invalid, or no compute fits it.
         """
         ctx = self.context_for(llmhost)
         return render_resources(
@@ -339,9 +380,11 @@ class LLMHostService:
         """
         Refuse to launch an LLMHost whose compute, owner, or account a budget has locked.
 
-        Running nodes are not removed: the budget only stops more of them being added.
+        Running nodes are not removed: the budget only stops more of them being added. A refusal is saved as the
+        LLMHost's status, and recorded as an event.
 
-        :raises LLMHostBudgetExceededError: if a budget's resource lock forbids charges to one of them.
+        :param llmhost: The LLMHost.
+        :raises LLMHostBudgetExceededError: If a budget's resource lock forbids charges to one of them.
         """
         resources = [llmhost.compute, llmhost.user_profile, llmhost.user_profile.account]
         try:
@@ -358,15 +401,16 @@ class LLMHostService:
         """
         Check what :meth:`launch` needs, without changing the cluster or the cloud.
 
-        The manifest broker and the api call it before they queue the ``launch_llmhost`` task, so that what
-        can be checked at once is an error at once: a budget that refuses, an invalid spec, a spec that fits
-        no compute, a Secret that doesn't exist or is empty, or a cluster that can't be reached. The task
-        calls it again, through :meth:`launch`. It reads the cluster, and writes only the database: the
-        LLMHost's compute, if it had none yet, and the status of a refused budget.
+        The manifest broker and the api call it before they queue the ``launch_llmhost`` task, so that what can be
+        checked at once is an error at once: a budget that refuses, an invalid spec, a spec that fits no compute, a
+        Secret that doesn't exist or is empty, or a cluster that can't be reached. The task calls it again, through
+        :meth:`launch`. It reads the cluster, and writes only the database: the LLMHost's compute, if it had none yet,
+        and the status of a refused budget.
 
         :param llmhost: The LLMHost.
         :returns: Its spec, and the render context of its resources.
-        :raises LLMHostBudgetExceededError: if a budget forbids more charges to its compute, its owner, or their account.
+        :raises LLMHostBudgetExceededError: if a budget forbids more charges to its compute, its owner, or their
+            account.
         :raises LLMHostConfigurationError: if the spec is invalid, fits no compute, or a Secret is missing or empty.
         :raises LLMHostClusterError: if the cluster is unavailable.
         """
@@ -408,19 +452,19 @@ class LLMHostService:
         """
         Launch the LLMHost: apply its Kubernetes resources, then give its compute's node group the nodes that it needs.
 
-        It returns as soon as the cluster accepts the resources, and the cloud the node group's
-        new size. A new node takes minutes to start, during which :meth:`observe` reports
-        ``provisioning``, and the pods wait for it; downloading and loading the weights takes
-        minutes more, during which it reports ``pending``, ``downloading`` and ``deploying``, then
-        ``active``. Launching a launched LLMHost applies its changed spec.
+        It returns as soon as the cluster accepts the resources, and the cloud the node group's new size. A new node
+        takes minutes to start, during which :meth:`observe` reports ``provisioning``, and the pods wait for it;
+        downloading and loading the weights takes minutes more, during which it reports ``pending``, ``downloading`` and
+        ``deploying``, then ``active``. Launching a launched LLMHost applies its changed spec.
 
-        :raises LLMHostConfigurationError: if the spec is invalid, does not fit its compute, or a
-            Secret does not exist.
-        :raises LLMHostClusterError: if the cluster is unavailable, or rejects the resources.
-        :raises LLMHostComputeError: if the compute's node group cannot be scaled. The resources
-            are applied, so launching again retries.
-        :raises LLMHostBudgetExceededError: if a budget forbids more charges to its compute, its owner,
-            or their account. Nothing is applied.
+        :param llmhost: The LLMHost.
+        :returns: The LLMHost's status, ``provisioning`` or ``pending``, and its endpoints.
+        :raises LLMHostConfigurationError: If the spec is invalid, does not fit its compute, or a Secret does not exist.
+        :raises LLMHostClusterError: If the cluster is unavailable, or rejects the resources.
+        :raises LLMHostComputeError: If the compute's node group cannot be scaled. The resources are applied, so
+            launching again retries.
+        :raises LLMHostBudgetExceededError: If a budget forbids more charges to its compute, its owner, or their
+            account. Nothing is applied.
         """
         spec, ctx = self.check_launch(llmhost)
         hf_token = self.secret_value(llmhost, spec.model.tokenSecret) if spec.model.tokenSecret else None
@@ -485,8 +529,12 @@ class LLMHostService:
         """
         Check the LLMHost's status, from its Deployment and pods, and its health.
 
+        :param llmhost: The LLMHost.
         :param persist: Save the status to the LLMHost, and record an event if it changed.
         :param probe: Call the engine's health endpoint, when the LLMHost is active.
+        :returns: What was observed. If the cluster is unavailable, it is the stored status, with a message that says
+            so.
+        :raises LLMHostConfigurationError: If the LLMHost is not saved.
         """
         now = timezone.now()
         if not self.cluster.ready:
@@ -530,15 +578,14 @@ class LLMHostService:
     @staticmethod
     def provisioning_status(llmhost: LLMHost, status: str, message: str) -> tuple[str, str]:
         """
-        ``provisioning``, if the LLMHost's pods wait for a node that its compute's node group is adding, as of the compute's last reconcile.
+        Report ``provisioning`` for an LLMHost whose pods wait for a node that its compute is adding.
 
-        Reads the compute's node group state from the database.
+        It reads the node group's state, as of the compute's last reconcile, from the database.
 
         :param llmhost: The LLMHost.
         :param status: The status observed in the cluster.
         :param message: The status message observed in the cluster.
-        :returns: (status, message): ``provisioning`` and the compute's status message, or the
-            given status and message, unchanged.
+        :returns: ``provisioning`` and the compute's status message, or the given status and message, unchanged.
         """
         compute = llmhost.compute
         if status != Status.PENDING.value or compute is None:
@@ -550,6 +597,12 @@ class LLMHostService:
         return status, message
 
     def _persist(self, llmhost: LLMHost, observation: LLMHostObservation) -> None:
+        """
+        Save an observation on the LLMHost, and record an event and send the signal if its status changed.
+
+        :param llmhost: The LLMHost.
+        :param observation: What was observed.
+        """
         old_status = llmhost.status
         llmhost.status = observation.status
         llmhost.status_message = observation.message
@@ -583,7 +636,7 @@ class LLMHostService:
 
     def logs(self, llmhost: LLMHost, tail: int = DEFAULT_LOG_LINES) -> str:
         """
-        The most recent log lines of the LLMHost's inference server.
+        Return the most recent log lines of the LLMHost's inference server.
 
         :param llmhost: The LLMHost.
         :param tail: The most lines to return, clamped to between 1 and ``MAX_LOG_LINES``.
@@ -600,9 +653,13 @@ class LLMHostService:
         return logs or ""
 
     def report(self, llmhosts: Iterable[LLMHost]) -> SmarterDictType:
-        """Summarize LLMHosts' status, GPUs and cost.
+        """
+        Summarize LLMHosts' status, GPUs and cost.
 
         See :func:`~smarter.apps.backoffice.llmhost.services.observability.build_report`.
+
+        :param llmhosts: The LLMHosts.
+        :returns: The report's JSON.
         """
         return build_report(llmhosts)
 
@@ -612,11 +669,12 @@ class LLMHostService:
         """
         Destroy the LLMHost's Kubernetes resources.
 
-        The LLMHost itself, and its Secrets, remain.
+        The LLMHost itself, and its Smarter Secrets, remain. Then the nodes that no LLMHost needs any more are removed.
 
-        :param purge: Also delete the model volume, and the weights cached on it. It is also
-            deleted when ``storage.retain`` is false. A ``storage.existingClaim`` is never deleted.
-        :raises LLMHostClusterError: if the cluster is unavailable.
+        :param llmhost: The LLMHost.
+        :param purge: Also delete the model volume, and the weights cached on it. It is also deleted when
+            ``storage.retain`` is false. A ``storage.existingClaim`` is never deleted.
+        :raises LLMHostClusterError: If the cluster is unavailable.
         """
         if not self.cluster.ready:
             raise LLMHostClusterError("The Kubernetes cluster is not available.")
@@ -654,6 +712,9 @@ class LLMHostService:
         Remove the nodes of the LLMHost's compute that no LLMHost needs any more, e.g. its own, after it is destroyed.
 
         A failure is logged, not raised: the compute is reconciled again by the ``reconcile_llmhost_compute`` task.
+
+        :param llmhost: The LLMHost.
+        :returns: The compute's state, or None if the LLMHost has no compute, or the reconcile failed.
         """
         if llmhost.compute is None:
             return None
@@ -670,11 +731,13 @@ class LLMHostService:
 
     def delete(self, llmhost: LLMHost) -> None:
         """
-        Delete the LLMHost: destroy its Kubernetes resources, including the model volume, and the.
+        Delete the LLMHost, and everything that Smarter created for it.
 
-        API key Secret that Smarter generated for it, then the LLMHost.
+        It destroys the Kubernetes resources, including the model volume, then deletes the API key Secret that Smarter
+        generated, and the LLMHost. If the cluster is unavailable, the LLMHost is deleted only if it is not deployed.
 
-        If the cluster is unavailable, the LLMHost is deleted only if it is not deployed.
+        :param llmhost: The LLMHost.
+        :raises LLMHostClusterError: If the LLMHost is deployed, and the cluster is unavailable.
         """
         if self.cluster.ready:
             self.destroy(llmhost, purge=True)

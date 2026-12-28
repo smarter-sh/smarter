@@ -1,24 +1,17 @@
 """
-A managed wrapper of django-waffle, with short-lived caching and database readiness checks.
+Feature flags, based on the switches of django-waffle.
 
-**Features:**
+**Features**
 
-- Caching: each process remembers a switch's state for a few seconds, on top of waffle's own Redis cache.
-- Database Readiness Handling: Implements safeguards to prevent errors when the database is not ready.
-- Feature Flag Management: Centralized mechanism to check if a feature flag (switch) is active.
-- Custom Django Admin: Customized Django Admin class for managing waffle switches.
-- Fixed Set of Switches: Defines a fixed set of waffle switches for the Smarter API.
-
-.. important::
-
-    These are managed feature flags; add any new switches to the SmarterWaffleSwitches class. These switches
-    are verified during deployments to ensure that they exist in the database. A switch that is
-    checked before it exists is created with its default from SmarterWaffleSwitches.
+- A fixed set of switches, defined in :class:`SmarterWaffleSwitches`.
+- An in-process cache, which stores the state of each switch for a few seconds, in addition to waffle's own Redis cache.
+- A database readiness check. While the database isn't available, all switches are inactive (False).
+- An admin class for the switches, :class:`SmarterSwitchAdmin`.
 
 .. important::
 
-    django-waffle relies on database tables as well as Redis for storing and caching feature flags. If the database is not ready, waffle switch values
-    will default to inactive (False) to prevent application errors.
+    Add new switches to :class:`SmarterWaffleSwitches`. Each deployment verifies that all of them exist in the
+    database. If a switch is checked before it exists, it is created with its default state.
 
 **Example**
 
@@ -29,12 +22,7 @@ A managed wrapper of django-waffle, with short-lived caching and database readin
     if switch_is_active(SmarterWaffleSwitches.ACCOUNT_LOGGING):
         print("Account logging is enabled.")
 
-**Dependencies:**
-
-- `django-waffle <https://waffle.readthedocs.io/en/stable/>`_
-- `django-redis <https://django-redis.readthedocs.io/en/stable/>`_
-- `Redis <https://redis.io/documentation>`_
-- `Django <https://docs.djangoproject.com/en/stable/>`_
+See the `documentation of django-waffle <https://waffle.readthedocs.io/en/stable/>`_.
 """
 
 from typing import TYPE_CHECKING
@@ -53,7 +41,13 @@ if TYPE_CHECKING:
 
 # pylint: disable=C0415
 def __getattr__(name):
-    """Lazy import of attributes to avoid circular imports and unnecessary imports at the module level."""
+    """
+    Import an attribute of the package on first access, to avoid circular imports.
+
+    :param name: The name of the attribute.
+    :returns: The attribute.
+    :raises AttributeError: If the package has no such attribute.
+    """
     if name == "SmarterSwitchAdmin":
         from .admin import SmarterSwitchAdmin
 

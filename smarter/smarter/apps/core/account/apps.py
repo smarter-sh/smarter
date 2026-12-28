@@ -14,6 +14,7 @@ from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
 from smarter.apps.core.platform.app_config import SmarterAppConfig
+from smarter.apps.core.platform.services import DELETE_JOURNALED_CHARGES
 from smarter.common.conf import smarter_settings
 
 from .const import namespace, presentation_app_name
@@ -31,4 +32,8 @@ class AccountConfig(SmarterAppConfig):
     """
 
     name = f"smarter.apps.core.{namespace}"
+    services = {
+        DELETE_JOURNALED_CHARGES: "smarter.apps.core.account.billing.retention.delete_journaled_charges",
+    }
+    """The functions that the app provides to the apps below it: see :mod:`smarter.apps.core.platform.services`."""
     verbose_name = format_lazy("{} {}", smarter_settings.platform_branding_app_name, _(presentation_app_name))

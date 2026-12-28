@@ -1,18 +1,17 @@
 """
 The execution of an Extension's tool call, from its resolved :class:`ExtensionToolCall`.
 
-:class:`~smarter.apps.backoffice.llmtool.extension.toolkit.ExtensionToolkit` resolves each call in the app: it
-reads the extension's settings, decrypting its secrets, and its waffle switches, and names the caller by
-plain identifiers. The tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`) executes it with
-:func:`execute_extension_call`, which validates the LLM's arguments with the model that the extension's
-code defines, and runs the tool in a thread, with the manifest's timeout.
+:class:`~smarter.apps.backoffice.llmtool.extension.toolkit.ExtensionToolkit` resolves each call in the app: it reads the
+extension's settings, decrypting its secrets, and its waffle switches, and names the caller by plain identifiers. The
+tool runner (:mod:`smarter.apps.backoffice.llmtool.runner`) executes it with :func:`execute_extension_call`, which
+validates the LLM's arguments with the model that the extension's code defines, and runs the tool in a thread, with the
+manifest's timeout.
 
-An extension's code is a third party's. The call gives it only what it needs: its arguments, its own
-settings and switches, and who called it, as an :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionCaller`.
-It gets none of the platform's database objects, so that it can run in a worker without the database or
-the platform's credentials (ADR-038). The one thing the executor still reads from the database is the
-extension's code, its archive, the first time a process runs a version
-(:func:`~smarter.apps.backoffice.llmtool.extension.loader.load_by_key`).
+An extension's code is a third party's. The call gives it only what it needs: its arguments, its own settings and
+switches, and who called it, as an :class:`~smarter.apps.backoffice.llmtool.extension.protocol.ExtensionCaller`. It gets
+none of the platform's database objects, so that it can run in a worker without the database or the platform's
+credentials (ADR-038). The one thing the executor still reads from the database is the extension's code, its archive,
+the first time a process runs a version (:func:`~smarter.apps.backoffice.llmtool.extension.loader.load_by_key`).
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -38,6 +37,7 @@ EXTENSION_TOOL_CALL_KIND: Final = "extension"
 """The ``kind`` of an Extension's tool call, which selects :func:`execute_extension_call`."""
 
 JSON_VALUE: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
+"""Validates that a tool's result is JSON."""
 
 
 class ExtensionToolCall(ToolCall):

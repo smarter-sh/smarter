@@ -1,5 +1,11 @@
 # pylint: disable=W0718
-"""PluginMeta views."""
+"""
+The views of the plugins REST api, mounted at ``/api/v1/plugins/``.
+
+They list, read, create, update, clone and delete plugins. A plugin is created or updated from its manifest, as JSON in
+the request's body or as an uploaded YAML file. Errors are JSON: a 400 for a mistake in the manifest, a 401 or a 404 for
+an unknown user, and a 404 for a plugin that the user may not read.
+"""
 
 from http import HTTPStatus
 from typing import Optional
@@ -42,7 +48,11 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class PluginView(SmarterAuthenticatedAPIView):
-    """Plugin view for smarter api."""
+    """
+    The view of one plugin, which reads, creates, updates, or deletes it.
+
+    Each method calls the module's function for it, e.g. :func:`get_plugin`, which returns the response.
+    """
 
     def get(self, request: ASGIRequest, plugin_id):
         """
@@ -141,13 +151,22 @@ class PluginCloneView(SmarterAuthenticatedAPIView):
 
 
 class PluginListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """Plugins list view for smarter api."""
+    """
+    The list of the plugins that the user may read.
+
+    They are all in one response, without pages.
+    """
 
     serializer_class = PluginMetaSerializer
     contract_model = PluginApiPluginMeta
 
     def item(self, row):
-        """A plugin of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return a plugin of the response, whose ``canDelete`` is the requesting user's.
+
+        :param row: The plugin.
+        :returns: Its JSON.
+        """
         return PluginApiPluginMeta.from_model(row, self.request.user).model_dump(mode="json")
 
     def get_queryset(self):
@@ -157,7 +176,7 @@ class PluginListView(ContractListMixin, SmarterAuthenticatedListAPIView):
 
 
 class PluginUploadView(SmarterAuthenticatedAPIView):
-    """Plugin view for smarter api."""
+    """Creates a plugin from an uploaded manifest, in YAML, in the request's body."""
 
     parser_class = (FileUploadParser,)
 
@@ -190,6 +209,12 @@ class PluginUploadView(SmarterAuthenticatedAPIView):
         raise SmarterValueError("Invalid data format: expected JSON or YAML.")
 
     def _create(self, request: ASGIRequest):
+        """
+        Create the plugin of the uploaded manifest.
+
+        :param request: The request, whose body is the manifest.
+        :returns: What :func:`create_plugin` returns: a redirect to the plugin, or an error.
+        """
         data = self.parse_yaml_file(data=request.body.decode("utf-8"))
         return create_plugin(request=request, data=data)
 
@@ -221,6 +246,10 @@ def get_plugin(request, plugin_id):
 
     A plugin that the user may not read is not found, so that the plugins of other accounts are not
     disclosed. Errors are Django REST framework's ``{"detail": ...}``.
+
+    :param request: The request.
+    :param plugin_id: The plugin's id.
+    :returns: The plugin's manifest, or an error response.
     """
 
     plugin: Optional[PluginBase] = None
@@ -384,8 +413,10 @@ def update_plugin(request: HttpRequest, plugin_id: Optional[int] = None):
     """
     Update a plugin from a json representation in the body of the request.
 
+    :param request: The request, whose body is the manifest.
     :param plugin_id: The id of the plugin to update, from the url. If provided, it must
         be the plugin that the manifest names.
+    :returns: A redirect to the plugin, or an error response.
     """
     user_profile = _update_plugin_user_profile(request)
     if isinstance(user_profile, JsonResponse):

@@ -18,9 +18,9 @@
   "spec": {
     "provider": {
       "api": "openai-chat-completions",
-      "api_key": "sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-      "base_url": "https://api.acme-llm.com",
-      "connectivity_test_path": "/https://api.acme-llm.com/api/v1/ping/",
+      "api_key": "acme_api_key",
+      "base_url": "https://api.acme-llm.com/v1/",
+      "connectivity_test_path": "/models",
       "contact_email": "contact@acme-llm.com",
       "description": "Leading provider of innovative LLM solutions.",
       "docs_url": "https://docs.acme-llm.com",

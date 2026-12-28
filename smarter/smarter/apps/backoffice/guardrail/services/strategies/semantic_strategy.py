@@ -1,11 +1,9 @@
 """
-``semantic``: triggers when the segment's embedding is similar to any of.
+The ``semantic`` strategy, which triggers when a text means about the same as a reference text.
 
-``guardrail.config["referenceTexts"]``.
-
-The similarity is the cosine similarity of the embeddings, and the guardrail triggers when the
-best similarity reaches ``guardrail.threshold``. The reference texts' embeddings are cached,
-so that each prompt embeds only the segment.
+It compares the embedding of the text with those of the Guardrail's ``referenceTexts``, by cosine similarity, and
+triggers when the best similarity reaches the Guardrail's ``threshold``. The reference texts' embeddings are cached, so
+that each prompt embeds only its own text.
 """
 
 from smarter.apps.backoffice.guardrail.manifest.models.guardrail.const import (

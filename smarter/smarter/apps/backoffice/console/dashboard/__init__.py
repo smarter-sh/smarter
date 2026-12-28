@@ -1,5 +1,8 @@
 """
-The dashboard page, ``/dashboard/``: its widgets' views (:mod:`.views`), their constants (:mod:`.const`), and the.
+The dashboard page, ``/dashboard/``, of the web console.
 
-Slack and blog feeds that they show (:mod:`.community`).
+- :mod:`~smarter.apps.backoffice.console.dashboard.views`: the api views of its widgets;
+- :mod:`~smarter.apps.backoffice.console.dashboard.community`: the project's news that they show, from Slack and the
+  blog;
+- :mod:`~smarter.apps.backoffice.console.dashboard.const`: their constants, e.g. how long the news is cached.
 """

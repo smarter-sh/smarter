@@ -4,34 +4,33 @@ Where a request to an LLM Provider's API is sent from: the app, or the tool work
 Why this exists
 ---------------
 
-A Provider's ``base_url`` is the host that Smarter calls for its LLMClients' prompts, its guardrails, its
-vectorstores' embeddings, its model checks and its Proxies. A superuser applies a Provider, but its ``base_url``
-may be any host, and a Proxy, which any account may apply, may name a base url of its own. Called from the app,
-which holds every credential of the platform's and reaches its private network, that is a host of a manifest
-author's choosing, in the most trusted process there is. The egress proxy's allowlist
-(:doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`) can't list such hosts: nobody knows them in
-advance.
+A Provider's ``base_url`` is the host that Smarter calls for its LLMClients' prompts, its guardrails, its vectorstores'
+embeddings, its model checks and its Proxies. A superuser applies a Provider, but its ``base_url`` may be any host, and
+a Proxy, which any account may apply, may name a base url of its own. Called from the app, which holds every credential
+of the platform's and reaches its private network, that is a host of a manifest author's choosing, in the most trusted
+process there is. The egress proxy's allowlist (:doc:`/smarter-framework/smarter-on-kubernetes/egress-proxy`) can't list
+such hosts: nobody knows them in advance.
 
-So the app calls only the built-in Providers' hosts itself, :data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS`,
-which the allowlist does list. A request to any other host is sent through the tool runner, as an ``http`` tool
-call (:mod:`smarter.apps.backoffice.llmtool.runner.http`), to the tool worker, which holds no credential but the call's own,
-and reaches only public addresses. The Provider's api key travels with the call, as every tool call's credential
-does.
+So the app calls only the built-in Providers' hosts itself,
+:data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS`, which the allowlist does list. A request to any
+other host is sent through the tool runner, as an ``http`` tool call
+(:mod:`smarter.apps.backoffice.llmtool.runner.http`), to the tool worker, which holds no credential but the call's own,
+and reaches only public addresses. The Provider's api key travels with the call, as every tool call's credential does.
 
 An LLMHost, the model server that Smarter runs in the cluster, is the exception: its ``base_url`` is a
-``.svc.cluster.local`` address that the tool worker can't reach, by design, and that the platform itself created.
-A request to it stays in the app (:func:`llmhost_hosts`).
+``.svc.cluster.local`` address that the tool worker can't reach, by design, and that the platform itself created. A
+request to it stays in the app (:func:`llmhost_hosts`).
 
 How
 ---
 
-Every caller uses an ``httpx`` client, through the OpenAI SDK, LangChain or directly, and every such client is
-built with :class:`ProviderTransport`, which decides for each request, by its url's host
-(:func:`runs_in_process`). One rule, in one place, so that no caller decides for itself, and a new caller gets it
-by using :func:`provider_http_client` or :func:`configure_openai_module`.
+Every caller uses an ``httpx`` client, through the OpenAI SDK, LangChain or directly, and every such client is built
+with :class:`ProviderTransport`, which decides for each request, by its url's host (:func:`runs_in_process`). One rule,
+in one place, so that no caller decides for itself, and a new caller gets it by using :func:`provider_http_client` or
+:func:`configure_openai_module`.
 
-A request that goes through the tool worker is buffered: its whole response comes back at once. A streamed
-response, e.g. a Proxy's ``"stream": true``, arrives as one chunk, with every event in it.
+A request that goes through the tool worker is buffered: its whole response comes back at once. A streamed response,
+e.g. a Proxy's ``"stream": true``, arrives as one chunk, with every event in it.
 
 .. warning::
 
@@ -112,8 +111,9 @@ def runs_in_process(url: str) -> bool:
     Return whether the app sends a request to a url itself, rather than through the tool worker.
 
     :param url: The request's url.
-    :returns: True for a built-in Provider's host (:data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS`) or
-        an LLMHost's (:func:`llmhost_hosts`); False for any other host.
+    :returns: True for a built-in Provider's host
+        (:data:`~smarter.apps.backoffice.provider.const.BUILTIN_PROVIDER_HOSTS`) or an LLMHost's
+        (:func:`llmhost_hosts`); False for any other host.
     """
     host = (urlparse(url).hostname or "").lower()
     if host in BUILTIN_PROVIDER_HOSTS:
@@ -168,19 +168,19 @@ def returned_headers(response: safe_http.SafeResponse) -> dict[str, str]:
 
 class ProviderTransportMixin:
     """
-    The logic of a transport that sends each request from the app, or through the tool worker, as :func:`runs_in_process` decides.
+    The logic of a transport that sends each request from the app or through the tool worker.
 
     It works with ``httpx`` and with its fork ``httpx2``, whose classes have the same api: the Anthropic SDK uses
-    ``httpx2``, and every other caller ``httpx``. A transport class mixes it into its library's ``BaseTransport``,
-    and names the library in :attr:`httpx_module`.
+    ``httpx2``, and every other caller ``httpx``. A transport class mixes it into its library's ``BaseTransport``, and
+    names the library in :attr:`httpx_module`.
 
     A request that the app sends itself goes through an ordinary httpx client, which uses the environment's proxy
-    settings (``HTTPS_PROXY``, ``NO_PROXY``), as every client of the app does. The client that holds this transport
-    must not use them itself (``trust_env=False``): it would send every request to the proxy, past this transport.
+    settings (``HTTPS_PROXY``, ``NO_PROXY``), as every client of the app does. The client that holds this transport must
+    not use them itself (``trust_env=False``): it would send every request to the proxy, past this transport.
     :func:`provider_http_client` builds it so.
 
-    :param direct: The transport of the requests that the app sends itself, e.g. a test's
-        :class:`httpx.MockTransport`; None for the library's own.
+    :param direct: The transport of the requests that the app sends itself, e.g. a test's :class:`httpx.MockTransport`;
+        None for the library's own.
     """
 
     httpx_module: ClassVar[ModuleType] = httpx

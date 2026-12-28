@@ -1,28 +1,16 @@
 """
-URL configuration for the dashboard's server logs, in the web console's api.
+URL configuration of the server log stream, mounted at ``/api/web/console/logs/``.
 
-It is mounted at ``/api/web/console/logs/``, from :mod:`smarter.apps.backoffice.console.api.web.urls`.
-The log stream, at ``stream/``, is read by the Prompt Passthrough's Server Logs tab and by Smarter
-Chat's Console in the workbench. Registration is conditional on the
-``SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE`` setting: when disabled, no routes are registered and an
-informational log message is emitted. While the ``ENABLE_WEB_CONSOLE_SERVER_LOGS`` waffle switch is
-off, the registered routes are a 404. See :func:`.enabled.require_server_logs`.
+The Prompt Passthrough's Server Logs tab and Smarter Chat's Console in the workbench read the stream, at ``stream/``:
+see :func:`.api.streams.stream_user_logs`.
 
-Attributes:
-    app_name (str): The Django application namespace, taken from
-        :data:`~smarter.apps.backoffice.console.views.terminal_emulator.const.namespace`.
-    urlpatterns (list): The list of URL patterns registered for this app.
-        Empty when ``smarter_settings.app_console_server_logs_enable`` is
-        ``False``.
+Two settings control it:
 
-URL patterns (when enabled):
+- ``SMARTER_APP_CONSOLE_SERVER_LOGS_ENABLE``: while it is false, the route isn't registered, and a message is logged;
+- the ``ENABLE_WEB_CONSOLE_SERVER_LOGS`` waffle switch: while it is off, the registered route answers with a 404. See
+  :func:`.enabled.require_server_logs`.
 
-- ``"stream/"`` — :func:`.api.streams.stream_user_logs`
-  (name: ``ConsoleLogsApiReverseNames.stream``)
-
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The single-page console calls the endpoint with the browser's Django session. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 

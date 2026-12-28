@@ -1,4 +1,9 @@
-"""Keeps a plugin's cached rows equal to the database's."""
+"""
+Keeps a plugin's cached rows equal to the database's.
+
+A plugin's selector and prompt settings are cached when they are saved. If the transaction that saved them rolls back,
+the cache would keep values that the database never kept, so they are read again.
+"""
 
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -20,23 +25,18 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class PluginCaching(PluginSelectorRecord, PluginPromptRecord):
-    """Invalidates a plugin's cached rows, and reads them again from the database when a change rolls back."""
+    """
+    Clears a plugin's cached rows, and reads them again when a change is rolled back.
+
+    It is the part of :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase` that
+    :class:`~smarter.apps.backoffice.llmtool.plugin.base.lifecycle.PluginLifecycle` writes through.
+    """
 
     def cache_invalidations(self) -> None:
         """
-        Invalidate cached properties related to the plugin.
+        Clear the cached copies of the plugin's rows, and of its owner's user profile.
 
-         This method is used to clear any cached data associated with the plugin instance, such as
-         cached Django ORM model instances or serializers. It ensures that subsequent accesses to these
-         properties will fetch fresh data from the database or re-instantiate serializers as needed.
-
-         The following properties are invalidated:
-
-             - ``user_profile``
-             - ``plugin_meta``
-             - ``plugin_selector``
-             - ``plugin_prompt``
-             - ``plugin_data``
+        The next reader of the PluginMeta, the selector, the prompt settings or the data reads the database.
         """
 
         if self.user_profile:
@@ -102,6 +102,8 @@ class PluginCaching(PluginSelectorRecord, PluginPromptRecord):
 
         Put it outside the block's ``transaction.atomic()``, so that it runs after the rollback, and
         caches what the database holds afterwards. See :meth:`refresh_cached_rows`.
+
+        :yields: Nothing.
         """
         try:
             yield

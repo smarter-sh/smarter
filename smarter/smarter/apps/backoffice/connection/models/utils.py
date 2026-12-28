@@ -1,4 +1,8 @@
-"""Connection models utils."""
+"""
+The cached lookup of one connection by its kind and name.
+
+It is a separate module because it needs both concrete models, which in turn import their base class.
+"""
 
 from typing import Union
 
@@ -21,34 +25,21 @@ def get_cached_connection_detail_view_and_kind(
     user: User, kind: SAMKinds, name: str, invalidate: bool = False
 ) -> Union[ApiConnection, SqlConnection]:
     """
-    Return a single instance of a concrete subclass of :class:`ConnectionBase` by name and kind.
+    Return the connection with a given kind and name in a user's account, from the cache if possible.
 
-    This method retrieves a connection object (such as :class:`SqlConnection` or :class:`ApiConnection`)
-    for the given user, connection kind, and connection name. It searches across all concrete subclasses
-    of :class:`ConnectionBase` and returns the matching instance if found.
-
-    :param user: The user whose connection should be retrieved.
-    :type user: User
-    :param kind: The kind of connection (e.g., ``SAMKinds.SQL_CONNECTION`` or ``SAMKinds.API_CONNECTION``).
-    :type kind: SAMKinds
-    :param name: The name of the connection to retrieve.
-    :type name: str
-    :return: The connection instance if found, otherwise None.
-    :rtype: Union[ApiConnection, SqlConnection]
-
-    **Example:**
+    The lookup covers the whole account and doesn't check whether the user may read the connection. The caller is
+    responsible for the permissions.
 
     .. code-block:: python
 
-        sql_conn = ConnectionBase.get_cached_connection_detail_view_and_kind(user, SAMKinds.SQL_CONNECTION, "hr_database")
-        api_conn = ConnectionBase.get_cached_connection_detail_view_and_kind(user, SAMKinds.API_CONNECTION, "inventory_api")
+        get_cached_connection_detail_view_and_kind(user, SAMKinds.SQL_CONNECTION, "hr_database")  # <SqlConnection: ...>
 
-    See also:
-
-    - :class:`SqlConnection`
-    - :class:`ApiConnection`
-    - :func:`cache_results.decorators.cache_results`
-    - :func:`smarter.apps.core.account.caching.get_cached_account_for_user`
+    :param user: A user of the account.
+    :param kind: ``SAMKinds.SQL_CONNECTION`` or ``SAMKinds.API_CONNECTION``.
+    :param name: The connection's name.
+    :param invalidate: Whether to discard the cached result first.
+    :returns: The connection, or None if the account has none with this kind and name.
+    :raises SmarterValueError: If ``kind`` is any other kind.
     """
 
     logger.debug("Retrieving connection for user_id=%s, kind=%s, name=%s, invalidate=%s", user.id if user else None, kind, name, invalidate)  # type: ignore[union-attr]

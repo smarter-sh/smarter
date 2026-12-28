@@ -1,4 +1,12 @@
-"""Connection serializers."""
+"""
+The Django REST Framework serializers of connections.
+
+- :class:`ConnectionSerializer` serializes the fields that every connection has, for the web console's Connection list.
+- :class:`SqlConnectionSerializer` and :class:`ApiConnectionSerializer` serialize all the settings of one kind. The
+  brokers use them to answer the cli's ``get`` command, and the list's api to return a clone.
+
+None of them contains a password or an api key. Those fields refer to Smarter Secrets, and hold the Secret's name or id.
+"""
 
 import sys
 
@@ -29,7 +37,12 @@ def is_sphinx_build():
 
 
 class ConnectionSerializer(MetaDataWithOwnershipModelSerializer):
-    """Serializer for ConnectionBase, with the metadata and ownership fields common to every connection kind."""
+    """
+    Serialize the metadata, owner and kind of a connection, whichever kind it is.
+
+    The web console's Connection list uses it, since the list shows ApiConnections and SqlConnections together. For the
+    settings of one kind, use :class:`SqlConnectionSerializer` or :class:`ApiConnectionSerializer`.
+    """
 
     # pylint: disable=missing-class-docstring
     class Meta(MetaDataWithOwnershipModelSerializer.Meta):
@@ -59,40 +72,16 @@ class ConnectionSerializer(MetaDataWithOwnershipModelSerializer):
 
 class SqlConnectionSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Serializer for the SqlConnection model.
+    Serialize the settings of a SqlConnection.
 
-    This serializer exposes SQL connection configuration fields in camelCase format, including
-    connection details and optional proxy settings. It is used to serialize and deserialize
-    SQL connection information.
-
-    :return: Serialized SQL connection configuration.
-    :rtype: dict
-
-    .. note::
-
-        `password` and `proxy_password` are references to Smarter Secrets instances.
-        These do not expose raw passwords.
-
-    .. seealso::
-
-        - :class:`SqlConnection`
-
-    **Example usage**:
+    ``password`` and ``proxy_password`` are the ids of Smarter Secrets, never the passwords themselves. The keys are in
+    snake_case, and the broker converts them to camelCase for the cli. ``db_engine`` isn't among the fields: the
+    manifest, which the cli's ``describe`` command returns, contains it.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.connection.serializers import SqlConnectionSerializer
-        from smarter.apps.backoffice.connection.models import SqlConnection
-
-        conn = SqlConnection.objects.first()
-        serializer = SqlConnectionSerializer(conn)
-        print(serializer.data)
-        # Output: {
-        #   "name": "...",
-        #   "description": "...",
-        #   "hostname": "...",
-        #  .....
-        # }
+        connection = SqlConnection.objects.with_read_permission_for(user).first()
+        SqlConnectionSerializer(connection).data["hostname"]  # "mysql.example.com"
     """
 
     # pylint: disable=missing-class-docstring
@@ -126,59 +115,29 @@ class SqlConnectionSerializer(MetaDataWithOwnershipModelSerializer):
 
 class ApiConnectionSerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Serializer for the ApiConnection model.
+    Serialize the settings of an ApiConnection.
 
-    This serializer exposes API connection configuration fields, including user_profile, name, description,
-    base URL, API key, authentication method, timeout, and optional proxy settings. It is used to
-    serialize and deserialize API connection information.
-
-    :return: Serialized API connection configuration.
-    :rtype: dict
-
-    .. note::
-
-        Sensitive fields such as `api_key` and `proxy_password` are handled as Smarter Secret instances
-        and are read-only for security.
-
-    .. seealso::
-
-        - :class:`ApiConnection`
-        - :class:`AccountMiniSerializer`
-        - :class:`smarter.apps.core.secret.serializers.SecretSerializer`
-
-    **Example usage**:
+    ``api_key`` and ``proxy_password`` are the names of Smarter Secrets, never their values, and are read-only. The keys
+    are in snake_case, and the broker converts them to camelCase for the cli.
 
     .. code-block:: python
 
-        from smarter.apps.backoffice.connection.serializers import ApiConnectionSerializer
-        from smarter.apps.backoffice.connection.models import ApiConnection
-
-        api_conn = ApiConnection.objects.first()
-        serializer = ApiConnectionSerializer(api_conn)
-        print(serializer.data)
-        # Output: {
-        #   "userProfile": {...},
-        #   "name": "...",
-        #   "description": "...",
-        #   "baseUrl": "...",
-        #   "apiKey": "...",
-        #   "authMethod": "...",
-        #   "timeout": ...,
-        #   "proxyProtocol": "...",
-        #   "proxyHost": "...",
-        #   "proxyPort": ...,
-        #   "proxyUsername": "...",
-        #   "proxyPassword": "..."
-        # }
+        connection = ApiConnection.objects.with_read_permission_for(user).first()
+        ApiConnectionSerializer(connection).data["base_url"]  # "https://api.example.com"
     """
 
     user_profile: "serializers.SlugRelatedField[UserProfile]" = serializers.SlugRelatedField(  # type: ignore[assignment]  # DRF lets a subclass replace a declared field with another kind; the base annotates it as UserProfileSerializer
         slug_field="name", read_only=True
     )
+    """The name of the owner's UserProfile."""
+
     api_key: "serializers.SlugRelatedField[Secret]" = serializers.SlugRelatedField(slug_field="name", read_only=True)
+    """The name of the Secret that holds the api key, or None."""
+
     proxy_password: "serializers.SlugRelatedField[Secret]" = serializers.SlugRelatedField(
         slug_field="name", read_only=True
     )
+    """The name of the Secret that holds the proxy's password, or None."""
 
     # pylint: disable=missing-class-docstring
     class Meta:

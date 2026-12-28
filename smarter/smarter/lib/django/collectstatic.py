@@ -1,12 +1,11 @@
 """
-The upload of the static files to the CDN's bucket, which sends only the files whose content changed.
+A ``collectstatic`` command that uploads only the files whose content has changed.
 
-Django's ``collectstatic`` asks a remote storage about each file, with two requests per file, one file at a time, and
-uploads every file that is newer than the bucket's copy. Each deployment's image is built from a new checkout, which
-makes every file new, so it uploads them all. :class:`Command` lists the bucket once and compares each file's content
-instead.
+With remote storage, Django's ``collectstatic`` sends two requests per file, sequentially, and uploads every file that
+is newer than the stored copy. Each deployment builds its image from a new checkout, so every file is newer, and all of
+them would be uploaded. :class:`Command` lists the bucket once, and compares the content of the files instead.
 
-See :mod:`smarter.lib.django.static_storage`, whose storage it uploads to.
+The files are stored by :mod:`smarter.lib.django.static_storage`.
 """
 
 import hashlib
@@ -19,10 +18,12 @@ from .static_storage import SmarterStaticFilesStorage
 
 def content_md5(path: str, source_storage: Storage) -> str:
     """
-    The MD5 hash of a file's content, which is also the ETag that S3 gives the file when it is uploaded.
+    Return the MD5 hash of the content of a file.
 
-    :param path: The file's path in its storage.
-    :param source_storage: The storage that holds the file, e.g. an app's ``static`` folder.
+    It equals the ETag that S3 assigns to the file when it is uploaded in a single request.
+
+    :param path: The path of the file in its storage.
+    :param source_storage: The storage that contains the file, e.g. the ``static`` folder of an app.
     :returns: The hash, as 32 hexadecimal digits.
     """
     # the hash finds changed files; it protects nothing, which is what usedforsecurity=False says.
@@ -34,7 +35,7 @@ def content_md5(path: str, source_storage: Storage) -> str:
 
 
 class Command(collectstatic.Command):
-    """Django's ``collectstatic``, which compares files by their content when they go to the CDN's bucket."""
+    """Django's ``collectstatic`` command, which compares files by content when the destination is the CDN's bucket."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -42,15 +43,15 @@ class Command(collectstatic.Command):
 
     def delete_file(self, path: str, prefixed_path: str, source_storage: Storage) -> bool:
         """
-        Whether a file must be uploaded, which Django asks before it copies each file.
+        Return whether a file must be uploaded.
 
-        A changed file isn't deleted from the bucket first, as Django would: its upload replaces it in one step, so
-        browsers can load it throughout.
+        Django calls this method before it copies each file. Unlike Django's implementation, it doesn't delete a changed
+        file from the bucket. The upload replaces the file atomically, so it remains available to browsers.
 
-        :param path: The file's path in its source storage.
-        :param prefixed_path: The file's name, relative to the static files' root.
-        :param source_storage: The storage that holds the file.
-        :returns: False if the bucket has the same content under that name, and True otherwise.
+        :param path: The path of the file in its source storage.
+        :param prefixed_path: The name of the file, relative to the root of the static files.
+        :param source_storage: The storage that contains the file.
+        :returns: False if the bucket already contains the same content under that name, otherwise True.
         """
         if not isinstance(self.storage, SmarterStaticFilesStorage):
             return super().delete_file(path, prefixed_path, source_storage)

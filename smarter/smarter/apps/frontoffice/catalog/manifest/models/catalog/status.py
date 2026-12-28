@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Catalog.status."""
+"""The read-only ``status`` section of a Catalog manifest."""
 
 import os
 from datetime import datetime
@@ -26,28 +26,28 @@ class SAMCatalogStatusLoad(BaseModel):
 
     loadedAt: Optional[datetime] = Field(
         default=None,
-        description=f"{class_identifier}.loadedAt: when the contents were last loaded, or empty if never. Read only.",
+        description="When the contents were last loaded, or empty if never. Read only.",
     )
     error: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.error: why the last load failed, or empty if it succeeded. The Catalog keeps its "
+            "Why the last load failed, or empty if it succeeded. The Catalog keeps its "
             "last good contents. Read only."
         ),
     )
     nextLoadAt: Optional[datetime] = Field(
         default=None,
-        description=f"{class_identifier}.nextLoadAt: when the contents are next loaded. Read only.",
+        description="When Smarter next loads the contents. Read only.",
     )
     items: int = Field(
         default=0,
-        description=f"{class_identifier}.items: how many items the last good load read. Read only.",
+        description="The number of items in the last successful load. Read only.",
     )
 
 
 class SAMCatalogStatus(AbstractSAMStatusBase):
     """
-    Smarter API Catalog Manifest - Status class.
+    The owner of a Catalog, and the result of the last load of its contents.
 
     Read only. The Interviews that take their orders from the Catalog are reported in ``dependencies``.
     """
@@ -55,17 +55,17 @@ class SAMCatalogStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     load: Optional[SAMCatalogStatusLoad] = Field(
         default=None,
         description=(
-            f"{class_identifier}.load: what the loads of the contents from the Catalog's source did, or empty for a "
+            "What the loads of the contents from the Catalog's source did, or empty for a "
             f"{MANIFEST_KIND} without a source. Read only."
         ),
     )

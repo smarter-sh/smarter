@@ -63,32 +63,30 @@ class SAMUserSpecConfig(AbstractSAMSpecBase):
 
     firstName: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.firstName[str]. Optional. The first name of the {MANIFEST_KIND}."),
+        description="The person's first name.",
     )
     lastName: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.lastName[str]. Optional. The last name of the {MANIFEST_KIND}."),
+        description="The person's last name.",
     )
     email: str = Field(
         ...,
-        description=(f"{class_identifier}.email[str]. The email address of the {MANIFEST_KIND}."),
+        description="The person's email address.",
     )
     isStaff: Optional[bool] = Field(
         False,
         description=(
-            f"{class_identifier}.isStaff[bool]. Optional. Designates whether the {MANIFEST_KIND} has admin permissions."
+            "Whether the person can use the Django admin site, and administers every account to which they " "belong."
         ),
     )
     isActive: bool = Field(
         ...,
-        description=(
-            f"{class_identifier}.isActive[bool]. Designates whether this {MANIFEST_KIND} should be treated as active."
-        ),
+        description="Whether the person can sign in.",
     )
     passwordSecret: Optional[str] = Field(
         None,
         description=(
-            f"{class_identifier}.passwordSecret[str]. Optional. The name of a Secret whose value becomes the "
+            "The name of a Secret whose value becomes the "
             f"{MANIFEST_KIND}'s password, each time the manifest is applied, e.g. the published password of a "
             "demonstration user. A manifest never holds a password itself. Only a superuser may set it."
         ),
@@ -112,14 +110,12 @@ class SAMUserAccountMembership(AbstractSAMSpecBase):
 
     accountNumber: str = Field(
         ...,
-        description=(
-            f"{class_identifier}.accountNumber[str]. The number of an account that the {MANIFEST_KIND} belongs to."
-        ),
+        description=(f"The number of an account that the {MANIFEST_KIND} belongs to."),
     )
     isAccountAdmin: bool = Field(
         False,
         description=(
-            f"{class_identifier}.isAccountAdmin[bool]. Optional. Whether the {MANIFEST_KIND} administers this account, "
+            f"Whether the {MANIFEST_KIND} administers this account, "
             "and only this one: manages every resource in it. Default: false."
         ),
     )
@@ -153,12 +149,12 @@ class SAMUserSpec(AbstractSAMSpecBase):
 
     config: SAMUserSpecConfig = Field(
         ...,
-        description=(f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."),
+        description="The person's name, email address, status and password.",
     )
     accounts: Optional[list[SAMUserAccountMembership]] = Field(
         None,
         description=(
-            f"{class_identifier}.accounts[list]. Optional. The accounts that the {MANIFEST_KIND} belongs to, e.g. the "
+            f"The accounts that the {MANIFEST_KIND} belongs to, e.g. the "
             "departments of an organization, each with whether the user administers it. Omitted, the user belongs to "
             "the account of whoever applies the manifest. Apply adds each membership that is missing and updates the "
             "others, but never removes one, which would delete every resource that the user owns in that account. "

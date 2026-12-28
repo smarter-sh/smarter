@@ -1,55 +1,14 @@
 """
-Middleware that guarantees JSON-formatted error responses for clients requesting JSON content.
+Middleware that converts error responses to JSON for clients that request JSON.
 
-This middleware intercepts non-JSON error responses and converts them
-into standardized ``JsonResponse`` objects when the client explicitly
-indicates JSON support through HTTP content negotiation headers.
+:class:`SmarterJsonErrorMiddleware` replaces a response if all of the following conditions are met:
 
-Key Features
-============
+- The status code is ``400`` or higher.
+- The ``Accept`` header of the request contains ``application/json`` or ``application/problem+json``. Wildcards such as
+  ``*/*`` aren't sufficient.
+- The content type of the response isn't already JSON.
 
-- Converts non-JSON error responses into JSON
-- Preserves original HTTP status codes
-- Supports sync and async Django execution
-- Performs HTTP Accept-header content negotiation
-- Leaves successful responses untouched
-- Preserves existing JSON responses
-- Feature-flag enablement via Django Waffle
-
-Behavior
-========
-
-For each response, the middleware:
-
-#. Determines whether the client accepts JSON responses
-#. Detects whether the response represents an error condition
-#. Detects whether the response is already JSON
-#. Converts eligible error responses into ``JsonResponse`` objects
-#. Preserves the original HTTP status code
-
-Only error responses are normalized.
-
-Responses with status codes below ``400 Bad Request`` are returned
-unchanged.
-
-Content Negotiation
-===================
-
-The middleware performs lightweight content negotiation using the
-request ``Accept`` header.
-
-JSON normalization is enabled only when the client advertises support
-for one of the configured JSON content types.
-
-Supported JSON content types include:
-
-- ``application/json``
-- ``application/problem+json``
-
-Error Payload Format
-====================
-
-Normalized JSON responses use the following structure:
+The new response has the same status code, and contains its reason phrase:
 
 .. code-block:: json
 
@@ -60,92 +19,8 @@ Normalized JSON responses use the following structure:
      }
    }
 
-The payload preserves:
-
-- the original HTTP status code
-- the original HTTP reason phrase
-
-Async Compatibility
-===================
-
-The middleware supports both synchronous and asynchronous Django
-execution models.
-
-Coroutine-based request handlers are detected automatically during
-middleware initialization.
-
-Async request execution delegates synchronous middleware processing
-through ``sync_to_async()`` to preserve compatibility with Django's
-middleware lifecycle.
-
-Response Handling Rules
-=======================
-
-The middleware intentionally avoids modifying:
-
-- successful responses
-- existing JSON responses
-- clients not requesting JSON content
-
-This ensures compatibility with:
-
-- HTML browser workflows
-- Django admin
-- traditional server-rendered views
-- API clients expecting structured JSON errors
-
-Feature Flags
-=============
-
-Middleware activation is controlled using Django Waffle:
-
-- ``ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR``
-
-When disabled, the middleware behaves as a transparent pass-through.
-
-Logging
-========
-
-The middleware emits structured logs for:
-
-- middleware initialization
-- request processing
-- JSON error normalization events
-
-Classes
-========
-
-.. autosummary::
-   :toctree: generated/
-
-   SmarterJsonErrorMiddleware
-
-Dependencies
-============
-
-- Django
-- asgiref
-- Django Waffle
-
-Warnings
-========
-
-This middleware performs lightweight content negotiation based solely
-on ``Accept`` headers and does not implement full RFC-compliant
-negotiation semantics.
-
-Clients advertising wildcard media types without explicit JSON support
-may not receive normalized JSON errors.
-
-Notes
-=====
-
-This middleware depends on helper functionality provided by
-:class:`smarter.common.mixins.SmarterMiddlewareMixin`.
-
-The middleware preserves Django response semantics by avoiding
-modification of successful responses and preserving original HTTP
-status codes during normalization.
+The middleware is enabled by the ``ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR`` waffle switch, and supports both sync and
+async mode.
 """
 
 from __future__ import annotations
@@ -178,23 +53,32 @@ else:
 
 
 class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
-    """Middleware that converts non-JSON error responses into JSON responses for clients requesting JSON content."""
+    """
+    Replace HTML error pages with a JSON object for clients that request JSON.
+
+    Django renders its error pages as HTML, which a program can't interpret. This middleware ensures that a client of
+    the api receives JSON even for errors that occur outside of a view, e.g. an unknown URL. The status code isn't
+    changed. See :mod:`smarter.lib.django.middleware.json` for the conditions and the format.
+    """
 
     JSON_CONTENT_TYPES = (
         "application/json",
         "application/problem+json",
     )
+    """
+    The content types that identify JSON.
+
+    A client requests JSON if its ``Accept`` header contains one of them, and a response with one of them isn't
+    converted.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Convert a sync error response to JSON, or hand the request to :meth:`__acall__` in async mode.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        An amnesty path, or a request while ``ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR`` is off, gets
-        the next handler's response unchanged.
-
-        :param request: The incoming request.
-        :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code (a
-            coroutine in async mode).
+        :param request: The HTTP request.
+        :returns: The response, or a coroutine in async mode. It isn't converted if the path is exempt from middleware,
+            e.g. a health check, or if the switch is inactive.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -211,10 +95,10 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Convert an async error response to JSON, unless ``ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR`` is off.
+        Process a request in async mode.
 
-        :param request: The incoming request.
-        :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
+        :param request: The HTTP request.
+        :returns: The response. It isn't converted if the switch is inactive.
         """
         if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return await super().__acall__(request)
@@ -225,22 +109,17 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
 
     @cached_property
     def formatted_class_name(self) -> str:
-        """Return the formatted class name for logging.
-
-        It names the instance, not a request.
-        """
+        """The formatted name of the class for log messages, including the id of the instance."""
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def process_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
         """
-        Convert an error response to JSON for clients that accept JSON.
+        Convert an error response to JSON if the ``ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR`` switch is active.
 
-        It does nothing unless the ``ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR`` waffle switch is active.
-
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The original or the converted response.
         """
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return response
@@ -249,11 +128,11 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
 
     async def async_process_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
         """
-        Async version of :meth:`process_response`.
+        Asynchronous version of :meth:`process_response`.
 
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The original or the converted response.
         """
         if not await waffle.async_switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SMARTER_JSON_ERROR):
             return response
@@ -264,13 +143,11 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
 
     def normalize_json_error_response(self, request: HttpRequest, response: HttpResponseBase) -> HttpResponseBase:
         """
-        Convert non-JSON error responses into JsonResponse objects.
+        Convert a response to JSON if it is an error, the client accepts JSON, and it isn't already JSON.
 
-        Only responses with a status of 400 or more, to clients that accept JSON, are converted.
-
-        :param request: The request.
-        :param response: The response from the view.
-        :returns: The response, or a :class:`~django.http.JsonResponse` with the same status code.
+        :param request: The HTTP request.
+        :param response: The response.
+        :returns: The original response, or a :class:`~django.http.JsonResponse` with the same status code.
         """
 
         # the status code is the cheapest check, and most responses aren't errors.
@@ -289,10 +166,10 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
 
     def client_accepts_json(self, request: HttpRequest) -> bool:
         """
-        Return whether the client accepts JSON responses.
+        Return whether the client accepts JSON.
 
-        :param request: The request.
-        :returns: True if the ``Accept`` header names one of :attr:`JSON_CONTENT_TYPES`.
+        :param request: The HTTP request.
+        :returns: True if the ``Accept`` header contains one of :attr:`JSON_CONTENT_TYPES`.
         """
 
         accept_header = request.headers.get("Accept", "").lower()
@@ -305,10 +182,10 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def response_is_json(response: HttpResponseBase) -> bool:
         """
-        Return whether the response is already JSON.
+        Return whether the content type of a response is JSON.
 
-        :param response: The response from the view.
-        :returns: True if its ``Content-Type`` contains ``json``.
+        :param response: The response.
+        :returns: True if the ``Content-Type`` header contains ``json``.
         """
 
         content_type = response.get(
@@ -320,11 +197,10 @@ class SmarterJsonErrorMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def build_error_payload(response: HttpResponseBase) -> SmarterDictType:
         """
-        Build the JSON error payload that replaces an error response.
+        Build the content of the JSON response for an error.
 
-        :param response: The error response.
-        :returns: ``{"error": {"status_code": ..., "message": ...}}``, with the response's status
-            code and reason phrase.
+        :param response: The original response.
+        :returns: A dictionary with the status code and the reason phrase of the response.
         """
         payload: SmarterDictType = {
             "error": {

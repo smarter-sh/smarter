@@ -1,12 +1,11 @@
 # pylint: disable=W0718,C0302,R0904
 """
-Smarter API MCPClient Manifest handler.
+The broker of the MCPClient kind.
 
-.. note::
-
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+:class:`SAMMCPClientBroker` runs the cli's commands on MCPClients, and converts between their manifests
+(:class:`~smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.model.SAMMCPClient`) and the Django model
+(:class:`~smarter.apps.backoffice.mcpclient.models.MCPClient`). See :mod:`smarter.apps.core.manifest.broker` for how
+brokers work.
 """
 
 import datetime
@@ -78,6 +77,7 @@ logger = logging.getSmarterLogger(
 )
 
 MAX_RESULTS = 1000
+"""The most MCPClients that the ``get`` command returns."""
 
 CONFIG_FIELDS = {
     # manifest spec.config field: Django ORM MCPClient field
@@ -103,11 +103,11 @@ CONFIG_FIELDS = {
 
 
 class SAMMCPClientBrokerError(SAMBrokerError):
-    """Base exception for Smarter API MCPClient Broker handling."""
+    """An MCPClient manifest could not be applied, described, listed or deleted."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter API MCPClient Manifest Broker Error"
 
 
@@ -143,18 +143,17 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the MCPClient."""
+        """Return the serializer of the rows that :meth:`get` lists."""
         return MCPClientSerializer
 
     @property
     def ready(self) -> bool:
         """
-        Check if the broker is ready for operations.
+        Return whether the broker can run a command: whether it has a manifest, or an account.
 
-        A broker is ready if it has a manifest, or an account.
+        The first time that it is ready, it sends the ``broker_ready`` signal.
 
-        :returns: ``True`` if the broker is ready, ``False`` otherwise.
-        :rtype: bool
+        :returns: True if the broker is ready.
         """
         if self._ready:
             return self._ready
@@ -169,13 +168,11 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
     @property
     def mcpclient(self) -> Optional[MCPClient]:
         """
-        The user's MCPClient with the broker's name, if it exists.
+        Return the user's MCPClient with the broker's name, if it exists.
 
-        Unlike the scaffolded version of this property, it never creates an MCPClient.
-        :meth:`apply` does that.
+        It never creates an MCPClient. :meth:`apply` does that.
 
-        :returns: The MCPClient, or ``None``.
-        :rtype: Optional[MCPClient]
+        :returns: The MCPClient, or None.
         """
         if self._mcpclient:
             return self._mcpclient
@@ -198,6 +195,7 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         :param name: The name of the Secret, or ``None``.
         :returns: The Secret, or ``None`` if ``name`` is ``None``.
         :raises SAMBrokerNotFoundError: If the user may use no Secret by that name.
+        :raises SAMBrokerNotReadyError: If the user profile is not set.
         """
         if not name:
             return None
@@ -214,14 +212,12 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the manifest into a dict of Django ORM MCPClient fields.
+        Convert the manifest into a dict of the MCPClient's Django model fields.
 
-        The ``credentials`` Secret name is resolved to the Secret. The fields are mapped
-        explicitly, rather than by converting camelCase to snake_case, so that the keys of
-        ``headers`` are preserved.
+        The ``credentials`` Secret name is resolved to the Secret. The fields are mapped explicitly, rather than by
+        converting camelCase to snake_case, so that the keys of ``headers`` are preserved.
 
-        :returns: A dict of MCPClient fields, including the metadata fields.
-        :rtype: dict
+        :returns: The fields, including those of the metadata.
         :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         :raises SAMBrokerNotFoundError: If the credentials Secret is not found.
         """
@@ -272,11 +268,11 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         """
         Convert the MCPClient into a manifest dict.
 
-        ``credentials`` is rendered as the Secret's name, never its value. The status
-        reports the result of the last connection to the MCP server.
+        ``credentials`` is rendered as the Secret's name, never its value. The status reports the result of the last
+        connection to the MCP server.
 
-        :returns: The manifest, as a dict, or ``None`` if the MCPClient does not exist.
-        :rtype: Optional[dict]
+        :returns: The manifest, as a dict, or None if the MCPClient does not exist.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
         """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
@@ -329,10 +325,10 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
     @staticmethod
     def oauth_manifest(mcpclient: MCPClient) -> Optional[SAMMCPClientOAuthConfig]:
         """
-        Return the manifest's ``spec.config.oauth`` for the MCPClient's OAuth settings: None if it has none.
+        Return the manifest's ``spec.config.oauth`` for an MCPClient's OAuth settings.
 
         :param mcpclient: The MCPClient.
-        :returns: The settings, or None.
+        :returns: The settings, or None if the MCPClient has none.
         """
         # pylint: disable=C0415
         from smarter.apps.backoffice.mcpclient.contract.models import MCPClientApiOAuth
@@ -350,22 +346,22 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """Return the class name, formatted for the log."""
         class_name = f"{SAMMCPClientBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def kind(self) -> str:
-        """The manifest kind: MCPClient."""
+        """Return the manifest kind, ``MCPClient``."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMMCPClient]:
         """
-        The MCPClient manifest, as a Pydantic model, from the client's manifest data.
+        Return the manifest, as a Pydantic model, which is validated the first time.
 
-        :returns: The manifest, or ``None`` if the broker has no MCPClient manifest data or record.
-        :rtype: Optional[SAMMCPClient]
+        :returns: The manifest, or None if the broker was given no manifest data.
+        :raises SAMMCPClientBrokerError: If the cached manifest is not an MCPClient's.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMMCPClient):
@@ -393,11 +389,16 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @property
     def ORMModelClass(self) -> Type[MCPClient]:
-        """The Django ORM model class: MCPClient."""
+        """Return the Django model of the kind, :class:`~smarter.apps.backoffice.mcpclient.models.MCPClient`."""
         return MCPClient
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example MCPClient manifest."""
+        """
+        Return an example manifest, for GitHub's MCP server.
+
+        :param request: The request.
+        :returns: The journaled response, with the manifest.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMMCPClientMetadata(
             name="example_mcpclient",
@@ -444,7 +445,16 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         return self.json_response_ok(command=command, data=model.model_dump())
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the MCPClients that the user may read, optionally filtered by name."""
+        """
+        Return the MCPClients that the user may read, ordered by name, at most ``MAX_RESULTS``.
+
+        :param request: The request.
+        :param kwargs: The command's options: ``name`` returns only the MCPClients of that name, and an annotation
+            selector those that it matches.
+        :returns: The journaled response, with the column titles and the MCPClients.
+        :raises SAMBrokerNotReadyError: If the user profile is not set.
+        :raises SAMMCPClientBrokerError: If an MCPClient can't be serialized.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         items: list[SmarterDictType] = []
         name = kwargs.get(SAMMetadataKeys.NAME.value, None)
@@ -483,13 +493,16 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
         """
         Create or update the MCPClient from the manifest.
 
-        Saving the MCPClient queues :func:`~smarter.apps.backoffice.mcpclient.tasks.refresh.refresh_mcpclient`,
-        which connects to the MCP server and records the result in the MCPClient's status.
+        An MCPClient that the manifest doesn't change is not saved. Saving it queues
+        :func:`~smarter.apps.backoffice.mcpclient.tasks.refresh.refresh_mcpclient`, which connects to the MCP server and
+        records the result in the MCPClient's status.
 
-        .. note::
+        The tags are set after the MCPClient is saved, because a ``TaggableManager`` is not a field of the row.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :returns: The journaled response, with what changed.
+        :raises SAMBrokerNotReadyError: If the broker is not ready, or has no manifest.
+        :raises SAMMCPClientBrokerError: If the MCPClient can't be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready:
@@ -540,16 +553,25 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for MCPClients.
+        Refuse the ``prompt`` command, which MCPClients don't have.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the MCPClient as a manifest, with its status."""
+        """
+        Return the MCPClient as a manifest, with its status.
+
+        :param request: The request.
+        :returns: The journaled response, with the manifest.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user may read no MCPClient of that name.
+        :raises SAMMCPClientBrokerError: If the MCPClient can't be converted to a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -566,13 +588,12 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @classmethod
     def dependents(cls, instance: MCPClient) -> SAMDependents:
-        """Return the LLMClients that use an MCPClient, and the Catalogs that are loaded from it.
+        """
+        Return the LLMClients that use an MCPClient, and the Catalogs that are loaded from it.
 
         :param instance: The MCPClient.
-        :type instance: MCPClient
-        :return: The LLMClients that list the MCPClient in their ``spec.mcpClients``, and the Catalogs whose
+        :returns: The LLMClients that list the MCPClient in their ``spec.mcpClients``, and the Catalogs whose
             ``spec.source.mcpClient`` finds it.
-        :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -592,15 +613,14 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @classmethod
     def references(cls, instance: MCPClient) -> SAMDependents:
-        """Return the resources that an MCPClient uses: the Secrets of its credentials, tokens and OAuth client.
+        """
+        Return the resources that an MCPClient uses: the Secrets of its credentials, tokens and OAuth client.
 
         The OAuth client's Secret is the one that the manifest's ``spec.config.oauth.clientSecret`` names, and the one
         that Smarter signs in with once the MCPClient is authorized, which are usually the same.
 
         :param instance: The MCPClient.
-        :type instance: MCPClient
-        :return: Its Secrets.
-        :rtype: SAMDependents
+        :returns: Its Secrets.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -619,17 +639,21 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the LLMClients that use this MCPClient.
+        """
+        Return brokers for the resources that use this MCPClient.
 
-        :return: A broker for each LLMClient that lists this MCPClient in its ``spec.mcpClients``.
-        :rtype: List[SAMDependency]
+        :returns: A broker for each of its :meth:`dependents`.
         """
         return self.dependency_brokers_for(self.mcpclient)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the MCPClient.
+        """
+        Delete the MCPClient, unless another resource uses it.
 
-        Refused while LLMClients use it.
+        :param request: The request.
+        :returns: The journaled response, with no data.
+        :raises SAMBrokerNotFoundError: If the MCPClient does not exist.
+        :raises SAMMCPClientBrokerError: If it can't be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.mcpclient:
@@ -647,10 +671,11 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for MCPClients.
+        Refuse the ``deploy`` command, because MCPClients are not deployed.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -659,10 +684,11 @@ class SAMMCPClientBroker(AbstractBroker[MCPClient, MCPClient]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for MCPClients.
+        Refuse the ``undeploy`` command, because MCPClients are not deployed.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(

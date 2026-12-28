@@ -198,6 +198,11 @@ class Charge(TimestampedModel):
             new_charge_created.send(sender=self.__class__, charge=self)
 
     def __str__(self) -> str:
+        """
+        Return the charged resource, the type of charge, the number of tokens and the cost.
+
+        :returns: The four values, separated by hyphens.
+        """
         return f"""{self.resource_locator} - {self.charge_type} - {self.total_tokens} - {self.total_cost}"""
 
 

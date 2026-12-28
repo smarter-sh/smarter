@@ -22,6 +22,6 @@ class DropzoneView(ConsoleAppView):
     """
     The manifest drop zone page, ``/dashboard/dropzone/``: the single-page console's.
 
-    The page exists only while ``smarter_settings.app_console_manifest_dropzone_enable`` is set: otherwise its url is not
-    registered, and the console's session says that the page is off, so that the console shows its Page not found.
+    The page exists only while ``smarter_settings.app_console_manifest_dropzone_enable`` is set: otherwise its url is
+    not registered, and the console's session says that the page is off, so that the console shows its Page not found.
     """

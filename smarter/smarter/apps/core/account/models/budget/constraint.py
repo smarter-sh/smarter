@@ -110,6 +110,11 @@ class ResourceConstraint(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """
+        Return the budget and the resource to which it applies.
+
+        :returns: The text, in the format ``<budget> -> <record locator>``.
+        """
         return f"{self.budget} -> {self.resource_locator}"
 
     def validate(self):

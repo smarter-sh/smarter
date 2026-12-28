@@ -23,8 +23,7 @@ class StaticPluginInquiry(StaticPluginRecords):
         ``enum`` of the ``inquiry_type`` function parameter, and each one can be resolved by
         :meth:`tool_call_fetch_plugin_response`.
 
-        :return: The inquiry types, or an empty list if the plugin data is not available.
-        :rtype: list[str]
+        :returns: The inquiry types, or an empty list if the plugin data is not available.
 
         **Example:**
 
@@ -59,8 +58,7 @@ class StaticPluginInquiry(StaticPluginRecords):
         See the OpenAI documentation:
         https://platform.openai.com/docs/assistants/tools/function-calling/quickstart
 
-        :return: The tool definition, or ``None`` if the plugin is not ready.
-        :rtype: Optional[SmarterDictType]
+        :returns: The tool definition, or ``None`` if the plugin is not ready.
 
         **Example:**
 
@@ -114,16 +112,13 @@ class StaticPluginInquiry(StaticPluginRecords):
         """
         Find the value of an inquiry type in the static data.
 
-        Keys at the current level take precedence, after which nested dicts are searched
-        depth-first. This mirrors how :attr:`inquiry_types` are collected, so that every
-        advertised inquiry type can be resolved.
+        Keys at the current level take precedence, after which nested dicts are searched depth-first. This mirrors how
+        :attr:`inquiry_types` are collected, so that every advertised inquiry type can be resolved.
 
         :param data: The static data.
-        :type data: SmarterDictType
         :param inquiry_type: The inquiry type to find.
-        :type inquiry_type: str
-        :return: A tuple of (found, value). ``found`` distinguishes a missing inquiry type from one whose value is ``None``.
-        :rtype: tuple[bool, Any]
+        :returns: A tuple of (found, value). ``found`` distinguishes a missing inquiry type from one whose value is
+            ``None``.
 
         **Example:**
 
@@ -146,7 +141,7 @@ class StaticPluginInquiry(StaticPluginRecords):
         Return the ``inquiry_type`` argument of a tool call, for :meth:`tool_call_fetch_plugin_response`.
 
         :param function_args: The function arguments, as a dict or as the JSON string sent by OpenAI.
-        :return: The inquiry type.
+        :returns: The inquiry type.
         :raises SmarterPluginError: If the arguments are not valid JSON, not a dict, or have no
             ``inquiry_type`` string.
         """

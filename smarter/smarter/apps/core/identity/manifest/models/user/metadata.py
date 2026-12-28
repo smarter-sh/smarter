@@ -38,5 +38,5 @@ class SAMUserMetadata(AbstractSAMMetadataBase):
 
     username: str = Field(
         ...,
-        description=(f"{class_identifier}.username[str]. Required. The Django username of the user."),
+        description="The username with which the person signs in.",
     )

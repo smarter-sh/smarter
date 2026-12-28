@@ -1,4 +1,9 @@
-"""Plugin urls."""
+"""
+URL configuration of the plugins REST api, mounted at ``/api/v1/plugins/``.
+
+It has the list of plugins, one plugin, its clone, and the upload of a manifest file. See
+:mod:`smarter.apps.backoffice.llmtool.api.v1.views`.
+"""
 
 from django.http import HttpRequest
 from django.urls import path
@@ -16,7 +21,12 @@ app_name = namespace
 
 
 class RequestRouter(View):
-    """Http method-based request router."""
+    """
+    Routes the collection's url by HTTP method.
+
+    A ``POST`` creates a plugin (:class:`~smarter.apps.backoffice.llmtool.api.v1.views.PluginView`), and any other
+    method lists them (:class:`~smarter.apps.backoffice.llmtool.api.v1.views.PluginListView`).
+    """
 
     def dispatch(self, request: HttpRequest, *args, **kwargs):
         """

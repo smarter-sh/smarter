@@ -1,8 +1,8 @@
 """
 URL configuration for the Smarter cli's usage reports in the web console's api.
 
-These are mounted at ``/api/web/cli/reports/``. See :mod:`smarter.apps.backoffice.api.web.cli.reports.views` for their query
-strings and answers.
+These are mounted at ``/api/web/cli/reports/``. See :mod:`smarter.apps.backoffice.api.web.cli.reports.views` for their
+query strings and answers.
 
 - ``usage/``: the cli's usage report.
 - ``history/``: a page of its commands, newest first.

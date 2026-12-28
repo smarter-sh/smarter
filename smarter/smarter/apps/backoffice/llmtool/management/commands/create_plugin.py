@@ -1,5 +1,9 @@
 # pylint: disable=W0613,R0914
-"""This module is used to create a new plugin using manage.py."""
+"""
+``manage.py create_plugin``: create a plugin from a manifest file.
+
+It runs as the user that ``--username`` names, in the account that ``--account_number`` names.
+"""
 
 from typing import Optional
 
@@ -19,13 +23,14 @@ from smarter.lib.typing import SmarterDictType
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
-    """Django manage.py create_plugin command.
-
-    This command is used to create a plugin from a yaml import file.
-    """
+    """Create a plugin from the YAML manifest that ``--file_path`` names."""
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add arguments to the command.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "--account_number", type=str, required=True, help="Account number that will own the new plugin."
         )

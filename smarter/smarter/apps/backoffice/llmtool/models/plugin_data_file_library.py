@@ -268,26 +268,26 @@ class PluginDataFileLibrary(PluginDataBase):
 
     @property
     def return_data_keys(self) -> list[str]:
-        """The plugin returns a list of files."""
+        """Return the names of what the plugin returns: a list of files."""
         return []
 
     @property
     def uses_platform_bucket(self) -> bool:
-        """Whether the files are in the platform's own bucket, which Smarter reads with its own credentials."""
+        """Return whether the files are in the platform's own bucket, which Smarter reads with its own credentials."""
         return self.source == FileLibrarySourceType.PLATFORM.value
 
     @property
     def uses_file_store(self) -> bool:
-        """Whether the files are an app's own, in a FileStore."""
+        """Return whether the files are an app's own, in a FileStore."""
         return self.source == FileLibrarySourceType.FILE_STORE.value
 
     @property
     def drive_class(self) -> Optional[type["CloudDrive"]]:
         """
-        The cloud drive that the plugin reads, which says how it signs in and opens files.
+        Return the cloud drive that the plugin reads, which says how it signs in and opens files.
 
-        :returns: Its :class:`~smarter.apps.backoffice.llmtool.plugin.file.drives.base.CloudDrive` subclass, or None for a
-            bucket.
+        :returns: Its :class:`~smarter.apps.backoffice.llmtool.plugin.file.drives.base.CloudDrive` subclass, or None for
+            a bucket.
         """
         # the drives import this model, so the registry is imported when it is needed, not with the model.
         # pylint: disable=import-outside-toplevel
@@ -300,12 +300,12 @@ class PluginDataFileLibrary(PluginDataBase):
 
     @property
     def uses_drive(self) -> bool:
-        """Whether the files are in a folder of a cloud drive, e.g. Dropbox."""
+        """Return whether the files are in a folder of a cloud drive, e.g. Dropbox."""
         return self.drive_class is not None
 
     @property
     def uses_oauth(self) -> bool:
-        """Whether a person authorizes the plugin with OAuth, in the web console, e.g. for Dropbox."""
+        """Return whether a person authorizes the plugin with OAuth, in the web console, e.g. for Dropbox."""
         drive_class = self.drive_class
         if drive_class is None:
             return False
@@ -313,7 +313,7 @@ class PluginDataFileLibrary(PluginDataBase):
 
     @property
     def streams_files(self) -> bool:
-        """Whether Smarter streams the files to the browser, rather than redirect it, e.g. for OneDrive."""
+        """Return whether Smarter streams the files to the browser, rather than redirect it, e.g. for OneDrive."""
         drive_class = self.drive_class
         if drive_class is None:
             return False
@@ -322,10 +322,9 @@ class PluginDataFileLibrary(PluginDataBase):
     @property
     def authorized(self) -> Optional[bool]:
         """
-        Whether a person authorized the plugin, and Smarter holds its refresh token.
+        Return whether a person authorized the plugin, and Smarter holds its refresh token.
 
-        :returns: True or False for a drive that signs in with OAuth, or None for a source that needs no
-            authorization.
+        :returns: True or False for a drive that signs in with OAuth, or None for a source that needs no authorization.
         """
         if not self.uses_oauth:
             return None
@@ -350,7 +349,7 @@ class PluginDataFileLibrary(PluginDataBase):
 
     def oauth_app_changed(self) -> bool:
         """
-        Whether the saved row names another OAuth app, or another source, than this one.
+        Return whether the saved row names another OAuth app, or another source, than this one.
 
         :returns: True if the plugin is saved, has tokens, and any of :attr:`OAUTH_APP_FIELDS` changed.
         """
@@ -367,7 +366,7 @@ class PluginDataFileLibrary(PluginDataBase):
     @property
     def listing_failure_help(self) -> str:
         """
-        What to log, with the error, when the files can't be listed.
+        Return what to log, with the error, when the files can't be listed.
 
         :returns: The instructions for the operator's IAM role, a cloud drive's own instructions, or nothing for the
             platform's own bucket, which Smarter reads with its own credentials.
@@ -382,11 +381,12 @@ class PluginDataFileLibrary(PluginDataBase):
     @property
     def remote_bucket(self) -> RemoteBucket:
         """
-        The bucket, and the role through which Smarter reads it, for the remote storage service.
+        Return the bucket, and the role through which Smarter reads it, for the remote storage service.
 
         The platform's own bucket has no role: Smarter reads it with its own credentials.
 
-        :raises SmarterValueError: If a plugin of the platform's bucket has a prefix outside :data:`PLATFORM_FILES_PREFIX`.
+        :raises SmarterValueError: If a plugin of the platform's bucket has a prefix outside
+            :data:`PLATFORM_FILES_PREFIX`.
         """
         if not self.uses_platform_bucket:
             bucket = RemoteBucket(
@@ -408,7 +408,7 @@ class PluginDataFileLibrary(PluginDataBase):
 
     @property
     def uses_cloudfront(self) -> bool:
-        """Whether a CloudFront distribution serves the files."""
+        """Return whether a CloudFront distribution serves the files."""
         return bool(self.cloudfront_domain)
 
     def permits(self, key: str, content_type: Optional[str] = None) -> bool:
@@ -438,6 +438,7 @@ class PluginDataFileLibrary(PluginDataBase):
         """
         Validate the configuration.
 
+        :returns: True.
         :raises SmarterValueError: If a value is out of range, or isn't valid for S3, IAM or CloudFront.
         """
         super().validate()
@@ -600,7 +601,7 @@ class PluginDataFileLibrary(PluginDataBase):
         Return the configuration of the plugin, without its role or keys.
 
         :param params: Optional parameters for future extensibility (currently unused).
-        :return: The configuration.
+        :returns: The configuration.
         """
         return {
             "source": self.source,
@@ -619,11 +620,18 @@ class PluginDataFileLibrary(PluginDataBase):
 
         The files are returned by
         :py:meth:`smarter.apps.backoffice.llmtool.plugin.file.file_library.FileLibraryPlugin.tool_call_fetch_plugin_response`.
+
+        :param params: Unused.
+        :returns: The configuration.
         """
         return self.data(params)
 
     def s3_manifest_data(self) -> SmarterDictType:
-        """Return ``source.s3`` of the manifest: the bucket, its role, and its CloudFront, if any."""
+        """
+        Return ``source.s3`` of the manifest: the bucket, its role, and its CloudFront, if any.
+
+        :returns: The section. ``cloudfront`` is None if the plugin doesn't use it.
+        """
         cloudfront: Optional[SmarterDictType] = None
         if self.uses_cloudfront:
             cloudfront = {
@@ -641,11 +649,19 @@ class PluginDataFileLibrary(PluginDataBase):
         return s3
 
     def platform_manifest_data(self) -> SmarterDictType:
-        """Return ``source.platform`` of the manifest: the folder of the platform's bucket."""
+        """
+        Return ``source.platform`` of the manifest: the folder of the platform's bucket.
+
+        :returns: The section.
+        """
         return {"prefix": self.prefix}
 
     def dropbox_manifest_data(self) -> SmarterDictType:
-        """Return ``source.dropbox`` of the manifest: the folder, and the OAuth app."""
+        """
+        Return ``source.dropbox`` of the manifest: the folder, and the OAuth app.
+
+        :returns: The section, with the name of the client secret's Secret.
+        """
         dropbox = {
             "folder": self.folder,
             "clientId": self.oauth_client_id,
@@ -654,7 +670,11 @@ class PluginDataFileLibrary(PluginDataBase):
         return dropbox
 
     def one_drive_manifest_data(self) -> SmarterDictType:
-        """Return ``source.oneDrive`` of the manifest: the folder or its item, the drive, and the OAuth app."""
+        """
+        Return ``source.oneDrive`` of the manifest: the folder or its item, the drive, and the OAuth app.
+
+        :returns: The section, with the name of the client secret's Secret.
+        """
         one_drive = {
             "folder": self.folder,
             "itemId": self.item_id or None,
@@ -666,7 +686,11 @@ class PluginDataFileLibrary(PluginDataBase):
         return one_drive
 
     def google_drive_manifest_data(self) -> SmarterDictType:
-        """Return ``source.googleDrive`` of the manifest: the folder's id, and the Secret of the service account's key."""
+        """
+        Return ``source.googleDrive`` of the manifest: the folder's id, and the Secret of the service account's key.
+
+        :returns: The section.
+        """
         google_drive = {
             "folderId": self.folder,
             "serviceAccountKey": self.service_account_key_secret_name,
@@ -674,7 +698,11 @@ class PluginDataFileLibrary(PluginDataBase):
         return google_drive
 
     def file_store_manifest_data(self) -> SmarterDictType:
-        """Return ``source.fileStore`` of the manifest: the FileStore's name, and what the plugin does with its files."""
+        """
+        Return ``source.fileStore`` of the manifest: the FileStore's name, and what the plugin does with its files.
+
+        :returns: The section. The name is ``deleted`` if the FileStore no longer exists.
+        """
         name = self.file_store.name if self.file_store is not None else "deleted"
         return {"name": name, "access": self.access}
 
@@ -685,7 +713,7 @@ class PluginDataFileLibrary(PluginDataBase):
         A Secret, e.g. a private key, a client secret or a service account's key, is rendered as its name, never its
         value.
 
-        :return: The manifest section, in camelCase.
+        :returns: The manifest section, in camelCase.
         """
         builders = {
             FileLibrarySourceType.S3.value: self.s3_manifest_data,
@@ -717,7 +745,7 @@ class PluginDataFileLibrary(PluginDataBase):
 
         :param plugin: The plugin whose data should be retrieved.
         :param invalidate: If True, invalidate the cache before retrieving.
-        :return: The PluginDataFileLibrary instance.
+        :returns: The PluginDataFileLibrary instance.
         :raises PluginDataFileLibrary.DoesNotExist: If the plugin has no file library data.
         """
         found = cls.get_cached_object(invalidate=invalidate, plugin=plugin)

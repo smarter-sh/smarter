@@ -1,8 +1,14 @@
-"""Smarter API MCPClient Manifest Constants."""
+"""
+The constants of the MCPClient manifest: the defaults and limits of its ``spec.config`` fields.
+
+The manifest's model, :mod:`~smarter.apps.backoffice.mcpclient.manifest.models.mcpclient.spec`, enforces them, and the
+Django model, :mod:`smarter.apps.backoffice.mcpclient.models.mcpclient`, has the same defaults.
+"""
 
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.MCP_CLIENT.value
+"""The manifest's ``kind``: ``MCPClient``."""
 
 DEFAULT_TIMEOUT = 30
 """Default seconds to wait for an MCP server to connect and respond."""
@@ -52,9 +58,8 @@ RESERVED_HEADERS = frozenset(
     }
 )
 """
-Headers that a manifest may not set.
+The HTTP headers that a manifest may not set, in lower case.
 
-Credentials belong in a Smarter Secret, via
-credentials, and the rest are managed by the HTTP client and the MCP transport, as
-are all headers that begin with ``mcp-``.
+Credentials belong in a Smarter Secret, which ``credentials`` names. The HTTP client and the MCP transport manage the
+rest, as they do every header that begins with ``mcp-``, and the platform sets the two that begin with ``x-smarter-``.
 """

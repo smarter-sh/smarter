@@ -67,10 +67,9 @@ class LLMHostObservation:
 
     def to_dict(self) -> SmarterDictType:
         """
-        The observation, in camelCase, for JSON responses: :class:`~smarter.apps.backoffice.llmhost.contract.models.LLMHostApiObservation`, dumped.
+        Return the observation as JSON, in camelCase.
 
-        :returns: The observation's JSON.
-        :rtype: SmarterDictType
+        :returns: The JSON of a :class:`~smarter.apps.backoffice.llmhost.contract.models.LLMHostApiObservation`.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.llmhost.contract.models import (
@@ -134,6 +133,13 @@ def summarize_pod(pod: SmarterDictType) -> SmarterDictType:
 
 
 def _has_error(pod: SmarterDictType) -> Optional[str]:
+    """
+    Return the first error for which a pod's container can't start, e.g. an image that can't be pulled.
+
+    :param pod: The pod, as a Kubernetes API dict.
+    :returns: The container's name, the reason and its message, or None if no container waits for a reason of
+        :data:`ERROR_REASONS`.
+    """
     status = pod.get("status", {}) or {}
     init_containers = status.get("initContainerStatuses") or []
     containers = status.get("containerStatuses") or []
@@ -150,6 +156,12 @@ def _has_error(pod: SmarterDictType) -> Optional[str]:
 
 
 def _unschedulable(pod: SmarterDictType) -> Optional[str]:
+    """
+    Return why a pod can't be scheduled on a node.
+
+    :param pod: The pod, as a Kubernetes API dict.
+    :returns: The reason and its message, or None if the pod is scheduled, or was not considered yet.
+    """
     status = pod.get("status", {}) or {}
     conditions = status.get("conditions", []) or []
     for condition in conditions:
@@ -250,7 +262,11 @@ def interpret(deployment: Optional[SmarterDictType], pods: list[SmarterDictType]
 
 
 def in_cluster() -> bool:
-    """Whether Smarter is running in Kubernetes, and so can reach LLMHosts' Services."""
+    """
+    Return whether Smarter is running in Kubernetes, and so can reach LLMHosts' Services.
+
+    :returns: True if Kubernetes set its environment variable.
+    """
     return bool(os.environ.get("KUBERNETES_SERVICE_HOST"))
 
 
@@ -263,9 +279,12 @@ class HealthProber:
 
     def check(self, url: str, api_key: Optional[str] = None) -> Optional[bool]:
         """
-        Return whether ``url`` answers with a 2xx status.
+        Check whether an inference server answers its health endpoint.
 
-        :returns: None if probing is disabled, i.e. outside the cluster, where Services are unreachable.
+        :param url: The endpoint's url.
+        :param api_key: The API key to send, if any.
+        :returns: Whether it answers with a 2xx status, or None if it can't be checked, i.e. outside the cluster, where
+            Services are unreachable, or without a url.
         """
         if not self.enabled or not url:
             return None

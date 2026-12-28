@@ -5,25 +5,25 @@ A Plugin that provides an Agent Skill to the LLM, per the SKILL.md standard.
 
     This is a complex AI resource that exists within the following class hierarchy
 
-    1. Smarter Skill Plugin: The plugin that contains, or refers to, an Agent Skill: a SKILL.md document plus any bundled files.
-    2. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the Skill Plugin.
+    1. Smarter Skill Plugin: The plugin that contains, or refers to, an Agent Skill: a SKILL.md document plus any
+       bundled files.
+    2. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the Skill
+       Plugin.
 
 .. note::
 
-    An Agent Skill is a ``SKILL.md`` document -- YAML frontmatter containing at least ``name``
-    and ``description``, followed by Markdown instructions -- plus any bundled files, such as
-    ``scripts/``, ``references/`` and ``assets/``, that the instructions refer to by relative path.
-    A SkillPlugin manifest either contains the SKILL.md verbatim, or refers to it by URL, such
-    as a skill in Anthropic's https://github.com/anthropics/skills repository.
+    An Agent Skill is a ``SKILL.md`` document -- YAML frontmatter containing at least ``name`` and ``description``,
+    followed by Markdown instructions -- plus any bundled files, such as ``scripts/``, ``references/`` and ``assets/``,
+    that the instructions refer to by relative path. A SkillPlugin manifest either contains the SKILL.md verbatim, or
+    refers to it by URL, such as a skill in Anthropic's https://github.com/anthropics/skills repository.
 
     The SkillPlugin implements the progressive disclosure of the Agent Skills specification:
 
-    1. The skill's ``description`` is the description of the plugin's tool, which tells the
-       LLM what the skill does and when to use it.
-    2. When the LLM invokes the tool, it receives the skill's instructions and the paths of
-       its bundled files.
-    3. The LLM invokes the tool again, with a ``resource`` path, to read a bundled file only
-       when the instructions call for it.
+    1. The skill's ``description`` is the description of the plugin's tool, which tells the LLM what the skill does and
+       when to use it.
+    2. When the LLM invokes the tool, it receives the skill's instructions and the paths of its bundled files.
+    3. The LLM invokes the tool again, with a ``resource`` path, to read a bundled file only when the instructions call
+       for it.
 
 .. sphinx note: /_example-manifests/ is the clone of smarter-sh/example-manifests that docs/source/conf.py makes.
 
@@ -58,9 +58,8 @@ From `llm-clients/llmclient-example.yaml
 
 .. note::
 
-    **Experimental.** The SkillPlugin was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+    **Experimental.** The SkillPlugin was designed and coded by Claude Code (Anthropic's Claude Opus 5.5), with Lawrence
+    McDaniel as co-author. It is experimental, and will be documented.
 
 :class:`SkillPlugin` combines the classes of this package, each of which holds one part of the plugin:
 
@@ -88,34 +87,16 @@ from .tool_calls import SkillPluginToolCalls
 
 class SkillPlugin(SkillPluginToolCalls, SkillPluginTool, SkillPluginExample):
     """
-    Implements a plugin that provides an Agent Skill to the LLM.
+    A plugin whose tool gives the LLM an Agent Skill: instructions for a task, written in a SKILL.md document.
 
-    A skill teaches the LLM a repeatable procedure, workflow or domain-specific technique,
-    expressed as a ``SKILL.md`` document, rather than returning a data payload or executing
-    a remote query. The skill is either contained verbatim in the plugin manifest, or
-    retrieved from a remote source, such as a GitHub repository, when the manifest is applied.
+    A skill teaches the LLM a procedure, e.g. a company's code review standards, or the rules for querying a database.
+    The document is either in the manifest, unmodified, or read from a url when the manifest is applied, e.g. a skill on
+    GitHub. It is validated against the Agent Skills specification.
 
-    **Key Features:**
+    The skill's bundled files are stored with it, and the LLM reads them, one at a time, when it needs them.
 
-        - Accepts an unmodified SKILL.md document, validated against the Agent Skills specification.
-        - Accepts a URL of a skill on GitHub, or of any SKILL.md file, in lieu of the document itself.
-        - Stores the skill's bundled files, which the LLM can read on demand.
-        - Provides a tool definition compatible with OpenAI function calling.
-        - Emits signals when the plugin is called and when it responds.
-
-    **Example Use Cases:**
-
-        - Teaching an llmclient a company's code review standards, or brand voice.
-        - Teaching an llmclient a database schema and the rules for querying it.
-        - Reusing a published skill, such as Anthropic's pdf or mcp-builder skills.
-
-    .. seealso::
-
-        :class:`PluginBase`
-        :class:`PluginDataSkill`
-        :class:`PluginSkillSerializer`
-        :py:mod:`smarter.apps.backoffice.llmtool.plugin.skill.sources`
-        `OpenAI Function Calling Quickstart <https://platform.openai.com/docs/assistants/tools/function-calling/quickstart>`_
+    See :class:`~smarter.apps.backoffice.llmtool.models.PluginDataSkill` and
+    :mod:`smarter.apps.backoffice.llmtool.plugin.skill.sources`.
     """
 
     def __init__(
@@ -130,14 +111,8 @@ class SkillPlugin(SkillPluginToolCalls, SkillPluginTool, SkillPluginExample):
     @property
     def kind(self) -> str:
         """
-        Returns the kind identifier for this plugin.
+        Return the kind of the plugin's manifest.
 
-        :returns: The string identifier representing the plugin kind.
-        :rtype: str
-
-        :example:
-
-            >>> SkillPlugin().kind
-            'SkillPlugin'
+        :returns: ``SkillPlugin``.
         """
         return MANIFEST_KIND

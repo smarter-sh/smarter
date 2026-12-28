@@ -22,7 +22,13 @@ logger = logging.getSmarterLogger(
 
 
 def managed_hostname(llmhost: LLMHost) -> Optional[str]:
-    """The Ingress hostname, if Smarter chose it, and so manages its DNS record."""
+    """
+    Return the Ingress hostname, if Smarter chose it, and so manages its DNS record.
+
+    :param llmhost: The LLMHost.
+    :returns: The hostname, or None if the LLMHost has no Ingress, its manifest sets the hostname, or its spec is
+        invalid.
+    """
     service = LLMHostService()
     try:
         spec = service.spec_of(llmhost)
@@ -34,7 +40,11 @@ def managed_hostname(llmhost: LLMHost) -> Optional[str]:
 
 
 def dns_enabled() -> bool:
-    """Whether LLMHost tasks manage DNS records, like LLMClient tasks."""
+    """
+    Return whether LLMHost tasks manage DNS records, as LLMClient tasks do.
+
+    :returns: True if the ``app_llmclient_tasks_create_dns_record`` setting is on, and the DNS provider is ready.
+    """
     return bool(smarter_settings.app_llmclient_tasks_create_dns_record and infrastructure.dns.ready)
 
 

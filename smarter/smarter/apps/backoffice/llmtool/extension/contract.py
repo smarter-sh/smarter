@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 SCHEMA_PATH = Path(__file__).parent / "extension-console.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("extension-console.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 TrustBadge = Literal["official", "verified", "community", "unverified"]
 """How far an extension's publisher is trusted.
@@ -58,6 +59,7 @@ TRUST_BADGE_LABELS: dict[str, str] = {
     "community": "Community",
     "unverified": "Unverified",
 }
+"""The label of each trust badge, for people."""
 
 
 class ExtensionConsoleModel(BaseModel):
@@ -75,7 +77,11 @@ class ExtensionConsoleModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """
+        Return the model as the api returns it.
+
+        :returns: The model's fields, as JSON.
+        """
         return self.model_dump(mode="json")
 
 
@@ -104,10 +110,11 @@ class ExtensionSummary(ExtensionConsoleModel):
     @classmethod
     def from_model(cls, extension: "Extension", detail_url: str) -> "ExtensionSummary":
         """
-        The summary of an installed extension.
+        Return the summary of an installed extension.
 
         :param extension: The extension, with its installed version.
         :param detail_url: The url of its detail page.
+        :returns: The summary.
         """
         trust_badge: str = extension.trust_badge
         return cls(
@@ -201,8 +208,10 @@ class AccountRef(ExtensionConsoleModel):
     @classmethod
     def from_model(cls, account: "Account") -> "AccountRef":
         """
-        The reference to an account.
+        Return the reference to an account.
 
+        :param account: The account.
+        :returns: The reference.
         :raises ValueError: If the account has no account number, which a saved account always has.
         """
         account_number = required(account.account_number, f"account {account.pk} account_number")
@@ -217,7 +226,12 @@ class SecretRef(ExtensionConsoleModel):
 
     @classmethod
     def from_model(cls, secret: "Secret") -> "SecretRef":
-        """The reference to a Secret."""
+        """
+        Return the reference to a Secret.
+
+        :param secret: The Secret.
+        :returns: The reference, which never has the Secret's value.
+        """
         return cls(id=secret.pk, name=secret.name)
 
 
@@ -398,6 +412,7 @@ def setting_states(extension: "Extension") -> list[ExtensionSetting]:
     Return the declared settings of an extension's installed version, with their configured values.
 
     :param extension: The extension, with an installed version.
+    :returns: The settings. A secret setting has the name of its Secret, and no value.
     """
     if extension.installed_version is None:
         return []
@@ -452,7 +467,11 @@ def version_infos(extension: "Extension", versions: list["ExtensionVersion"]) ->
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     schema_models: list[tuple[type[BaseModel], JsonSchemaMode]] = [
         (model, "serialization") for model in RESPONSE_MODELS
     ]
@@ -469,7 +488,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``extension-console.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``extension-console.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

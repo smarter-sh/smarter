@@ -19,17 +19,48 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
 .. js:class:: SAMAccount
 
-   Smarter API Manifest - Account
+   The manifest of an account: a group of users who belong together, whatever the group is in the real world.
+
+   An account can stand for a company, a department, a class section, a research lab, or a client of a consultancy.
+   Users belong to it, own resources in it, and share budgets and reports within it. Accounts form a tree, for example
+   with a university above its departments, so a manifest for each of them describes the whole organization.
+
+   ``smarter apply`` creates or changes the account that a manifest describes, and ``smarter describe`` returns the
+   manifest of an existing one. Only a superuser may do either. For example:
+
+   .. code-block:: yaml
+
+      apiVersion: smarter.sh/v1
+      kind: Account
+      metadata:
+        name: biology_101
+        description: Biology 101, Section 2
+        version: 1.0.0
+      spec:
+        config:
+          companyName: Biology 101, Section 2
+          parent: "1234-5678-9012"
+          hasStudents: true
+
+   **Fields**
+
+   - ``metadata``: the account's name and, optionally, its number.
+   - ``spec``: its contact details, its place in the tree, and what it shares.
+   - ``status``: what Smarter reports about it, such as when it was created. It is read-only, and ignored in a manifest
+     that is applied.
+
+   The users of the account are not in its manifest: each has a User manifest, which lists the accounts to which the
+   person belongs. A manifest can't delete an account, because the kind has no ``delete`` command.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -43,23 +74,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Account.status[obj]: Optional, Read-only. Stateful status information about the Account.
+      What Smarter reports about the Account. Read only: it is ignored when a manifest is applied.
 
       :type: SAMAccountStatus | null
 
 .. js:class:: SAMApiConnection
 
-   Smarter API Connection Manifest - ApiConnection Model
+   The manifest of an ApiConnection: how to reach a web API, with which credential, and through which proxy.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -73,23 +104,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Connection.status[obj]: Optional, Read-only. Stateful status information about the Connection.
+      What Smarter reports about the Connection. Read only: it is ignored when a manifest is applied.
 
       :type: SAMConnectionCommonStatus | null
 
 .. js:class:: SAMApiPlugin
 
-   Smarter API Manifest - ApiPlugin Model.
+   The manifest of an ApiPlugin: a tool with which an LLM calls a web API.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -103,23 +134,119 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin.
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPluginCommonStatus | null
 
-.. js:class:: SAMBudget
+.. js:class:: SAMAuthToken
 
-   Smarter API Manifest - Budget.
+   The manifest of an API key, with which a program calls Smarter as the user who owns the key.
+
+   ``smarter apply`` creates or changes the key that a manifest describes, and ``smarter describe`` returns the
+   manifest of an existing key. For example, the following key works only from the network of a company's web servers:
+
+   .. code-block:: yaml
+
+      apiVersion: smarter.sh/v1
+      kind: AuthToken
+      metadata:
+        name: website_chat
+        description: The chat window of www.example.com
+        version: 1.0.0
+      spec:
+        config:
+          username: jdoe
+          isActive: true
+          allowedNetworks:
+            - 203.0.113.0/24
+
+   **The token is not in the manifest**
+
+   The token is the secret that the program sends. Neither ``smarter apply`` nor ``smarter describe`` returns it, and
+   Smarter can't show it later. To get a key whose token you can use, issue it in the web console, which displays the
+   token once. You can then manage the key with a manifest of the same name.
+
+   **Fields**
+
+   - ``metadata``: the key's name, and what it is for.
+   - ``spec``: the key's owner, whether it is active, and from where it may be used.
+   - ``status``: when the key was created, changed and last used. It is read-only, and absent from a manifest that is
+     applied.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMAuthTokenMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMAuthTokenSpec
+
+   .. js:attribute:: status
+
+      What Smarter reports about the AuthToken. Read only: it is ignored when a manifest is applied.
+
+      :type: SAMAuthTokenStatus | null
+
+.. js:class:: SAMBudget
+
+   The manifest of a budget: how much may be spent, over what time, and by whom.
+
+   A budget might be an allowance of $10 a month for each student of a course, a limit of $10,000 for a client's
+   project, or a rate limit of 50,000 tokens an hour for an application. It is a policy, not a pot of money: each
+   person or resource to which it applies has the whole limit to itself.
+
+   ``smarter apply`` creates or changes the budget that a manifest describes, which only a superuser may do. ``smarter
+   describe`` returns its manifest, with what has been spent so far. For example:
+
+   .. code-block:: yaml
+
+      apiVersion: smarter.sh/v1
+      kind: Budget
+      metadata:
+        name: biology_101_allowance
+        description: Each student may spend $10 a month.
+        version: 1.0.0
+      spec:
+        config:
+          unit: cost
+          period: month
+          periodicLimit: 10.00
+          action: block
+        resources:
+          - kind: User
+            name: student1
+
+   **Fields**
+
+   - ``metadata``: the budget's name, which is unique on the platform, and what the budget is for.
+   - ``spec``: the limits, in ``config``, and the people and resources to which they apply, in ``resources``.
+   - ``status``: what each of the resources has spent, and whether the budget blocks it now. It is read-only, and
+     ignored in a manifest that is applied.
+
+   A user who isn't a superuser can describe only a budget that applies to them, or to something whose budgets they may
+   see.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -133,23 +260,94 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Budget.status[obj]: Optional, Read-only. Stateful status information about the Budget.
+      What Smarter reports about the Budget. Read only: it is ignored when a manifest is applied.
 
       :type: SAMBudgetStatus | null
 
-.. js:class:: SAMCustomDomain
+.. js:class:: SAMCatalog
 
-   Smarter API Manifest - CustomDomain.
+   The manifest of a Catalog: the items that a business sells, with their options and exact prices.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMCatalogMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMCatalogSpec
+
+   .. js:attribute:: status
+
+      What Smarter reports about the Catalog. Read only: it is ignored when a manifest is applied.
+
+      :type: SAMCatalogStatus | null
+
+.. js:class:: SAMCustomDomain
+
+   A CustomDomain manifest: an internet domain of an organization's own, on which Smarter serves its applications.
+
+   An LLMClient that is deployed on Smarter has an address on the platform's domain by default. With a custom domain,
+   the people who use the application see the organization's own name instead. For example, a company registers
+   ``example.com``, and its customers chat with the LLMClient ``support`` at ``support.example.com``. A university
+   registers ``ai.example.edu``, and its developers call an LLM provider through the Proxy ``openai`` at
+   ``openai.ai.example.edu``.
+
+   The organization already owns the domain, and keeps it at its registrar. The manifest only tells Smarter which
+   domain it is. The applications on it are resources of their own: one LLMClient, and any number of Proxies. An
+   LLMClient is attached to the domain with the REST API, ``POST /api/v1/llm-clients/<id>/customdomains/<id>``, and a
+   Proxy names it in the ``spec.customDomain`` of its own manifest.
+
+   **From manifest to use**
+
+   1. ``smarter apply`` creates or updates the custom domain. Nothing changes in DNS yet.
+   2. ``smarter deploy`` registers the domain, which creates its DNS zone.
+   3. The organization delegates the domain to Smarter, by adding the NS records in ``status.verificationMessage`` to
+      the domain's DNS settings. This also proves that it controls the domain.
+   4. Smarter detects the delegation, and ``status.verificationStatus`` becomes ``Verified``. The LLMClient, if it is
+      deployed, and the Proxies that use the domain are then served on it.
+
+   ``smarter describe`` returns the manifest with its current ``status`` at every step.
+
+   .. code-block:: yaml
+
+      apiVersion: smarter.sh/v1
+      kind: CustomDomain
+      metadata:
+        name: example_com
+        description: The domain of our support assistant.
+        version: 1.0.0
+      spec:
+        config:
+          domainName: example.com
+
+   **Fields**
+
+   - ``metadata``: the name and description of the resource.
+   - ``spec``: the domain name, and who may see the resource.
+   - ``status``: the state of the domain, such as whether it is verified. Smarter sets it, and ``smarter apply``
+     ignores it.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -163,23 +361,113 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      CustomDomain.status[obj]: Optional, Read-only. Stateful status information about the CustomDomain.
+      What Smarter reports about the CustomDomain. Read only: it is ignored when a manifest is applied.
 
       :type: SAMCustomDomainStatus | null
 
-.. js:class:: SAMGuardrail
+.. js:class:: SAMDatabase
 
-   Smarter API Manifest - Guardrail.
+   The manifest of a Database: a MariaDB database that Smarter creates and backs up for one application.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMDatabaseMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMDatabaseSpec
+
+   .. js:attribute:: status
+
+      What Smarter reports about the Database. Read only: it is ignored when a manifest is applied.
+
+      :type: SAMDatabaseStatus | null
+
+.. js:class:: SAMFileLibraryPlugin
+
+   The manifest of a FileLibraryPlugin: a tool that finds files and shows or links them in the chat.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMPluginCommonMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMFileLibraryPluginSpec
+
+   .. js:attribute:: status
+
+      Read-only. Stateful status information about the FileLibraryPlugin, including the external id that its IAM role requires.
+
+      :type: SAMFileLibraryPluginStatus | null
+
+.. js:class:: SAMFileStore
+
+   The manifest of a FileStore: a private folder in which an application keeps its files.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMFileStoreMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMFileStoreSpec
+
+   .. js:attribute:: status
+
+      What Smarter reports about the FileStore. Read only: it is ignored when a manifest is applied.
+
+      :type: SAMFileStoreStatus | null
+
+.. js:class:: SAMGuardrail
+
+   The manifest of a Guardrail: a rule that inspects the text between people, an LLM and its tools.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -193,23 +481,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Guardrail.status[obj]: Optional, Read-only. Stateful status information about the Guardrail.
+      What Smarter reports about the Guardrail. Read only: it is ignored when a manifest is applied.
 
       :type: SAMGuardrailStatus | null
 
 .. js:class:: SAMImageSearchPlugin
 
-   Smarter API Manifest - ImageSearchPlugin Model.
+   The manifest of an ImageSearchPlugin: a tool that searches the web for images.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -223,9 +511,39 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin.
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPluginCommonStatus | null
+
+.. js:class:: SAMInterview
+
+   The manifest of an Interview: a structured conversation, such as a form, a quiz, an order or a poll.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMInterviewMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMInterviewSpec
+
+   .. js:attribute:: status
+
+      What Smarter reports about the Interview. Read only: it is ignored when a manifest is applied.
+
+      :type: SAMInterviewStatus | null
 
 .. js:class:: SAMKinds
 
@@ -243,13 +561,33 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
       :type: SAMApiPlugin
 
+   .. js:attribute:: AuthToken
+
+      :type: SAMAuthToken
+
    .. js:attribute:: Budget
 
       :type: SAMBudget
 
+   .. js:attribute:: Catalog
+
+      :type: SAMCatalog
+
    .. js:attribute:: CustomDomain
 
       :type: SAMCustomDomain
+
+   .. js:attribute:: Database
+
+      :type: SAMDatabase
+
+   .. js:attribute:: FileLibraryPlugin
+
+      :type: SAMFileLibraryPlugin
+
+   .. js:attribute:: FileStore
+
+      :type: SAMFileStore
 
    .. js:attribute:: Guardrail
 
@@ -258,6 +596,10 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
    .. js:attribute:: ImageSearchPlugin
 
       :type: SAMImageSearchPlugin
+
+   .. js:attribute:: Interview
+
+      :type: SAMInterview
 
    .. js:attribute:: LLMClient
 
@@ -315,6 +657,10 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
       :type: SAMSqlPlugin
 
+   .. js:attribute:: StaticPlugin
+
+      :type: SAMStaticPlugin
+
    .. js:attribute:: User
 
       :type: SAMUser
@@ -333,17 +679,17 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
 .. js:class:: SAMLLMClient
 
-   Smarter API Manifest - LLMClient.
+   The manifest of an LLMClient: an AI application, made of an LLM, its instructions and its tools.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -357,23 +703,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      LLMClient.status[obj]: Optional, Read-only. Stateful status information about the LLMClient.
+      What Smarter reports about the LLMClient. Read only: it is ignored when a manifest is applied.
 
       :type: SAMLLMClientStatus | null
 
 .. js:class:: SAMLLMHost
 
-   Smarter API Manifest - LLMHost.
+   The manifest of an LLMHost: a model that Smarter runs on the platform's own Kubernetes cluster.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -387,23 +733,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      LLMHost.status[obj]: Optional, Read-only. Stateful status information about the LLMHost.
+      What Smarter reports about the LLMHost. Read only: it is ignored when a manifest is applied.
 
       :type: SAMLLMHostStatus | null
 
 .. js:class:: SAMLLMHostCompute
 
-   Smarter API Manifest - LLMHostCompute.
+   The manifest of an LLMHostCompute: a type of Kubernetes node on which LLMHosts run.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -417,23 +763,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      LLMHostCompute.status[obj]: Optional, Read-only. Stateful status information about the LLMHostCompute.
+      What Smarter reports about the LLMHostCompute. Read only: it is ignored when a manifest is applied.
 
       :type: SAMLLMHostComputeStatus | null
 
 .. js:class:: SAMMCPClient
 
-   Smarter API Manifest - MCPClient.
+   The manifest of an MCPClient: a connection to a remote MCP server, whose tools an LLM can call.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -447,23 +793,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      MCPClient.status[obj]: Optional, Read-only. Stateful status information about the MCPClient.
+      What Smarter reports about the MCPClient. Read only: it is ignored when a manifest is applied.
 
       :type: SAMMCPClientStatus | null
 
 .. js:class:: SAMOrchestrator
 
-   Smarter API Manifest - Orchestrator.
+   The manifest of an Orchestrator: several LLMClients that work together on one objective.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -477,23 +823,31 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Orchestrator.status[obj]: Optional, Read-only. Stateful status information about the Orchestrator.
+      What Smarter reports about the Orchestrator. Read only: it is ignored when a manifest is applied.
 
       :type: SAMOrchestratorStatus | null
 
 .. js:class:: SAMPlugin
 
-   Smarter API Manifest - Plugin.
+   The manifest of a static plugin, under the former name of its kind, ``Plugin``.
+
+   The two kinds have the same fields and declare the same resource. To migrate a manifest, change its ``kind`` to
+   ``StaticPlugin``.
+
+   .. admonition:: Deprecated
+
+      On 2027-01-01. Maintenance of this kind stops on that date, and it is planned to be removed on
+      2028-01-01. Use the kind ``StaticPlugin`` instead.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -507,23 +861,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin.
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPluginCommonStatus | null
 
 .. js:class:: SAMPrompt
 
-   Smarter API Manifest - Prompt.
+   The manifest of a Prompt: one chat session with an LLMClient.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -537,23 +891,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Prompt.status[obj]: Optional, Read-only. Stateful status information about the Prompt.
+      What Smarter reports about the Prompt. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPromptStatus | null
 
 .. js:class:: SAMProvider
 
-   Smarter API Manifest - Account
+   The manifest of a Provider: the API of an LLM vendor, such as OpenAI or Anthropic, and the API key for it.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -567,23 +921,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Provider.status[obj]: Optional, Read-only. Stateful status information about the Provider.
+      What Smarter reports about the Provider. Read only: it is ignored when a manifest is applied.
 
       :type: SAMProviderStatus | null
 
 .. js:class:: SAMProxy
 
-   Smarter API Manifest - Proxy.
+   The manifest of a Proxy: a governed route from an application to an LLM provider's API.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -597,23 +951,58 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Proxy.status[obj]: Optional, Read-only. Stateful status information about the Proxy.
+      What Smarter reports about the Proxy. Read only: it is ignored when a manifest is applied.
 
       :type: SAMProxyStatus | null
 
 .. js:class:: SAMSecret
 
-   Smarter API Manifest - Secret
+   A Secret manifest: a password, an API key or another credential that Smarter is to keep.
+
+   AI applications use other systems, and those systems ask who is calling. A Secret is the answer to that question,
+   kept in one safe place. It might be the API key of an organization's account with OpenAI, the password of its
+   sales database, or the access token of its CRM system.
+
+   Other manifests refer to the Secret by its name and never contain the value, so they can be shared, and kept in a
+   Git repository. When the credential changes, only the Secret is updated, and every resource that refers to it uses
+   the new value.
+
+   .. code-block:: yaml
+
+      apiVersion: smarter.sh/v1
+      kind: Secret
+      metadata:
+        name: sales_db_password
+        description: The read-only user of the sales database.
+        version: 1.0.0
+      spec:
+        config:
+          value: <the password>
+          expiration_date: 2030-12-31
+
+   **Keep this manifest private**
+
+   It is the one manifest that contains the credential in plain text. Smarter encrypts the value before it stores it,
+   but can't protect the file. Don't commit the file to a repository. Delete it, or remove the value, after ``smarter
+   apply``.
+
+   **Fields**
+
+   - ``metadata``: the name and the description of the Secret.
+   - ``spec``: the credential, when it expires, and whether the administrators of the account may manage it.
+
+   ``smarter describe`` returns the manifest with a status section, which says when the Secret was created, changed and
+   last read. ``smarter apply`` ignores that section.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -627,23 +1016,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Secret.status[obj]: Optional, Read-only. Stateful status information about the Secret.
+      What Smarter reports about the Secret. Read only: it is ignored when a manifest is applied.
 
       :type: SAMSecretStatus | null
 
 .. js:class:: SAMSkillPlugin
 
-   Smarter API Manifest - Skill Connection Model.
+   The manifest of a SkillPlugin: a tool that gives an LLM the instructions of an Agent Skill.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -657,53 +1046,61 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin.
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPluginCommonStatus | null
 
 .. js:class:: SAMSmarterAuthToken
 
-   Smarter API Manifest - SmarterAuthToken.
+   The manifest of an API key, under the former name of its kind, ``SmarterAuthToken``.
+
+   The two kinds have the same fields and declare the same resource. To migrate a manifest, change its ``kind`` to
+   ``AuthToken``. The API keys themselves don't change.
+
+   .. admonition:: Deprecated
+
+      On 2027-01-01. Maintenance of this kind stops on that date, and it is planned to be removed on
+      2028-01-01. Use the kind ``AuthToken`` instead.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
    .. js:attribute:: metadata
 
-      :type: SAMSmarterAuthTokenMetadata
+      :type: SAMAuthTokenMetadata
 
    .. js:attribute:: spec
 
-      :type: SAMSmarterAuthTokenSpec
+      :type: SAMAuthTokenSpec
 
    .. js:attribute:: status
 
-      SmarterAuthToken.status[obj]: Optional, Read-only. Stateful status information about the SmarterAuthToken.
+      What Smarter reports about the AuthToken. Read only: it is ignored when a manifest is applied.
 
-      :type: SAMSmarterAuthTokenStatus | null
+      :type: SAMAuthTokenStatus | null
 
 .. js:class:: SAMSqlConnection
 
-   Smarter API Manifest - SqlConnection Model.
+   The manifest of a SqlConnection: how to reach a SQL database that already exists.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -717,23 +1114,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      SqlConnection.status[obj]: Optional, Read-only. Stateful status information about the SqlConnection.
+      What Smarter reports about the SqlConnection. Read only: it is ignored when a manifest is applied.
 
       :type: SAMConnectionCommonStatus | null
 
 .. js:class:: SAMSqlPlugin
 
-   Smarter API Manifest - Sql Connection Model.
+   The manifest of a SqlPlugin: a tool with which an LLM queries or changes a SQL database.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -747,23 +1144,88 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin.
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPluginCommonStatus | null
 
-.. js:class:: SAMUser
+.. js:class:: SAMStaticPlugin
 
-   Smarter API Manifest - User
+   The manifest of a StaticPlugin: a tool that returns facts written in the manifest itself.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
+
+      :type: string
+
+   .. js:attribute:: metadata
+
+      :type: SAMPluginCommonMetadata
+
+   .. js:attribute:: spec
+
+      :type: SAMPluginStaticSpec
+
+   .. js:attribute:: status
+
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
+
+      :type: SAMPluginCommonStatus | null
+
+.. js:class:: SAMUser
+
+   The manifest of a user: a person who can sign in to Smarter, and the accounts to which they belong.
+
+   A person has one user on a platform, however many groups they belong to. An instructor who teaches two class
+   sections has one User manifest, which lists the accounts of both sections.
+
+   ``smarter apply`` creates or changes the user that a manifest describes, which only a superuser may do, and
+   ``smarter describe`` returns the manifest of an existing user. For example:
+
+   .. code-block:: yaml
+
+      apiVersion: smarter.sh/v1
+      kind: User
+      metadata:
+        name: maria
+        username: maria
+        description: Teaches Biology 101
+        version: 1.0.0
+      spec:
+        config:
+          firstName: Maria
+          lastName: Example
+          email: maria@example.com
+          isActive: true
+        accounts:
+          - accountNumber: "1234-5678-9012"
+            isAccountAdmin: true
+
+   **Fields**
+
+   - ``metadata``: the username, and a description of the person's role.
+   - ``spec``: the person's name, email address and permissions, in ``config``, and the accounts to which they belong,
+     in ``accounts``.
+   - ``status``: what Smarter reports about the user, such as when they joined. It is read-only, and ignored in a
+     manifest that is applied.
+
+   A manifest never contains a password. ``spec.config.passwordSecret`` can name a Secret that contains one.
+
+   .. js:attribute:: apiVersion
+
+      The version of the manifest's format: smarter.sh/v1.
+
+      :type: string
+
+   .. js:attribute:: kind
+
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -777,23 +1239,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      User.status[obj]: Optional, Read-only. Stateful status information about the User.
+      What Smarter reports about the User. Read only: it is ignored when a manifest is applied.
 
       :type: SAMUserStatus | null
 
 .. js:class:: SAMVectorsearch
 
-   Smarter API Manifest - Vectorsearch.
+   The manifest of a Vectorsearch: a tool that searches a Vectorstore's documents by meaning.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -807,23 +1269,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Vectorsearch.status[obj]: Optional, Read-only. Stateful status information about the Vectorsearch.
+      What Smarter reports about the Vectorsearch. Read only: it is ignored when a manifest is applied.
 
       :type: SAMVectorsearchStatus | null
 
 .. js:class:: SAMVectorstore
 
-   Smarter API Manifest - Vectorstore.
+   The manifest of a Vectorstore: a vector database of documents, which an LLM can search by meaning.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -837,23 +1299,23 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Vectorstore.status[obj]: Optional, Read-only. Stateful status information about the Vectorstore.
+      What Smarter reports about the Vectorstore. Read only: it is ignored when a manifest is applied.
 
       :type: SAMVectorstoreStatus | null
 
 .. js:class:: SAMWebsearchPlugin
 
-   Smarter API Manifest - WebsearchPlugin Model.
+   The manifest of a WebsearchPlugin: a tool that searches the web and reads web pages.
 
    .. js:attribute:: apiVersion
 
-      apiVersion[String]: Required. The API version of the AbstractSAMBase.
+      The version of the manifest's format: smarter.sh/v1.
 
       :type: string
 
    .. js:attribute:: kind
 
-      kind[String]: Required. The kind of resource described by the manifest.
+      The kind of resource that the manifest declares.
 
       :type: string
 
@@ -867,7 +1329,7 @@ A TypeScript type of every SAM manifest kind, generated from the platform's JSON
 
    .. js:attribute:: status
 
-      Plugin.status[obj]: Optional, Read-only. Stateful status information about the Plugin.
+      What Smarter reports about the Plugin. Read only: it is ignored when a manifest is applied.
 
       :type: SAMPluginCommonStatus | null
 

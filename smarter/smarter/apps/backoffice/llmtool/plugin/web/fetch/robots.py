@@ -1,4 +1,8 @@
-"""A site's robots.txt: whether it lets Smarter's user agent read a page."""
+"""
+Reads a website's robots.txt, and says whether Smarter may read a page.
+
+A manifest can turn the check off, with ``respectRobotsTxt``.
+"""
 
 from typing import Optional
 from urllib.parse import urlparse
@@ -23,6 +27,10 @@ def robots_rules(url: str, timeout: float) -> Optional[RobotFileParser]:
 
     Per RFC 9309, a missing robots.txt (4xx) permits everything, and an unreachable robots.txt
     (5xx, or a network error) permits nothing. robots.txt files are cached for an hour.
+
+    :param url: The URL.
+    :param timeout: How long the request may take, in seconds.
+    :returns: The rules, or None.
     """
     parsed = urlparse(url)
 

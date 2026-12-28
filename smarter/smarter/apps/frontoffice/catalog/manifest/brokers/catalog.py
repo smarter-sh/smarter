@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""Smarter API Catalog Manifest handler."""
+"""The broker of the kind Catalog, which applies and describes its manifests."""
 
 import datetime
 from decimal import Decimal

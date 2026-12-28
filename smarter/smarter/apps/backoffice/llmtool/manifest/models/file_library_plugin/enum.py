@@ -1,4 +1,10 @@
-"""Enumeration classes for the FileLibraryPlugin manifest models."""
+"""
+The values that fields of a FileLibraryPlugin manifest can have.
+
+- :class:`FileLibrarySelection`: which of the matching files are shown;
+- :class:`FileLibrarySourceType`: where the files are;
+- :class:`FileLibraryAccess`: what the plugin does with the files of a FileStore.
+"""
 
 from smarter.common.enum import SmarterEnumAbstract
 

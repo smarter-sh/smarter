@@ -1,4 +1,9 @@
-"""Django REST Framework settings: authentication, permission, parser and throttle classes."""
+"""
+Django REST Framework settings: how requests to the api are authenticated, authorized, parsed and limited.
+
+They are the defaults of every api view. A view that needs something else, e.g. a public view, sets its own class
+attributes, such as ``permission_classes``.
+"""
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -17,13 +22,16 @@ REST_FRAMEWORK = {
     ],
 }
 """
-The Django REST Framework configuration for Smarter, including default authentication classes,.
+The defaults of all api views.
 
-permission classes, parser classes and throttle classes. The throttle rates are
-``smarter_settings.app_api_throttle_rate_anon`` and ``smarter_settings.app_api_throttle_rate_user``.
-See :mod:`smarter.lib.django.throttling`.
+- Authentication: with an API key, by
+  :class:`~smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication`.
+- Permission: only for authenticated users.
+- Parsers: JSON, YAML, so that a manifest can be sent as it is, and form data.
+- Throttling: separate limits for anonymous and authenticated clients, ``smarter_settings.app_api_throttle_rate_anon``
+  and ``smarter_settings.app_api_throttle_rate_user``. See :mod:`smarter.lib.django.throttling`.
 
-Do not change these values unless you know what you are doing. Even then, it's probably a bad idea.
+A less restrictive default would affect every view that relies on it.
 
 See: https://www.django-rest-framework.org/api-guide/settings/
 """

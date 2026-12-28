@@ -1,44 +1,26 @@
 """
-Conditional logger wrapper for the Smarter application.
+Provide :class:`WaffleSwitchedLoggerWrapper`, the logger of every Smarter module.
 
-This module provides a logger wrapper, :class:`WaffleSwitchedLoggerWrapper`, that enables conditional logging
-based on a user-supplied function. This allows for dynamic control of logging behavior at runtime, such as
-toggling detailed logging with a feature flag (e.g., Django Waffle switches).
+The wrapper adds three features to a standard logger:
 
-**Classes:**
+- **Caller names.** Each message is prefixed with the dotted name of the function or method that logged it, so call
+  sites write only the message itself.
+- **Conditional logging.** Messages below WARNING are emitted only if a condition is met, e.g. that a Waffle switch is
+  active.
+- **Anonymized users.** A Django user among the arguments of a message is logged as ``user <id>``, because a username is
+  personal data. Pass the user itself, never ``user.username``.
 
-- :class:`WaffleSwitchedLoggerWrapper`: a logger wrapper that only emits log messages if a condition
-  function returns True for the given log level.
+Create a logger with :func:`~smarter.lib.logging.getSmarterLogger`:
 
-**Example:**
+.. code-block:: python
 
-To use the conditional logger wrapper with a Django Waffle switch::
-
-    import logging
-    from smarter.lib.django import waffle
+    from smarter.lib import logging
     from smarter.lib.django.waffle import SmarterWaffleSwitches
-    from smarter.lib.logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper
 
-    def should_log_detailed(level):
-        return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
+    logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROMPT_LOGGING])
 
-    base_logger = logging.getLogger(__name__)
-    logger = WaffleSwitchedLoggerWrapper(base_logger, should_log_detailed)
-    logger.debug("This is a debug message.")
-
-The logger will only emit messages if the condition function returns True for the log level, or if the log level
-is WARNING or higher (forced by REQUIRED_LOG_LEVEL).
-
-Every message the wrapper emits starts with the formatted dotted name of the function or method that
-logged it, e.g. ``smarter.apps.backoffice.llmtool.models.plugin_data_api.PluginDataApi.execute_request()``, so call
-sites write only their own text::
-
+    logger.info("called by %s", request.user)  # ... called by user 42
     logger.error("API request failed: %s", e)
-
-A Django user among a message's arguments is written as ``user <id>``, because a username is personal data. Pass the
-user, never ``user.username``::
-
-    logger.info("called by %s", request.user)  # called by user 42
 """
 
 # The standard library's logging, not smarter.lib.logging: this module is imported while the
@@ -54,16 +36,17 @@ from .utils import formatted_caller_name, prefixed_message
 
 def loggable_argument(value: Any) -> Any:
     """
-    Return what a log entry may show of an argument, which is the id of a user rather than their username.
+    Return the representation of a message's argument that may be written to the log.
 
-    A username is often an email address or a person's name, and ``str()`` of a Django user is the username. The log
-    is stored, emailed, and shown to other users in the web console, so it must identify a user without naming them.
+    A Django user is replaced by its id, because ``str(user)`` is the username, which is often an email address or a
+    person's name, and logs are stored, emailed and shown in the web console.
 
-    ``request.user`` is loaded from the database when it is first read. If that fails, e.g. in asynchronous code, the
-    argument is replaced as well, because the log would otherwise try to load it again.
+    ``request.user`` is a lazy object that queries the database on first access. If the query fails, e.g. in
+    asynchronous code, the argument is replaced by a constant, so that the logging module doesn't evaluate it again.
 
-    :param value: An argument of a logging call.
-    :returns: ``user <id>`` for a stored user, and any other value as it is.
+    :param value: An argument of a log message.
+    :returns: ``user <id>`` for a saved user, a constant for an anonymous, unsaved or unavailable user, or else
+        ``value``.
     """
     try:
         # request.user is a lazy object, whose __class__ is that of the user inside. type() would miss it.
@@ -80,38 +63,23 @@ def loggable_argument(value: Any) -> Any:
 
 
 CALLER_DEPTH = 2
-"""The frames between the caller and :meth:`WaffleSwitchedLoggerWrapper._log`: the public logging method, then the caller."""
+"""The number of stack frames between :meth:`WaffleSwitchedLoggerWrapper._log` and the code that logs the message."""
 
 
 class WaffleSwitchedLoggerWrapper:
     """
-    A wrapper around a standard logger that adds conditional logic.
+    Wrap a standard logger with caller names, conditional logging and anonymized users.
 
-    **Usage:**
+    Attributes that the wrapper doesn't define are those of the wrapped logger, so the wrapper can be used in its place.
+    Create instances with :func:`~smarter.lib.logging.getSmarterLogger`.
 
-    .. code-block:: python
-
-        import logging
-
-        from smarter.lib.django import waffle
-        from smarter.lib.django.waffle import SmarterWaffleSwitches
-        from smarter.lib.logging import WaffleSwitchedLoggerWrapper
-
-        def should_log_detailed(level):
-            return waffle.switch_is_active(SmarterWaffleSwitches.PROMPT_LOGGING)
-
-        base_logger = logging.getLogger(__name__)
-        logger = WaffleSwitchedLoggerWrapper(base_logger, should_log_detailed)
-
-        logger.debug("This is a debug message.")
-
-    :param logger: The logger to wrap.
-    :param condition_func: Called with a log level; the message is logged only if it returns True.
-        None means always log, at the levels that the wrapped logger is enabled for.
+    :param logger: The logger to wrap. If it is itself a wrapper, its underlying logger is wrapped instead.
+    :param condition_func: A callable that receives the log level and returns whether to emit the message. If None, the
+        level of the wrapped logger alone determines this.
     """
 
-    #: Log entries are always emitted at this level and above, whatever the condition says.
     REQUIRED_LOG_LEVEL = logging.WARNING
+    """Log entries are always emitted at this level and above, whatever the condition says."""
 
     def __init__(
         self,
@@ -126,12 +94,11 @@ class WaffleSwitchedLoggerWrapper:
 
     def should_log(self, level: int = logging.DEBUG) -> bool:
         """
-        Check if we should log based on custom conditions.
+        Return whether the wrapped logger's level and the condition allow a message.
 
-        :param level: The log level, e.g. ``logging.INFO``.
-        :returns: False if the wrapped logger isn't enabled for ``level``, else the condition's
-            answer (False if it needs a synchronous database call from async code), or True
-            if there is no condition.
+        :param level: The log level of the message.
+        :returns: False if the wrapped logger is not enabled for ``level``, or if the condition isn't met. A condition
+            that queries the database from asynchronous code counts as not met.
         """
         if not self._logger.isEnabledFor(level):
             return False
@@ -146,21 +113,17 @@ class WaffleSwitchedLoggerWrapper:
 
     def _log(self, level: int, msg: Any, args: tuple, kwargs: dict, prefix_format: Optional[str] = None) -> None:
         """
-        Emit a record, starting with the caller's name, if the condition allows it.
+        Emit a message, prefixed with the name of its caller, if the condition allows it.
 
-        Only the public logging methods call this, so the caller is :data:`CALLER_DEPTH` frames up,
-        plus however many frames a ``stacklevel`` argument skips. The wrapped logger is given the
-        same ``stacklevel``, adjusted for the wrapper's own two frames, so a record's ``funcName``
-        and ``lineno`` are the caller's.
+        This method must be called directly by a public logging method, because it finds the caller :data:`CALLER_DEPTH`
+        frames up the stack. The ``stacklevel`` argument is adjusted accordingly, so that the ``funcName`` and
+        ``lineno`` of the record are those of the caller.
 
-        A user among the arguments is written as their id (:func:`loggable_argument`).
-
-        :param level: The logging level, e.g. ``logging.INFO``.
+        :param level: The log level.
         :param msg: The message, with %-style placeholders.
-        :param args: The message's arguments.
-        :param kwargs: Passed to the wrapped logger, e.g. ``exc_info`` or ``extra``.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``, or None for the usual prefix color.
+        :param args: The arguments of the message, each of which is passed through :func:`loggable_argument`.
+        :param kwargs: Keyword arguments for the wrapped logger, e.g. ``exc_info`` or ``extra``.
+        :param prefix_format: An ANSI format code for the caller's name, or None for the default color.
         """
         if level < self.REQUIRED_LOG_LEVEL and not self.should_log(level):
             return
@@ -179,102 +142,93 @@ class WaffleSwitchedLoggerWrapper:
 
     def debug(self, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at DEBUG if the condition allows it, or the level is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at DEBUG level, if the condition is met.
 
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         self._log(logging.DEBUG, msg, args, kwargs, prefix_format)
 
     def info(self, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at INFO if the condition allows it, or the level is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at INFO level, if the condition is met.
 
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         self._log(logging.INFO, msg, args, kwargs, prefix_format)
 
     def warning(self, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at WARNING if the condition allows it, or the level is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at WARNING level, regardless of the condition.
 
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         self._log(logging.WARNING, msg, args, kwargs, prefix_format)
 
     def error(self, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at ERROR if the condition allows it, or the level is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at ERROR level, regardless of the condition.
 
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         self._log(logging.ERROR, msg, args, kwargs, prefix_format)
 
     def critical(self, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at CRITICAL if the condition allows it, or the level is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at CRITICAL level, regardless of the condition.
 
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         self._log(logging.CRITICAL, msg, args, kwargs, prefix_format)
 
     def exception(self, msg: Any, *args, exc_info=True, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at ERROR, with the stack trace, if the condition allows it, or ERROR is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at ERROR level with the traceback of the current exception, regardless of the condition.
 
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param exc_info: Whether to log the current exception's stack trace.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param exc_info: Whether to include the traceback.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         kwargs["exc_info"] = exc_info
         self._log(logging.ERROR, msg, args, kwargs, prefix_format)
 
     def log(self, level: int, msg: Any, *args, prefix_format: Optional[str] = None, **kwargs):
         """
-        Log at ``level`` if the condition allows it, or the level is at least ``REQUIRED_LOG_LEVEL``.
+        Log a message at the given level.
 
-        :param level: The logging level, e.g. ``logging.INFO``.
-        :param msg: The message, with %-style placeholders. The caller's name is added in front of it.
-        :param args: The message's arguments.
-        :param prefix_format: An ANSI format code for the caller's name, e.g.
-            ``SmarterFormattedText.BOLD_DARK_BLUE``. The usual prefix color by default.
-        :param kwargs: Passed to the wrapped logger.
+        The condition applies to levels below :attr:`REQUIRED_LOG_LEVEL`.
+
+        :param level: The log level, e.g. ``logging.INFO``.
+        :param msg: The message, with %-style placeholders.
+        :param args: The arguments of the message.
+        :param prefix_format: An ANSI format code for the caller's name, e.g. ``SmarterFormattedText.BOLD_DARK_BLUE``.
+        :param kwargs: Keyword arguments for the wrapped logger.
         """
         self._log(level, msg, args, kwargs, prefix_format)
 
     def __getattr__(self, name: str) -> Any:
         """
-        Delegate everything that the wrapper does not define to the wrapped logger.
+        Return an attribute of the wrapped logger, for any attribute that the wrapper doesn't define.
 
-        For example ``isEnabledFor()``, ``name`` or ``handlers``, so that the wrapper can stand in
-        for the logger. The logging methods are defined above, so that the condition always
-        applies to them.
-
-        :param name: The attribute name.
-        :returns: The wrapped logger's attribute.
-        :raises AttributeError: If neither the wrapper nor the wrapped logger has the attribute.
+        :param name: The name of the attribute, e.g. ``handlers``.
+        :returns: The attribute of the wrapped logger.
+        :raises AttributeError: If the wrapped logger doesn't have the attribute either.
         """
         if name == "_logger":
             # not yet set, e.g. during copy or unpickling. avoid infinite recursion.
@@ -282,21 +236,26 @@ class WaffleSwitchedLoggerWrapper:
         return getattr(self._logger, name)
 
     def __repr__(self) -> str:
+        """
+        Return the names of the class and of the wrapped logger, for debugging.
+
+        :returns: The string representation.
+        """
         return f"<{self.__class__.__name__} logger={self._logger.name}>"
 
     def set_condition(self, condition_func: Callable[[int], bool]) -> None:
         """
-        Update the condition function.
+        Replace the condition.
 
-        :param condition_func: Called with a log level; the message is logged only if it returns True.
+        :param condition_func: A callable that receives the log level and returns whether to emit the message.
         """
         self._condition_func = condition_func
 
     def getEffectiveLevel(self) -> int:
         """
-        Get the effective logging level of the underlying logger.
+        Return the effective level of the wrapped logger.
 
-        :returns: The wrapped logger's effective level, e.g. ``logging.INFO``.
+        :returns: The level, e.g. ``logging.INFO``.
         """
         return self._logger.getEffectiveLevel()
 

@@ -1,22 +1,20 @@
 """
-Compute: the nodes that LLMHosts run on.
+Manages the compute of LLMHosts, i.e. the nodes that they run on.
 
-Each :class:`~smarter.apps.backoffice.llmhost.models.LLMHostCompute` is one node group, whose nodes Smarter
-adds and removes itself: it does not assume that the cluster has an autoscaler that knows
-about GPU instance types.
+Each :class:`~smarter.apps.backoffice.llmhost.models.LLMHostCompute` is one node group, whose nodes Smarter adds and
+removes itself: it does not assume that the cluster has an autoscaler that knows about GPU instance types.
 
 - :func:`pod_requests` and :func:`fits` compare an LLMHost's pod to a compute's node.
-- :func:`choose_compute` chooses the cheapest active compute that an LLMHost's pod fits.
+- :func:`choose_compute` chooses the cheapest compute that an LLMHost's pod fits.
 - :func:`nodes_needed` packs the pods of a compute's LLMHosts onto its nodes.
 - :func:`cost_per_hour` is one replica's share of its node's price.
-- :class:`ComputeProvisioner` reconciles a compute's node group with its LLMHosts: it creates the
-  node group, adds nodes when LLMHosts need them, and removes empty nodes that they no longer do.
-- :func:`builtin_computes` are the LLMHostComputes of the Smarter admin, which every account may use:
-  those that ``manage.py initialize_platform`` applies from
-  https://github.com/smarter-sh/example-manifests.
+- :class:`ComputeProvisioner` reconciles a compute's node group with its LLMHosts: it creates the node group, adds nodes
+  when LLMHosts need them, and removes empty nodes that they no longer do.
+- :func:`builtin_computes` are the LLMHostComputes of the Smarter admin, which every account may use: those that
+  ``manage.py initialize_platform`` applies from https://github.com/smarter-sh/example-manifests.
 
-A node group has as many nodes as its LLMHosts' pods need, which is usually one per pod: an
-LLMHost runs on a node of its own unless its compute's node has room for several of its pods.
+A node group has as many nodes as its LLMHosts' pods need, which is usually one per pod: an LLMHost runs on a node of
+its own unless its compute's node has room for several of its pods.
 """
 
 import math
@@ -67,10 +65,21 @@ QUANTITY_SUFFIXES = {
     "Pi": 2**50,
     "Ei": 2**60,
 }
+"""The suffixes of a Kubernetes memory quantity, and the number of bytes that each stands for."""
 
 
 def cpu_millicores(value: Optional[str]) -> int:
-    """A Kubernetes CPU quantity, e.g. 4 or 3500m, in millicores."""
+    """
+    Convert a Kubernetes CPU quantity into millicores.
+
+    .. code-block:: python
+
+        cpu_millicores("4")  # 4000
+        cpu_millicores("3500m")  # 3500
+
+    :param value: The quantity, or None for the default, :data:`~smarter.apps.backoffice.llmhost.const.DEFAULT_CPU`.
+    :returns: The millicores, rounded up.
+    """
     value = str(value or DEFAULT_CPU).strip()
     if value.endswith("m"):
         return math.ceil(float(value[:-1]))
@@ -78,7 +87,17 @@ def cpu_millicores(value: Optional[str]) -> int:
 
 
 def memory_mib(value: Optional[str]) -> int:
-    """A Kubernetes memory quantity, e.g. 24Gi, in MiB."""
+    """
+    Convert a Kubernetes memory quantity into MiB.
+
+    .. code-block:: python
+
+        memory_mib("24Gi")  # 24576
+
+    :param value: The quantity, or None for the default, :data:`~smarter.apps.backoffice.llmhost.const.DEFAULT_MEMORY`.
+    :returns: The MiB, rounded up.
+    :raises LLMHostComputeError: If it is not a memory quantity.
+    """
     match = re.match(r"^([0-9.]+)([a-zA-Z]*)$", str(value or DEFAULT_MEMORY).strip())
     if not match or match.group(2) not in QUANTITY_SUFFIXES:
         raise LLMHostComputeError(f"'{value}' is not a Kubernetes memory quantity, e.g. 24Gi.")
@@ -87,7 +106,14 @@ def memory_mib(value: Optional[str]) -> int:
 
 @dataclass(frozen=True)
 class PodRequests:
-    """What one replica of an LLMHost requests of its node."""
+    """
+    What one replica of an LLMHost requests of its node.
+
+    :ivar cpu_millicores: The CPU, in millicores.
+    :ivar memory_mib: The memory, in MiB.
+    :ivar gpus: The number of GPUs.
+    :ivar vram_gb: The GPU memory that the model requires, on all of its GPUs together, or 0 if the spec doesn't say.
+    """
 
     cpu_millicores: int
     memory_mib: int
@@ -96,7 +122,12 @@ class PodRequests:
 
 
 def pod_requests(spec: SAMLLMHostSpec) -> PodRequests:
-    """What one replica of an LLMHost requests, as the renderer requests it."""
+    """
+    Return what one replica of an LLMHost requests, as the renderer requests it.
+
+    :param spec: The LLMHost's spec.
+    :returns: The requests, with the defaults for the CPU and memory that the spec leaves out.
+    """
     resources = spec.resources
     return PodRequests(
         cpu_millicores=cpu_millicores(resources.cpu),
@@ -107,9 +138,12 @@ def pod_requests(spec: SAMLLMHostSpec) -> PodRequests:
 
 
 def fits(pod: PodRequests, compute: LLMHostCompute) -> list[str]:
-    """Why a pod, from :func:`pod_requests`, does not fit one of the compute's nodes.
+    """
+    Return the reasons why a pod does not fit one of the compute's nodes.
 
-    Empty if it fits.
+    :param pod: The pod's requests, from :func:`pod_requests`.
+    :param compute: The compute.
+    :returns: The reasons, for people. Empty if the pod fits.
     """
     reasons = []
     if pod.gpus > compute.gpu_count:
@@ -134,12 +168,14 @@ def fits(pod: PodRequests, compute: LLMHostCompute) -> list[str]:
 
 def cost_per_hour(pod: PodRequests, compute: Optional[LLMHostCompute]) -> Optional[Decimal]:
     """
-    One replica's share of its node's price: the largest of its shares of the node's GPUs, CPU and memory, since that is what keeps the rest of the node from other pods.
+    Return one replica's share of its node's price.
+
+    It is the largest of its shares of the node's GPUs, CPU and memory, since that is what keeps the rest of the node
+    from other pods.
 
     :param pod: The replica's pod requests.
     :param compute: The LLMHostCompute whose node runs the pod, or None.
-    :returns: Dollars per hour, at most the node's price, or None if there is no compute, or it
-        has no price.
+    :returns: The price per hour, at most the node's, or None if there is no compute, or it has no price.
     """
     if compute is None or compute.price_per_hour is None:
         return None
@@ -157,13 +193,16 @@ def cost_per_hour(pod: PodRequests, compute: Optional[LLMHostCompute]) -> Option
 
 def choose_compute(pod: PodRequests, computes: Iterable[LLMHostCompute]) -> LLMHostCompute:
     """
-    The compute with the cheapest node that a pod, from :func:`pod_requests`, fits.
+    Return the compute with the cheapest node that a pod fits.
 
-    By the node's price, not the pod's share of it: an LLMHost usually has a node to itself, so a
-    larger node costs more even though a small pod's share of it is less. A pod that requests no
-    GPUs is placed on a CPU node, if one fits it.
+    It compares the node's price, not the pod's share of it: an LLMHost usually has a node to itself, so a larger node
+    costs more even though a small pod's share of it is less. A pod that requests no GPUs is placed on a CPU node, if
+    one fits it. A compute without a price is chosen last.
 
-    :raises LLMHostComputeError: if it fits none.
+    :param pod: The pod's requests, from :func:`pod_requests`.
+    :param computes: The computes to choose from.
+    :returns: The compute.
+    :raises LLMHostComputeError: If the pod fits none.
     """
     candidates = [compute for compute in computes if not fits(pod, compute)]
     if not pod.gpus and any(not compute.has_gpu for compute in candidates):
@@ -181,12 +220,21 @@ def choose_compute(pod: PodRequests, computes: Iterable[LLMHostCompute]) -> LLMH
 
 
 def computes_for(user_profile: UserProfile) -> QuerySet:
-    """The LLMHostComputes that a user's LLMHosts may run on: those that the user may read."""
+    """
+    Return the LLMHostComputes that a user's LLMHosts may run on: those that the user may read.
+
+    :param user_profile: The user's profile.
+    :returns: The LLMHostComputes.
+    """
     return LLMHostCompute.objects.with_read_permission_for(user_profile.user)  # type: ignore[attr-defined]
 
 
 def builtin_computes() -> QuerySet:
-    """The built-in LLMHostComputes: those that the Smarter admin owns, which every account may use."""
+    """
+    Return the built-in LLMHostComputes: those that the Smarter admin owns, which every account may use.
+
+    :returns: The LLMHostComputes.
+    """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.core.account.caching import smarter_cached_objects
 
@@ -195,12 +243,16 @@ def builtin_computes() -> QuerySet:
 
 def resolve_compute(spec: SAMLLMHostSpec, user_profile: UserProfile) -> LLMHostCompute:
     """
-    The compute of an LLMHost's spec: ``spec.compute``, else :func:`choose_compute`, of those that the LLMHost's owner may read.
+    Return the compute that an LLMHost runs on.
 
-    If several have the name, the owner's own is preferred, then their account's, then the Smarter admin's, i.e. the
-    built-in one.
+    It is the one that ``spec.compute`` names, else the one that :func:`choose_compute` chooses, of those that the
+    LLMHost's owner may read. If several have the name, the owner's own is preferred, then their account's, then the
+    Smarter admin's, i.e. the built-in one.
 
-    :raises LLMHostComputeError: if spec.compute does not exist, or the LLMHost's pod does not fit it.
+    :param spec: The LLMHost's spec.
+    :param user_profile: The LLMHost's owner.
+    :returns: The compute.
+    :raises LLMHostComputeError: If ``spec.compute`` does not exist, or the LLMHost's pod does not fit it, or fits none.
     """
     pod = pod_requests(spec)
     computes = computes_for(user_profile)
@@ -225,9 +277,14 @@ def resolve_compute(spec: SAMLLMHostSpec, user_profile: UserProfile) -> LLMHostC
 
 def nodes_needed(pods: Iterable[PodRequests], compute: LLMHostCompute) -> int:
     """
-    The nodes of the compute that the pods need: first fit, largest pod first.
+    Return the number of the compute's nodes that the pods need.
 
-    It packs by the node's estimated allocatable capacity, as the scheduler would place them.
+    It places the largest pod first, each on the first node that has room for it, by the node's estimated allocatable
+    capacity. The scheduler places pods in much the same way.
+
+    :param pods: The pods' requests.
+    :param compute: The compute.
+    :returns: The number of nodes.
     """
     nodes: list[list[int]] = []
     capacity = [compute.gpu_count, compute.allocatable_cpu_millicores, compute.allocatable_memory_mib]
@@ -245,7 +302,7 @@ def nodes_needed(pods: Iterable[PodRequests], compute: LLMHostCompute) -> int:
 
 def node_ready(node: SmarterDictType) -> bool:
     """
-    Whether a Node's Ready condition is True.
+    Return whether a Node's Ready condition is True.
 
     :param node: The Node, as a Kubernetes API dict.
     :returns: True if it is ready, False if it is not, or reports no Ready condition.
@@ -260,7 +317,19 @@ def node_ready(node: SmarterDictType) -> bool:
 
 @dataclass
 class ComputeState:
-    """A compute's node group, compared with what its LLMHosts need."""
+    """
+    A compute's node group, compared with what its LLMHosts need.
+
+    :ivar compute: The compute's name.
+    :ivar nodegroup_status: The node group's status, a
+        :class:`~smarter.apps.backoffice.llmhost.models.compute.LLMHostComputeNodeGroupStatus` value.
+    :ivar needed: The number of nodes that the LLMHosts need.
+    :ivar desired: The node group's desired size.
+    :ivar ready: The number of its nodes that are ready.
+    :ivar nodes: The number of its nodes that have joined the cluster.
+    :ivar message: The state, for people.
+    :ivar actions: What the reconcile changed, for people.
+    """
 
     compute: str
     nodegroup_status: str
@@ -273,14 +342,14 @@ class ComputeState:
 
     @property
     def provisioning(self) -> bool:
-        """Whether nodes are on their way: the node group is being created, or has nodes that are not ready."""
+        """Return whether nodes are on their way: the node group is being created, or has nodes that are not ready."""
         if self.nodegroup_status in (NodeGroupStatus.CREATING, NodeGroupStatus.UPDATING):
             return True
         return self.ready < min(self.desired, self.needed)
 
     @property
     def settled(self) -> bool:
-        """Whether the node group has the nodes that its LLMHosts need, and no more."""
+        """Return whether the node group has the nodes that its LLMHosts need, and no more."""
         return (
             self.nodegroup_status in (NodeGroupStatus.ACTIVE, NodeGroupStatus.ABSENT)
             and self.desired == self.ready == self.nodes
@@ -303,14 +372,23 @@ class ComputeProvisioner:
 
     @property
     def cluster(self) -> ClusterBackend:
-        """The Kubernetes cluster, from :func:`~smarter.apps.backoffice.llmhost.services.cluster.get_cluster` unless one was given."""
+        """
+        Return the Kubernetes cluster.
+
+        :returns: The one given, else that of :func:`~smarter.apps.backoffice.llmhost.services.cluster.get_cluster`.
+        """
         if self._cluster is None:
             self._cluster = get_cluster()
         return self._cluster
 
     @property
     def nodegroups(self) -> NodeGroupBackend:
-        """The cloud's node groups, from :func:`~smarter.apps.backoffice.llmhost.services.nodegroups.get_nodegroups` unless one was given."""
+        """
+        Return the cloud's node groups.
+
+        :returns: The one given, else that of
+            :func:`~smarter.apps.backoffice.llmhost.services.nodegroups.get_nodegroups`.
+        """
         if self._nodegroups is None:
             self._nodegroups = get_nodegroups()
         return self._nodegroups
@@ -318,10 +396,13 @@ class ComputeProvisioner:
     @staticmethod
     def demand(compute: LLMHostCompute) -> list[PodRequests]:
         """
-        The pods of the compute's deployed LLMHosts: one per replica.
+        Return the pods of the compute's deployed LLMHosts: one per replica.
 
-        From the database, not the cluster, so that an LLMHost being launched counts before its
-        pods exist.
+        It reads the database, not the cluster, so that an LLMHost being launched counts before its pods exist. An
+        LLMHost whose spec is invalid is skipped.
+
+        :param compute: The compute.
+        :returns: The pods' requests.
         """
         pods: list[PodRequests] = []
         llmhosts = LLMHost.objects.filter(compute=compute, status__in=SAMLLMHostStatusEnum.deployed())
@@ -339,11 +420,21 @@ class ComputeProvisioner:
         return pods
 
     def nodes(self, compute: LLMHostCompute) -> list[SmarterDictType]:
-        """The compute's Kubernetes Nodes."""
+        """
+        Return the compute's Kubernetes Nodes.
+
+        :param compute: The compute.
+        :returns: The Nodes, as Kubernetes API dicts.
+        """
         return self.cluster.list_resources("nodes", f"{LABEL_COMPUTE}={compute.name}")
 
     def busy_nodes(self, compute: LLMHostCompute) -> set[str]:
-        """The names of the compute's nodes on which LLMHost pods are scheduled."""
+        """
+        Return the compute's nodes on which LLMHost pods are scheduled.
+
+        :param compute: The compute.
+        :returns: The nodes' names.
+        """
         pods = self.cluster.list_resources("pods", f"{LABEL_COMPUTE}={compute.name}")
         return {pod.get("spec", {}).get("nodeName") for pod in pods if pod.get("spec", {}).get("nodeName")}
 
@@ -353,14 +444,15 @@ class ComputeProvisioner:
 
         - It creates the node group, if LLMHosts need nodes and it does not exist.
         - It raises the desired size, up to the compute's max_nodes, if they need more nodes.
-        - It removes nodes on which no LLMHost pod is scheduled, if they need fewer. Nodes that
-          have not joined the cluster yet are not removed: a later reconcile removes them, if
-          they are still not needed.
+        - It removes nodes on which no LLMHost pod is scheduled, if they need fewer. Nodes that have not joined the
+          cluster yet are not removed: a later reconcile removes them, if they are still not needed.
 
-        It is idempotent, and does not wait: a node takes minutes to start, so the
-        ``reconcile_llmhost_compute`` task reconciles again until the node group is settled.
+        It is idempotent, and does not wait: a node takes minutes to start, so the ``reconcile_llmhost_compute`` task
+        reconciles again until the node group is settled.
 
-        :raises LLMHostComputeError: if the cloud is unavailable, or rejects a change.
+        :param compute: The compute, on which the state is saved.
+        :returns: The state of the node group, and what was changed.
+        :raises LLMHostComputeError: If the cloud is unavailable, or rejects a change.
         """
         if not self.nodegroups.ready:
             raise LLMHostComputeError("The cloud's node groups cannot be managed: AWS is not configured.")
@@ -463,6 +555,12 @@ class ComputeProvisioner:
 
     @staticmethod
     def _persist(compute: LLMHostCompute, state: ComputeState) -> None:
+        """
+        Save the state of a node group on its compute.
+
+        :param compute: The compute.
+        :param state: The state, as of now.
+        """
         compute.nodegroup_status = state.nodegroup_status
         compute.desired_nodes = state.desired
         compute.ready_nodes = state.ready
@@ -483,7 +581,8 @@ class ComputeProvisioner:
         """
         Delete the compute's node group.
 
-        :raises LLMHostComputeError: if LLMHosts still run on it.
+        :param compute: The compute.
+        :raises LLMHostComputeError: If LLMHosts still run on it, or the cloud refuses.
         """
         if compute.llmhosts.filter(status__in=SAMLLMHostStatusEnum.deployed()).exists():  # type: ignore[attr-defined]
             raise LLMHostComputeError(f"LLMHosts are deployed on {compute.name}. Destroy them first.")

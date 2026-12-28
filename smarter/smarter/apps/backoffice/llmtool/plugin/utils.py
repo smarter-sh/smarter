@@ -1,5 +1,10 @@
 # pylint: disable=W0613
-"""Plugin utils module for core plugin functionality."""
+"""
+Provides :class:`Plugins`, every plugin that a user has.
+
+It loads each plugin with :class:`~smarter.apps.backoffice.llmtool.manifest.controller.PluginController`, so that one
+plugin that can't be loaded doesn't hide the others.
+"""
 
 from typing import Iterator, Optional
 
@@ -15,7 +20,12 @@ from .base import PluginBase
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PLUGIN_LOGGING)
 
 
@@ -24,30 +34,21 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 class Plugins:
     """
-    A class for managing and interacting with multiple plugins.
+    The plugins of a user, followed by those of the platform's admin.
 
-    This class provides methods to retrieve, serialize, and work with plugins associated with a user and account. It loads plugins using metadata and controllers, and exposes their data in dictionary and JSON formats.
+    A plugin that cannot be loaded, e.g. because its data is missing, is logged and left out. A plugin that isn't ready
+    is counted and iterated over, but isn't in :attr:`data` or :meth:`to_json`.
 
-    :param user: The user for whom plugins are loaded.
-    :type user: User
-    :param account: The account context for plugin retrieval.
-    :type account: Account
+    :ivar account: The user's account.
+    :ivar user_profile: The user's profile in the account.
+    :ivar plugins: The plugins.
 
-    .. note::
+    .. code-block:: python
 
-        A plugin that cannot be loaded, for example one whose plugin data
-        is missing, is logged and skipped.
-
-    .. seealso::
-
-        :class:`PluginController` for plugin instantiation.
-        :class:`PluginMeta` for plugin metadata.
-
-    **Example usage**::
-
-        plugins = Plugins(user=my_user, account=my_account)
-        plugin_dicts = plugins.data
-        plugin_json = plugins.to_json()
+        plugins = Plugins(user=user, account=account)
+        len(plugins)
+        # 12
+        [plugin.name for plugin in plugins if plugin.ready]
     """
 
     account: Optional[Account] = None
@@ -77,6 +78,7 @@ class Plugins:
         return iter(self.plugins)
 
     def __repr__(self) -> str:
+        """Return the user's profile, and the number of plugins."""
         return f"<{self.__class__.__name__} user_profile={self.user_profile} count={len(self)}>"
 
     @staticmethod
@@ -88,11 +90,8 @@ class Plugins:
         should not prevent the others from being listed.
 
         :param plugin_meta: The plugin's PluginMeta.
-        :type plugin_meta: PluginMeta
         :param user_profile: The plugin's owner.
-        :type user_profile: Optional[UserProfile]
         :returns: The plugin, or None if it cannot be loaded.
-        :rtype: Optional[PluginBase]
         """
         try:
             plugin_controller = PluginController(
@@ -117,7 +116,7 @@ class Plugins:
 
     @property
     def data(self) -> list[SmarterDictType]:
-        """Return a list of plugins in dictionary format."""
+        """Return each ready plugin's manifest, as a dictionary."""
         retval: list[SmarterDictType] = []
         for plugin in self.plugins:
             plugin_data = plugin.data if plugin.ready else None
@@ -126,7 +125,11 @@ class Plugins:
         return retval
 
     def to_json(self) -> list[SmarterDictType]:
-        """Return a list of plugins in JSON format."""
+        """
+        Return each ready plugin's manifest, as JSON-compatible data.
+
+        :returns: The manifests.
+        """
         retval: list[SmarterDictType] = []
         for plugin in self.plugins:
             plugin_json = plugin.to_json() if plugin.ready else None

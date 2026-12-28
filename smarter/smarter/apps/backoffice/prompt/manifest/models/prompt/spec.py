@@ -1,4 +1,4 @@
-"""Smarter API Prompt - Prompt.spec."""
+"""The ``spec`` section of a Prompt manifest."""
 
 import os
 from typing import ClassVar, Optional
@@ -14,27 +14,30 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMPromptSpecConfig(AbstractSAMSpecBase):
-    """Smarter API Prompt Manifest Prompt.spec.config."""
+    """The LLMClient of a chat session, and the client that started it.
+
+    Every field is read-only.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".configuration"
 
     sessionKey: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.sessionKey[str]. Read only. The session key of the {MANIFEST_KIND}'s chat session.",
+        description="The key that identifies the chat session. Read only.",
     )
     llmclient: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.llmclient[str]. Read only. The name of the LLMClient of the chat session.",
+        description="The name of the LLMClient that the person chatted with. Read only.",
     )
     ipAddress: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.ipAddress[str]. Read only. The IP address of the client that started the chat session.",
+        description="The IP address from which the chat session was started. Read only.",
     )
     userAgent: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.userAgent[str]. Read only. The user agent of the client that started the chat session.",
+        description="The user agent of the browser or program that started the chat session. Read only.",
     )
     url: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.url[str]. Read only. The url at which the chat session was started.",
+        description="The URL at which the chat session was started. Read only.",
     )

@@ -1,4 +1,10 @@
-"""Offer the LLM the tool of each of the LLMClient's plugins that its selection rules pick for the prompt."""
+"""
+Offer the LLM the tools of the LLMClient's plugins that suit the prompt.
+
+A plugin's manifest has selection rules, e.g. search terms that the person's message must contain, so that a prompt
+doesn't carry the tools, and the tokens, of plugins that have nothing to do with it. :class:`~.resources.ToolkitsMixin`
+asks each plugin whether it is selected, and passes those that are to :meth:`PluginToolsMixin.handle_plugin_selected`.
+"""
 
 from smarter.apps.backoffice.harness.base.const import (
     should_log,
@@ -20,23 +26,17 @@ logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 
 class PluginToolsMixin(ToolkitRegistryMixin):
-    """Offer the LLM the tools of the LLMClient's selected plugins."""
+    """Offers the LLM the tools of the plugins that were selected for the prompt."""
 
     def handle_plugin_selected(self, plugin: PluginBase) -> None:
         """
-        Handle a plugin being selected.
+        Add a selected plugin to the prompt: its instructions, its tool, and a note that names it.
 
-        does the prompt have anything to do with any of the search terms defined in a plugin?
-        The LLMClient's model, temperature and max_completion_tokens are used whichever plugins
-        are selected: a plugin customizes the prompt's messages and tools, not the LLM settings.
-        2025-10-02: updated to validate that messages and tools are lists.
-        2025-10-02: updated to use plugin.plugin_meta.name for the plugin name.
+        The plugin's system prompt is added to the thread's. The model, temperature and maximum tokens remain the
+        LLMClient's, whichever plugins are selected.
 
-        :param plugin: The plugin instance that was selected.
-        :type plugin: PluginBase
-
-        :returns: None
-        :rtype: None
+        :param plugin: The plugin.
+        :raises SmarterValueError: If the thread is not a list, or the plugin has no prompt or no metadata.
         """
         logger.debug("called.")
         if not isinstance(self.messages, list):

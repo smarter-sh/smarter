@@ -9,6 +9,7 @@ Test :mod:`smarter.apps.backoffice.guardrail.services.actions`.
 """
 
 from typing import cast
+from unittest.mock import patch
 
 from openai.types.chat import ChatCompletionMessageParam
 
@@ -149,6 +150,20 @@ class TestGuardrailActions(SmarterTestBase):
                 self.assertEqual(outcome.disposition, PipelineDisposition.ALLOWED)
                 self.assertEqual(outcome.event_disposition, GuardrailDisposition.MONITORED)
                 self.assertFalse(outcome.halt_pipeline)
+
+    def test_monitor_mode_does_not_log_the_rationale(self):
+        """Test that monitor mode logs the number of matches, and never the rationale, which may quote the user."""
+        judged = finding(action="block")
+        judged.rationale = "The user wrote ada@example.com."
+        with patch("smarter.apps.backoffice.guardrail.services.actions.logger") as logger:
+            apply_action(
+                payload=messages_payload(input_messages(TEXT)),
+                finding=judged,
+                guardrail=guardrail("block", mode="monitor"),
+            )
+        logger.info.assert_called_once()
+        self.assertNotIn("ada@example.com", str(logger.info.call_args))
+        self.assertIn(2, logger.info.call_args.args)
 
     def test_replace_matches(self):
         """Test replace_matches, whose matches may be in any order."""

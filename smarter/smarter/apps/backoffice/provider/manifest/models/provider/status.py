@@ -19,49 +19,50 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this module's models in their errors: ``Provider.status``."""
 
 
 class SAMProviderStatus(AbstractSAMStatusBase):
-    """The read-only status of a Provider: its state and its verifications, as the broker describes it."""
+    """The state of a Provider, and the results of its verifications."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     is_active: bool = Field(
-        description=f"{class_identifier}.is_active: Indicates whether this {MANIFEST_KIND} is currently active. Read only.",
+        description="Whether the Provider can be used. Read only.",
     )
     is_flagged: bool = Field(
-        description=f"{class_identifier}.is_flagged: Indicates whether this {MANIFEST_KIND} has been flagged for review. Read only.",
+        description="Whether the Provider has been flagged for review. Read only.",
     )
     is_deprecated: bool = Field(
-        description=f"{class_identifier}.is_deprecated: Indicates whether this {MANIFEST_KIND} is deprecated. Read only.",
+        description="Whether the Provider is deprecated. Read only.",
     )
     is_suspended: bool = Field(
-        description=f"{class_identifier}.is_suspended: Indicates whether this {MANIFEST_KIND} is currently suspended. Read only.",
+        description="Whether the Provider is suspended. Read only.",
     )
     is_verified: bool = Field(
-        description=f"{class_identifier}.is_verified: Indicates whether this {MANIFEST_KIND} has been verified. Read only.",
+        description="Whether the Provider has passed its verification tests. Read only.",
     )
     ownership_requested: Optional[EmailStr] = Field(
         None,
-        description=f"{class_identifier}.ownership_requested: The Smarter user that has requested ownership of this {MANIFEST_KIND}. Read only.",
+        description="The email address of the user who has asked to own the Provider. Read only.",
     )
     contact_email_verified: Optional[datetime] = Field(
         None,
-        description=f"{class_identifier}.contact_email_verified: The date in which the contact email for this {MANIFEST_KIND} was verified. Read only.",
+        description="When the contact email address was verified. Read only.",
     )
     support_email_verified: Optional[datetime] = Field(
         None,
-        description=f"{class_identifier}.support_email_verified: The date in which the support email for this {MANIFEST_KIND} was verified. Read only.",
+        description="When the support email address was verified. Read only.",
     )
     tos_accepted_at: Optional[datetime] = Field(
         None,
-        description=f"{class_identifier}.tos_accepted_at: The date in which the Terms of Service for this {MANIFEST_KIND} were accepted. Read only.",
+        description="When the vendor's terms of service were accepted. Read only.",
     )
     tos_accepted_by: Optional[EmailStr] = Field(
         None,
-        description=f"{class_identifier}.tos_accepted_by: The Smarter user that accepted the Terms of Service for this {MANIFEST_KIND}. Read only.",
+        description="The email address of the user who accepted the vendor's terms of service. Read only.",
     )
     can_activate: bool = Field(
         True,
-        description=f"{class_identifier}.can_activate: Indicates whether this {MANIFEST_KIND} can be activated. Read only.",
+        description="Whether the Provider meets the conditions to be activated. Read only.",
     )

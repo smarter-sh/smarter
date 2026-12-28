@@ -80,7 +80,15 @@ def called_function(tool_call: ChatCompletionMessageToolCallUnion) -> str:
 
 
 class LLMRequestsMixin(LocalAnswersMixin):
-    """Send the prompt's requests to the LLM, and answer its tool calls until it answers in text."""
+    """
+    The step that sends the prompt's requests to the LLM, and answers its tool calls until it answers in text.
+
+    - :meth:`send_first_request` sends the first request, and :meth:`run_tool_rounds` one after each round of tool
+      calls.
+    - :meth:`continue_prompt` resumes a prompt that paused for a tool call, with the person's or the approver's
+      decision.
+    - :meth:`answer_while_approval_waits` answers a prompt that arrives before the approver decides.
+    """
 
     def completion_kwargs(self, offer_tools: bool) -> SmarterDictType:
         """
@@ -255,7 +263,7 @@ class LLMRequestsMixin(LocalAnswersMixin):
 
     def waits_for(self) -> str:
         """
-        Return what a paused prompt waits for.
+        Return what a paused prompt is waiting for: the person's answer or decision, or an approver's decision.
 
         :returns: One of the ``WAITS_FOR_*`` constants of the ``prompt_paused`` signal.
         """
@@ -266,12 +274,12 @@ class LLMRequestsMixin(LocalAnswersMixin):
         return WAITS_FOR_USER
 
     def announce_pause(self) -> None:
-        """Send the ``prompt_paused`` signal."""
+        """Send the ``prompt_paused`` signal, with what the prompt waits for."""
         prompt_paused.send(sender=self.announce_pause, prompt=self.prompt, waits_for=self.waits_for())
 
     def continue_prompt(self, decision: PromptChatApiToolDecision) -> None:
         """
-        Continue the prompt that the session's last prompt paused, with the user's answer to its tool call.
+        Continue the prompt that the session's last prompt paused, with the decision on its tool call.
 
         :param decision: The user's answer.
         """

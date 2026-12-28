@@ -363,6 +363,9 @@ class TestInitializeProviders(TestAccountMixin, TestProviderQueuedTasksMixin):
                     BUILTIN_PROVIDER_API_KEY_SECRET_NAMES[call.kwargs["name"]], call.kwargs["api_key_secret_name"]
                 )
                 self.assertTrue(call.kwargs["provider_configuration"]["base_url"].startswith("https://"))
+                # the connectivity test is a GET, which a vendor's models endpoint answers, and its prompt endpoint doesn't.
+                path = call.kwargs["provider_configuration"]["connectivity_test_path"]
+                self.assertEqual(path, "openai/models" if call.kwargs["name"] == "googleai" else "models")
                 self.assertTrue((logos / call.kwargs["name"] / call.kwargs["logo_filename"]).exists())
 
     def test_google_maps(self):

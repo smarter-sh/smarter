@@ -1,4 +1,19 @@
-"""Common classes."""
+"""
+Provide the helper methods that most of Smarter's classes share.
+
+:class:`SmarterHelperMixin` makes the functions of :mod:`smarter.common.utils` available as methods, so that a class
+with many needs, such as a broker, has them without a long list of imports. It also defines three conventions that other
+code relies on:
+
+- **Readiness**: :attr:`SmarterHelperMixin.ready` states whether an object is completely initialized. Subclasses, e.g.
+  ``TimestampedModel``, override it.
+- **Exempt paths**: :meth:`SmarterHelperMixin.deserves_amnesty` identifies requests, such as Kubernetes' health checks,
+  that Smarter's middleware passes on without its usual checks.
+- **Log labels**: :class:`SmarterReadyState` and the ``formatted_*`` members color text, so that the state of a
+  component is easy to find in the log.
+
+In a module that needs a single function, import it from :mod:`smarter.common.utils` instead of inheriting the mixin.
+"""
 
 import re
 from functools import cached_property
@@ -39,183 +54,159 @@ from smarter.lib.typing import SmarterDictType
 if TYPE_CHECKING:
     from django.http import HttpRequest
 MOCK_REGEX = re.compile(r"<MagicMock|<Mock|mock\\.MagicMock|mock\\.Mock", re.IGNORECASE)
+"""Matches the string representation of a ``unittest.mock`` object.
+
+It isn't used in this module.
+"""
 
 FOREVER = 60 * 60 * 24 * 365  # 1 year in seconds
+"""The number of seconds in a year.
+
+It isn't used in this module.
+"""
 
 
 class SmarterReadyState:
-    """Constants representing the ready state of a Smarter class, formatted for logging."""
+    """
+    Labels that report in the log whether a component is ready.
+
+    ``READY`` is green and ``NOT_READY`` is red, so that a component that failed to start stands out among the messages
+    of a startup. Each Django app logs one of them when Django loads it, e.g. ``LLMClient app is READY``.
+    """
 
     READY = SmarterFormattedText.text("READY", SmarterFormattedText.BRIGHT_GREEN)
+    """The label of an object that has finished its initialization, in bright green."""
+
     NOT_READY = SmarterFormattedText.text("NOT_READY", SmarterFormattedText.DARK_RED)
+    """The label of an object that can't be used yet, in dark red."""
 
 
 class SmarterHelperMixin:
     """
-    A generic mixin providing helper functions for Smarter classes.
+    Add general-purpose helper methods to a class.
 
-    This mixin offers utility methods and properties commonly needed across Smarter classes, such as:
-
-    - Standardized class name formatting for logging and display
-    - URL amnesty lists for exempting certain endpoints from checks
-    - JSON and YAML serialization/deserialization utilities
-    - Data conversion and dictionary utilities
-    - Secure string masking for logging sensitive information
-    - Environment variable parsing helpers
-    - Fernet encryption key generation
-    - File handling utilities for CSV and YAML files
-    - Case conversion utilities (snake_case, camelCase, PascalCase, RFC 1034)
-
-    **Intended Usage:**
-        Inherit this mixin in Smarter classes to gain access to a suite of common helper methods and properties, reducing code duplication and standardizing utility logic.
-
-    **Examples:**
+    Most methods call the function of the same name in :mod:`smarter.common.utils`, whose documentation has the details
+    and examples.
 
     .. code-block:: python
 
-        class MyClass(SmarterHelperMixin):
-            pass
+        class Greeter(SmarterHelperMixin):
+            def greeting(self, manifest: str) -> str:
+                data = self.to_snake_case(self.data_to_dict(manifest))
+                return data["welcome_message"]
 
-        obj = MyClass()
-        print(obj.formatted_class_name)
-        print(obj.data_to_dict('{"foo": "bar"}'))
-        print(obj.mask_string("my-secret-key"))
+        Greeter().greeting("welcomeMessage: Hello")
+        # "Hello"
 
-    **Main Features:**
-
-    - ``formatted_class_name``: Returns the class name formatted for logging.
-    - ``amnesty_urls``: List of URL paths exempt from certain checks.
-    - ``deserves_amnesty(slug)``: Checks if a URL deserves amnesty.
-    - ``smarter_build_absolute_uri(request)``: Safely builds an absolute URI from a Django HttpRequest.
-    - ``mask_string(...)``: Masks sensitive strings for secure logging.
-    - ``bool_environment_variable(var_name, default)``: Parses environment variables as booleans.
-    - ``generate_fernet_encryption_key()``: Generates a Fernet encryption key.
-    - ``data_to_dict(data)``: Converts JSON/YAML string or dict to dict.
-    - ``sorted_dict(data)``: Returns a sorted copy of a dictionary.
-    - ``dict_is_contained_in(dict1, dict2)``: Checks if one dict is contained in another.
-    - ``dict_is_subset(small, big)``: Checks if one dict is a subset of another.
-    - ``recursive_sort_dict(data)``: Recursively sorts a dictionary.
-    - ``get_readonly_csv_file(file_path)``: Opens a CSV file in read-only mode.
-    - ``get_readonly_yaml_file(file_path)``: Opens a YAML file in read-only mode.
-    - Case conversion utilities: ``to_snake_case``, ``to_snake_case``, ``to_snake_case``, ``snake_case``, ``to_camel_case``, ``to_snake_case``, ``rfc1034_compliant_str``, ``rfc1034_compliant_to_snake``.
+    The mixin has no state and can be combined with any class, including Django and Pydantic models. In a class with
+    several base classes, place it after those that require arguments, because its constructor discards them.
     """
 
     def __init__(self, *args, **kwargs):
         """
-        Note: this needs to exist; something in the Python MRO requires it, even if it does nothing.
+        Accept any arguments, and discard them.
 
-        If you remove this, you will get a mysterious error about something downstream expecting exactly one object.
+        In a class with several base classes, each constructor passes its arguments on to the next one with
+        ``super().__init__()``. This constructor ends the chain. Without it, the arguments would reach
+        ``object.__init__()``, which raises a ``TypeError``.
+
+        :param args: Positional arguments, which are ignored.
+        :param kwargs: Keyword arguments, which are ignored.
         """
         # logger.debug("%s.__init__() - initializing with args=%s, kwargs=%s", self.formatted_class_name, args, kwargs)
 
     @classproperty
     def formatted_class_name(cls) -> str:  # pylint: disable=no-self-argument
         """
-        Returns the class name formatted for logging.
+        The name of the class, in color, for the text of a log message.
 
-        This is a class property, so it works both on instances (``self.formatted_class_name``)
-        and inside classmethods (``cls.formatted_class_name``).
-
-        :return: The formatted class name as a string.
-        :rtype: str
+        A message doesn't need it to identify its origin, which the logger adds itself. See :mod:`smarter.lib.logging`.
         """
         # classproperty passes the class, but type checkers can't tell, and take cls for an instance.
         return SmarterFormattedText.text(cast(type, cls).__name__)
 
     @cached_property
     def unformatted_class_name(self) -> str:
-        """
-        Returns the raw class name without formatting.
-
-        :return: The unformatted class name as a string.
-        :rtype: str
-
-        This is useful for logging or serialization where the plain class name is needed.
-        """
+        """The name of the object's class, without color, e.g. for an error message or an api response."""
         return self.__class__.__name__
 
     @cached_property
     def formatted_state_ready(self) -> str:
-        """
-        Returns the readiness state formatted for logging.
+        """The label ``READY`` in green.
 
-        :return: The formatted readiness state as a string.
-        :rtype: str
+        See :class:`SmarterReadyState`.
         """
         return SmarterReadyState.READY
 
     @cached_property
     def formatted_state_not_ready(self) -> str:
-        """
-        Returns the not-ready state formatted for logging.
+        """The label ``NOT_READY`` in red.
 
-        :return: The formatted not-ready state as a string.
-        :rtype: str
+        See :class:`SmarterReadyState`.
         """
         return SmarterReadyState.NOT_READY
 
     @property
     def ready(self) -> bool:
         """
-        Indicates whether the object is ready for use.
+        Whether the object is completely initialized.
 
-        This is a placeholder
-        that should be overridden in subclasses.
-
-        :return: True if ready, False otherwise.
-        :rtype: bool
+        It is always True here. A class whose initialization can be incomplete overrides it, e.g. a model that hasn't
+        been saved, or a request whose user isn't known yet.
         """
         return True
 
     @cached_property
     def health_check_urls(self) -> list[str]:
         """
-        Returns a list of URL paths that are considered health check endpoints.
+        Text that identifies the paths of the health checks.
 
-        :return: List of health check URL path strings.
-        :rtype: list[str]
+        Kubernetes requests these paths every few seconds, to decide whether a container is alive and can receive
+        traffic.
         """
         return ["readiness", "healthz"]
 
     @cached_property
     def amnesty_urls(self) -> list[str]:
         """
-        Returns a list of URLs that are exempt from certain checks.
+        Text that identifies the paths that :meth:`deserves_amnesty` exempts from the checks of the middleware.
 
-        :return: List of URL path strings that are exempt.
-        :rtype: list[str]
+        In addition to the health checks, these are the files that browsers and search engines request on their own:
+        ``favicon.ico``, ``robots.txt`` and ``sitemap.xml``.
         """
         return self.health_check_urls + ["favicon.ico", "robots.txt", "sitemap.xml"]
 
     def deserves_amnesty(self, slug: str) -> bool:
         """
-        Determines if a given URL deserves amnesty based on the amnesty URLs list.
+        Return whether the middleware should pass on a request without checking it.
 
-        This excuses certain endpoints (like health checks) from select middleware
-        checks.
+        Blocking a health check would cause Kubernetes to restart a container that works. Logging every one of them
+        would conceal other messages.
 
-        :param slug: The URL path to check.
-        :type slug: str
-        :return: True if the URL deserves amnesty, False otherwise.
-        :rtype: bool
+        .. code-block:: python
+
+            SmarterHelperMixin().deserves_amnesty("/healthz/")    # True
+            SmarterHelperMixin().deserves_amnesty("/api/v1/cli/")  # False
+
+        .. caution::
+
+            A path matches if it contains one of the :attr:`amnesty_urls` anywhere, regardless of case, so
+            ``/files/healthz-report`` is also exempt. Don't use this method to decide whether a request needs
+            authentication.
+
+        :param slug: The path of the request.
+        :returns: True if the path contains one of the :attr:`amnesty_urls`.
         """
         slug = slug.lower()
         return any(amnesty_url in slug for amnesty_url in self.amnesty_urls)
 
     def smarter_build_absolute_uri(self, request: "HttpRequest") -> Optional[str]:
         """
-        Attempts to get the absolute URI from a request object.
+        Return the absolute url of a request, even if the request is incomplete.
 
-        This utility function tries to retrieve the request URL from any valid
-        child class of :class:`django.http.HttpRequest`. It is especially useful
-        in unit tests or scenarios where the request object may not implement
-        ``build_absolute_uri()``.
-
-        :param request: The request object.
-        :type request: Optional[HttpRequest]
-        :return: The absolute request URL.
-        :rtype: Optional[str]
-        :raises SmarterValueError: If the URI cannot be built from the request.
+        :param request: The request.
+        :returns: The url, or a placeholder if it can't be determined. See
+            :func:`~smarter.common.utils.uri.smarter_build_absolute_uri`.
         """
 
         # not cached: a cache key of the instance would return the first request's url
@@ -229,22 +220,16 @@ class SmarterHelperMixin:
         self, string: Optional[str] = "", mask_char: str = "*", mask_length: int = 4, string_length: int = 8
     ) -> str:
         """
-        Masks a string for secure logging.
+        Mask a string, except for its last characters.
 
-        This utility function masks all but the last `unmasked_chars` characters
-        of the input string, replacing them with asterisks. It is useful for
-        logging sensitive information like API keys or passwords.
+        The function that it calls is deprecated. In new code, use :func:`~smarter.common.utils.utils.mask_identifier`
+        to log a value.
 
-        :param string: The string to be masked.
-        :type string: str
-        :param mask_char: The character used for masking.
-        :type mask_char: str
-        :param mask_length: The number of characters to mask.
-        :type mask_length: int
-        :param string_length: The length of the string to consider for masking.
-        :type string_length: int
-        :return: The masked string.
-        :rtype: str
+        :param string: The string.
+        :param mask_char: The character that replaces the others.
+        :param mask_length: The number of characters at the end that stay visible.
+        :param string_length: The maximum length of the result, which is 8 by default, not 12 as in the function.
+        :returns: The masked string. See :func:`~smarter.common.utils.utils.mask_string`.
         """
         return util_mask_string(
             string=string, mask_char=mask_char, mask_length=mask_length, string_length=string_length  # type: ignore
@@ -252,87 +237,68 @@ class SmarterHelperMixin:
 
     def formatted_text(self, text: str, color_code: str = SmarterFormattedText.DEFAULT) -> str:
         """
-        Formats text with ANSI color codes for logging.
+        Color a string for the log.
 
-        :param text: The text to format.
-        :type text: str
-        :param color_code: The ANSI color code to apply.
-        :type color_code: str
-        :return: The formatted text with ANSI color codes.
-        :rtype: str
+        :param text: The text.
+        :param color_code: One of the colors of :class:`~smarter.common.helpers.console_helpers.SmarterFormattedText`.
+            The default is the color of the origin at the beginning of each message.
+        :returns: The text, enclosed in ANSI escape sequences.
         """
         return SmarterFormattedText.text(text, color_code=color_code)
 
     def formatted_text_green(self, text: str) -> str:
         """
-        Formats text in bright green for logging.
+        Color a string bright green, e.g. to report a success in the log.
 
-        :param text: The text to format.
-        :type text: str
-        :return: The formatted text in bright green.
-        :rtype: str
+        :param text: The text.
+        :returns: The text, enclosed in ANSI escape sequences.
         """
         return SmarterFormattedText.text(text, color_code=SmarterFormattedText.BRIGHT_GREEN)
 
     def formatted_text_red(self, text: str) -> str:
         """
-        Formats text in dark red for logging.
+        Color a string dark red, e.g. to report a failure in the log.
 
-        :param text: The text to format.
-        :type text: str
-        :return: The formatted text in dark red.
-        :rtype: str
+        :param text: The text.
+        :returns: The text, enclosed in ANSI escape sequences.
         """
         return SmarterFormattedText.text(text, color_code=SmarterFormattedText.DARK_RED)
 
     def formatted_text_blue(self, text: str) -> str:
         """
-        Formats text in bold dark blue for logging.
+        Color a string bold dark blue, e.g. to emphasize it in the log.
 
-        :param text: The text to format.
-        :type text: str
-        :return: The formatted text in bold dark blue.
-        :rtype: str
+        :param text: The text.
+        :returns: The text, enclosed in ANSI escape sequences.
         """
         return SmarterFormattedText.text(text, color_code=SmarterFormattedText.BOLD_DARK_BLUE)
 
     def formatted_json(self, json_obj: Union[SmarterDictType, list]) -> str:
         """
-        Formats a JSON object as a pretty-printed string with ANSI color codes for logging.
+        Serialize a dictionary or list as green JSON, for a DEBUG message.
 
-        :param json_obj: The JSON object (dict or list) to format.
-        :type json_obj: Union[dict, list]
-        :return: A string representation of the JSON object with ANSI color codes.
-        :rtype: str
+        The data isn't masked. Don't pass data that contains credentials or personal data.
+
+        :param json_obj: The dictionary or list.
+        :returns: The JSON, enclosed in ANSI escape sequences.
         """
         return SmarterFormattedText.json(json_obj)
 
     def bool_environment_variable(self, var_name: str, default: bool = False) -> bool:
         """
-        Retrieves a boolean value from an environment variable.
+        Read an environment variable that turns something on or off.
 
-        This method checks the specified environment variable and returns its value as a boolean.
-        It recognizes common truthy values such as "true", "1", "yes", and "on". If the variable
-        is not set or cannot be interpreted as a boolean, it returns the provided default value.
-
-        :param var_name: The name of the environment variable to check.
-        :type var_name: str
-        :param default: The default boolean value to return if the environment variable is not set or invalid.
-        :type default: bool
-        :return: The boolean value of the environment variable or the default.
-        :rtype: bool
+        :param var_name: The name of the variable. The prefix ``SMARTER_`` can be omitted.
+        :param default: The result if the variable isn't set.
+        :returns: The value. See :func:`~smarter.common.utils.utils.bool_environment_variable`.
         """
         return utils_bool_environment_variable(var_name=var_name, default=default)
 
     def generate_fernet_encryption_key(self) -> str:
         """
-        Generates a Fernet encryption key.
+        Generate a key for symmetric encryption.
 
-        This method creates a new Fernet encryption key, which can be used for secure encryption and decryption of data.
-        The generated key is returned as a URL-safe base64-encoded string.
-
-        :return: A new Fernet encryption key.
-        :rtype: str
+        :returns: The key. See :func:`~smarter.common.utils.utils.generate_fernet_encryption_key`.
         """
         return utils_generate_fernet_encryption_key()
 
@@ -341,17 +307,25 @@ class SmarterHelperMixin:
     ###########################################################################
     def data_to_dict(self, data: Union[SmarterDictType, str]) -> SmarterDictType:
         """
-        Converts data to a dictionary, handling different types of input.
+        Convert JSON or YAML text to a dictionary.
 
-        This method accepts either a dictionary or a string. If a string is provided,
-        it will attempt to parse it as JSON first, and if that fails, as YAML.
-        If parsing fails or the data type is unsupported, a SmarterValueError is raised.
+        Use this method where a caller can provide a document in either format, or one that is already parsed. The text
+        is parsed as JSON first, and as YAML if that fails.
 
-        :param data: The data to convert, either a dict or a JSON/YAML string.
-        :type data: dict or str
-        :return: The data as a dictionary.
-        :rtype: dict
-        :raises SmarterValueError: If the data cannot be converted to a dictionary.
+        .. code-block:: python
+
+            SmarterHelperMixin().data_to_dict('{"kind": "Secret"}')  # {"kind": "Secret"}
+            SmarterHelperMixin().data_to_dict("kind: Secret")        # {"kind": "Secret"}
+
+        .. caution::
+
+            The type of the parsed document isn't checked. Text that contains only a list or a single value results in
+            that list or value, and empty text results in None.
+
+        :param data: The text, or a dictionary, which is returned unchanged.
+        :returns: The parsed document.
+        :raises SmarterValueError: If the text is neither valid JSON nor valid YAML, or if ``data`` is neither text nor
+            a dictionary.
         """
         if isinstance(data, dict):
             return data
@@ -368,58 +342,53 @@ class SmarterHelperMixin:
 
     def sorted_dict(self, data: SmarterDictType) -> SmarterDictType:
         """
-        Returns a new dictionary with keys sorted.
+        Sort a dictionary by key, at the first level only.
 
-        :param data: The dictionary to sort.
-        :type data: dict
-        :return: A new dictionary with sorted keys.
-        :rtype: dict
+        The ``to_json()`` methods of several classes use it to return their fields in a consistent order.
+        :meth:`recursive_sort_dict` also sorts nested dictionaries.
+
+        .. code-block:: python
+
+            SmarterHelperMixin().sorted_dict({"b": {"d": 4, "c": 3}, "a": 1})
+            # {"a": 1, "b": {"d": 4, "c": 3}}
+
+        :param data: The dictionary.
+        :returns: A sorted copy.
         """
         return {k: data[k] for k in sorted(data.keys())}
 
     def dict_is_contained_in(self, dict1: SmarterDictType, dict2: SmarterDictType) -> bool:
         """
-        Checks if one dictionary is contained within another.
+        Return whether a dictionary contains all items of another one.
 
-        This method determines if all key-value pairs in `dict1` are present in `dict2`.
+        Lists must be equal.
 
-        :param dict1: The dictionary to check for containment.
-        :type dict1: dict
-        :param dict2: The dictionary to check against for containment.
-        :type dict2: dict
-        :return: True if `dict1` is contained in `dict2`, False otherwise.
-        :rtype: bool
+        :param dict1: The items to look for.
+        :param dict2: The dictionary to search.
+        :returns: True if ``dict2`` contains every item of ``dict1``. See
+            :func:`~smarter.common.utils.dict.dict_is_contained_in`.
         """
         return utils_dict_is_contained_in(dict1=dict1, dict2=dict2)
 
     def dict_is_subset(self, small: SmarterDictType, big: SmarterDictType) -> bool:
         """
-        Checks if one dictionary is a subset of another.
+        Return whether a dictionary contains all items of another one.
 
-        This method determines if all key-value pairs in the `small` dictionary are present
-        in the `big` dictionary. It returns True if the `small` dictionary is a subset of the `big` dictionary,
-        and False otherwise.
+        Lists can have additional items, or a different order.
 
-        :param small: The dictionary to check as a subset.
-        :type small: dict
-        :param big: The dictionary to check against as a superset.
-        :type big: dict
-        :return: True if the `small` dictionary is a subset of the `big` dictionary, False otherwise.
-        :rtype: bool
+        :param small: The items to look for.
+        :param big: The dictionary to search.
+        :returns: True if ``big`` contains every item of ``small``. See
+            :func:`~smarter.common.utils.dict.dict_is_subset`.
         """
         return utils_dict_is_subset(small=small, big=big)
 
     def recursive_sort_dict(self, data: SmarterDictType) -> SmarterDictType:
         """
-        Recursively sorts a dictionary by its keys.
+        Sort a dictionary by key, at every level.
 
-        This method takes a dictionary and returns a new dictionary with all keys sorted in ascending order.
-        If any values are also dictionaries, they will be sorted recursively as well.
-
-        :param data: The dictionary to sort.
-        :type data: dict
-        :return: A new dictionary with all keys sorted.
-        :rtype: dict
+        :param data: The dictionary.
+        :returns: A sorted copy. See :func:`~smarter.common.utils.dict.recursive_sort_dict`.
         """
         return utils_recursive_sort_dict(data)
 
@@ -429,27 +398,20 @@ class SmarterHelperMixin:
 
     def get_readonly_csv_file(self, file_path: str):
         """
-        Reads a CSV file and returns its contents as a list of dictionaries, one per row.
+        Read a CSV file that has column headers in its first row.
 
-        The file is opened read-only, so reading it never modifies it.
-
-        :param file_path: The path to the CSV file to read.
-        :type file_path: str
-        :return: The rows of the CSV file, one dictionary per row, keyed by the column headers.
-        :rtype: list[dict]
+        :param file_path: The path of the file.
+        :returns: A dictionary for each row. See :func:`~smarter.common.utils.file_handlers.get_readonly_csv_file`.
         """
         return utils_get_readonly_csv_file(file_path)
 
     def get_readonly_yaml_file(self, file_path: str):
         """
-        Reads a YAML file and returns its contents as a dictionary.
+        Read a YAML file.
 
-        The file is opened read-only, so reading it never modifies it.
-
-        :param file_path: The path to the YAML file to read.
-        :type file_path: str
-        :return: The contents of the YAML file, parsed into a dictionary.
-        :rtype: dict
+        :param file_path: The path of the file.
+        :returns: The content, usually a dictionary. See
+            :func:`~smarter.common.utils.file_handlers.get_readonly_yaml_file`.
         """
         return utils_get_readonly_yaml_file(file_path)
 
@@ -459,64 +421,45 @@ class SmarterHelperMixin:
 
     def to_snake_case(self, data: ConvertibleCaseT, convert_values: bool = False) -> ConvertibleCaseT:
         """
-        Converts a camelCase or PascalCase string to snake_case.
+        Convert camel case names to snake case, e.g. the keys of a manifest to the names of a model's fields.
 
-        This method takes a string in camelCase or PascalCase format and converts it to snake_case.
-        It is useful for standardizing naming conventions across different formats.
-
-        :param data: The camelCase or PascalCase string to convert.
-        :type data: Union[str, dict, list]
-        :param convert_values: Whether to convert the values of dictionaries and lists recursively.
-        :type convert_values: bool
-        :return: The converted string in snake_case.
-        :rtype: Union[str, dict, list]
+        :param data: A name, or a dictionary or list whose keys are converted at every level.
+        :param convert_values: Whether to also convert the strings among the values.
+        :returns: A converted copy. See :func:`~smarter.common.utils.conversion.to_snake_case`.
         """
 
         return utils_to_snake_case(data, convert_values=convert_values)
 
     def to_camel_case(self, data: ConvertibleCaseT, convert_values: bool = False) -> ConvertibleCaseT:
         """
-        Converts a snake_case string to camelCase.
+        Convert snake case names to camel case, e.g. the names of a model's fields to the keys of a manifest.
 
-        This method takes a string in snake_case format and converts it to camelCase.
-        It is useful for standardizing naming conventions across different formats.
-
-        :param data: The snake_case string to convert.
-        :type data: ConvertibleCaseT
-        :param convert_values: Whether to convert the values of dictionaries and lists recursively.
-        :type convert_values: bool
-        :return: The converted string in camelCase.
-        :rtype: Union[str, dict, list]
+        :param data: A name, or a dictionary or list whose keys are converted at every level.
+        :param convert_values: Whether to also convert the strings among the values.
+        :returns: A converted copy. See :func:`~smarter.common.utils.conversion.to_camel_case`.
         """
 
         return utils_snake_to_camel(data, convert_values=convert_values)
 
     def rfc1034_compliant_str(self, name: str) -> str:
         """
-        Converts a string to an RFC 1034 compliant format.
+        Convert the name of a resource to a DNS label, i.e. a part of a host name.
 
-        This method takes a string and converts it to a format that complies with RFC 1034, which is commonly used for domain names.
-        It replaces invalid characters with hyphens and ensures the resulting string is lowercase.
-
-        :param name: The string to convert to RFC 1034 compliant format.
-        :type name: str
-        :return: The converted string in RFC 1034 compliant format.
-        :rtype: str
+        :param name: The name, e.g. ``my_llmclient``.
+        :returns: The label, e.g. ``my-llmclient``. See
+            :func:`~smarter.common.utils.rfc1034_compliance.rfc1034_compliant_str`.
+        :raises SmarterValueError: If the name has no characters that are valid in a label.
         """
 
         return utils_rfc1034_compliant_str(name)
 
     def rfc1034_compliant_to_snake(self, name: str) -> str:
         """
-        Converts an RFC 1034 compliant string to snake_case.
+        Convert a DNS label to the name of a resource.
 
-        This method takes a string in RFC 1034 compliant format and converts it to snake_case.
-        It replaces hyphens with underscores and ensures the resulting string is lowercase.
-
-        :param name: The RFC 1034 compliant string to convert.
-        :type name: str
-        :return: The converted string in snake_case.
-        :rtype: str
+        :param name: The label, e.g. ``my-llmclient``.
+        :returns: The name, e.g. ``my_llmclient``. See
+            :func:`~smarter.common.utils.rfc1034_compliance.rfc1034_compliant_to_snake`.
         """
 
         return utils_rfc1034_compliant_to_snake(name)

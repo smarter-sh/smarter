@@ -4,13 +4,13 @@ Streaming a cloud drive's file through Smarter, to the browser.
 A drive whose temporary download urls Smarter can't, or won't, hand to the browser, e.g. OneDrive, whose
 pre-authenticated urls Microsoft retires, and Google Drive, whose downloads need the service account's token, has its
 files streamed by the ``/files/<token>/`` view instead (ADR-040, rule 6). The drive opens the download as an httpx2
-response that isn't read yet, and wraps it in a :class:`StreamedFile`, which the view's ``StreamingHttpResponse``
-reads chunk by chunk, so a file never sits in memory whole.
+response that isn't read yet, and wraps it in a :class:`StreamedFile`, which the view's ``StreamingHttpResponse`` reads
+chunk by chunk, so a file never sits in memory whole.
 
 A streamed file holds a process for the length of the download, so its size is capped at
 :data:`MAX_STREAMED_FILE_BYTES`: a drive that reports a larger file is refused before the download starts, by
-:meth:`~smarter.apps.backoffice.llmtool.plugin.file.drives.base.CloudDrive.require_streamable_size`, and a file whose size
-the drive doesn't report, e.g. a Google Docs export, stops at the cap.
+:meth:`~smarter.apps.backoffice.llmtool.plugin.file.drives.base.CloudDrive.require_streamable_size`, and a file whose
+size the drive doesn't report, e.g. a Google Docs export, stops at the cap.
 """
 
 from collections.abc import Iterator

@@ -2,10 +2,10 @@
 Linking a chat session to the visitor whose profile it teaches, which is how a vote reaches a profile.
 
 :func:`link_visitor` runs whenever a chat session starts or continues: the configuration api, the prompt api and the
-feedback api all call it. It does nothing for an LLMClient that keeps neither profiles nor memories. With consent, it finds or creates the
-visitor, refreshes their ``last_seen_at`` and ``consented_at`` when they are older than :data:`LAST_SEEN_PRECISION`, and
-sets the session's ``Prompt.visitor``. Without consent, it unlinks the session from the visitor it named, and leaves the
-profile: withdrawing consent stops the profile from learning, while forgetting
+feedback api all call it. It does nothing for an LLMClient that keeps neither profiles nor memories. With consent, it
+finds or creates the visitor, refreshes their ``last_seen_at`` and ``consented_at`` when they are older than
+:data:`LAST_SEEN_PRECISION`, and sets the session's ``Prompt.visitor``. Without consent, it unlinks the session from the
+visitor it named, and leaves the profile: withdrawing consent stops the profile from learning, while forgetting
 (:mod:`~smarter.apps.backoffice.visitor.visitors.forgetting`) deletes it.
 
 Chat sessions are cached by their session key, so every change here also drops the cached copy:
@@ -71,8 +71,9 @@ def link_visitor(request: ChatRequestType, prompt: Prompt) -> Optional[Visitor]:
     Name, in a chat session, the visitor whose profile it teaches, creating the visitor on their first visit.
 
     Nothing happens for an LLMClient that keeps neither profiles nor memories (``spec.config.profile`` and
-    ``spec.config.memory``). A request without consent unlinks the session from the
-    visitor whom it named, and leaves their profile, which only :func:`~smarter.apps.backoffice.visitor.visitors.forgetting.forget_visitor` and the retention period delete.
+    ``spec.config.memory``). A request without consent unlinks the session from the visitor whom it named, and leaves
+    their profile, which only :func:`~smarter.apps.backoffice.visitor.visitors.forgetting.forget_visitor` and the
+    retention period delete.
 
     :param request: The chat's request, a configuration's, a prompt's or a vote's.
     :param prompt: The chat session.

@@ -1,8 +1,9 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The api of the web console's LLMHost and LLMHostCompute lists: the lists, and their clone, rename and delete actions.
 
-LLMHost and LLMHostCompute list views in the Smarter Dashboard.
+The pages, search and sorting are those of every resource list: see :mod:`smarter.apps.core.account.api.web.listview`.
+This module says which models and columns they use.
 """
 
 from smarter.apps.backoffice.llmhost.caching import (
@@ -46,19 +47,9 @@ COMPUTE_SORT_FIELDS = {
 
 class LLMHostListApiView(SmarterListApiView):
     """
-    Render the llmhost list view for the Smarter Workbench web console.
+    Return a page of the LLMHosts that the user may read, as JSON.
 
-    This view displays all llmhosts available to the authenticated user as cards, providing a quick overview and access to llmhost details.
-
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    :returns: Rendered HTML page with a card for each llmhost, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
+    See :class:`~smarter.apps.core.account.api.web.listview.SmarterListApiView` for the query string and the response.
     """
 
     model = LLMHost
@@ -68,14 +59,22 @@ class LLMHostListApiView(SmarterListApiView):
 
 
 class LLMHostListApiActionMixin(SmarterListApiActionView):
-    """The LLMHost list's resource, for its clone, rename and delete apis."""
+    """
+    What the clone, rename and delete views of LLMHosts have in common: the model, and the caches to clear.
+
+    Each view adds one action of :mod:`smarter.apps.core.account.api.web.listview.actions`.
+    """
 
     model = LLMHost
     serializer_class = LLMHostSerializer
     id_kwarg = "llmhost_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached LLMHosts."""
+        """
+        Clear the user's cached LLMHosts, after an action changed them.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_llmhosts_for_user_profile(user_profile=user_profile)
 
 
@@ -92,7 +91,11 @@ class LLMHostListApiRenameView(LLMHostListApiActionMixin, SmarterListApiRenameVi
 
 
 class LLMHostComputeListApiView(SmarterListApiView):
-    """Return the LLMHostComputes available to the authenticated user, for the React list view in the Smarter Workbench web console: their own, and those shared with them, e.g. the built-in LLMHostComputes, which the Smarter admin owns."""
+    """
+    Return a page of the LLMHostComputes that the user may read, as JSON.
+
+    They are the user's own, and those shared with them, e.g. the built-in ones, which the Smarter admin owns.
+    """
 
     model = LLMHostCompute
     serializer_class = LLMHostComputeSerializer
@@ -101,14 +104,22 @@ class LLMHostComputeListApiView(SmarterListApiView):
 
 
 class LLMHostComputeListApiActionMixin(SmarterListApiActionView):
-    """The LLMHostCompute list's resource, for its clone, rename and delete apis."""
+    """
+    What the clone, rename and delete views of LLMHostComputes have in common: the model, and the caches to clear.
+
+    Each view adds one action of :mod:`smarter.apps.core.account.api.web.listview.actions`.
+    """
 
     model = LLMHostCompute
     serializer_class = LLMHostComputeSerializer
     id_kwarg = "llmhost_compute_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached LLMHostComputes."""
+        """
+        Clear the user's cached LLMHostComputes, after an action changed them.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_llmhost_computes_for_user_profile(user_profile=user_profile)
 
 

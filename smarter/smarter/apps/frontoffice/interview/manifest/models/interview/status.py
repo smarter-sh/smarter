@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Interview.status."""
+"""The read-only ``status`` section of an Interview manifest."""
 
 import os
 from typing import ClassVar
@@ -17,7 +17,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 class SAMInterviewStatus(AbstractSAMStatusBase):
     """
-    Smarter API Interview Manifest - Status class.
+    The owner of an Interview, as ``smarter describe`` reports it.
 
     Read only. The LLMClients that use the Interview are reported in ``dependencies``.
     """
@@ -25,9 +25,9 @@ class SAMInterviewStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )

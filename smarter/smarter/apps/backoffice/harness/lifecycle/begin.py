@@ -48,7 +48,7 @@ logger = logging.WaffleSwitchedLoggerWrapper(base_logger, should_log)
 
 class BeginPromptMixin(SideBySideMixin, RequestResponseMixin, CompletionsMixin, GuardrailsMixin):
     """
-    Begin a prompt: reset the harness's state for it, and check the budgets that it is charged to.
+    The first step of a prompt: reset the harness's state for it, and check the budgets that it is charged to.
 
     It is the first of the harness's lifecycle mixins, and builds on every rule of a prompt: side by side answers,
     requests and responses, completions and guardrails, and through them the rest of the base class.
@@ -87,12 +87,16 @@ class BeginPromptMixin(SideBySideMixin, RequestResponseMixin, CompletionsMixin, 
         smarter_api_key: Optional[SmarterAuthToken] = None,
     ) -> None:
         """
-        Reset the client's state for a new prompt, and send the ``prompt_started`` signal.
+        Reset the harness's state for a new prompt, and send the ``prompt_started`` signal.
 
-        The session's own profile, ``prompt.user_profile``, replaces ``user_profile``. See
-        :meth:`~smarter.apps.backoffice.harness.harness.SmarterHarness.harness` for the parameters.
-
-        :raises SmarterValueError: If ``prompt`` is not a :class:`Prompt`.
+        :param user_profile: The LLMClient owner's profile. The session's own, ``prompt.user_profile``, replaces it.
+        :param prompt: The chat session.
+        :param data: The body of the request, which holds the person's message.
+        :param plugins: The LLMClient's plugins, or None.
+        :param prompting_user_profile: The profile of the person who prompts from the web console's workbench, who pays
+            for the prompt, or None.
+        :param smarter_api_key: The Smarter API key that authenticated the prompt, which is charged too, or None.
+        :raises SmarterValueError: If ``prompt`` is not a :class:`~smarter.apps.backoffice.prompt.models.Prompt`.
         """
         plugins_list = [plugin.name for plugin in plugins] if plugins else []
         logger.debug(

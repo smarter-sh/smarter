@@ -45,7 +45,12 @@ from .signals import (
 
 
 def should_log(level):
-    """Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
@@ -188,7 +193,14 @@ def test_web_page(url: str, test_str: str) -> bool:
 
 
 def get_google_service_account_bearer_token() -> str | None:
-    """Get a Google service account bearer token."""
+    """
+    Return a new bearer token of the platform's Google service account, for Google Cloud and the Gemini api.
+
+    It reads the service account's JSON key from the Smarter admin's Secret ``google_service_account``, and exchanges it
+    for a token at Google. A failure is logged, never raised.
+
+    :returns: The token, or None if the Secret is missing, empty or not a service account's JSON, or Google refuses it.
+    """
 
     SCOPES = [
         "https://www.googleapis.com/auth/cloud-platform",

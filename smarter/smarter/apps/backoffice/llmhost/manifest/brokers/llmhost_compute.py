@@ -1,15 +1,12 @@
 # pylint: disable=W0718,R0904
 """
-Smarter API LLMHostCompute Manifest handler.
+The broker of LLMHostCompute manifests, which carries out the cli's commands for the kind.
 
-The broker implements the ``smarter`` CLI commands for LLMHostComputes:
-
-- ``apply``: create or update the LLMHostCompute from its manifest. It does not create the
-  node group: an LLMHost's launch does, when it first needs one of its nodes. While the node group
-  exists, only ``nodeGroup.maxNodes`` and ``cost`` can change, because a node group's nodes
-  cannot be changed in place.
-- ``deploy``: reconcile the node group with its LLMHosts: create it, if they need nodes, add the
-  nodes that they need, and remove those that they do not.
+- ``apply``: create or update the LLMHostCompute from its manifest. It does not create the node group: an LLMHost's
+  launch does, when it first needs one of its nodes. While the node group exists, only ``nodeGroup.maxNodes`` and
+  ``cost`` can change, because a node group's nodes cannot be changed in place.
+- ``deploy``: reconcile the node group with its LLMHosts: create it, if they need nodes, add the nodes that they need,
+  and remove those that they do not.
 - ``describe``: the manifest, with the node group's status as of its last reconcile.
 - ``get``: the LLMHostComputes that the user may read, including the built-in ones.
 - ``delete``: delete the LLMHostCompute and its node group. Refused while LLMHosts use it.
@@ -76,10 +73,16 @@ logger = logging.getSmarterLogger(
 )
 
 MAX_RESULTS = 1000
+"""The most LLMHostComputes that the ``get`` command returns."""
 
 
 def compute_spec_to_django_orm(spec: SAMLLMHostComputeSpec) -> SmarterDictType:
-    """The LLMHostCompute fields of a spec: the spec itself, and copies of the parts that sizing and node groups use."""
+    """
+    Return the LLMHostCompute fields of a spec: the spec, and copies of what sizing and node groups use.
+
+    :param spec: The spec.
+    :returns: The model's fields, by name.
+    """
     node = spec.node
     gpu = node.gpu
     return {
@@ -98,7 +101,7 @@ def compute_spec_to_django_orm(spec: SAMLLMHostComputeSpec) -> SmarterDictType:
 
 def immutable_changes(compute: LLMHostCompute, spec: SAMLLMHostComputeSpec) -> list[str]:
     """
-    The parts of the spec that changed, and that an existing node group cannot change: its nodes, and subnets.
+    Return the parts of the spec that changed, and that an existing node group cannot change: its nodes, and subnets.
 
     :param compute: The LLMHostCompute, with its stored spec.
     :param spec: The spec being applied.
@@ -122,7 +125,7 @@ class SAMLLMHostComputeBrokerError(SAMBrokerError):
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """Return the heading of this error's message."""
         return "Smarter API LLMHostCompute Manifest Broker Error"
 
 
@@ -154,12 +157,18 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the LLMHostCompute."""
+        """Return the Django ORM model serializer class for the LLMHostCompute."""
         return LLMHostComputeSerializer
 
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """
+        Return whether the broker can carry out a command: it has a manifest, or an account.
+
+        The first time that it is, it sends the ``broker_ready`` signal.
+
+        :returns: True if it can.
+        """
         if self._ready:
             return self._ready
         if not super().ready:
@@ -171,7 +180,8 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
 
     @property
     def compute(self) -> Optional[LLMHostCompute]:
-        """The user's LLMHostCompute with the broker's name, if it exists.
+        """
+        Return the user's LLMHostCompute with the broker's name, if it exists.
 
         It is never created here: :meth:`apply` does that.
         """
@@ -183,14 +193,24 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         return self._compute
 
     def manifest_to_django_orm(self) -> SmarterDictType:
-        """Convert the manifest into a dict of Django ORM LLMHostCompute fields."""
+        """
+        Convert the manifest into the fields of an LLMHostCompute.
+
+        :returns: The model's fields, by name.
+        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
+        """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
         return {**super().manifest_to_django_orm(), **compute_spec_to_django_orm(self.manifest.spec)}
 
     @staticmethod
     def status_for(compute: LLMHostCompute) -> SmarterDictType:
-        """The node group's state, as of its last reconcile."""
+        """
+        Return the node group's state, as of its last reconcile.
+
+        :param compute: The LLMHostCompute.
+        :returns: The fields of the manifest's ``status``.
+        """
         return {
             "nodeGroupName": compute.nodegroup_name,
             "nodeGroupStatus": compute.nodegroup_status,
@@ -202,7 +222,12 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         }
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
-        """Convert the LLMHostCompute into a manifest dict, with its status."""
+        """
+        Convert the LLMHostCompute into a manifest, with its status.
+
+        :returns: The manifest, or None if there is no such LLMHostCompute.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -239,17 +264,17 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """Return the class name, for logging."""
         return self.formatted_text(f"{SAMLLMHostComputeBroker.__name__}[{id(self)}]")
 
     @property
     def kind(self) -> str:
-        """The manifest kind: LLMHostCompute."""
+        """Return the manifest kind: LLMHostCompute."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMLLMHostCompute]:
-        """The LLMHostCompute manifest, as a Pydantic model, from the client's manifest data."""
+        """Return the LLMHostCompute manifest, as a Pydantic model, from the client's manifest data."""
         if self._manifest:
             if not isinstance(self._manifest, SAMLLMHostCompute):
                 raise SAMLLMHostComputeBrokerError(
@@ -276,11 +301,18 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
 
     @property
     def ORMModelClass(self) -> Type[LLMHostCompute]:
-        """The Django model of an LLMHostCompute: :class:`~smarter.apps.backoffice.llmhost.models.LLMHostCompute`."""
+        """Return the Django model of an LLMHostCompute: :class:`~smarter.apps.backoffice.llmhost.models.LLMHostCompute`."""
         return LLMHostCompute
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example LLMHostCompute manifest: g6.2xlarge nodes with one NVIDIA L4."""
+        """
+        Return an example manifest: g6.2xlarge nodes with one NVIDIA L4.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMLLMHostComputeMetadata(
             name="example_gpu_l4_1x",
@@ -315,7 +347,15 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         return self.json_response_ok(command=command, data=model.model_dump(mode="json", exclude_none=True))
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the LLMHostComputes that the user may read, optionally filtered by name."""
+        """
+        Return the LLMHostComputes that the user may read, by name.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The command's options: ``name``, to return one, and an annotation selector.
+        :returns: At most :data:`MAX_RESULTS` LLMHostComputes, with the titles of their columns.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -349,12 +389,16 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         """
         Create or update the LLMHostCompute from the manifest.
 
-        It does not create the node group.
+        It does not create the node group. The tags are set after the LLMHostCompute is saved, because they are rows of
+        their own.
 
-        .. note::
-
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMLLMHostComputeBrokerError: If the manifest changes what an existing node group can't change, or the
+            LLMHostCompute can't be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -393,16 +437,29 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: an LLMHostCompute cannot be prompted.
+        Refuse the ``prompt`` command: an LLMHostCompute cannot be prompted through its broker.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the LLMHostCompute as a manifest, with the node group's status as of its last reconcile."""
+        """
+        Return the LLMHostCompute as a manifest, with the node group's status as of its last reconcile.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest. An LLMHostCompute that the user doesn't own is found if it is shared with them.
+        :raises SAMBrokerNotReadyError: If the command names no LLMHostCompute.
+        :raises SAMBrokerNotFoundError: If there is no such LLMHostCompute that the user may read.
+        :raises SAMLLMHostComputeBrokerError: If it can't be converted into a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -422,9 +479,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         """Return the LLMHosts that run on an LLMHostCompute.
 
         :param instance: The LLMHostCompute.
-        :type instance: LLMHostCompute
-        :return: The LLMHosts whose ``spec.compute`` is the LLMHostCompute.
-        :rtype: SAMDependents
+        :returns: The LLMHosts whose ``spec.compute`` is the LLMHostCompute.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -436,9 +491,7 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         """Return the resources that an LLMHostCompute uses: none.
 
         :param instance: The LLMHostCompute.
-        :type instance: LLMHostCompute
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 
@@ -446,16 +499,22 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
     def dependencies(self) -> List[SAMDependency]:
         """Return brokers for the LLMHosts that run on this LLMHostCompute.
 
-        :return: A broker for each LLMHost whose ``spec.compute`` is this LLMHostCompute.
-        :rtype: List[SAMDependency]
+        :returns: A broker for each LLMHost whose ``spec.compute`` is this LLMHostCompute.
         """
         return self.dependency_brokers_for(self.compute)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the LLMHostCompute, and queue the deletion of its node group.
+        """
+        Delete the LLMHostCompute, unless LLMHosts use it, and queue the deletion of its node group.
 
-        Refused while LLMHosts use it. The infrastructure worker deletes the node group
-        (``delete_llmhost_nodegroup``).
+        The infrastructure worker deletes the node group (``delete_llmhost_nodegroup``).
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerNotFoundError: If the user owns no such LLMHostCompute.
+        :raises SAMLLMHostComputeBrokerError: If the LLMHostCompute can't be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         compute = self.compute
@@ -477,9 +536,14 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
         """
         Queue the reconcile of the node group with its LLMHosts: create it, and add or remove nodes, as they need.
 
-        The infrastructure worker does it (``reconcile_llmhost_compute``), and checks again every 30 seconds
-        until the node group is settled. It returns at once, with the compute's stored state: follow it with
-        ``describe``.
+        The infrastructure worker does it (``reconcile_llmhost_compute``), and checks again every 30 seconds until the
+        node group is settled. It returns at once: follow it with ``describe``.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The compute's stored state.
+        :raises SAMBrokerNotFoundError: If the user owns no such LLMHostCompute.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         compute = self.compute
@@ -501,10 +565,13 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: undeploy the LLMHostCompute's LLMHosts instead, and its idle nodes are removed.
+        Refuse the ``undeploy`` command: undeploy the LLMHosts instead, and the idle nodes are removed.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -515,10 +582,13 @@ class SAMLLMHostComputeBroker(AbstractBroker[LLMHostCompute, LLMHostCompute]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: an LLMHostCompute has no logs.
+        Refuse the ``logs`` command: an LLMHostCompute has no logs.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
         raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

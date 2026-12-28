@@ -1,15 +1,18 @@
 """
-The settings of one group of ``smarter_settings``, by the names of their environment variables.
+Log the platform's configuration on startup, without revealing secrets.
 
-Smarter's settings are named after their group: the ``platform_*`` fields of ``smarter_settings``
-are the ``SMARTER_PLATFORM_*`` environment variables, the ``subsystem_*`` fields the
-``SMARTER_SUBSYSTEM_*`` ones, the ``app_*`` fields the ``SMARTER_APP_*`` ones. The prefix is
-:data:`smarter.common.utils.utils.ENVIRONMENT_VARIABLE_PREFIX`, the variables' naming scheme, which
-branding doesn't change.
+Most problems with a new deployment are caused by its configuration. The log therefore states the effective values of
+the settings and the environment variables that they come from. Secrets are masked except for their last characters,
+which allow an operator to verify which key is in use. Email addresses and names of contacts are masked as well, because
+the web console displays the log to users.
 
-:func:`get_environment_settings` returns a group's settings with values that are safe to log, and
-:func:`log_environment_settings` logs them. Neither ever shows a whole secret, nor PII: a secret
-shows only its last four characters, which is enough to tell which key is in use.
+There are two views of the configuration, both of which are limited to a group, i.e. a common prefix such as
+``PLATFORM`` or ``APP_LLMCLIENT``:
+
+- :func:`log_environment_settings` logs all settings of a group, including those that have their default value. The
+  settings module of each environment calls it for ``PLATFORM``.
+- :func:`log_environment_variables` logs only the environment variables that are set. Each Django app calls it for its
+  own variables when it is ready.
 """
 
 import os
@@ -21,32 +24,41 @@ from pydantic import BaseModel, SecretStr
 from .utils import ENVIRONMENT_VARIABLE_PREFIX, mask_email, mask_identifier
 
 ENVIRONMENT_VARIABLE_LOG_INDENT = " " * 2
-"""What :func:`log_environment_variables` puts in front of each variable, after the logger's prefix."""
+"""The indentation of the lines that :func:`log_environment_variables` logs."""
 
 SECRET_VISIBLE_CHARACTERS = 4
-"""How many of a secret's last characters the log shows, e.g. ``****IAUA``, as a chat's prompt configuration does."""
+"""The number of characters at the end of a secret that are logged, e.g. ``****IAUA``."""
 
 
 class SmarterDebugLogger(Protocol):  # pylint: disable=too-few-public-methods
-    """A logger, or a wrapper of one such as Smarter's ``WaffleSwitchedLoggerWrapper``: anything with ``debug``."""
+    """
+    An object with the ``debug()`` method of a logger.
+
+    The type covers both :class:`logging.Logger` and Smarter's ``WaffleSwitchedLoggerWrapper``, which isn't a subclass
+    of it.
+    """
 
     def debug(self, msg: Any, *args: Any, **kwargs: Any) -> Any:
-        """Log ``msg % args`` at DEBUG."""
+        """
+        Log a message at DEBUG level.
+
+        :param msg: The message, with %-style placeholders for ``args``.
+        :returns: The result of the logger's method, which is ignored.
+        """
 
 
 def environment_setting_log_value(field_name: str, value: object) -> str:
     """
-    Return how one setting is shown in the log: never a whole secret, nor PII.
+    Convert the value of a setting to a text that can be logged safely.
 
-    A ``SecretStr`` shows only its last :data:`SECRET_VISIBLE_CHARACTERS` characters, e.g.
-    ``****IAUA``, which tells an operator which key is in use without revealing it, or ``not set``.
-    A secret no longer than that is masked entirely. An email address is masked, and so is a person's name
-    (a field that ends in ``primary_contact``). A list's compiled patterns are their patterns.
-    Anything else is its ``str()``.
+    - A ``SecretStr`` is masked, except for its last :data:`SECRET_VISIBLE_CHARACTERS` characters. If it is empty or a
+      placeholder, the text is ``not set``.
+    - An email address, or the name of a contact, is masked. These are recognized by the name of the field.
+    - A list is shown with its items, and a regular expression with its pattern.
 
-    :param field_name: The field's name, e.g. ``platform_root_domain``.
-    :param value: The field's value.
-    :returns: The text to log.
+    :param field_name: The name of the field, e.g. ``platform_root_domain``.
+    :param value: The value of the field.
+    :returns: The text.
     """
     # imported here: smarter.common.conf imports this package.
     from smarter.common.conf.env import (  # pylint: disable=import-outside-toplevel
@@ -71,18 +83,18 @@ def environment_setting_log_value(field_name: str, value: object) -> str:
 
 def get_environment_settings(settings: BaseModel, group: str) -> dict[str, str]:
     """
-    Return one group's settings, by environment variable, with values that are safe to log.
+    Return the settings of a group, with values that can be logged safely.
 
-    **Example:**
+    The keys are the environment variables of the settings, whether they are set or not.
 
-    >>> get_environment_settings(smarter_settings, "PLATFORM")["SMARTER_PLATFORM_ROOT_DOMAIN"]
-    'example.com'
+    .. code-block:: python
 
-    :param settings: The settings, e.g. ``smarter_settings``.
-    :param group: The group, e.g. ``PLATFORM``, ``SUBSYSTEM`` or ``APP``: the fields whose names
-        begin with ``<group>_`` in lower case.
-    :returns: Each field's environment variable, e.g. ``SMARTER_PLATFORM_ROOT_DOMAIN``, and its value,
-        from :func:`environment_setting_log_value`, sorted by name.
+        get_environment_settings(smarter_settings, "PLATFORM")
+        # {"SMARTER_PLATFORM_ADMIN_PASSWORD": "****c0de", ..., "SMARTER_PLATFORM_ROOT_DOMAIN": "example.com", ...}
+
+    :param settings: The settings, i.e. ``smarter_settings``.
+    :param group: The common prefix of the settings, e.g. ``PLATFORM``, ``SUBSYSTEM`` or ``APP``.
+    :returns: The values from :func:`environment_setting_log_value`, sorted by variable.
     """
     prefix = f"{ENVIRONMENT_VARIABLE_PREFIX}{group.upper()}"
     field_prefix = f"{group.lower()}_"
@@ -97,11 +109,14 @@ def get_environment_settings(settings: BaseModel, group: str) -> dict[str, str]:
 
 def log_environment_settings(logger: SmarterDebugLogger, settings: BaseModel, group: str) -> None:
     """
-    Log one group's settings at DEBUG, one line per environment variable, between two rules.
+    Log the settings of a group at DEBUG level.
 
-    :param logger: The logger, the caller's, so that the lines name the caller.
-    :param settings: The settings, e.g. ``smarter_settings``.
-    :param group: The group, e.g. ``PLATFORM``.
+    Each setting is on a line of its own, and a row of asterisks separates the group from other messages. The messages
+    are attributed to the caller, not to this module.
+
+    :param logger: The logger of the caller.
+    :param settings: The settings, i.e. ``smarter_settings``.
+    :param group: The common prefix of the settings, e.g. ``PLATFORM``.
     """
     # stacklevel=2: each line names the caller, e.g. smarter.settings.prod, not this function.
     logger.debug("*" * 80, stacklevel=2)
@@ -111,18 +126,17 @@ def log_environment_settings(logger: SmarterDebugLogger, settings: BaseModel, gr
 
 
 SECRET_NAME_SUFFIXES = ("_KEY", "_SECRET", "_PASSWORD", "_TOKEN", "_B64")
-"""The endings of an environment variable's name that say its value is a secret, e.g. ``..._API_KEY``."""
+"""The endings that identify an environment variable as a secret, e.g. ``_KEY`` in ``OPENAI_API_KEY``."""
 
 
 def looks_like_a_secret(variable: str) -> bool:
     """
-    Return whether an environment variable's name says that its value is a secret.
+    Return whether an environment variable probably contains a secret, judging by its name.
 
-    A rule on the name, rather than a list of variables, so that it knows no app's variables, and covers one
-    that nobody listed.
+    It is needed for variables that don't correspond to a setting, whose type would otherwise identify them as a secret.
 
-    :param variable: The variable's name, e.g. ``SMARTER_APP_PROVIDER_OPENAI_API_KEY``.
-    :returns: True if its name ends with one of :data:`SECRET_NAME_SUFFIXES`.
+    :param variable: The name, e.g. ``OPENAI_API_KEY``.
+    :returns: True if the name ends with one of the :data:`SECRET_NAME_SUFFIXES`, regardless of case.
     """
     name = variable.upper()
     retval = name.endswith(SECRET_NAME_SUFFIXES)
@@ -133,24 +147,22 @@ def get_environment_variables(
     settings: BaseModel, group: str, environ: Optional[Mapping[str, str]] = None
 ) -> dict[str, str]:
     """
-    Return the environment variables of one group, e.g. ``APP_LLMCLIENT``, with values that are safe to log.
+    Return the environment variables of a group, with values that can be logged safely.
 
-    It scans the environment for ``SMARTER_<group>_*``, and ``<group>_*``, which
-    :func:`smarter.common.conf.env.get_env` reads too. A variable that a field of ``settings`` reads
-    shows the field's value, which is what the platform runs with, and a ``SecretStr`` only its last
-    four characters; any other variable shows its own value, unless its name says it is a secret
-    (:func:`looks_like_a_secret`), e.g. a key that an operator still sets as a variable though its only source is a
-    Smarter Secret: that is masked the same way.
+    If a variable corresponds to a setting, the value is that of the setting, i.e. the one that the platform uses after
+    validation. Otherwise, it is the value of the variable, which is masked if :func:`looks_like_a_secret` recognizes it
+    as a secret.
 
-    **Example:**
+    .. code-block:: python
 
-    >>> get_environment_variables(smarter_settings, "APP_LLMCLIENT")
-    {'SMARTER_APP_LLMCLIENT_ENABLE': 'True', 'SMARTER_APP_LLMCLIENT_TASKS_DEFAULT_TTL': '600'}
+        get_environment_variables(smarter_settings, "APP_LLMCLIENT")
+        # {"SMARTER_APP_LLMCLIENT_ENABLE": "True", "SMARTER_APP_LLMCLIENT_TASKS_DEFAULT_TTL": "600"}
 
-    :param settings: The settings, e.g. ``smarter_settings``.
-    :param group: The group, e.g. ``APP_LLMCLIENT``, in either case.
-    :param environ: The environment; ``os.environ`` by default.
-    :returns: Each variable that is set, and its value, sorted by name.
+    :param settings: The settings, i.e. ``smarter_settings``.
+    :param group: The common prefix of the variables, e.g. ``APP_LLMCLIENT``. Variables with and without ``SMARTER_`` in
+        front of it are included.
+    :param environ: The environment. The default is that of the process.
+    :returns: The values of the variables that are set, sorted by name.
     """
     if environ is None:
         environ = os.environ
@@ -173,14 +185,14 @@ def get_environment_variables(
 
 def log_environment_variables(logger: SmarterDebugLogger, settings: BaseModel, group: str) -> None:
     """
-    Log one group's environment variables at DEBUG, one line each, from :func:`get_environment_variables`.
+    Log the environment variables of a group at DEBUG level.
 
-    Each line is indented by :data:`ENVIRONMENT_VARIABLE_LOG_INDENT`, so that the variables read as
-    children of the line that the caller logs before them, e.g. an app's ``LLMClient app is READY``.
+    An app calls it immediately after it logs that it is ready. The lines are indented, to show that they belong to that
+    message. :func:`get_environment_variables` determines the values.
 
-    :param logger: The logger, the caller's, so that the lines name the caller.
-    :param settings: The settings, e.g. ``smarter_settings``.
-    :param group: The group, e.g. ``APP_LLMCLIENT``.
+    :param logger: The logger of the caller, to which the messages are attributed.
+    :param settings: The settings, i.e. ``smarter_settings``.
+    :param group: The common prefix of the variables, e.g. ``APP_LLMCLIENT``.
     """
     for variable, value in get_environment_variables(settings, group).items():
         logger.debug("%s - %s: %s", ENVIRONMENT_VARIABLE_LOG_INDENT, variable, value, stacklevel=2)

@@ -2,8 +2,8 @@
 """
 Celery tasks that record what plugins do.
 
-Each is queued by a function of :mod:`smarter.apps.backoffice.llmtool.tasks.queue`, never with ``.delay()`` or ``.apply_async()``
-(ADR-030, rule 10), or sent by Celery Beat.
+Each is queued by a function of :mod:`smarter.apps.backoffice.llmtool.tasks.queue`, never with ``.delay()`` or
+``.apply_async()`` (ADR-030, rule 10), or sent by Celery Beat.
 """
 
 from typing import Optional
@@ -64,51 +64,15 @@ def selecting_user_profile(user_profile_id: Optional[int], user_id: Optional[int
 )
 def create_plugin_selector_history(*args, **kwargs):
     """
-    Create plugin selector history.
+    Record that a plugin was selected for a prompt, as a PluginSelectorHistory.
 
-    This Celery task records a user's plugin selection event, including search terms, input text, messages,
-    and session key. It is typically called when a user interacts with the plugin selector UI.
+    The receiver of the signal ``plugin_selected`` queues it, with
+    :func:`~smarter.apps.backoffice.llmtool.tasks.queue.queue_create_plugin_selector_history`. Nothing is recorded if
+    the plugin or the user no longer exists.
 
-    :param args: Positional arguments (unused).
-    :type args: tuple
-    :param kwargs: Keyword arguments containing context for the selector history.
-    :type kwargs: dict
-
-    **Expected kwargs:**
-        - user_id (int): The ID of the user performing the selection.
-        - plugin_id (int): The ID of the selected plugin.
-        - input_text (str, optional): The user's input text.
-        - messages (list[dict], optional): List of message objects.
-        - search_term (str, optional): The search term used by the user.
-        - session_key (str, optional): The prompt session key.
-
-    :return: None
-
-    .. important::
-
-        - invoked by the ``plugin_selected`` signal.
-        - This task will not create a history record if the plugin or user profile cannot be resolved.
-        - If the plugin controller cannot be instantiated, an error is logged and no history is created.
-
-    .. seealso::
-
-        - :class:`PluginSelectorHistory`
-        - :class:`PluginController`
-        - :class:`SmarterPluginError`
-
-    **Example usage**:
-
-    .. code-block:: python
-
-        from smarter.apps.backoffice.llmtool.tasks.queue import queue_create_plugin_selector_history
-
-        queue_create_plugin_selector_history(
-            plugin_id=7,
-            user_id=42,
-            input_text="Show me weather plugins",
-            messages=None,
-            search_term="weather",
-        )
+    :param args: Unused.
+    :param kwargs: ``plugin_id`` and ``user_id``, and, if there are any, ``input_text``, ``messages``, ``search_term``
+        and ``session_key``.
     """
 
     @cache_results()

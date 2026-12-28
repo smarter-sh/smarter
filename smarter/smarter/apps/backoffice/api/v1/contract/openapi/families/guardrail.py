@@ -1,4 +1,13 @@
-"""The Guardrails' REST reads, and the dry run of a Guardrail, under ``/api/v1/guardrails/``."""
+"""
+Describes the operations under ``/api/v1/guardrails/`` for the OpenAPI document.
+
+They are a list and a retrieve of the Guardrails that the user may read, and, for one Guardrail:
+
+- ``{id}/evaluate/``: a dry run on a text, which returns what the Guardrail would do, and records no event;
+- ``{id}/events/``: the latest events of a Guardrail that the user owns, i.e. what it did to prompts.
+
+Guardrails are created and changed by applying their manifests, with the cli api.
+"""
 
 from typing import get_args
 
@@ -38,10 +47,9 @@ GUARDRAILS = ApiFamily(
 
 def guardrail_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Guardrails' REST reads, and the dry run of a Guardrail, relative to the server's ``/api/v1``.
+    Return the Guardrails' REST reads, and the dry run of a Guardrail, relative to the server's ``/api/v1``.
 
     :returns: The paths, e.g. ``{"/guardrails/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = GUARDRAILS
     guardrail_id = id_or_hashed_id(family.resource)

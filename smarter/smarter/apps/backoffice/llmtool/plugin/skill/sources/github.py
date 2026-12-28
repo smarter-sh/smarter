@@ -1,4 +1,9 @@
-"""A skill in a GitHub repository: the GitHub API's headers and redirects, and the files of a skill's folder."""
+"""
+Lists the files of a skill's directory in a GitHub repository, through GitHub's api.
+
+The platform's GitHub token, if it has one, raises the api's rate limit. A redirect to another host is refused, because
+it would receive the token.
+"""
 
 from urllib.parse import quote, urlparse
 
@@ -22,10 +27,9 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def github_api_headers() -> dict[str, str]:
     """
-    The headers of a GitHub api request: its Accept header, and the token, if there is one.
+    Return the headers of a GitHub api request: its Accept header, and the token, if there is one.
 
-    :return: The headers. With ``smarter_settings.github_token``, they include its
-        ``Authorization`` header.
+    :returns: The headers. With ``smarter_settings.github_token``, they include its ``Authorization`` header.
     """
     headers = {"Accept": "application/vnd.github+json"}
     if smarter_settings.github_token:
@@ -48,7 +52,8 @@ def list_github_skill_files(location: SkillSourceLocation) -> list[tuple[str, in
     """
     List the files beneath a skill directory in a GitHub repository.
 
-    :return: The (path relative to the skill root, size in bytes) of each file, excluding SKILL.md.
+    :param location: The skill's location.
+    :returns: The (path relative to the skill root, size in bytes) of each file, excluding SKILL.md.
     :raises SkillSourceError: If the repository, ref or directory cannot be found.
     """
     tree_url = (

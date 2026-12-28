@@ -1,11 +1,22 @@
 """
 The embedding service of a Provider's model: texts in, one vector per text out, through LangChain.
 
-:class:`SmarterEmbeddingServiceInterface` is what a service offers: :meth:`embed_documents`, with the api key of the
-model's Provider, read from its Secret when the service is built.
-:class:`SmarterOpenAICompatibleEmbeddingService` implements it with LangChain's ``OpenAIEmbeddings``, for any
-Provider with OpenAI's embeddings endpoint, and :func:`get_embedding_service` returns one for a model. A vectorstore embeds its documents through :mod:`smarter.apps.backoffice.vectorstore.embeddings`, and a
-guardrail its texts through :mod:`smarter.apps.backoffice.provider.services.semantic`.
+An embedding is a vector of numbers that represents a text's meaning, so that texts with similar meanings have vectors
+that are close together.
+
+- :class:`SmarterEmbeddingServiceInterface` is what every service offers: ``embed_documents()``, with the API key of the
+  model's Provider, which is read from its Secret when the service is built.
+- :class:`SmarterOpenAICompatibleEmbeddingService` implements it with LangChain's ``OpenAIEmbeddings``.
+- :func:`get_embedding_service` returns the service of a model.
+
+A Vectorstore embeds its documents through :mod:`smarter.apps.backoffice.vectorstore.embeddings`, and a guardrail its
+texts through :mod:`smarter.apps.backoffice.provider.services.semantic`.
+
+.. code-block:: python
+
+    service = get_embedding_service(provider_model)
+    vectors = service.embed_documents(["What is SAM?", "How do I deploy?"])
+    len(vectors)  # 2
 """
 
 from abc import ABC, abstractmethod
@@ -47,27 +58,58 @@ class SmarterEmbeddingServiceInterface(ABC, SmarterHelperMixin):
 
     @property
     def api_key(self) -> Optional[SecretStr]:
-        """Get the API key for the embedding service."""
+        """
+        Return the API key of the model's Provider, which was read when the service was built.
+
+        :returns: The key, wrapped so that printing it shows asterisks, or None if the Provider's Secret has no value.
+        """
         return self._api_key
 
     @property
     def EmbeddingsClass(self) -> Type[Embeddings]:
-        """Get the Embeddings class to use for this service."""
+        """
+        Return the LangChain class that embeds the texts, which the subclass sets.
+
+        :returns: The class, e.g. ``OpenAIEmbeddings``.
+        """
         return self._EmbeddingsClass
 
     @property
     def embeddings(self) -> Embeddings:
-        """Get the OpenAI embeddings instance."""
+        """
+        Return the LangChain object that embeds the texts.
+
+        A subclass must override it.
+
+        :returns: Nothing, since this one always raises an exception.
+        :raises NotImplementedError: Always.
+        """
         raise NotImplementedError("The 'embeddings' property must be implemented by subclasses.")
 
     @abstractmethod
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        """Generate embeddings for a list of texts."""
+        """
+        Return the embedding vector of each text.
+
+        A subclass must override it.
+
+        :param texts: The texts to embed.
+        :returns: One vector per text, in the same order.
+        :raises NotImplementedError: Always, in this class.
+        """
         raise NotImplementedError("The 'embed' method must be implemented by subclasses.")
 
 
 class SmarterOpenAICompatibleEmbeddingService(SmarterEmbeddingServiceInterface):
-    """An embedding service of OpenAI's embeddings api, with LangChain's ``OpenAIEmbeddings``."""
+    """
+    An embedding service that calls OpenAI's embeddings api, with LangChain's ``OpenAIEmbeddings``.
+
+    Only the Provider's API key is passed to ``OpenAIEmbeddings``, so it uses LangChain's own default url and model
+    rather than the Provider's.
+
+    :param provider_model: The model, whose Provider's API key Secret the service reads.
+    :raises SmarterValueError: If it isn't a ProviderModel, or its Provider's API key isn't a Secret.
+    """
 
     _embeddings: Optional[OpenAIEmbeddings] = None
 
@@ -77,7 +119,11 @@ class SmarterOpenAICompatibleEmbeddingService(SmarterEmbeddingServiceInterface):
 
     @property
     def embeddings(self) -> OpenAIEmbeddings:
-        """Get the OpenAI embeddings."""
+        """
+        Return the ``OpenAIEmbeddings`` that embeds the texts, which is built at the first use and then kept.
+
+        :returns: The LangChain object.
+        """
         if self._embeddings is None:
             # validated from its alias, api_key, as the constructor would: pydantic.mypy types the constructor by
             # field name (openai_api_key) and pyright by alias, so a keyword argument satisfies only one of them.

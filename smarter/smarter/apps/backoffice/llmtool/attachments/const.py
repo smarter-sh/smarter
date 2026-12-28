@@ -1,4 +1,9 @@
-"""Limits, identifiers and message texts for chat attachments."""
+"""
+Provides the limits, the identifiers and the message texts of chat attachments.
+
+The limits bound what a file can cost: its size, the pixels and pages that are decoded, and the text that is stored and
+sent to the LLM. The texts are what the person, or the LLM, reads when a file is refused.
+"""
 
 MAX_RECORDING_BYTES = 25 * 1024 * 1024
 """The maximum size of a recording, in bytes, that the transcription models accept."""

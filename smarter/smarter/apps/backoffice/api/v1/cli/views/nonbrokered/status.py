@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'apply' view."""
+"""
+The cli api's ``status`` command, ``/api/v1/cli/status/``: report on the server and on the services that it uses.
+
+It is what ``smarter status`` calls.
+"""
 
 import platform
 from http import HTTPStatus
@@ -27,24 +31,28 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class ApiV1CliStatusApiView(CliBaseApiView):
-    """Smarter API command-line interface 'status' view."""
+    """
+    Return information about the Kubernetes cluster, the Redis server, and the computer that runs the platform.
+
+    Everything is read when the request arrives, from the cloud provider, Redis's ``INFO`` command and Python's
+    ``platform`` module. A cluster that can't be read is reported within the status, but a Redis server that doesn't
+    answer fails the request.
+    """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliStatusApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"
 
     def get_kubernetes_info(self) -> SmarterDictType:
         """
-        Return Kubernetes cluster information.
+        Return information about the Kubernetes cluster.
 
-        Without cloud credentials there is no cluster to report on, so the
-        status shows the error instead of the whole status request failing.
+        Without cloud credentials there is no cluster to report on. The status then shows the error, rather than fail.
 
-        :return: Kubernetes cluster information, or {"error": ...} if the cloud provider is not ready
-        :rtype: dict
+        :returns: The information, or ``{"error": <message>}`` if the cloud provider is not ready.
         """
         try:
             return infrastructure.provider.get_kubernetes_cluster_info()
@@ -54,10 +62,9 @@ class ApiV1CliStatusApiView(CliBaseApiView):
 
     def get_redis_info(self):
         """
-        Return Redis server information.
+        Return the version of the Redis server, its build, and its operating system.
 
-        :return: Redis server information
-        :rtype: dict
+        :returns: ``gcc_version``, ``os``, ``redis_build_id`` and ``redis_version``.
         """
         logger.debug("called")
 
@@ -72,7 +79,12 @@ class ApiV1CliStatusApiView(CliBaseApiView):
         return retval
 
     def status(self):
-        """Get status information about the Smarter platform."""
+        """
+        Return the status of the platform.
+
+        :returns: The journaled response, whose data is a
+            :class:`~smarter.apps.backoffice.api.v1.contract.models.CliApiStatus`.
+        """
 
         logger.debug("called")
 
@@ -99,6 +111,11 @@ class ApiV1CliStatusApiView(CliBaseApiView):
         )
 
     def post(self, request):
-        """ApiV1CliStatusApiView post view."""
+        """
+        Return the status: see :meth:`status`.
+
+        :param request: The cli's request.
+        :returns: The journaled response.
+        """
         response = self.status()
         return response

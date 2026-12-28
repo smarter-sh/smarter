@@ -1,11 +1,10 @@
 """
-Validate a manifest without saving it: the cli's ``validate`` command, and the Smarter Project.
+Validates a manifest without saving it.
 
-MCP server's ``validate_manifest`` tool.
-
-:func:`validate_manifest` validates a manifest against the Pydantic model of its kind, with
-:meth:`~smarter.apps.core.manifest.broker.AbstractBroker.validation_errors`: the validation that
-``apply`` does first.
+It is used by the cli's ``validate`` command, and by the MCP server's ``validate_manifest`` tool.
+:func:`validate_manifest` checks a manifest against the Pydantic model of its kind, with the same validation that
+``apply`` does first: :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.validation_errors`. So a manifest that is
+valid here is one that ``apply`` accepts, unless it names a resource that doesn't exist, or that the user may not use.
 """
 
 from pydantic import JsonValue

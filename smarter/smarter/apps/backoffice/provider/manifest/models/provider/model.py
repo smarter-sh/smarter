@@ -12,7 +12,6 @@ from typing import ClassVar, Optional
 from pydantic import Field
 
 from smarter.apps.core.manifest.models import AbstractSAMBase
-from smarter.lib.manifest.enum import SAMKeys
 
 from .const import MANIFEST_KIND
 from .metadata import SAMProviderMetadata
@@ -20,22 +19,23 @@ from .spec import SAMProviderSpec
 from .status import SAMProviderStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this module's model in its errors: ``Provider``."""
 
 
 class SAMProvider(AbstractSAMBase):
-    """A Provider manifest: its metadata, its spec and its read-only status."""
+    """The manifest of a Provider: the API of an LLM vendor, such as OpenAI or Anthropic, and the API key for it."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     metadata: SAMProviderMetadata = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.METADATA.value}[obj]: Required, the {MANIFEST_KIND} metadata.",
+        description=f"The name, description, version, tags and annotations of the {MANIFEST_KIND}.",
     )
     spec: SAMProviderSpec = Field(
         ...,
-        description=f"{class_identifier}.{SAMKeys.SPEC.value}[obj]: Required, the {MANIFEST_KIND} specification.",
+        description=f"The settings of the {MANIFEST_KIND}.",
     )
     status: Optional[SAMProviderStatus] = Field(
         default=None,
-        description=f"{class_identifier}.{SAMKeys.STATUS.value}[obj]: Optional, Read-only. Stateful status information about the {MANIFEST_KIND}.",
+        description=f"What Smarter reports about the {MANIFEST_KIND}. Read only: it is ignored when a manifest is applied.",
     )

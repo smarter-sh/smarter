@@ -107,7 +107,7 @@ class OneDriveDrive(CloudDrive):
 
     @property
     def drive_url(self) -> str:
-        """The drive's url: the person's own OneDrive, or the manifest's ``driveId``."""
+        """Return the drive's url: the person's own OneDrive, or the manifest's ``driveId``."""
         drive_id = self.plugin_data.drive_id
         if drive_id:
             return f"{GRAPH_API}/drives/{quote(drive_id, safe='!')}"
@@ -125,7 +125,7 @@ class OneDriveDrive(CloudDrive):
 
     @property
     def root_url(self) -> str:
-        """The url of the plugin's folder: its item, its path, or the drive's root."""
+        """Return the url of the plugin's folder: its item, its path, or the drive's root."""
         plugin_data = self.plugin_data
         if plugin_data.item_id:
             return self.item_url(plugin_data.item_id)
@@ -226,7 +226,8 @@ class OneDriveDrive(CloudDrive):
 
         :param file_id: OneDrive's id of the file.
         :returns: The file, open for reading.
-        :raises SmarterCloudDriveFileTooLargeError: If it is larger than :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
+        :raises SmarterCloudDriveFileTooLargeError: If it is larger than
+            :data:`~smarter.apps.backoffice.llmtool.plugin.file.drives.streaming.MAX_STREAMED_FILE_BYTES`.
         :raises SmarterCloudDriveError: If Graph refuses, e.g. the file was deleted.
         """
         client = self.http_client()

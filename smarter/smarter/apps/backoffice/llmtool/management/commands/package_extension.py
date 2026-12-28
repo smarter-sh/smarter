@@ -1,4 +1,9 @@
-"""Build a Smarter Extension's archive from its source directory."""
+"""
+``manage.py package_extension``: build a Smarter Extension's archive from its source directory.
+
+The archive is what :mod:`~smarter.apps.backoffice.llmtool.management.commands.install_extension` and the extension
+registry accept. ``--output`` names the directory that it is written to.
+"""
 
 from pathlib import Path
 
@@ -13,7 +18,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py package_extension command."""
+    """Build an extension's archive, and print its path and sha256."""
 
     help = (
         "Build a Smarter Extension's .zip archive, <slug>-<version>.zip, from its source directory, and print "

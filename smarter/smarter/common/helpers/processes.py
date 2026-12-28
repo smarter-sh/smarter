@@ -1,12 +1,17 @@
 """
-Helpers for code that runs once in each of a server's worker processes.
+Execution of code in only one of a server's worker processes.
 
-Uvicorn's ``--workers`` imports the application once per worker process, so anything
-that runs at import time, such as the startup banner or the settings' READY message,
-runs once per worker. :func:`is_first_worker` lets that code run in only one of them.
+Uvicorn's ``--workers`` option starts several processes, each of which imports the application. Code that runs on
+import, such as the startup banner or a warning about the configuration, would therefore run once per worker, and fill
+the log with copies. :func:`is_first_worker` lets such code run once:
 
-This module uses only the standard library, so that :mod:`smarter.common.conf.settings`
-can import it before Django is set up.
+.. code-block:: python
+
+    if is_first_worker("startup-banner"):
+        print(startup_banner())
+
+The module uses only the standard library, so that :mod:`smarter.common.conf.settings` can import it before Django is
+set up.
 """
 
 import multiprocessing
@@ -16,16 +21,13 @@ import tempfile
 
 def is_first_worker(name: str) -> bool:
     """
-    Return whether this process is the first of its server's workers to ask, for ``name``.
+    Return whether this process is the first of its server's workers to call this function with ``name``.
 
-    A process that wasn't started by :mod:`multiprocessing`, such as ``uvicorn`` without
-    ``--workers``, a Celery worker or ``manage.py``, is always the first. Uvicorn's workers
-    are its children, and share a parent pid, so the first of them to create a marker file
-    named for ``name`` and that pid is the first. Each ``name`` has its own marker, so the
-    question can be asked once for each thing that should happen once.
+    The workers of a Uvicorn server share a parent process, and the first one to create a marker file for the name and
+    the parent's process id is the first worker. A process that :mod:`multiprocessing` didn't start, such as Uvicorn
+    without ``--workers``, a Celery worker or ``manage.py``, is always the first.
 
-    :param name: What should happen once per server, e.g. ``startup-banner``. It becomes
-        part of a file name.
+    :param name: An identifier of the action that must run once, e.g. ``startup-banner``. It is used in a file name.
     :returns: True if this process is the first, or if the marker file can't be created.
     """
     if multiprocessing.parent_process() is None:

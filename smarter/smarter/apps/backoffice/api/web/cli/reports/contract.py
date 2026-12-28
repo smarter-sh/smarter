@@ -1,9 +1,9 @@
 """
 The contract of the cli's usage reports: the JSON of their api, as Pydantic models.
 
-The cli's reports are built by :mod:`smarter.apps.backoffice.api.reports` from the journal's entries of the cli's commands, which
-Smarter records anyway: who sent each one, with which Smarter API key, the kind of resource and the command, the
-resource that it acted on, and its HTTP status. There are two:
+The cli's reports are built by :mod:`smarter.apps.backoffice.api.reports` from the journal's entries of the cli's
+commands, which Smarter records anyway: who sent each one, with which Smarter API key, the kind of resource and the
+command, the resource that it acted on, and its HTTP status. There are two:
 
 - a usage report (:class:`CliUsageReport`): the commands per day, week, month or year, who sent them, with which keys,
   how many failed and why, and which resources they changed;
@@ -36,6 +36,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "cli-usage.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("cli-usage.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 HISTORY_PAGE_SIZE = 50
 """The commands of a history page, by default."""
@@ -259,7 +260,14 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (CliUsageQuery, CliHistoryQuery)
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    The responses are described as the api sends them, and the requests as it accepts them, so a response's field that
+    has a default is required, and a request's is not.
+
+    :returns: The schema.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -274,7 +282,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``cli-usage.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``cli-usage.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

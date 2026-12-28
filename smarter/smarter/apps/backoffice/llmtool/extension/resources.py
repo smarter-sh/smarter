@@ -40,14 +40,21 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.EXTENSION_LOGGING])
 
 FAKE_REQUEST_PATH = "/api/v1/cli/apply/"
+"""The path of the request that is built to give an extension's manifest to its broker."""
 
 
 MANIFEST_SUFFIXES = (".yaml", ".yml", ".json")
 """The suffixes of the files in ``manifests/`` that are applied."""
 
 PLUGIN_KINDS = frozenset(kind.value for kind in SAMKinds.all_plugins())
+"""The kinds of plugin."""
+
 CONNECTION_KINDS = frozenset(kind.value for kind in SAMKinds.all_connections())
+"""The kinds of connection."""
+
 SECRET_KIND = SAMKinds.SECRET.value
+"""The kind Secret."""
+
 PERMITTED_KINDS = PLUGIN_KINDS | CONNECTION_KINDS | {SECRET_KIND}
 """The kinds that an extension's manifests may create: never, for example, a User, an Account or an api key."""
 

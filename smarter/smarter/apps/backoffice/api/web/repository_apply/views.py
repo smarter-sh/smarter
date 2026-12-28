@@ -72,7 +72,8 @@ class RepositoryApplyView(SmarterAuthenticatedNeverCachedWebView):
         Return the user's recent runs.
 
         :param request: The request.
-        :returns: A json response, see :class:`~smarter.apps.backoffice.api.repositories.apply.RepositoryApplyListResponse`.
+        :returns: A json response, see
+            :class:`~smarter.apps.backoffice.api.repositories.apply.RepositoryApplyListResponse`.
         """
         runs = recent_runs(request_user_profile(request))
         return http.JsonResponse(status=HTTPStatus.OK.value, data=runs.model_dump(mode="json"))

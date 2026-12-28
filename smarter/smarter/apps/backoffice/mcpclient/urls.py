@@ -28,10 +28,10 @@ app_name = namespace
 
 class MCPClientReverseNames:
     """
-    Reverse view names for the MCPClient app's console pages.
+    The url names of the mcpclient app's console pages, for ``reverse()``.
 
-    The endpoints that the list page's React app calls are in the web console's api:
-    see :class:`smarter.apps.backoffice.mcpclient.api.web.urls.MCPClientApiWebReverseNames`.
+    The endpoints that the list page's React app calls are in the web console's api: see
+    :class:`smarter.apps.backoffice.mcpclient.api.web.urls.MCPClientApiWebReverseNames`.
     """
 
     namespace = namespace

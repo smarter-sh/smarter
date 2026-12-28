@@ -26,8 +26,6 @@ CONTEXT_OVERFLOW_STATUSES = frozenset({HTTPStatus.BAD_REQUEST.value, HTTPStatus.
 A 429 that says a request is "too large" is about a rate limit of tokens per minute, never the context window.
 """
 
-# Each pattern is matched against the provider's message, lower-cased. A pattern with a group named "limit" also
-# reads the model's context window from the message, e.g. "200,000" from Anthropic's.
 CONTEXT_WINDOW_PATTERNS = (
     # OpenAI, and the servers that copy its message (vLLM, LM Studio, Together AI, Fireworks, ...):
     #   "This model's maximum context length is 128000 tokens. However, your messages resulted in 131072 tokens."
@@ -44,6 +42,12 @@ CONTEXT_WINDOW_PATTERNS = (
     # Mistral, and servers that report the window on its own: "... exceeds the model's context length of 32768"
     re.compile(r"context (?:length|window|size) (?:of|is) (?P<limit>[\d,]+)"),
 )
+"""
+Patterns of the messages with which providers say that a request is longer than the model's context window.
+
+Each is matched against the message in lower case. Its group ``limit`` is the window that the message names, e.g.
+``200,000`` from Anthropic's.
+"""
 
 CONTEXT_OVERFLOW_PHRASES = (
     "context_length_exceeded",

@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.authentication.
+The ``spec.config.authentication`` section of an LLMClient manifest.
 
 How a deployed LLMClient recognizes the users of the application that embeds its chat. The application's own
 backend signs its users in, and gives the chat a short-lived JSON Web Token (JWT) that names the user. These
@@ -27,7 +27,7 @@ SAMLLMClientAuthenticationMode = Literal["anonymous", "optional", "required"]
 
 class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.authentication.
+    How an LLMClient identifies the people who chat with it.
 
     Example::
 
@@ -48,15 +48,15 @@ class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
     mode: SAMLLMClientAuthenticationMode = Field(
         default="anonymous",
         description=(
-            f"{class_identifier}.mode[str]. Optional. anonymous, the default: every chat session is anonymous. "
-            "optional: a session is authenticated if the page that embeds the chat says who its user is, and "
+            "How the chat treats people who are not signed in. anonymous, the default: every chat session is "
+            "anonymous. optional: a session is authenticated if the page that embeds the chat says who its user is, and "
             "anonymous otherwise. required: the chat answers only users whom the page identifies. Example: optional."
         ),
     )
     secret: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.secret[str]. Optional. The name of the Secret that your application's backend signs "
+            "The name of the Secret that your application's backend signs "
             "its users' tokens with, with the HS256 algorithm. Its value is at least 32 characters. Set either secret "
             "or issuer, unless mode is anonymous. Example: my_chat_signing_secret."
         ),
@@ -64,7 +64,7 @@ class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
     issuer: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.issuer[str]. Optional. The https url of the identity provider that issues your "
+            "The https url of the identity provider that issues your "
             "users' tokens, exactly as it is in their iss claim. Smarter reads the provider's public keys from its "
             "OpenID Connect configuration. Requires audience. Example: https://login.example.com/."
         ),
@@ -72,7 +72,7 @@ class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
     audience: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.audience[str]. Optional. The audience of your users' tokens, their aud claim, e.g. "
+            "The audience of your users' tokens, their aud claim, e.g. "
             "your application's client id with the identity provider. A token for anyone else is refused. Required "
             "with issuer. Example: my-application."
         ),

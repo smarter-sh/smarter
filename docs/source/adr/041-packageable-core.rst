@@ -35,7 +35,8 @@ Decision
      (``smarter.apps.core.platform.sam.registry``);
    - a function, through a platform service, which an app provides in its ``AppConfig.services``, and the core calls
      through the service's typed accessor (``smarter.apps.core.platform.services``);
-   - a model, with ``django.apps.apps.get_model()``;
+   - a SAM kind's model, from the same registry, which returns the one that the kind's broker declares
+     (``registry.get_model(kind)``). A model without a kind stays in its app, which provides a service that does the work;
    - an event, with a Django signal that the higher app receives.
 
    Django's system checks fail when a kind has no broker (``smarter.E001``) or a service has no provider

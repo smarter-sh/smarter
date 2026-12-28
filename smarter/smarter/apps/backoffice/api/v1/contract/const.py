@@ -1,8 +1,21 @@
-"""Constants of the Smarter api contract: the SAM JSON Schemas, and the OpenAPI document of the Smarter api."""
+"""
+Provides the constants of the Smarter api contract: its files, and the fixed values of the OpenAPI document.
+
+The contract is a set of files that are generated from the platform's Pydantic models and committed beside this module,
+so that a change to the api appears in a commit's diff, and the SDKs can copy it:
+
+- ``sam/<Kind>.schema.json``: the JSON Schema of each SAM kind's manifests;
+- ``sam/<Kind>.example.json``: an example manifest of each kind;
+- ``openapi.json``: the OpenAPI document of the api.
+
+``manage.py export_api_contract`` writes them. Every value here is fixed rather than read from the platform's settings,
+because the committed files must be the same whichever platform generates them.
+"""
 
 import os
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The folder of this module, in which the contract's files are written."""
 
 SAM_SCHEMA_DIR = os.path.join(HERE, "sam")
 """The folder of the SAM JSON Schemas, one ``<Kind>.schema.json`` per kind."""
@@ -14,10 +27,7 @@ SAM_EXAMPLE_SUFFIX = ".example.json"
 """The suffix of a SAM example manifest's file name, after its kind."""
 
 SAM_EXAMPLE_HOST = "localhost"
-"""The host of the in-process request that renders an example manifest.
-
-Every environment allows it.
-"""
+"""The host of the in-process request that renders an example manifest, which every environment allows."""
 
 OPENAPI_PATH = os.path.join(HERE, "openapi.json")
 """The OpenAPI document of the Smarter api, generated from :mod:`smarter.apps.backoffice.api.v1.contract.openapi`."""
@@ -25,7 +35,7 @@ OPENAPI_PATH = os.path.join(HERE, "openapi.json")
 OPENAPI_VERSION = "3.1.0"
 """The version of the OpenAPI Specification that the document follows.
 
-3.1 schemas are JSON Schema 2020-12.
+Its schemas are JSON Schema 2020-12.
 """
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"

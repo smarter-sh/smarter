@@ -1,12 +1,10 @@
 """
-URL configuration for the Guardrail app's endpoints in the web console's api.
+URL configuration of the guardrail app's endpoints in the web console's api, mounted at ``/api/web/guardrail/``.
 
-These are mounted at ``/api/web/guardrail/``, and the Guardrail list page's React app calls
-them. See :mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.backoffice.guardrail.views.listview.api`.
+They serve the Guardrail list page (see :mod:`smarter.apps.backoffice.guardrail.views.listview.api`) and, under
+``reports/``, the Guardrail reports.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The single-page console calls these endpoints with the browser's Django session and CSRF token. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -30,10 +28,8 @@ app_name = namespace
 
 class GuardrailApiWebReverseNames:
     """
-    Reverse view names for the Guardrail app's endpoints in the web console's api.
+    The url names of the Guardrail list's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

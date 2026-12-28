@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - LLMClient.spec.config.memory.
+The ``spec.config.memory`` section of an LLMClient manifest.
 
 Facts that a visitor tells the LLMClient, which it remembers in their later chat sessions, e.g. that they prefer metric
 units, or are studying for an exam. The LLM saves a fact with a tool, and reads the visitor's facts in each prompt's
@@ -30,7 +30,7 @@ MAXIMUM_MAXIMUM_MEMORIES = 200
 
 class SAMLLMClientSpecConfigMemory(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.memory.
+    What an LLMClient remembers about a person between conversations.
 
     Example::
 
@@ -44,7 +44,7 @@ class SAMLLMClientSpecConfigMemory(AbstractSAMSpecBase):
     enabled: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.enabled[bool]. Optional. Lets the LLM remember facts that a visitor tells it, and "
+            "Lets the LLM remember facts that a visitor tells it, and "
             "read them in the visitor's later chat sessions. Smarter remembers a visitor only when the page that "
             "embeds the chat says that they agreed to it. False by default. Example: true."
         ),
@@ -54,7 +54,7 @@ class SAMLLMClientSpecConfigMemory(AbstractSAMSpecBase):
         ge=1,
         le=MAXIMUM_MAXIMUM_MEMORIES,
         description=(
-            f"{class_identifier}.maxMemories[int]. Optional. How many of a visitor's facts, the newest, the LLM "
+            "How many of a visitor's facts, the newest, the LLM "
             f"reads in each prompt. Older facts are deleted when a new one is saved. {DEFAULT_MAXIMUM_MEMORIES} by "
             f"default, at most {MAXIMUM_MAXIMUM_MEMORIES}. Example: 20."
         ),

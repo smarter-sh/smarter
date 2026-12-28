@@ -1,13 +1,11 @@
 """
-The source of the web console release that this platform installs, for tests that check the two agree.
+Read source files of the installed web console release, to verify that the console and the platform are consistent.
 
-The web console is its own repository, smarter-sh/smarter-console. ``make console`` (``scripts/fetch_console.py``)
-installs the release that ``smarter-console-version.txt`` pins, and records its version in ``console/version.txt``,
-under the project root. A test that checks this backend against the console's source, e.g. that the onboarding hints'
-names agree, reads that release's file from GitHub at its tag.
+The web console has its own repository, smarter-sh/smarter-console. ``make console`` installs the release in
+``smarter-console-version.txt``, and writes its version to ``console/version.txt``. The source files are read from
+GitHub, at the tag of that release.
 
-A local build of the console (``make console-local``) has no tag, and GitHub may be out of reach: either way, the
-test is skipped, with the reason, rather than failed.
+If the installed console is a local build, or GitHub is unavailable, the test is skipped.
 """
 
 import unittest
@@ -18,17 +16,18 @@ from pathlib import Path
 from django.conf import settings
 
 CONSOLE_RAW_URL = "https://raw.githubusercontent.com/smarter-sh/smarter-console"
-"""Where GitHub serves the console repository's files, by tag."""
+"""The base url of the console repository's files on GitHub."""
 
 TIMEOUT_SECONDS = 30
+"""The maximum duration of a request, in seconds."""
 
 
 def installed_console_version() -> str:
     """
-    The version of the installed console release, e.g. ``1.0.3``.
+    Return the version of the installed web console.
 
-    :returns: The version.
-    :raises unittest.SkipTest: When no console is installed, or the installed one is a local build.
+    :returns: The version, e.g. ``1.0.3``.
+    :raises unittest.SkipTest: If no console is installed, or if it is a local build.
     """
     version_file = Path(settings.PROJECT_ROOT) / "console" / "version.txt"
     if not version_file.is_file():
@@ -41,22 +40,23 @@ def installed_console_version() -> str:
 
 def console_source_url(path: str, version: str) -> str:
     """
-    The url of a file of a console release.
+    Return the url of a source file of a console release.
 
-    :param path: The file's path in the console repository, e.g. ``packages/smarter-onboarding/src/lib/const.ts``.
-    :param version: The release's version, e.g. ``1.0.3``.
-    :returns: The url, at the release's tag.
+    :param path: The path of the file in the console repository, e.g. ``packages/smarter-onboarding/src/lib/const.ts``.
+    :param version: The version of the release, e.g. ``1.0.3``.
+    :returns: The url.
     """
     return f"{CONSOLE_RAW_URL}/v{version}/{path}"
 
 
 def console_source(path: str) -> str:
     """
-    A file of the installed console release, from GitHub.
+    Return the content of a source file of the installed console release.
 
-    :param path: The file's path in the console repository, e.g. ``packages/smarter-onboarding/src/lib/const.ts``.
-    :returns: The file's text.
-    :raises unittest.SkipTest: When the console isn't a release, or GitHub can't be reached.
+    :param path: The path of the file in the console repository, e.g. ``packages/smarter-onboarding/src/lib/const.ts``.
+    :returns: The content.
+    :raises unittest.SkipTest: If the installed console isn't a release, or GitHub is unavailable.
+    :raises AssertionError: If the file doesn't exist in the release.
     """
     url = console_source_url(path, installed_console_version())
     try:

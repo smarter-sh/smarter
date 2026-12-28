@@ -6,17 +6,24 @@ A Plugin that uses a remote REST API server to retrieve its return data.
     This is a complex AI resource that exists within the following class hierarchy
 
     1. Smarter Secret: The authentication credential for the remote API connection.
-    2. Smarter API Connection: The complete connection configuration to the remote REST API server (base url, authentication method, api key, timeout, proxy, etc.).
-    3. Smarter API Plugin: The plugin that defines the API endpoint, HTTP method, headers, body and parameters to send to the remote REST API server. It declares at least one parameter, a value that the LLM passes to the API.
-    4. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the API Plugin.
+    2. Smarter API Connection: The complete connection configuration to the remote REST API server (base url,
+       authentication method, api key, timeout, proxy, etc.).
+    3. Smarter API Plugin: The plugin that defines the API endpoint, HTTP method, headers, body and parameters to send
+       to the remote REST API server. It declares at least one parameter, a value that the LLM passes to the API.
+    4. Smarter LLMClient: The prompting resource (LLMClient, Agent, Workflow unit, etcetera) that includes the API
+       Plugin.
 
-The Stackademy example project's API Plugin is built from these four resources. Their manifests are in
-the `smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ repository:
+The Stackademy example project's API Plugin is built from these four resources. Their manifests are in the
+`smarter-sh/stackademy <https://github.com/smarter-sh/stackademy>`__ repository:
 
-- `src/frontoffice/secrets/stackademy-catalog-api-key.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/secrets/stackademy-catalog-api-key.yaml>`__
-- `src/frontoffice/connections/api/stackademy-catalog-api.yaml.tpl <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/connections/api/stackademy-catalog-api.yaml.tpl>`__
-- `src/frontoffice/plugins/api/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/api/stackademy-api.yaml>`__
-- `src/frontoffice/llm-clients/stackademy-api.yaml <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-api.yaml>`__
+- `src/frontoffice/secrets/stackademy-catalog-api-key.yaml
+  <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/secrets/stackademy-catalog-api-key.yaml>`__
+- `src/frontoffice/connections/api/stackademy-catalog-api.yaml.tpl
+  <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/connections/api/stackademy-catalog-api.yaml.tpl>`__
+- `src/frontoffice/plugins/api/stackademy-api.yaml
+  <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/plugins/api/stackademy-api.yaml>`__
+- `src/frontoffice/llm-clients/stackademy-api.yaml
+  <https://github.com/smarter-sh/stackademy/blob/main/src/frontoffice/llm-clients/stackademy-api.yaml>`__
 
 :class:`ApiPlugin` combines the classes of this package, each of which holds one part of the plugin:
 
@@ -43,41 +50,30 @@ from .tool_calls import ApiPluginToolCalls
 
 class ApiPlugin(ApiPluginToolCalls, ApiPluginExample):
     """
-    Implements a plugin that sends HTTP requests to a remote REST API server to retrieve data.
+    A plugin whose tool sends an HTTP request to a REST api, and returns the response to the LLM.
 
-    This class provides the logic for integrating REST API-based plugins into the Smarter platform. It supports
-    manifest-driven configuration, parameter validation, and authenticated request execution. The plugin can be
-    instantiated from either a manifest (Pydantic model) or an existing Django ORM instance.
+    The manifest names an ApiConnection, which has the api's base url, credentials and timeout, and describes the
+    request: the endpoint, the method, the static ``urlParams``, ``headers`` and ``body``, and the ``parameters`` that
+    the LLM supplies.
 
-    Key Features:
+    The LLM's arguments become part of the request:
 
-        - Accepts plugin configuration via manifest or ORM model.
-        - Validates and recasts parameter definitions to conform to OpenAI function calling schema.
-        - Interpolates user-provided arguments into ``{placeholder}`` path segments of the endpoint, with URL encoding.
-        - Sends remaining arguments as URL query string parameters (``GET``, ``DELETE``) or as JSON body fields (``POST``, ``PUT``, ``PATCH``).
-        - Executes requests using a remote API connection, which supplies the base url, authentication and timeout.
-        - Handles errors related to configuration, connection, and request execution.
-        - Provides example manifest generation for testing and documentation.
+    - an argument that the endpoint names, e.g. ``{location}``, is put in the path, url encoded;
+    - any other is a url parameter of a ``GET`` or ``DELETE``, or a field of the JSON body of a ``POST``, ``PUT`` or
+      ``PATCH``, and replaces a static value of the same name.
 
-    Usage:
+    Only the responses to a ``GET`` are cached, and a failed request never is. A response of many rows is cut to the
+    plugin's ``limit``, and to :data:`~smarter.apps.backoffice.llmtool.plugin.api.common.MAX_API_RESULTS`.
 
-        - Instantiate with a manifest or ORM model.
-        - Use `tool_call_fetch_plugin_response()` to execute API requests with arguments from OpenAI tool calls.
-        - Use `plugin_data_django_model` to convert manifest data to a Django ORM-compatible dictionary.
-        - Use `example_manifest()` to generate a sample manifest for this plugin type.
+    .. code-block:: python
 
-    .. note::
+        plugin = ApiPlugin(user_profile=user_profile, name="stackademy_api")
+        plugin.tool_call_fetch_plugin_response({"description": "Python", "max_cost": 500})
 
-        - Static ``urlParams``, ``headers`` and ``body`` from the manifest are sent with every request. Arguments
-          from the LLM tool call take precedence over static values of the same name.
-        - The maximum number of returned rows is limited to prevent excessive load on the remote API.
-        - Only ``GET`` responses are cached. Failed requests are never cached.
-        - Logging is controlled via feature switches and log level settings.
-
-    .. seealso::
-
-        - OpenAI Function Calling: https://platform.openai.com/docs/guides/function-calling?api-mode=prompt
-        - Smarter Plugin Manifest Documentation
+    :param args: Passed on to :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`.
+    :param manifest: The manifest to create or update the plugin from, if any.
+    :param kwargs: Passed on to :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`, e.g. ``user_profile``
+        and ``name``.
     """
 
     def __init__(
@@ -91,22 +87,8 @@ class ApiPlugin(ApiPluginToolCalls, ApiPluginExample):
     @property
     def kind(self) -> str:
         """
-        Returns the kind identifier for this plugin.
+        Return the kind of the plugin's manifest.
 
-        This property provides the canonical string used to distinguish the plugin type within the Smarter platform.
-        The value is derived from the plugin manifest constant and is used for registration, serialization, and
-        manifest validation.
-
-        The kind is typically referenced in plugin manifests and API payloads to ensure the correct plugin logic
-        is invoked for API-based plugins.
-
-        :returns: The string identifier representing the plugin kind.
-        :rtype: str
-
-        :example:
-
-            >>> plugin = ApiPlugin()
-            >>> plugin.kind
-            'api'
+        :returns: ``ApiPlugin``.
         """
         return MANIFEST_KIND

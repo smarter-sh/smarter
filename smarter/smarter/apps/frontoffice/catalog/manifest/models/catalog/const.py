@@ -1,4 +1,4 @@
-"""Smarter API Catalog Manifest Constants."""
+"""Constants of the Catalog manifest."""
 
 from smarter_types import SAMKinds
 

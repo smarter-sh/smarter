@@ -1,4 +1,4 @@
-"""Smarter API Manifest - LLMClient.spec.config.prompt: the LLMClient's prompt settings, and its custom domain."""
+"""The ``spec.config.prompt`` section of an LLMClient manifest, and the LLMClient's custom domain."""
 
 import re
 from typing import ClassVar, List, Optional
@@ -22,25 +22,23 @@ ORIGIN_PATTERN = re.compile(r"^https?://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]
 
 
 class SAMLLMClientCustomDomain(AbstractSAMSpecBase):
-    """Smarter API LLMClient Manifest LLMClient.spec.config.customDomain."""
+    """The custom domain on which an LLMClient is served."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".configuration.customDomain"
 
     aws_hosted_zone_id: str = Field(
         ...,
-        description=(
-            f"{class_identifier}.aws_hosted_zone_id[str]. Required. The AWS hosted zone ID for this domain name. Example: Z08678681MEAGNEVHT5I8"
-        ),
+        description="The id of the domain's AWS Route53 hosted zone, e.g. Z0123456789ABCDEFGHIJ.",
     )
     domain_name: str = Field(
         ...,
-        description=(f"{class_identifier}.domain_name[str]. Required. The domain name. Example: example.com"),
+        description="The domain name, e.g. example.com.",
     )
 
 
 class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     """
-    Smarter API LLMClient Manifest LLMClient.spec.config.prompt.
+    The model and system prompt of an LLMClient, the text of its chat, and where it is published.
 
     What the LLMClient is and does: its LLM provider, model and system prompt, the text of its chat
     (its name, welcome message, example prompts and placeholder), and where it is published.
@@ -51,19 +49,18 @@ class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     subdomain: Optional[str] = Field(
         None,
         description=(
-            f"{class_identifier}.subdomain[str]. Optional. The subdomain to use for the llmclient for published public urls. Example: https://<subdomain>.3141-5926-5359.api.example.com"
+            "The first label of the hostname at which the LLMClient is published. Example: support, in "
+            "https://support.3141-5926-5359.api.example.com."
         ),
     )
     customDomain: Optional[SAMLLMClientCustomDomain] = Field(
         None,
-        description=(
-            f"{class_identifier}.custom_domain[str]. Optional. The custom domain to use for the llmclient. Example: example.com"
-        ),
+        description="The custom domain on which the LLMClient is published, e.g. example.com.",
     )
     deployed: Optional[bool] = Field(
         default=None,
         description=(
-            f"{class_identifier}.deployed[bool]. Optional. Whether the llmclient is deployed. Deployed means that "
+            "Whether the llmclient is deployed. Deployed means that "
             "the llmclient is available for use outside the Smarter Prompt Engineer Workbench, at its own url. "
             "true deploys it and false undeploys it, as smarter deploy and smarter undeploy do. Leave it out to "
             "keep the llmclient's deployed state as it is, e.g. when a deployed llmclient's manifest is applied again."
@@ -71,27 +68,34 @@ class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     )
     provider: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.provider[str]. Optional. The provider to use for the llmclient.",
+        description="The name of the Provider whose LLM answers, e.g. openai.",
     )
     defaultModel: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.default_model[str]. Optional. The default model to use for the llmclient. This changes routinely and is currently defaults to {smarter_settings.llm_default_model}",
+        description=f"The model that answers. Defaults to {smarter_settings.llm_default_model}.",
     )
     defaultSystemRole: Optional[str] = Field(
         None,
         max_length=SMARTER_MAX_SYSTEM_ROLE_LENGTH,
-        description=f"{class_identifier}.default_system_role[str]. Optional. The default system prompt to use for the llmclient. This defaults to the following value:\n{smarter_settings.llm_default_system_role}.\nThe system prompt is the first message in the conversation and is used to set the context for the llmclient. It is sent with every prompt, so its tokens count towards every turn's cost. The maximum length of the system prompt is {SMARTER_MAX_SYSTEM_ROLE_LENGTH} characters.",
+        description=(
+            "The system prompt: the instructions that tell the LLM who it is and how to answer. It is sent "
+            f"with every message, so its tokens count towards the cost of each one. At most {SMARTER_MAX_SYSTEM_ROLE_LENGTH} "
+            f"characters. Defaults to:\n{smarter_settings.llm_default_system_role}"
+        ),
     )
     defaultTemperature: Optional[float] = Field(
         None,
         ge=0.0,
         le=1.0,
-        description=f"{class_identifier}.default_temperature[float]. Optional. The default temperature to use for the llmclient. This defaults to {smarter_settings.llm_default_temperature}.\nThe temperature is a floating point value between 0 and 1 that controls the randomness of the llmclient's responses. A value of 0 means that the llmclient will always choose the most likely response, while a value of 1 means that the llmclient will choose a random response. Low values work better for information retrieval tasks, while high values work better for creative tasks.",
+        description=(
+            "How much the LLM's answers vary, from 0 to 1. Low values suit factual answers, and high values "
+            f"suit creative ones. Defaults to {smarter_settings.llm_default_temperature}."
+        ),
     )
     defaultReasoningEffort: Optional[OpenAIReasoningEffort] = Field(
         default=None,
         description=(
-            f"{class_identifier}.default_reasoning_effort[str]. Optional. How much a reasoning model reasons before "
+            "How much a reasoning model reasons before "
             "it answers: none, minimal, low, medium, high or xhigh. When it is not set, the model reasons at its own "
             "default effort. Each model supports some of these values, and models that don't reason, e.g. gpt-4o, "
             "support none of them: an effort that the model doesn't support is left out, with a warning in the "
@@ -103,41 +107,50 @@ class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     defaultMaxTokens: Optional[int] = Field(
         None,
         gt=0,
-        description=f"{class_identifier}.default_max_tokens[int]. Optional. The default max tokens to use for the llmclient. This defaults to {smarter_settings.llm_default_max_tokens}.\nThe max tokens is an integer value that controls the maximum number of tokens in the llmclient's response. The maximum number of tokens is the sum of the tokens in the prompt and the tokens in the response. The maximum number of tokens varies by provider. Refer to vendor documentation as this value routinely changes as new models are released.",
+        description=(
+            "The largest number of tokens in each of the LLM's answers. The most that a model accepts is in "
+            f"its provider's documentation. Defaults to {smarter_settings.llm_default_max_tokens}."
+        ),
     )
 
     appName: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.app_name[str]. Optional. The name of the llmclient. Example: 'Sales Support LLMClient'. This is the name that will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description="The name of the application, which the chat shows. Example: 'Sales Support'.",
     )
     appAssistant: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.app_assistant[str]. Optional. The assistant name of the llmclient. Example: 'Joe'. This is the fictitious assistant name that will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description="The name of the assistant, which the chat shows beside its answers. Example: 'Joe'.",
     )
     appWelcomeMessage: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.app_welcome_message[str]. Optional. The welcome message of the llmclient. Example: 'Welcome to Smarter's sales support llmclient!' The welcome messages will appear as the first assistant message in each message list from the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description=(
+            "The message with which the chat greets the person. Example: 'Hello! How can I help you with your "
+            "order?'"
+        ),
     )
     appExamplePrompts: Optional[List[str]] = Field(
         None,
-        description=f"{class_identifier}.app_example_prompts[list]. Optional. A list of example prompts to add to new prompt sessions. These are intended to be brief, and the list is assumed to include only a few examples. Example: ['How do I get a refund?', 'What is the return policy?']. These are intended to help the user to understand the llmclient's capabilities. These will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description=(
+            "A few short prompts that the chat suggests at the start of a conversation, to show what the "
+            "LLMClient can do. Example: ['How do I get a refund?', 'What is the return policy?']."
+        ),
     )
     appPlaceholder: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.app_placeholder[str]. Optional. The text placeholder added to the prompt input box for all new prompt sessions. Example: 'ask me anything...'. The place holder will be displayed to users in the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description="The text that the message box shows while it is empty. Example: 'Ask me anything...'",
     )
     appInfoUrl: Optional[str] = Field(
         None,
-        description=f"{class_identifier}.app_info_url[str]. Optional. The custom info URL of the llmclient. This is a user control button located on the right-hand side of the header of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description="The URL of a page about the LLMClient, for clients that show a link to one.",
     )
     appFileAttachment: Optional[bool] = Field(
         True,
-        description=f"{class_identifier}.app_file_attachment[bool]. Optional. Whether the llmclient supports file attachments. Defaults to True. When it is True, a file attachment button is displayed in the prompt input box of the Smarter Prompt Engineer Workbench, as well as any production UI that leverages the SmarterChat React.js Component - https://www.npmjs.com/package/@smarter.sh/ui-prompt.",
+        description="Whether the LLMClient accepts file attachments, for clients that read this setting. Smarter Chat reads config.media.attachments instead. Defaults to true.",
     )
     allowedOrigins: Optional[List[str]] = Field(
         default_factory=list,
         description=(
-            f"{class_identifier}.allowed_origins[list[str]]. Optional. The origins of the web pages that may call "
+            "The origins of the web pages that may call "
             "this llmclient from a browser, with the @smarter.sh/ui-chat React component, in addition to those that "
             "the Smarter installation allows. An origin is a scheme, a host and an optional port, without a path or a "
             "wildcard. Example: ['https://www.example.com', 'http://localhost:5173']."
@@ -146,7 +159,7 @@ class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     staffOnly: bool = Field(
         default=False,
         description=(
-            f"{class_identifier}.staff_only[bool]. Optional. Whether only the platform's own staff may see and use "
+            "Whether only the platform's own staff may see and use "
             "the llmclient: the staff users of the Smarter account that runs the platform, not the admins of other "
             "accounts. Defaults to False. A staff-only llmclient is in no other user's lists, workbench or apis, "
             "including at its deployed url, and only the platform's staff may apply one. Use it for an llmclient "

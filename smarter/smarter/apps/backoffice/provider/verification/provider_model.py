@@ -1,12 +1,25 @@
 # pylint: disable=W0613,C0115,R0913,W0718
 """
-Verification functions for provider models in the Smarter app.
+The verification of a Provider's model: requests that prove what the model claims that it can do.
 
-These functions are responsible for verifying various capabilities of provider models,
-such as streaming, tools, text input, image input, audio input, fine-tuning, search, code interpreter,
-text to image, text to audio, text to text, translation, and summarization.
-Each verification function checks if the capability is already verified and valid.
-If not, it performs a test to verify the capability and updates the verification status accordingly.
+A :class:`~smarter.apps.backoffice.provider.models.ProviderModel` claims its capabilities with its ``supports_*``
+fields, e.g. ``supports_tools``. :func:`verify_provider_model` runs one check for each claim, in a Celery task
+(:mod:`smarter.apps.backoffice.provider.tasks.verify`), and activates a model that passes them all or deactivates one
+that fails any. :data:`_MODEL_CHECKS` pairs each field with its check, e.g. :func:`verify_model_tools`.
+
+Most checks send the Provider one small request, which its vendor bills, and :func:`charge_verification` records the
+cost of a chat completion. Each check records its result as a
+:class:`~smarter.apps.backoffice.provider.models.ProviderModelVerification`, and is skipped while its last success is
+still valid.
+
+An error is evidence only when it is about the model:
+
+- a rejection of the request, e.g. a 404 for a retired model, fails the check;
+- an error of the account or of the vendor, e.g. an invalid key, no credit, a rate limit or an outage, would fail every
+  model, so it is inconclusive: :func:`raise_if_inconclusive` stops the verification, and the model stays as it was.
+
+A vendor's error text is never logged, since it can hold account ids and email addresses:
+:func:`describe_provider_error` reduces it to its status and codes.
 """
 
 import io
@@ -55,7 +68,12 @@ from smarter.lib.typing import SmarterDictType
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
@@ -89,9 +107,10 @@ a third party until the organization enables third-party data sharing. The model
 
 PROVIDER_ERROR_TOKEN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 """
-The shape of a provider error's ``type`` or ``code`` that :func:`describe_provider_error` logs: a short token,.
+The form of a provider error's ``type`` or ``code`` that is safe to log, e.g. ``rate_limit_exceeded``.
 
-such as ``rate_limit_exceeded``. Anything else may be free text, and is left out.
+It is one word of at most 64 letters, digits, underscores, periods and hyphens. :func:`describe_provider_error` leaves
+out anything else, which may be free text.
 """
 
 
@@ -176,10 +195,10 @@ class ProviderModelVerificationInconclusiveError(Exception):
 
 def raise_if_inconclusive(error: Exception) -> None:
     """
-    Raise :class:`ProviderModelVerificationInconclusiveError` if ``error`` is about the account or the provider, not the model.
+    Raise an exception if an error is about the account or the provider, rather than the model.
 
-    Anthropic, for example, reports an account without credit as a 400 ``invalid_request_error``,
-    so the error's text is checked as well as its status code.
+    Anthropic, for example, reports an account without credit as a 400 ``invalid_request_error``, so the error's text is
+    checked as well as its status code.
 
     :param error: The exception that a check's call to the provider raised.
     :raises ProviderModelVerificationInconclusiveError: if the error does not show that the model fails the check.
@@ -211,13 +230,12 @@ def log_check_failure(check: Callable, provider_model: ProviderModel, error: Exc
     """
     Log that one of a provider model's checks failed.
 
-    A provider's http error (an :class:`~openai.APIStatusError`, such as a 404 for a retired model, or a 400 for
-    a listed image or video model that can't chat) is the provider's expected answer about the model, which
-    verification deactivates, so it is a WARNING without a traceback, described by :func:`describe_provider_error`,
-    never with the provider's own text (#1299). An error about the account or the provider never gets here: see
-    :func:`raise_if_inconclusive`. Any other exception is an ERROR with its traceback, since it may be a bug in
-    the check itself. Any other exception gets
-    the traceback, since it may be a bug in the check itself.
+    A provider's http error (an :class:`~openai.APIStatusError`, such as a 404 for a retired model, or a 400 for a
+    listed image or video model that can't chat) is the provider's expected answer about the model, which verification
+    deactivates, so it is a WARNING without a traceback, described by :func:`describe_provider_error`, never with the
+    provider's own text (#1299). An error about the account or the provider never gets here: see
+    :func:`raise_if_inconclusive`. Any other exception is an ERROR with its traceback, since it may be a bug in the
+    check itself.
 
     :param check: The check that failed, e.g. :func:`verify_model_text_input`.
     :param provider_model: The model that failed the check.
@@ -369,7 +387,18 @@ def completion_text(response) -> str:
 
 
 def verify_model_streaming(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify streaming capabilities of the provider model."""
+    """
+    Check that the model streams its answer: a streamed request returns at least one chunk.
+
+    A Provider that speaks an api other than OpenAI's can't be checked, so its check is inconclusive: see
+    :func:`create_chat_completion`.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -400,7 +429,17 @@ def verify_model_streaming(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_tools(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify tools capabilities of the provider model."""
+    """
+    Check that the model accepts a request that offers it a tool, ``get_weather``.
+
+    The check passes if the request succeeds, whether or not the model calls the tool.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -443,7 +482,17 @@ def verify_model_tools(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_text_input(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify text input capabilities of the provider model."""
+    """
+    Check that the model accepts a text prompt, "Hello".
+
+    The check passes if the request succeeds. The answer is not read.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     logger.debug("for provider model: %s", provider_model)
 
     provider_model_verification = get_model_verification_for_type(
@@ -470,7 +519,17 @@ def verify_model_text_input(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_image_input(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify image input capabilities of the provider model."""
+    """
+    Check that the model accepts a prompt that contains an image, a PNG of one pixel.
+
+    The check passes if the request succeeds. The answer is not read.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -510,7 +569,18 @@ def verify_model_image_input(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_audio_input(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify audio input capabilities of the provider model."""
+    """
+    Check that the model's Provider transcribes an audio file: one second of silence.
+
+    The request names the transcription model ``gpt-4o-transcribe``, not the model that is verified, so the check proves
+    only that the Provider's api transcribes audio. It is sent with the ``openai`` package.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -546,7 +616,18 @@ def verify_model_audio_input(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_fine_tuning(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify fine-tuning capabilities of the provider model."""
+    """
+    Check that the Provider accepts a fine-tuning job of the model.
+
+    The job names a training file that doesn't exist, so a Provider that validates the file rejects the job, and the
+    check fails, even for a model that can be fine-tuned.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -577,9 +658,13 @@ def verify_model_fine_tuning(provider_model: ProviderModel, **kwargs) -> bool:
 
 def verify_model_search(provider_model: ProviderModel, **kwargs) -> bool:
     """
-    Verify search capabilities of the provider model.
+    Fail the search check, always, because OpenAI has withdrawn its search endpoint.
 
-    DEPRECATED: OpenAI has deprecated the search endpoint.
+    A model whose ``supports_search`` field is on can therefore never pass its verification.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: False.
     """
     success = False
     logger.debug("for provider model: %s", provider_model)
@@ -593,7 +678,15 @@ def verify_model_search(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_code_interpreter(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify code interpreter capabilities of the provider model."""
+    """
+    Check that the model is one of those known to have a code interpreter.
+
+    No request is sent: the model's name is looked up in a list, of ``gpt-4o`` and ``gpt-4-turbo``.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -622,7 +715,17 @@ def verify_model_code_interpreter(provider_model: ProviderModel, **kwargs) -> bo
 
 
 def verify_model_text_to_image(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify text to image capabilities of the provider model."""
+    """
+    Check that the model generates an image from a text prompt.
+
+    The request is sent with the ``openai`` package. The image is not read.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -648,7 +751,17 @@ def verify_model_text_to_image(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_text_to_audio(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify text to audio capabilities of the provider model."""
+    """
+    Check that the model generates speech from a sentence.
+
+    The request is sent with the ``openai`` package. The audio is not read.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -676,7 +789,17 @@ def verify_model_text_to_audio(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_text_to_text(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify text to text capabilities of the provider model."""
+    """
+    Check that the model answers a text prompt with text.
+
+    It is the same check as :func:`verify_model_text_input`, recorded as a verification of its own.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -698,7 +821,15 @@ def verify_model_text_to_text(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_translation(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify translation capabilities of the provider model."""
+    """
+    Check that the model translates "Hello" into Spanish: its answer must contain "hola".
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -735,7 +866,17 @@ def verify_model_translation(provider_model: ProviderModel, **kwargs) -> bool:
 
 
 def verify_model_summarization(provider_model: ProviderModel, **kwargs) -> bool:
-    """Verify summarization capabilities of the provider model."""
+    """
+    Check that the model summarizes a paragraph in ten words or fewer, as the prompt asks.
+
+    An empty answer fails the check.
+
+    :param provider_model: The model.
+    :param kwargs: Unused.
+    :returns: True if the check passes, or a previous success is still valid.
+    :raises ProviderModelVerificationInconclusiveError: If the error is about the account or the provider, not the
+        model.
+    """
     success = False
     logger.debug("for provider model: %s", provider_model)
 
@@ -837,11 +978,13 @@ def verify_provider_model(provider_model_id, **kwargs):
     """
     Run every check that the provider model's ``supports_*`` fields call for, then activate or deactivate it.
 
-    A model that passes every check is activated, and one that fails any is deactivated. When a check's
-    provider error is about the account or the provider rather than the model (see :func:`raise_if_inconclusive`),
-    the run stops and the model is left as it was.
+    A model that passes every check is activated, and one that fails any is deactivated. When a check's provider error
+    is about the account or the provider rather than the model (see :func:`raise_if_inconclusive`), the run stops and
+    the model is left as it was. A model whose Provider has no API key is skipped, and an id without a model is logged
+    as an error.
 
     :param provider_model_id: The id of the :class:`~smarter.apps.backoffice.provider.models.ProviderModel` to verify.
+    :param kwargs: Unused.
     """
 
     try:

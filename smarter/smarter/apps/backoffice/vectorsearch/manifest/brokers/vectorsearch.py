@@ -1,5 +1,5 @@
 # pylint: disable=W0718,C0302
-"""Smarter API Vectorsearch Manifest handler."""
+"""The broker of the kind Vectorsearch, which applies and describes its manifests."""
 
 import datetime
 from typing import List, Optional, Type

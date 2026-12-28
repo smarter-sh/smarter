@@ -1,14 +1,15 @@
 """
 The web console's Provider usage api: the reports of a Provider's Reports tab.
 
-- ``GET /api/web/provider/reports/usage/<provider id>/``: the Provider's usage report, as the signed-in user may see it. Its
-  query string is :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ProviderUsageQuery`: ``granularity``
-  (day, week, month or year), ``start`` and ``end`` (ISO dates), ``user`` (a profile id) and ``apiKey`` (a key id, or
-  ``none``). The answer is a :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ProviderUsageReport`.
+- ``GET /api/web/provider/reports/usage/<provider id>/``: the Provider's usage report, as the signed-in user may see it.
+  Its query string is :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ProviderUsageQuery`:
+  ``granularity`` (day, week, month or year), ``start`` and ``end`` (ISO dates), ``user`` (a profile id) and ``apiKey``
+  (a key id, or ``none``). The answer is a
+  :class:`~smarter.apps.backoffice.provider.api.web.reports.usage_contract.ProviderUsageReport`.
 
 The user must be able to read the Provider. Which of its calls they see is decided by
-:func:`~smarter.apps.core.account.reports.scope.usage_scope`: their own, their account's, or, for a superuser, everyone's, with the
-provider's own billing beside them.
+:func:`~smarter.apps.core.account.reports.scope.usage_scope`: their own, their account's, or, for a superuser,
+everyone's, with the provider's own billing beside them.
 """
 
 from http import HTTPStatus

@@ -1,4 +1,13 @@
-"""Debug middleware for logging the type of the response returned by the view."""
+"""
+Middleware that helps to find a view or middleware that returns an invalid response.
+
+Each middleware and view must return an :class:`~django.http.HttpResponseBase`. If one of them returns something else,
+e.g. None or a coroutine that wasn't awaited, the error often occurs in a different middleware, and doesn't name the
+cause. :class:`MiddlewareDebugMiddleware` logs the type of each response, and raises an exception for an invalid one.
+
+It isn't enabled. To use it in development, uncomment its entry in ``MIDDLEWARE`` in :mod:`smarter.settings.base.apps`.
+Its position in the list determines which responses it examines: those of all entries below it.
+"""
 
 from collections.abc import Awaitable
 from functools import cached_property
@@ -18,17 +27,21 @@ logger.debug(
 
 
 class MiddlewareDebugMiddleware(SmarterMiddlewareMixin):
-    """Middleware that logs the type of the response returned by the view."""
+    """
+    Log each request and the type of its response, and raise an exception if the response is invalid.
+
+    The messages are logged at DEBUG level, if the ``MIDDLEWARE_LOGGING`` waffle switch is active.
+    """
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Log a sync request and the type of its response, or hand it to :meth:`__acall__` in async mode.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        An amnesty path goes straight to the next handler, without logging.
+        Requests for paths that are exempt from middleware, such as health checks, aren't logged.
 
-        :param request: The incoming request.
-        :returns: The response (a coroutine in async mode).
-        :raises TypeError: if the middleware chain returned something other than a response.
+        :param request: The HTTP request.
+        :returns: The response, or a coroutine in async mode.
+        :raises TypeError: If the next middleware or the view didn't return a response.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -49,11 +62,11 @@ class MiddlewareDebugMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Log an async request and the type of its response.
+        Process a request in async mode.
 
-        :param request: The incoming request.
+        :param request: The HTTP request.
         :returns: The response.
-        :raises TypeError: if the middleware chain returned something other than a response.
+        :raises TypeError: If the next middleware or the view didn't return a response.
         """
         logger.debug("Request received: %s %s", request.method, request.path)
         response = await super().__acall__(request)
@@ -69,12 +82,12 @@ class MiddlewareDebugMiddleware(SmarterMiddlewareMixin):
     @cached_property
     def formatted_class_name(self) -> str:
         """
-        Return the formatted class name for logging purposes.
+        The formatted name of the class for log messages.
 
-        It names the instance, not a request, in the form ``module.ClassName[instance_id]``, e.g.
+        It includes the id of the instance, e.g.
         ``smarter.lib.django.middleware.debug.MiddlewareDebugMiddleware[12345678]``.
 
-        :returns: The formatted class name.
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
