@@ -39,7 +39,6 @@ answer:
 from collections.abc import Iterable
 from typing import Union, cast
 
-from django.apps import apps
 from django.contrib import admin
 from openai.types.chat import (
     ChatCompletion,
@@ -51,8 +50,8 @@ from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
 from smarter.apps.core.account.admin.site import (
     SmarterStaffOnlyModelAdmin,
-    smarter_admin_account_ids,
     smarter_admin_user,
+    smarter_admin_user_ids,
     smarter_restricted_admin_site,
 )
 from smarter.lib import json
@@ -240,12 +239,7 @@ class SAMJournalAdmin(SmarterStaffOnlyModelAdmin):
             return queryset.none()
         if user.is_superuser:
             return queryset
-        # the account app imports the journal, so its UserProfile model is looked up by name.
-        user_profile_model = apps.get_model("account", "UserProfile")
-        account_users = user_profile_model.objects.filter(account_id__in=smarter_admin_account_ids(user)).values(
-            "user_id"
-        )
-        return queryset.filter(user_id__in=account_users)
+        return queryset.filter(user_id__in=smarter_admin_user_ids(user))
 
     @admin.display(description="Prompt")
     def prompt(self, obj: SAMJournal) -> str:

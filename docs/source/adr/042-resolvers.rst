@@ -97,8 +97,10 @@ Decision
         - Move the code down, into ``smarter/lib`` or the lower app, and import it directly
         - ``manifest_to_yaml``, which needed nothing from the dashboard, now lives in ``smarter.lib.manifest.parsing``
       * - A higher app's model
-        - Django's own resolver, ``django.apps.apps.get_model("<app label>", "<Model>")``, or ``get_user_model()``
-        - the journal's access to ``account.UserProfile`` and ``account.Charge``
+        - The SAM registry, ``registry.get_model(kind)``, for the model of a SAM kind. For any other model, a platform
+          service that does the work. Never the model's name in a string
+        - ``smarter.apps.core.platform.api.token_authentication``, which reads the API keys, and
+          ``services.delete_journaled_charges()``
       * - The broker of a SAM kind
         - The SAM registry, ``registry.get_broker(kind)``
         - ``smarter.apps.core.account.membership.leave_account``, which asks each broker what still depends on a departing

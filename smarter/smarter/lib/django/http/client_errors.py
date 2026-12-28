@@ -1,19 +1,18 @@
 """
-The exceptions that a client can cause, and the message of each one that a view may send back.
+The exceptions that are caused by invalid client requests, and the messages that can safely be returned for them.
 
-A view that catches an exception must not send the exception's text to the client. A database
-error names tables, columns and constraints, e.g. ``(1062, "Duplicate entry 'x-5' for key
-'unique_name_user_profile'")``, and other errors carry file paths and values from the code.
-CodeQL reports each one (``py/stack-trace-exposure``).
+A view must not include the text of an arbitrary exception in its response, since it can disclose implementation
+details. For example, a database error contains the names of tables, columns and constraints:
+``(1062, "Duplicate entry 'x-5' for key 'unique_name_user_profile'")``. CodeQL reports such responses as
+``py/stack-trace-exposure``.
 
-A view therefore handles exceptions in two steps:
+Views therefore handle exceptions in two steps:
 
-1. ``except CLIENT_ERROR_TYPES``: an error that the client caused and can correct, e.g. the
-   :class:`~django.core.exceptions.ValidationError` of a name that isn't valid, which a model's
-   ``full_clean()`` raises when the web console renames a resource. The view logs a warning and
-   answers 400 with :func:`client_error_message`.
-2. ``except Exception``: the catch-all, for anything else, which is a fault of the server. The
-   view logs an error, with its stack trace, and answers 500 with a fixed message.
+1. ``except CLIENT_ERROR_TYPES``: errors that the client can correct, e.g. the
+   :class:`~django.core.exceptions.ValidationError` that ``full_clean()`` raises for an invalid name. The view logs a
+   warning and responds with ``400`` and the message from :func:`client_error_message`.
+2. ``except Exception``: all other errors, which are server errors. The view logs the error with its stack trace, and
+   responds with ``500`` and a fixed message.
 """
 
 from django.core.exceptions import ValidationError
@@ -33,11 +32,7 @@ SMARTER_CLIENT_ERROR_TYPES = (
     SAMValidationError,
     SAMBadRequestError,
 )
-"""
-Smarter's exceptions whose message is written for the client: a value, a policy or a manifest.
-
-that the client can change.
-"""
+"""The Smarter exceptions whose messages are intended for the client."""
 
 CLIENT_ERROR_TYPES = (
     ValidationError,
@@ -46,64 +41,62 @@ CLIENT_ERROR_TYPES = (
     RestrictedError,
 ) + SMARTER_CLIENT_ERROR_TYPES
 """
-The exceptions that a client's request can cause, and that the client can correct.
+The exceptions that are caused by a client request, and that the client can correct.
 
-- :class:`~django.core.exceptions.ValidationError`: a value, e.g. a new name, is not valid.
-- :class:`~django.db.IntegrityError`: the change conflicts with another row, e.g. a clone or a
-  rename whose name the user already has.
-- :class:`~django.db.models.ProtectedError` and :class:`~django.db.models.RestrictedError`:
-  other resources still refer to the one being deleted.
-- :data:`SMARTER_CLIENT_ERROR_TYPES`: a value, a policy or a manifest that the client can change.
+- :class:`~django.core.exceptions.ValidationError`: a value is invalid.
+- :class:`~django.db.IntegrityError`: the change conflicts with an existing row, e.g. a resource with the same name.
+- :class:`~django.db.models.ProtectedError` and :class:`~django.db.models.RestrictedError`: the resource can't be
+  deleted because other resources refer to it.
+- :data:`SMARTER_CLIENT_ERROR_TYPES`: a value, a business rule or a manifest is invalid.
 """
 
 REQUEST_DATA_ERROR_TYPES = CLIENT_ERROR_TYPES + (ParseError, UnsupportedMediaType, TypeError, ValueError)
 """
-The exceptions of a try block that reads the client's data and builds a model from it.
+The exceptions that can occur when a request body is parsed and a model instance is created from it.
 
-To :data:`CLIENT_ERROR_TYPES`, it adds what parsing the body and ``Model.objects.create(**data)``
-raise for the client's mistakes: Django REST framework's
-:class:`~rest_framework.exceptions.ParseError` and
-:class:`~rest_framework.exceptions.UnsupportedMediaType` for a body that it cannot parse,
-:class:`TypeError` for a field that the model doesn't have, and :class:`ValueError` (which
-includes :class:`json.JSONDecodeError`) for a value of the wrong type. Use it only around code
-that handles the client's data: elsewhere, a :class:`TypeError` or :class:`ValueError` is a bug,
-which the catch-all must answer with a 500.
+In addition to :data:`CLIENT_ERROR_TYPES`, they include :class:`~rest_framework.exceptions.ParseError` and
+:class:`~rest_framework.exceptions.UnsupportedMediaType` for a body that can't be parsed, :class:`TypeError` for an
+unknown field, and :class:`ValueError` (including :class:`json.JSONDecodeError`) for a value of the wrong type.
+
+Use these types only for code that processes client data. Elsewhere, a :class:`TypeError` or :class:`ValueError`
+indicates a bug, for which the response must be ``500``.
 """
 
 INTEGRITY_ERROR_MESSAGE = "The change conflicts with an existing resource, e.g. one with the same name."
-"""The message of an :class:`~django.db.IntegrityError`, whose own text names the database's tables and keys."""
+"""The message for an :class:`~django.db.IntegrityError`, whose own text contains the names of tables and keys."""
 
 PROTECTED_ERROR_MESSAGE = "Other resources still refer to this one, so it cannot be deleted."
-"""The message of a :class:`~django.db.models.ProtectedError` or :class:`~django.db.models.RestrictedError`."""
+"""The message for a :class:`~django.db.models.ProtectedError` or :class:`~django.db.models.RestrictedError`."""
 
 
 def client_error_message(e: Exception, fallback: str) -> str:
     """
-    The message of an exception that is safe to send to the client.
+    Return a message for an exception that can safely be sent to the client.
 
-    A :class:`~django.core.exceptions.ValidationError` gives its messages, joined by spaces. An
-    :class:`~django.db.IntegrityError` gives :data:`INTEGRITY_ERROR_MESSAGE`, and a
-    :class:`~django.db.models.ProtectedError` or :class:`~django.db.models.RestrictedError`
-    gives :data:`PROTECTED_ERROR_MESSAGE`. One of :data:`SMARTER_CLIENT_ERROR_TYPES` gives its
-    message, without the label that its ``str()`` adds. Any other exception gives ``fallback``:
-    its text may describe the server's internals. The caller logs the exception itself.
+    - For a :class:`~django.core.exceptions.ValidationError`, its messages, separated by spaces.
+    - For a :class:`~django.db.models.ProtectedError` or :class:`~django.db.models.RestrictedError`,
+      :data:`PROTECTED_ERROR_MESSAGE`.
+    - For any other :class:`~django.db.IntegrityError`, :data:`INTEGRITY_ERROR_MESSAGE`.
+    - For one of the :data:`SMARTER_CLIENT_ERROR_TYPES`, its message, without the prefix that ``str()`` adds.
+    - For any other exception, ``fallback``, since its text can disclose implementation details.
 
-    :param e: The exception that the view caught.
-    :param fallback: The message to send when the exception's own message is not safe, e.g.
-        ``"An error occurred while renaming the Secret."``
-    :returns: The message for the response.
+    The caller is responsible for logging the exception.
+
+    :param e: The exception.
+    :param fallback: The default message, e.g. ``"An error occurred while renaming the Secret."``
+    :returns: The message.
 
     **Example:**
 
     .. code-block:: python
 
         except CLIENT_ERROR_TYPES as e:
-            logger.warning("%s.post() could not rename %s: %s", self.formatted_class_name, secret_id, e)
+            logger.warning("could not rename secret %s: %s", secret_id, e)
             message = client_error_message(e, "An error occurred while renaming the Secret.")
             return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
         # pylint: disable=broad-except
         except Exception:
-            logger.error("%s.post() could not rename %s", self.formatted_class_name, secret_id, exc_info=True)
+            logger.error("could not rename secret %s", secret_id, exc_info=True)
             return JsonResponse(
                 {"error": "An unknown error occurred while renaming the Secret."},
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,

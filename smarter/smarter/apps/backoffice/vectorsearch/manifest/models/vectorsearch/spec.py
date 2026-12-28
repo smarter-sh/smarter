@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Vectorsearch.spec."""
+"""The ``spec`` section of a Vectorsearch manifest."""
 
 import os
 from typing import ClassVar, Optional
@@ -22,45 +22,47 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMVectorsearchSpecConfig(AbstractSAMSpecBase):
-    """Smarter API Vectorsearch Manifest Vectorsearch.spec.config."""
+    """The Vectorstore that is searched, and which of its passages are returned."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".configuration"
 
     # --- target ---
     vectorstore_name: str = Field(
         ...,
-        description="The name of the locally-hosted Vectorstore this search queries against.",
+        description="The name of the Vectorstore to search.",
     )
     auth_secret_name: Optional[str] = Field(
         default=None,
-        description="Optional name of the Secret used to authenticate against the Vectorstore, if required.",
+        description="The name of the Secret that holds the credential for the Vectorstore, if it requires one.",
     )
 
     # --- retrieval strategy ---
     search_type: VectorsearchSearchType = Field(
         default=VectorsearchSearchType.SIMILARITY,
-        description="The retrieval strategy to use when querying the Vectorstore.",
+        description=(
+            "How passages are chosen: by similarity, by similarity above a threshold, or by maximal marginal "
+            "relevance (mmr), which avoids near-duplicates."
+        ),
     )
     k: int = Field(
         default=4,
         gt=0,
-        description="Number of top results to return from the search.",
+        description="The number of passages that a search returns.",
     )
     score_threshold: Optional[float] = Field(
         default=None,
         ge=0.0,
         le=1.0,
         description=(
-            "Minimum relevance score a result must meet to be included. "
-            f"Only valid when search_type='{VectorsearchSearchType.SIMILARITY_SCORE_THRESHOLD}'."
+            "The lowest relevance score at which a passage is returned. Only with the search_type "
+            "similarity_score_threshold."
         ),
     )
     fetch_k: Optional[int] = Field(
         default=None,
         gt=0,
         description=(
-            "Number of candidate documents to fetch before MMR re-ranking. "
-            f"Only valid when search_type='{VectorsearchSearchType.MMR}'."
+            "The number of passages to fetch before they are re-ranked for diversity. Only with the search_type " "mmr."
         ),
     )
     lambda_mult: Optional[float] = Field(
@@ -68,19 +70,19 @@ class SAMVectorsearchSpecConfig(AbstractSAMSpecBase):
         ge=0.0,
         le=1.0,
         description=(
-            "Diversity vs. relevance trade-off for MMR (0.0=max diversity, 1.0=max relevance). "
-            f"Only valid when search_type='{VectorsearchSearchType.MMR}'."
+            "The balance between diversity and relevance, from 0, the most diverse, to 1, the most relevant. Only"
+            " with the search_type mmr."
         ),
     )
 
     # --- scoping ---
     metadata_filter: Optional[dict] = Field(
         default=None,
-        description="Optional metadata filter applied to the Vectorstore query, e.g. {'source': 'faq'}.",
+        description="The metadata that a passage must have to be returned, e.g. {'source': 'faq'}.",
     )
     is_enabled: bool = Field(
         default=True,
-        description="Whether this Vectorsearch is active and eligible to be queried.",
+        description="Whether the Vectorsearch can be used.",
     )
 
     @field_validator("vectorstore_name", "auth_secret_name")
@@ -130,10 +132,10 @@ class SAMVectorsearchSpecConfig(AbstractSAMSpecBase):
 
 
 class SAMVectorsearchSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Vectorsearch Manifest Vectorsearch.spec."""
+    """The ``spec`` of a Vectorsearch manifest, whose ``config`` defines the search."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMVectorsearchSpecConfig = Field(
-        ..., description=f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."
+        ..., description="The Vectorstore to search, and which of its passages to return."
     )

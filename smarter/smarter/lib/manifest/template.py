@@ -1,11 +1,9 @@
 """
-Manifest templates: built-in manifests that name the platform that applies them.
+Render manifest templates, whose content depends on the platform to which they are applied.
 
-A manifest template is a ``*.yaml.tpl`` file, and a :class:`string.Template` string, whose
-placeholders are filled in from ``smarter_settings`` when it is applied. A built-in resource
-can so reach the platform it runs on, e.g. the MCPServer's public endpoint, or the Stackademy
-test api, at ``https://alpha.platform.example.com`` in one environment, and at
-``http://localhost:9357`` in local development, rather than at a hard-coded host.
+A manifest template is a file with the extension ``.yaml.tpl`` that contains the placeholders of
+:class:`string.Template`. The placeholders are replaced by values from ``smarter_settings``. For example, a built-in
+manifest can refer to the platform's own MCPServer without a hard-coded host.
 """
 
 from string import Template
@@ -14,20 +12,20 @@ from urllib.parse import urlparse
 from smarter.common.conf import smarter_settings
 
 TEMPLATE_EXTENSION = ".yaml.tpl"
-"""The extension of a manifest template."""
+"""The file extension of manifest templates."""
 
 
 def manifest_template_values() -> dict[str, str]:
     """
-    Return the values that fill in the manifest templates, ``*.yaml.tpl``.
+    Return the values of the placeholders in manifest templates.
 
-    - ``environment_platform_scheme``: ``https``, or ``http`` in local development, from
-      ``smarter_settings.environment_url``.
-    - ``environment_platform_domain``: ``smarter_settings.environment_platform_domain``,
-      e.g. ``alpha.platform.example.com``, or ``localhost:9357`` in local development.
-    - ``app_appbuilder_provider`` and ``app_appbuilder_model``: the LLM that the operator chose for App Builder.
+    - ``environment_platform_scheme``: the scheme of ``smarter_settings.environment_url``, i.e. ``https``, or ``http``
+      in local development.
+    - ``environment_platform_domain``: the domain of the platform, e.g. ``alpha.platform.example.com``, or
+      ``localhost:9357`` in local development.
+    - ``app_appbuilder_provider`` and ``app_appbuilder_model``: the LLM that is configured for App Builder.
 
-    :returns: The values, by placeholder name.
+    :returns: The values, keyed by placeholder.
     """
     scheme = urlparse(str(smarter_settings.environment_url)).scheme
     if not scheme:
@@ -43,11 +41,11 @@ def manifest_template_values() -> dict[str, str]:
 
 def render_manifest_template(template: str) -> str:
     """
-    Fill in a manifest template with :func:`manifest_template_values`.
+    Replace the placeholders of a manifest template with :func:`manifest_template_values`.
 
-    :param template: The template.
-    :returns: The manifest.
-    :raises KeyError: If the template names a placeholder that has no value.
+    :param template: The text of the template.
+    :returns: The text of the manifest.
+    :raises KeyError: If the template contains an unknown placeholder.
     """
     return Template(template).substitute(manifest_template_values())
 

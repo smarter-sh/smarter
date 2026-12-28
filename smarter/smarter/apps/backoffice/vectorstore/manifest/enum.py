@@ -1,4 +1,4 @@
-"""Smarter API Vectorstore Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of Vectorstores."""
 
 from smarter.common.enum import SmarterEnumAbstract
 

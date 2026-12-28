@@ -1,26 +1,25 @@
 """
-Which settings are credentials, and which kinds of pod may hold each one (ADR-038, phase 3).
+The settings that are credentials, and the kinds of pod that may hold each one (ADR-038).
 
-Every pod used to read one Secret with every credential, though most use few of them. Each credential now says
-which kinds of pod (``SERVICE_TYPE``, :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`) use it, with :class:`HeldBy` in its annotation:
+A setting of the type ``SecretStr`` is a credential, and its annotation names the kinds of pod that use it:
 
 .. code-block:: python
 
     github_token: Annotated[Optional[SecretStr], HeldBy(SmarterKubernetesPodKinds.API, SmarterKubernetesPodKinds.WORKER)] = Field(...)
 
-- Every setting whose type is ``SecretStr`` is a credential, and must say who holds it, even nobody
-  (``HeldBy()``): a test fails otherwise. Deriving the credentials from the type, rather than marking each one,
-  means that a new ``SecretStr`` setting can't be left out.
-- The Helm chart gives each pod only its own credentials, from ``helm/charts/smarter/files/credentials.json``,
-  which :func:`credential_holders_by_variable` writes (``make chart-credentials``).
-- When a pod starts, :meth:`smarter.common.conf.settings.Settings.check_pod_credentials` reports each credential
-  it was given but doesn't use (:func:`forbidden_credentials`). The tool worker and the Extension worker, which
-  run code that the platform doesn't control (ADR-038, issue #1077), refuse to start instead
-  (:meth:`~smarter.common.conf.settings.Settings.check_restricted_worker_credentials`): they hold no credential
-  but their own Redis user's password.
-- The converse holds too (ADR-007, "Sensitive values"): a setting whose name or value says it is a credential is
-  a ``SecretStr``, which :func:`misdeclared_credentials` checks, so that a credential added as ``str`` can't be
-  printed in full by the settings dump.
+These rules apply:
+
+- Every credential must have a :class:`HeldBy` annotation, which is empty if no pod uses the credential. A unit test
+  verifies it.
+- The Helm chart gives each pod only the credentials that it may hold. It reads them from
+  ``helm/charts/smarter/files/credentials.json``, which ``make chart-credentials`` generates with
+  :func:`credential_holders_by_variable`.
+- When a pod starts, :meth:`smarter.common.conf.settings.Settings.check_pod_credentials` logs an error for each
+  credential that the pod has but may not hold. The tool worker and the Extension worker, which run code that the
+  platform doesn't control, don't start in this case. See
+  :meth:`~smarter.common.conf.settings.Settings.check_restricted_worker_credentials`.
+- A setting whose name or value indicates a credential must be a ``SecretStr``, so that its value is masked in logs
+  (ADR-007). :func:`misdeclared_credentials` finds the exceptions.
 """
 
 import json
@@ -41,10 +40,10 @@ from .env import environment_variables, is_given
 @dataclass(frozen=True)
 class HeldBy:
     """
-    Marks a credential with the kinds of pod that may hold it.
+    An annotation that lists the kinds of pod that may hold a credential.
 
-    :param pods: The kinds of pod, from :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`. None: no pod uses the credential, e.g. a setting
-        that nothing reads yet.
+    :param pods: The kinds, from :attr:`smarter.common.const.SmarterKubernetesPodKinds.all`. If there are none, no pod
+        may hold the credential.
     """
 
     pods: frozenset[str]
@@ -55,10 +54,10 @@ class HeldBy:
 
 def is_credential(field: FieldInfo) -> bool:
     """
-    Return whether a setting is a credential: its type is ``SecretStr``, or ``Optional[SecretStr]``.
+    Return whether a setting is a credential, i.e. whether its type is ``SecretStr`` or ``Optional[SecretStr]``.
 
-    :param field: The setting's field.
-    :returns: True for a credential.
+    :param field: The field of the setting.
+    :returns: True if the setting is a credential.
     """
     annotation = field.annotation
     if annotation is SecretStr:
@@ -68,27 +67,24 @@ def is_credential(field: FieldInfo) -> bool:
 
 
 CREDENTIAL_NAME_WORDS = frozenset({"password", "passwd", "secret", "token", "credential", "credentials", "dsn"})
-"""The words of a setting's name, split at underscores, that say it is a credential, e.g. ``subsystem_smtp_password``."""
+"""The words in a setting's name that indicate a credential, e.g. ``subsystem_smtp_password``."""
 
 NOT_CREDENTIALS: dict[str, str] = {
     "app_llmtool_extension_registry_public_key": "the Ed25519 public key that verifies the registry's index: public",
 }
-"""The settings whose name says credential but which aren't, each with the reason.
-
-Keep it short.
-"""
+"""The settings whose names indicate a credential although they aren't one, with the reason for each."""
 
 
 def is_named_like_a_credential(name: str) -> bool:
     """
-    Return whether a setting's name says it is a credential (ADR-007, "Sensitive values").
+    Return whether the name of a setting indicates a credential.
 
-    A name says so when one of its words is in :data:`CREDENTIAL_NAME_WORDS`, or when it ends with ``_key``, e.g.
-    ``django_secret_key``, ``account_manager_api_key`` or ``aws_secret_access_key``. Whole words only, so that
-    ``llm_default_max_tokens`` and ``bootstrap_secrets_dir`` don't count.
+    This is the case if one of its words is in :data:`CREDENTIAL_NAME_WORDS`, or if it ends with ``_key``, e.g.
+    ``aws_secret_access_key``. Only whole words are compared, so ``llm_default_max_tokens`` and
+    ``bootstrap_secrets_dir`` don't match.
 
-    :param name: The setting's name.
-    :returns: True if the name says credential.
+    :param name: The name of the setting.
+    :returns: True if the name indicates a credential.
     """
     words = name.split("_")
     for word in words:
@@ -100,13 +96,12 @@ def is_named_like_a_credential(name: str) -> bool:
 
 def holds_text(field: FieldInfo) -> bool:
     """
-    Return whether a setting's value can be plain text: its type is ``str``, or a union with ``str``.
+    Return whether the type of a setting is ``str``, or a union that includes ``str``.
 
-    A credential is text, so a ``bool`` or an ``int`` named like one, e.g. ``app_secret_enable``, the switch of the
-    Secret resource's app, isn't one.
+    A credential is always text, so a boolean such as ``app_secret_enable`` can't be one, regardless of its name.
 
-    :param field: The setting's field.
-    :returns: True if the value can be a ``str``.
+    :param field: The field of the setting.
+    :returns: True if the value can be a string.
     """
     annotation = field.annotation
     if annotation is str:
@@ -117,10 +112,10 @@ def holds_text(field: FieldInfo) -> bool:
 
 def embeds_password(value: object) -> bool:
     """
-    Return whether a setting's value is a url with a password in it, e.g. ``redis://user:password@host:6379``.
+    Return whether a value is a url that contains a password, e.g. ``redis://user:password@host:6379``.
 
-    :param value: The setting's value, of any type.
-    :returns: True if the value is a url whose user info has a password.
+    :param value: The value of a setting.
+    :returns: True if the value contains a password. False for a ``SecretStr``, which is already masked.
     """
     if value is None:
         return False
@@ -139,17 +134,17 @@ def embeds_password(value: object) -> bool:
 
 def misdeclared_credentials(settings_class: type[BaseModel], settings: Optional[BaseModel] = None) -> list[str]:
     """
-    Return the settings that should be a ``SecretStr`` but aren't (ADR-007, "Sensitive values").
+    Return the settings that should be a ``SecretStr`` but have another type.
 
-    A ``SecretStr`` is masked in ``repr()``, in the settings dump and in a validation error, so a credential declared
-    as ``str`` would be logged in full. A setting should be one when:
+    The value of a ``SecretStr`` is masked in ``repr()``, in the settings dump and in validation errors, whereas a
+    ``str`` would be logged in full. A setting is misdeclared if one of these conditions is met:
 
-    - its name says credential (:func:`is_named_like_a_credential`), its type can be text (:func:`holds_text`), and
-      it isn't in :data:`NOT_CREDENTIALS`; or
-    - its default, or its value in ``settings``, is a url that embeds a password (:func:`embeds_password`).
+    - Its name indicates a credential (:func:`is_named_like_a_credential`), its value can be text (:func:`holds_text`),
+      and it isn't in :data:`NOT_CREDENTIALS`.
+    - Its default, or its value in ``settings``, is a url that contains a password (:func:`embeds_password`).
 
-    :param settings_class: The settings' class, e.g. :class:`smarter.common.conf.Settings`.
-    :param settings: An instance whose values are checked for urls with passwords too, or None for the defaults only.
+    :param settings_class: The class of the settings, e.g. :class:`smarter.common.conf.Settings`.
+    :param settings: An instance whose values are checked for passwords, or None to check only the defaults.
     :returns: The names of the settings, sorted.
     """
     misdeclared = []
@@ -174,10 +169,10 @@ def misdeclared_credentials(settings_class: type[BaseModel], settings: Optional[
 
 def credential_holders(field: FieldInfo) -> Optional[frozenset[str]]:
     """
-    Return the kinds of pod that may hold a credential, from the :class:`HeldBy` in its annotation.
+    Return the kinds of pod that may hold a credential.
 
-    :param field: The setting's field.
-    :returns: The kinds of pod, or None if the credential doesn't say.
+    :param field: The field of the setting.
+    :returns: The kinds from the :class:`HeldBy` annotation, or None if there is no annotation.
     """
     for marker in field.metadata:
         if isinstance(marker, HeldBy):
@@ -189,11 +184,9 @@ def may_hold(field: FieldInfo, pod_kind: str) -> bool:
     """
     Return whether a kind of pod may hold a credential.
 
-    A credential that doesn't say may be held by none.
-
-    :param field: The setting's field.
+    :param field: The field of the setting.
     :param pod_kind: The kind of pod, e.g. ``worker``.
-    :returns: True if it may.
+    :returns: True if the :class:`HeldBy` annotation of the field includes the kind.
     """
     holders = credential_holders(field)
     if holders is None:
@@ -203,10 +196,10 @@ def may_hold(field: FieldInfo, pod_kind: str) -> bool:
 
 def restricted_workers_may_hold(field: FieldInfo) -> bool:
     """
-    Return whether the tool worker and the Extension worker may hold a credential: their own Redis user's password.
+    Return whether both the tool worker and the Extension worker may hold a credential.
 
-    :param field: The setting's field.
-    :returns: True if both may.
+    :param field: The field of the setting.
+    :returns: True if both may hold it.
     """
     tools_may = may_hold(field, SmarterKubernetesPodKinds.WORKER_TOOLS)
     extensions_may = may_hold(field, SmarterKubernetesPodKinds.WORKER_EXTENSIONS)
@@ -217,16 +210,15 @@ def forbidden_credentials(
     settings: BaseModel, environ: Mapping[str, str], pod_kind: str = SmarterKubernetesPodKinds.WORKER_TOOLS
 ) -> list[str]:
     """
-    Return the names of the credentials that a kind of pod was given, but doesn't use.
+    Return the credentials that a pod has but may not hold.
 
-    A credential counts only if the process's environment sets one of its variables to a value. A value that the
-    settings derive themselves, e.g. a generated Fernet key or the local environment's default database
-    password, is not one that the worker was given, and doesn't count. Names only: never a value.
+    Only credentials that are set in the environment are included, and not values that the settings generate, such as a
+    random Fernet key.
 
     :param settings: The settings.
-    :param environ: The process's environment, e.g. ``os.environ``.
-    :param pod_kind: The kind of pod, e.g. ``worker``. The tool worker's by default.
-    :returns: The settings' names, sorted, or an empty list.
+    :param environ: The environment of the process.
+    :param pod_kind: The kind of pod, e.g. ``worker``.
+    :returns: The names of the settings, sorted.
     """
     retval: list[str] = []
     for name, field in type(settings).model_fields.items():
@@ -242,13 +234,10 @@ def forbidden_credentials(
 
 def credential_holders_by_variable(settings_class: type[BaseModel]) -> dict[str, list[str]]:
     """
-    Map each credential's environment variables to the kinds of pod that may hold it: what the Helm chart reads.
+    Return the kinds of pod that may hold each credential, keyed by environment variable.
 
-    ``make chart-credentials`` writes it to ``helm/charts/smarter/files/credentials.json``, and a test fails when
-    that file is out of date. The chart gives each pod's Secret only the variables that name its kind.
-
-    :param settings_class: The settings' class, :class:`smarter.common.conf.settings.Settings`.
-    :returns: Each variable, sorted, and its pod kinds, sorted. A credential that no pod holds maps to an empty list.
+    :param settings_class: The class of the settings, :class:`smarter.common.conf.settings.Settings`.
+    :returns: The kinds of pod for each variable, both sorted. The list is empty for a credential that no pod may hold.
     """
     retval: dict[str, list[str]] = {}
     for name, field in settings_class.model_fields.items():
@@ -264,20 +253,19 @@ def credential_holders_by_variable(settings_class: type[BaseModel]) -> dict[str,
 
 CHART_CREDENTIALS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "credentials.json")
 """
-The committed map of each credential's environment variables to the kinds of pod that hold it.
+The file that contains the result of :func:`credential_holders_by_variable`.
 
-``manage.py export_chart_credentials`` writes it, and ``make chart-credentials`` copies it to the Helm chart, as
-``helm/charts/smarter/files/credentials.json``, which the chart reads to build each pod's Secret. A test fails
-when it doesn't match the settings, and the chart's tests when the chart's copy doesn't match it.
+``manage.py export_chart_credentials`` writes the file, and ``make chart-credentials`` copies it to the Helm chart,
+which uses it to create the Secret of each pod. Tests verify that both files are up to date.
 """
 
 
 def render_chart_credentials(settings_class: type[BaseModel]) -> str:
     """
-    Return the text of :data:`CHART_CREDENTIALS_PATH`: :func:`credential_holders_by_variable`, as JSON.
+    Return the content of :data:`CHART_CREDENTIALS_PATH`.
 
-    :param settings_class: The settings' class, :class:`smarter.common.conf.settings.Settings`.
-    :returns: The JSON, indented, with a trailing newline, so that a change is a readable diff.
+    :param settings_class: The class of the settings, :class:`smarter.common.conf.settings.Settings`.
+    :returns: The result of :func:`credential_holders_by_variable` as indented JSON, with a trailing newline.
     """
     holders = credential_holders_by_variable(settings_class)
     text = json.dumps(holders, indent=2) + "\n"
@@ -286,11 +274,11 @@ def render_chart_credentials(settings_class: type[BaseModel]) -> str:
 
 def write_chart_credentials(settings_class: type[BaseModel], path: str = CHART_CREDENTIALS_PATH) -> str:
     """
-    Write :func:`render_chart_credentials` to a file.
+    Write the result of :func:`render_chart_credentials` to a file.
 
-    :param settings_class: The settings' class.
-    :param path: The file, :data:`CHART_CREDENTIALS_PATH` by default.
-    :returns: The file's path.
+    :param settings_class: The class of the settings.
+    :param path: The path of the file.
+    :returns: The path of the file.
     """
     text = render_chart_credentials(settings_class)
     with open(path, "w", encoding="utf-8") as f:

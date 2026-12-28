@@ -1,9 +1,9 @@
 # pylint: disable=W0613
 """
-API views for the dashboard's news of The Smarter Project: Latest Blog Posts, Latest Releases and Latest Runtime Activity.
+The api of the dashboard's widgets that show news of The Smarter Project.
 
-Every user sees the same news, read by :mod:`smarter.apps.backoffice.console.dashboard.community`. A widget whose
-source isn't configured, or failed, gets an empty list, and hides itself.
+Every user sees the same news, read by :mod:`smarter.apps.backoffice.console.dashboard.community`. A widget whose source
+isn't configured, or failed, gets an empty list, and hides itself.
 
 - :class:`BlogPostsView`: the blog's newest posts that aren't announcements, a
   :class:`~smarter.apps.backoffice.console.dashboard.community.models.BlogPostsResponse`.
@@ -51,9 +51,7 @@ class BlogPostsView(SmarterAuthenticatedWebView):
         Handle POST requests to return the blog's newest posts.
 
         :param request: The incoming HTTP POST request. Its body is ignored.
-        :type request: django.http.HttpRequest
         :returns: A :class:`~smarter.apps.backoffice.console.dashboard.community.models.BlogPostsResponse`.
-        :rtype: django.http.JsonResponse
         """
         posts = latest_blog_posts(COMMUNITY_ITEMS)
         logger.debug("%s blog posts.", len(posts))
@@ -74,9 +72,7 @@ class BlogAnnouncementsView(SmarterAuthenticatedWebView):
         Handle POST requests to return the blog's newest announcements.
 
         :param request: The incoming HTTP POST request. Its body is ignored.
-        :type request: django.http.HttpRequest
         :returns: A :class:`~smarter.apps.backoffice.console.dashboard.community.models.BlogPostsResponse`.
-        :rtype: django.http.JsonResponse
         """
         posts = latest_announcements(COMMUNITY_ITEMS)
         logger.debug("%s blog announcements.", len(posts))
@@ -98,9 +94,7 @@ class SlackActivityView(SmarterAuthenticatedWebView):
         Handle POST requests to return the Slack channel's newest messages.
 
         :param request: The incoming HTTP POST request. Its body is ignored.
-        :type request: django.http.HttpRequest
         :returns: A :class:`~smarter.apps.backoffice.console.dashboard.community.models.SlackActivityResponse`.
-        :rtype: django.http.JsonResponse
         """
         messages = latest_slack_activity(COMMUNITY_ITEMS)
         logger.debug("%s Slack messages.", len(messages))

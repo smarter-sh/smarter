@@ -10,7 +10,9 @@ from smarter.common.utils.utils import (
     is_async_context,
     mask_email,
     mask_identifier,
+    mask_quoted_values,
     mask_string,
+    mask_url_paths,
     mask_url_query,
 )
 from smarter.lib import logging
@@ -121,6 +123,21 @@ class TestUtils(SmarterTestBase):
         key = "0123456789abcdef" * 4
         masked = mask_url_query(f"/api/v1/llm-clients/abc/config/?session_key={key}")
         self.assertEqual(masked, "/api/v1/llm-clients/abc/config/?session_key=****abcdef")
+
+    def test_mask_url_paths(self):
+        """Each url keeps its scheme and host, and the rest of the text is unchanged."""
+        error = "https://example.com/jane?token=abc redirected to http://user:pw@example.org:8080?q=jane twice"
+        self.assertEqual(
+            mask_url_paths(error), "https://example.com/... redirected to http://example.org:8080/... twice"
+        )
+        self.assertEqual(mask_url_paths("https://example.com"), "https://example.com")
+        self.assertEqual(mask_url_paths("HTTP 404"), "HTTP 404")
+        self.assertEqual(mask_url_paths(None), "None")
+
+    def test_mask_quoted_values(self):
+        """What a database's error quotes is removed, even when a value holds a quote itself."""
+        self.assertEqual(mask_quoted_values("Duplicate entry 'O'Brien' for key 'name'"), "Duplicate entry '...'")
+        self.assertEqual(mask_quoted_values("The server has gone away"), "The server has gone away")
 
     def test_mask_string_basic(self):
         string_length = 12

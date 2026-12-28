@@ -15,7 +15,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class VectorsearchSearchType(models.TextChoices):
-    """Supported retrieval strategies for a Vectorsearch query."""
+    """How a Vectorsearch chooses the passages that it returns."""
 
     SIMILARITY = "similarity", "Similarity"
     SIMILARITY_SCORE_THRESHOLD = "similarity_score_threshold", "Similarity w/ Score Threshold"

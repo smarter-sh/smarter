@@ -1,6 +1,13 @@
-"""Constants for the api's demo end points, ``/api/v1/demos/``."""
+"""
+Provides the constants of the api's demo endpoints, ``/api/v1/demos/``.
+
+The endpoints serve the data of Stackademy, the fictional code academy of the platform's example resources. They read
+their password and their database through two connections that belong to the Smarter account, and which the Stackademy
+project's manifests declare. The names here must match those manifests.
+"""
 
 namespace = "demos"
+"""The url namespace of the demo endpoints, within ``api:v1``."""
 
 STACKADEMY_API_CONNECTION_NAME = "stackademy_catalog_api"
 """

@@ -58,35 +58,13 @@ MAX_MANIFEST_LENGTH = 50000
 """The maximum length of a manifest that validate_manifest validates."""
 
 MAX_DESCRIPTION_LENGTH = 240
-"""The most characters of a field's description that :func:`field_description` keeps."""
+"""The most characters of a field's description that :func:`manifest_fields` keeps."""
 
 MAX_TYPE_LENGTH = 80
 """The most characters of a field's type that :meth:`SchemaFlattener.type_label` keeps, e.g. of a long enum."""
 
 WHITESPACE = re.compile(r"\s+")
 """A run of whitespace, which :func:`clip` collapses into one space."""
-
-DESCRIPTION_PREFIX = re.compile(r"^(?:[A-Za-z_][\w.]*\[\S*?\]+[.:,]?\s*)?(?:(?:Required|Optional)\b[.,:]?\s*)?")
-"""The path, type and required flag that many field descriptions start with, which each field already shows.
-
-For example, ``LLMClient.spec.config.prompt.appName[str]. Optional.``.
-"""
-
-
-def field_description(description: str) -> str:
-    """
-    Return a field's description, without the path, type and required flag that it may start with.
-
-    The prefix repeats what :class:`ManifestField` shows in its own fields, so removing it
-    leaves more of the LLM's context for what the field means.
-
-    :param description: The description, from the schema.
-    :returns: The rest of it, capitalized, and clipped to :data:`MAX_DESCRIPTION_LENGTH` characters.
-    """
-    collapsed = WHITESPACE.sub(" ", description).strip()
-    text = DESCRIPTION_PREFIX.sub("", collapsed, count=1)
-    capitalized = text[:1].upper() + text[1:]
-    return clip(capitalized, MAX_DESCRIPTION_LENGTH)
 
 
 class ManifestField(BaseModel):
@@ -115,7 +93,7 @@ class ManifestField(BaseModel):
     """The field's default, or None if it has none."""
 
     description: str = ""
-    """What the field means, from the schema, without the prefix that :func:`field_description` removes."""
+    """What the field means, from the schema."""
 
 
 def manifest_kinds(directory: str = SAM_SCHEMA_DIR) -> list[str]:
@@ -356,7 +334,7 @@ class SchemaFlattener:
                 type=self.type_label(prop),
                 required=name in required,
                 default=resolved.get("default"),
-                description=field_description(str(raw_description)),
+                description=clip(str(raw_description), MAX_DESCRIPTION_LENGTH),
             )
             self.fields.append(field)
             child, suffix = self.children(prop)

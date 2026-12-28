@@ -1,17 +1,12 @@
 """
-Smarter's hooks for the cache-results package.
+The hooks that integrate the cache-results PyPi package with Smarter's settings, logging and Pydantic models.
 
-The package (https://docs.cache-results.smarter.sh/) depends only on Django.
-Its ``CACHE_RESULTS`` setting, in ``smarter/settings/base/cache.py``, names these
-hooks, which connect it to the parts of Smarter that it can't depend on:
+`cache-results <https://docs.cache-results.smarter.sh/>`__ depends only on Django. Its ``CACHE_RESULTS`` setting, in
+``smarter/settings/base/cache.py``, refers to these hooks by their dotted paths:
 
-- :func:`logging_enabled` and :func:`verbose_logging` follow the
-  ``CACHE_LOGGING`` waffle switch and ``smarter_settings.verbose_logging``.
-- :class:`SmarterCacheKeyEncoder` also accepts Pydantic urls and models as
-  cache key arguments.
-
-Log messages are colored by the package's own
-:func:`cache_results.colors.log_prefix`.
+- :func:`logging_enabled` and :func:`verbose_logging` control what the package logs. They follow the ``CACHE_LOGGING``
+  waffle switch and ``smarter_settings.verbose_logging``.
+- :class:`SmarterCacheKeyEncoder` adds support for Pydantic URLs and models as arguments of cached functions.
 """
 
 from cache_results import CacheKeyEncoder
@@ -22,9 +17,9 @@ from smarter.common.conf import smarter_settings
 
 def logging_enabled() -> bool:
     """
-    Whether to log every cache hit, miss and invalidation: the ``CACHE_LOGGING`` waffle switch.
+    Return whether the package logs cache hits, misses and invalidations.
 
-    :returns: True if the switch is on.
+    :returns: True if the ``CACHE_LOGGING`` waffle switch is active.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.lib.django.waffle import SmarterWaffleSwitches, switch_is_active
@@ -34,29 +29,29 @@ def logging_enabled() -> bool:
 
 def verbose_logging() -> bool:
     """
-    Whether cache logs include the arguments: ``smarter_settings.verbose_logging``.
+    Return whether the log messages include the arguments of the cached function.
 
-    The package asks only when :func:`logging_enabled` is True.
+    The package calls this only if :func:`logging_enabled` returns True.
 
-    :returns: True if verbose logging is on.
+    :returns: The value of ``smarter_settings.verbose_logging``.
     """
     return bool(smarter_settings.verbose_logging)
 
 
 class SmarterCacheKeyEncoder(CacheKeyEncoder):
     """
-    Cache key encoder that also accepts Pydantic urls and models.
+    A cache key encoder that supports Pydantic URLs and models.
 
-    A model is identified by its class and its JSON dump, like a dataclass.
+    A model is encoded as its class and its fields, in the same way as the package encodes a dataclass.
     """
 
     def default(self, o):
         """
-        Encode one value that JSON doesn't know.
+        Encode a value that the JSON encoder doesn't support.
 
         :param o: The value.
-        :returns: A JSON-serializable representation of ``o``.
-        :raises cache_results.CacheKeyArgumentError: If ``o`` has no safe representation.
+        :returns: A JSON-serializable representation of the value.
+        :raises cache_results.CacheKeyArgumentError: If the value has no deterministic representation.
         """
         if isinstance(o, HttpUrl):
             return str(o)

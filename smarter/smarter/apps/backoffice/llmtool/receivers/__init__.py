@@ -14,6 +14,8 @@ Each module holds the receivers of one kind of work, alongside its signals in
   :mod:`.skill`: the request lifecycle of each plugin kind's tool calls.
 """
 
+from smarter_types import SAMKinds
+
 from smarter.lib.django.listview_cache import connect_listview_cache
 
 from . import (  # noqa: F401
@@ -39,6 +41,8 @@ connect_listview_cache(
     "llmtool.PluginSelector",
     "llmclient.LLMClientPlugin",
 )
+# the Secret list shows whether a Secret is in use, which depends on this app's resources.
+connect_listview_cache(SAMKinds.SECRET.value, "llmtool.PluginDataWebsearch")
 
 __all__ = [
     "api",

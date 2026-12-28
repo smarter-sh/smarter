@@ -82,10 +82,8 @@ def add_markdown_system_prompt(messages: list[SmarterThreadMessage]) -> list[Sma
     :data:`MARKDOWN_SYSTEM_PROMPT` is added with :func:`add_to_system_prompt`.
 
     :param messages: The request's messages.
-    :type messages: list[SmarterThreadMessage]
 
     :returns: The request's messages, with the Markdown instructions.
-    :rtype: list[SmarterThreadMessage]
     """
     return add_to_system_prompt(messages, MARKDOWN_SYSTEM_PROMPT)
 
@@ -114,12 +112,10 @@ def provider_messages(
     The messages are copies, so the conversation's history is unchanged.
 
     :param messages: The conversation's messages, as they are saved in its history.
-    :type messages: Sequence[SmarterThreadMessage]
     :param max_characters: The most characters of the conversation to send: a prompt's limit of tokens, in
         characters (see :meth:`~.compaction.mixin.CompactionMixin.history_character_limit`), or
         :data:`MAX_HISTORY_CHARACTERS` for a caller without one.
     :returns: The request's messages.
-    :rtype: list[ChatCompletionMessageParam]
     """
     retval: list[SmarterThreadMessage] = []
     for message in compacted_view(messages):

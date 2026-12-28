@@ -1,8 +1,9 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The web console's api of the LLMTool list page: the lists of plugins and Extensions, and the actions on a plugin.
 
-Plugin list view in the Smarter Dashboard.
+Each view answers with JSON. The urls are in :mod:`smarter.apps.backoffice.llmtool.api.web.urls`, under
+``/api/web/llmtool/``.
 """
 
 from django.core.handlers.asgi import ASGIRequest
@@ -63,19 +64,10 @@ EXTENSION_SEARCH_FIELDS = ("slug", "display_name", "description", "publisher")
 
 class PluginListApiView(SmarterListApiView):
     """
-    Render the plugin list view for the Smarter Workbench web console.
+    Return the plugins that the signed-in user may read, as JSON, for the LLMTool list page.
 
-    This view displays all plugins available to the authenticated user as cards, providing a quick overview and access to plugin details.
-
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    :returns: Rendered HTML page with a card for each plugin, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
+    The url may restrict the list to the user's own plugins, ``owned``, or to those of other people, ``shared``. The
+    list can be sorted by any of :data:`SORT_FIELDS`.
     """
 
     model = PluginMeta
@@ -110,7 +102,7 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """Return the class name, formatted for the log."""
         class_name = f"{__name__}.{PluginListApiExtensionsView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -138,11 +130,10 @@ class PluginListApiExtensionsView(SmarterAuthenticatedNeverCachedWebView):
             ``search`` and ``ordering``. See :func:`~smarter.apps.core.platform.pagination.paginate_listview`.
         :returns: An :class:`~smarter.apps.backoffice.llmtool.views.listview.contract.ExtensionListPage`:
             ``{"objects": [...], "pagination": {...}}``.
-        :rtype: JsonResponse
         """
         logger.debug(
             "Listing the extensions available to user %s.",
-            request.user,
+            request.user.pk,
         )
         extensions, pagination = paginate_listview(
             request,
@@ -166,7 +157,11 @@ class PluginListApiActionMixin(SmarterListApiActionView):
     kind_label = "Plugin"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached plugins."""
+        """
+        Invalidate the user's cached plugins.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_plugins_for_user_profile(user_profile=user_profile)
 
 

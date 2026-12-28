@@ -36,7 +36,6 @@ from datetime import date, datetime, timedelta
 from datetime import timezone as dt_timezone
 from typing import Optional
 
-from django.apps import apps
 from django.db.models import (
     Count,
     DateTimeField,
@@ -46,6 +45,7 @@ from django.db.models import (
     Q,
     QuerySet,
 )
+from smarter_types import SAMKinds
 
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.journal.enum import (
@@ -54,6 +54,7 @@ from smarter.apps.core.journal.enum import (
 )
 from smarter.apps.core.journal.models import SAMJournal
 from smarter.apps.core.journal.retention import retention_cutoff
+from smarter.apps.core.platform.sam import registry
 from smarter.lib.reports.contract import NO_API_KEY, Granularity, UsageScope
 from smarter.lib.reports.periods import UsageQueryError, as_date, report_range
 from smarter.lib.typing import SmarterDictType
@@ -194,9 +195,9 @@ def other_accounts_api_key_locators(account_id: int) -> list[str]:
     :returns: The record locators, in the format in which journal entries store them.
     """
     account_users = UserProfile.objects.filter(account_id=account_id).values("user_id")
-    # the drf app's token model, which is built on this app, so it is looked up by name.
-    smarter_auth_token_model = apps.get_model("drf", "SmarterAuthToken")
-    other_keys = smarter_auth_token_model.objects.filter(user_profile__user_id__in=account_users)
+    # the drf app is built on this one, so its model comes from the registry.
+    smarter_auth_token_model = registry.get_model(SAMKinds.AUTH_TOKEN_V2.value)
+    other_keys = smarter_auth_token_model._default_manager.filter(user_profile__user_id__in=account_users)
     other_keys = other_keys.exclude(user_profile__account_id=account_id)
     key_ids = other_keys.values_list("key_id", flat=True)
     retval = [api_key_locator(str(key_id)) for key_id in key_ids]
@@ -215,9 +216,9 @@ def api_key_accounts(record_locators: Iterable[str]) -> dict[str, int]:
         key_id = api_key_id(record_locator)
         if key_id is not None:
             locators_by_key_id[key_id] = record_locator
-    # the drf app's token model, which is built on this app, so it is looked up by name.
-    smarter_auth_token_model = apps.get_model("drf", "SmarterAuthToken")
-    keys = smarter_auth_token_model.objects.filter(key_id__in=list(locators_by_key_id))
+    # the drf app is built on this one, so its model comes from the registry.
+    smarter_auth_token_model = registry.get_model(SAMKinds.AUTH_TOKEN_V2.value)
+    keys = smarter_auth_token_model._default_manager.filter(key_id__in=list(locators_by_key_id))
     key_rows = keys.values("key_id", "user_profile__account_id")
     retval: dict[str, int] = {}
     for row in key_rows:

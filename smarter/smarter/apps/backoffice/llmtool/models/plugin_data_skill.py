@@ -126,7 +126,7 @@ class PluginDataSkill(PluginDataBase):
     @property
     def document(self) -> SkillDocument:
         """
-        The parsed SKILL.md document.
+        Return the parsed SKILL.md document.
 
         :raises SkillDocumentError: If ``skill_document`` is invalid.
         """
@@ -134,12 +134,12 @@ class PluginDataSkill(PluginDataBase):
 
     @property
     def instructions(self) -> str:
-        """The Markdown instructions of the skill: the body of SKILL.md."""
+        """Return the Markdown instructions of the skill: the body of SKILL.md."""
         return self.document.body
 
     @property
     def resource_paths(self) -> list[str]:
-        """The paths of the skill's bundled files, relative to the skill root."""
+        """Return the paths of the skill's bundled files, relative to the skill root."""
         return list(self.resources or {})
 
     @property
@@ -147,8 +147,7 @@ class PluginDataSkill(PluginDataBase):
         """
         Return the paths of the skill's bundled files, which the LLM can request by name.
 
-        :return: The paths of the bundled files, e.g. ``['references/FORMS.md', 'scripts/fill_form.py']``.
-        :rtype: list[str]
+        :returns: The paths of the bundled files, e.g. ``['references/FORMS.md', 'scripts/fill_form.py']``.
         """
         return self.resource_paths
 
@@ -162,7 +161,7 @@ class PluginDataSkill(PluginDataBase):
         path ignoring case, then a unique file name ignoring case.
 
         :param path: The requested path, relative to the skill root.
-        :return: A tuple of the file's path and its contents. The contents are None if unavailable.
+        :returns: A tuple of the file's path and its contents. The contents are None if unavailable.
         :raises SmarterValueError: If no bundled file, or more than one, matches the path.
 
         **Example:**
@@ -194,6 +193,7 @@ class PluginDataSkill(PluginDataBase):
         """
         Validate the skill document and bundled files.
 
+        :returns: True.
         :raises SmarterValueError: If ``skill_document`` is not a valid SKILL.md document, or a
             bundled file path or its contents are invalid.
         """
@@ -222,17 +222,14 @@ class PluginDataSkill(PluginDataBase):
         """
         Return the skill, or one of its bundled files, for the LLM.
 
-        This implements the progressive disclosure of the Agent Skills specification. The
-        skill's name and description are presented to the LLM as the tool description. When
-        the LLM invokes the tool, it receives the skill's instructions, along with the paths
-        of its bundled files. The LLM then invokes the tool again, with ``resource`` set to a
-        path, to read a bundled file only when the instructions call for it.
+        This implements the progressive disclosure of the Agent Skills specification. The skill's name and description
+        are presented to the LLM as the tool description. When the LLM invokes the tool, it receives the skill's
+        instructions, along with the paths of its bundled files. The LLM then invokes the tool again, with ``resource``
+        set to a path, to read a bundled file only when the instructions call for it.
 
-        :param params: The tool call arguments. If ``resource`` is present, the bundled file
-            at that path is returned instead of the instructions.
-        :type params: Optional[dict]
-        :return: The skill instructions, or the bundled file.
-        :rtype: SmarterDictType
+        :param params: The tool call arguments. If ``resource`` is present, the bundled file at that path is returned
+            instead of the instructions.
+        :returns: The skill instructions, or the bundled file.
         :raises SmarterValueError: If the requested resource does not exist.
 
         **Example:**
@@ -281,10 +278,8 @@ class PluginDataSkill(PluginDataBase):
         Return the skill as a structured dictionary of frontmatter, instructions and bundled files.
 
         :param params: Optional parameters for future extensibility (currently unused).
-        :type params: Optional[dict]
-        :return: A dict with ``frontmatter``, ``instructions`` and ``resources`` keys, or None if
+        :returns: A dict with ``frontmatter``, ``instructions`` and ``resources`` keys, or None if
             ``skill_document`` is invalid.
-        :rtype: Optional[dict]
         """
         try:
             document = self.document
@@ -297,9 +292,8 @@ class PluginDataSkill(PluginDataBase):
         """
         Return the ``spec.skillData`` section of the plugin manifest, as the author wrote it.
 
-        :return: ``{"source": {"url": ...}}`` for a remotely sourced skill, otherwise
+        :returns: ``{"source": {"url": ...}}`` for a remotely sourced skill, otherwise
             ``{"skill": ..., "resources": ...}``.
-        :rtype: SmarterDictType
         """
         if self.source_url:
             return {"source": {"url": self.source_url}}
@@ -308,14 +302,12 @@ class PluginDataSkill(PluginDataBase):
     @classmethod
     def get_cached_data_by_plugin(cls, plugin: PluginMeta, invalidate: bool = False) -> Union["PluginDataSkill", None]:
         """
-        Return a single instance of PluginDataSkill by plugin.
+        Return the PluginDataSkill of a plugin, from the cache if it is there.
 
-        This method caches the results to improve performance.
-
-        :param plugin: The plugin whose data should be retrieved.
-        :type plugin: PluginMeta
-        :return: A PluginDataSkill instance if found, otherwise None.
-        :rtype: Union[PluginDataSkill, None]
+        :param plugin: The plugin's metadata.
+        :param invalidate: Clear the cached copy, and read it again.
+        :returns: The PluginDataSkill.
+        :raises PluginDataSkill.DoesNotExist: If the plugin has none.
         """
 
         # mypy types cls.objects inside a nested function as an unbound Self, so
@@ -354,27 +346,15 @@ class PluginDataSkill(PluginDataBase):
         **kwargs,
     ) -> Optional[Self]:
         """
-        Retrieve a model instance by primary key, using caching to optimize performance.
+        Return a ``PluginDataSkill``, by its id or its plugin, from the cache if it is there.
 
-        This method is selectively overridden in models that inherit from MetaDataModel to provide class-specific
-        function parameters.
-
-        Example usage:
-
-        .. code-block:: python
-
-            # Retrieve by primary key
-            instance = MyModel.get_cached_object(pk=1)
-
-        :param invalidate: If True, invalidate the cache for this query before retrieving the object.
-        :type invalidate: bool
-        :param pk: The primary key of the model instance to retrieve.
-        :type pk: int
-        :param plugin: The PluginMeta instance associated with the data to retrieve.
-        :type plugin: PluginMeta
-
-        :returns: The model instance if found, otherwise None.
-        :rtype: Optional[PluginDataSkill]
+        :param args: Passed on to the base class.
+        :param invalidate: Clear the cached copy, and read it again.
+        :param pk: The row's id.
+        :param plugin: The plugin's metadata.
+        :param kwargs: Passed on to the base class.
+        :returns: The row.
+        :raises PluginDataSkill.DoesNotExist: If there is no such row.
         """
         # pylint: disable=W0621
         logger.debug(

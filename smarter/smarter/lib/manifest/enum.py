@@ -1,4 +1,28 @@
-"""Smarter API Manifests Enumerations."""
+"""
+The keys of a Smarter manifest, and of the responses that the cli api returns for one.
+
+A manifest is a YAML document that describes a resource. Its top-level keys are the same for all kinds:
+
+.. code-block:: yaml
+
+    apiVersion: smarter.sh/v1
+    kind: Secret
+    metadata:
+      name: my_secret
+      description: An example.
+      version: 1.0.0
+    spec:
+      ...
+    status:
+      ...
+
+The brokers, which convert manifests to Django models and back, refer to the keys with these enumerations and not as
+text, so that a misspelled key is detected before the code runs. Use ``.value`` where the key itself is needed:
+
+.. code-block:: python
+
+    data = {SAMKeys.KIND.value: "Secret", SAMKeys.METADATA.value: {SAMMetadataKeys.NAME.value: "my_secret"}}
+"""
 
 from typing import Literal
 
@@ -7,19 +31,24 @@ from smarter.common.enum import SmarterEnumAbstract
 from .exceptions import SAMException
 
 SAMSharing = Literal["private", "shared"]
-"""Who may see a resource, a manifest's ``spec.sharing``.
+"""
+The visibility of a resource, from ``spec.sharing`` of its manifest.
 
-``private``: its owner. ``shared``: its owner, the members of the owner's account, and the accounts that the
-owner's account shares its resources with.
+A ``private`` resource is visible only to its owner. A ``shared`` resource is also visible to the members of the owner's
+account, and to the accounts with which that account shares its resources.
 """
 
 
 class SAMEnumException(SAMException):
-    """Base exception for Smarter API Manifest enumerations."""
+    """
+    Raised for an invalid value of one of the enumerations in this module.
+
+    Its message begins with ``Smarter API Manifest Enumeration Error``. No code in the platform currently raises it.
+    """
 
     @property
     def get_formatted_err_message(self) -> str:
-        """The error message prefix of these errors."""
+        """The text that precedes the message."""
         return "Smarter API Manifest Enumeration Error"
 
 
@@ -30,82 +59,108 @@ class SAMEnumException(SAMException):
 
 class SAMDataFormats(SmarterEnumAbstract):
     """
-    Data format enumeration.
+    The formats in which a manifest can be written.
 
-    Used to specify the format of data being handled, such as JSON or YAML.
+    :mod:`smarter.lib.manifest.parsing` accepts both formats without being told which one it is, because every JSON
+    document is also a YAML document.
     """
 
-    #: Data in JSON format.
     JSON = "json"
-    #: Data in YAML format.
+    """JSON."""
     YAML = "yaml"
-    #: An unknown or unsupported data format.
+    """YAML."""
     UNKNOWN = "unknown"
+    """An unsupported format."""
 
 
 class SAMSpecificationKeyOptions(SmarterEnumAbstract):
     """
-    Key types enumeration.
+    Whether a key of a manifest must, may or can't be set by the user.
 
-    Used to specify whether a key in the specification is required, optional, or read-only.
+    A read-only key, such as those of ``status``, is set by Smarter.
     """
 
-    #: The key is mandatory.
     REQUIRED = "required"
-    #: The key is optional.
+    """The key must be present."""
     OPTIONAL = "optional"
-    #: The key is read-only and cannot be modified.
+    """The key may be omitted."""
     READONLY = "readonly"
+    """The platform sets the key, e.g. ``status``."""
 
 
 class SAMKeys(SmarterEnumAbstract):
-    """Smarter API Manifest top-level keys enumeration."""
+    """
+    The top-level keys of a manifest, which are the same for all kinds of resources.
 
-    #: The API version key.
+    The user writes all of them except ``status``, which the platform adds to the output of ``smarter describe``.
+    """
+
     APIVERSION = "apiVersion"
-    #: The kind key.
+    """The version of the manifest format, e.g. ``smarter.sh/v1``."""
     KIND = "kind"
-    #: The metadata key.
+    """The kind of resource, e.g. ``LLMClient``."""
     METADATA = "metadata"
-    #: The specification key.
+    """The name, description, version, tags and annotations of the resource."""
     SPEC = "spec"
-    #: The status key.
+    """The desired configuration of the resource."""
     STATUS = "status"
+    """The current state of the resource, which is read-only."""
 
 
 class SAMMetadataKeys(SmarterEnumAbstract):
-    """Smarter API Manifest metadata keys enumeration."""
+    """
+    The keys of ``metadata``, which identify and describe a resource and are the same for all kinds.
 
-    #: The author key.
+    Use the members instead of string literals to read the metadata of a manifest, e.g.
+    ``metadata.get(SAMMetadataKeys.NAME.value)``.
+    """
+
     AUTHOR = "author"
-    #: The name key.
+    """The author of the resource."""
     NAME = "name"
-    #: The description key.
+    """The name of the resource, in snake case."""
     DESCRIPTION = "description"
-    #: The version key.
+    """A description of the resource."""
     VERSION = "version"
-    #: The tags key.
+    """The semantic version of the resource, e.g. ``1.0.0``."""
     TAGS = "tags"
-    #: The annotations key.
+    """Keywords by which the resource can be found."""
     ANNOTATIONS = "annotations"
+    """Arbitrary key-value pairs."""
 
 
 ###############################################################################
 # Smarter API cli response Enumerations
 ###############################################################################
 class SCLIResponseGet(SmarterEnumAbstract):
-    """CLI get response enumeration."""
+    """
+    The keys of the ``data`` in a response to ``smarter get``, which lists the resources of a kind.
 
-    #: The kwargs key.
+    .. code-block:: json
+
+        {
+          "kwargs": {},
+          "data": {
+            "titles": [{"name": "name", "type": "CharField"}],
+            "items": [{"name": "my_secret"}]
+          }
+        }
+    """
+
     KWARGS = "kwargs"
-    #: The data key.
+    """The parameters of the command."""
     DATA = "data"
+    """The resources, with the keys of :class:`SCLIResponseGetData`."""
 
 
 class SCLIResponseGetData(SmarterEnumAbstract):
-    """CLI get response data enumeration."""
+    """
+    The keys of the table of resources in a response to ``smarter get``.
 
-    #: The titles key.
+    The cli prints the titles as the header of a table, and the items as its rows.
+    """
+
     TITLES = "titles"
-    #: The items key.
+    """The column titles."""
     ITEMS = "items"
+    """The resources, one item per row."""

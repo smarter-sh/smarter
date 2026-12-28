@@ -31,13 +31,28 @@ class ImageSearchFileType(SmarterEnumAbstract):
     """
 
     JPG = "jpg"
+    """JPEG, whose files end in ``.jpg`` or ``.jpeg``."""
+
     PNG = "png"
+    """PNG."""
+
     GIF = "gif"
+    """GIF."""
+
     SVG = "svg"
+    """SVG, a vector image."""
+
     WEBP = "webp"
+    """WebP."""
+
     AVIF = "avif"
+    """AVIF."""
+
     BMP = "bmp"
+    """Windows bitmap."""
+
     ICO = "ico"
+    """Windows icon, e.g. a website's favicon."""
 
 
 FILE_TYPE_EXTENSIONS: dict[str, str] = {

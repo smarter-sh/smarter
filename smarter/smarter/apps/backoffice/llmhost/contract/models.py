@@ -76,14 +76,11 @@ A test fails if the two differ.
 
 def money(value: Optional[Decimal], decimal_places: int = 4) -> Optional[str]:
     """
-    A decimal amount as the api returns it: a string with the field's decimal places, e.g. ``"0.1768"``.
+    Return a decimal amount as the api returns it: a string with the field's decimal places, e.g. ``"0.1768"``.
 
     :param value: The amount, or None.
-    :type value: Optional[Decimal]
     :param decimal_places: The number of decimal places.
-    :type decimal_places: int
     :returns: The amount, or None.
-    :rtype: Optional[str]
     """
     return None if value is None else str(Decimal(value).quantize(Decimal(10) ** -decimal_places))
 
@@ -150,14 +147,11 @@ class LLMHostApiLLMHost(AccountApiModel):
     @classmethod
     def from_model(cls, llmhost: "LLMHost", user: object = None) -> "LLMHostApiLLMHost":
         """
-        The contract's model of an LLMHost.
+        Return the contract's model of an LLMHost.
 
         :param llmhost: The row, whose ``user_profile`` should be fetched with it.
-        :type llmhost: smarter.apps.backoffice.llmhost.models.LLMHost
         :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: LLMHostApiLLMHost
         """
         # pylint: disable=import-outside-toplevel
         from django.urls import reverse
@@ -213,12 +207,10 @@ class LLMHostApiObservation(AccountApiModel):
     @classmethod
     def from_observation(cls, observation: "LLMHostObservation") -> "LLMHostApiObservation":
         """
-        The contract's model of a status check.
+        Return the contract's model of a status check.
 
         :param observation: The observation.
-        :type observation: smarter.apps.backoffice.llmhost.services.observability.LLMHostObservation
         :returns: The model.
-        :rtype: LLMHostApiObservation
         """
         return cls(
             status=observation.status,
@@ -333,12 +325,10 @@ class LLMHostApiCatalogModel(BaseModel):
     @classmethod
     def from_model_info(cls, model: "ModelInfo") -> "LLMHostApiCatalogModel":
         """
-        The contract's model of a catalog's model.
+        Return the contract's model of a catalog's model.
 
         :param model: The model.
-        :type model: smarter.apps.backoffice.llmhost.services.discovery.ModelInfo
         :returns: The model.
-        :rtype: LLMHostApiCatalogModel
         """
         return cls(**{name: getattr(model, name) for name in cls.model_fields})
 

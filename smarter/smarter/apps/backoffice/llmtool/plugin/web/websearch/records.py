@@ -1,4 +1,9 @@
-"""A WebsearchPlugin's manifest and database rows: its PluginDataWebsearch, serializers and api key."""
+"""
+A WebsearchPlugin's manifest and rows.
+
+The manifest is a :class:`~smarter.apps.backoffice.llmtool.manifest.models.websearch_plugin.model.SAMWebsearchPlugin`,
+and the plugin's data a :class:`~smarter.apps.backoffice.llmtool.models.PluginDataWebsearch`.
+"""
 
 from typing import Optional, Type
 
@@ -33,7 +38,11 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class WebsearchPluginRecords(PluginBase):
-    """A WebsearchPlugin's manifest and database rows: its PluginDataWebsearch, serializers and api key."""
+    """
+    The part of a WebsearchPlugin that reads its manifest, and reads and writes its rows.
+
+    It also finds the Secret of the search api's key, among those that the plugin's user may use.
+    """
 
     SAMPluginType = SAMWebsearchPlugin
     _manifest: Optional[SAMWebsearchPlugin] = None
@@ -49,8 +58,7 @@ class WebsearchPluginRecords(PluginBase):
         If the manifest has not been set but the plugin is in a ready state, it is
         reconstructed from the Django ORM data, using :meth:`to_json`.
 
-        :return: The manifest, or ``None`` if unavailable.
-        :rtype: Optional[SAMWebsearchPlugin]
+        :returns: The manifest, or ``None`` if unavailable.
         """
         if not self._manifest and self.ready:
             manifest_json = self.to_json()
@@ -63,8 +71,7 @@ class WebsearchPluginRecords(PluginBase):
         """
         Return the plugin data as a Django ORM instance.
 
-        :return: The websearch configuration, or ``None`` if unavailable.
-        :rtype: Optional[PluginDataWebsearch]
+        :returns: The websearch configuration, or ``None`` if unavailable.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -114,6 +121,7 @@ class WebsearchPluginRecords(PluginBase):
         See :meth:`smarter.apps.core.secret.models.SecretQuerySet.with_use_permission_for`.
 
         :param name: The name of the Secret.
+        :returns: The Secret.
         :raises SmarterWebsearchPluginError: If there is no such Secret that the user may use.
         """
         user = self.user or (self.user_profile.user if self.user_profile else None)
@@ -131,7 +139,7 @@ class WebsearchPluginRecords(PluginBase):
 
         The web search api key is resolved from the name of its Smarter Secret.
 
-        :return: A dictionary of :class:`PluginDataWebsearch` fields, or ``None`` if the manifest is not available.
+        :returns: A dictionary of :class:`PluginDataWebsearch` fields, or ``None`` if the manifest is not available.
         :raises SmarterWebsearchPluginError: If the api key Secret does not exist, or is not accessible.
         """
         if not self._manifest:

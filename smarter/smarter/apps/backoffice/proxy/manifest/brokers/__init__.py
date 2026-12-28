@@ -1,1 +1,1 @@
-"""Smarter API Proxy Manifest brokers."""
+"""The broker of the kind Proxy."""

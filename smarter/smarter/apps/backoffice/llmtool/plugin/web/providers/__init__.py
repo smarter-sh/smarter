@@ -43,12 +43,15 @@ PROVIDERS: dict[str, SearchProvider] = {
     WebsearchProvider.BRAVE.value: BraveSearchProvider(),
     WebsearchProvider.TAVILY.value: TavilySearchProvider(),
 }
+"""The web search apis, by the name that a manifest's ``provider`` gives."""
 
 
 def get_provider(name: str) -> SearchProvider:
     """
     Return the web search API with the given name.
 
+    :param name: The name, e.g. ``brave``.
+    :returns: The web search API.
     :raises WebsearchError: If the name is not a supported web search API.
     """
     try:

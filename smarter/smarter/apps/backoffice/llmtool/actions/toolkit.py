@@ -63,8 +63,13 @@ MAXIMUM_SLACK_TEXT_LENGTH = 4_000
 """The longest text that the LLM may write in one Slack message."""
 
 QUEUED = "queued"
+"""The status of an action that a worker will carry out."""
+
 REFUSED = "refused"
+"""The status of an action that a limit or a Guardrail refused."""
+
 INVALID = "invalid"
+"""The status of an action whose arguments are not valid."""
 
 LIMIT_TEXT = (
     "Nothing was sent: this conversation has taken the most actions that the LLMClient allows. Tell the person that "
@@ -211,7 +216,9 @@ class ActionToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of this toolkit's.
+
+        See :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
 
         :param function_name: The function that the LLM called.
         :returns: True for the action tools that this prompt offers.

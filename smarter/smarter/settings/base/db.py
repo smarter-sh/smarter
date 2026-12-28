@@ -1,10 +1,14 @@
-"""Database settings: the platform's MariaDB database and its connection options."""
+"""
+Database settings: the platform's MariaDB database, and the timeouts of its connections.
+
+The database contains all resources of the platform, e.g. the LLMClients, accounts and charges. The connection is
+configured with the ``SMARTER_SUBSYSTEM_SQL_*`` environment variables. See :mod:`smarter.common.conf.settings.database`.
+
+The workers that execute third-party code have no database, so that such code can't read it. See :data:`DATABASES`.
+"""
 
 from smarter.common.conf import smarter_settings
 from smarter.lib.typing import SmarterDictType
-
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
 DATABASE_CONNECT_TIMEOUT = 5
 """Seconds to wait to connect to the platform's database before the request fails."""
@@ -39,29 +43,19 @@ DATABASES: dict[str, SmarterDictType] = {
     }
 }
 """
-The Django database configuration for Smarter, using MariaDB as the database backend.
+The connection to the platform's database, which is MariaDB.
 
-Smarter **should** be able to support other common Sql databases supported by Django
-with minimal or no changes, but MariaDB is the recommended and tested database backend.
+MariaDB is the only database with which Smarter is tested.
 
-Every value comes from smarter_settings: ``SMARTER_SUBSYSTEM_SQL_HOST``, ``SMARTER_SUBSYSTEM_SQL_PORT``,
-``SMARTER_SUBSYSTEM_SQL_DATABASE``, ``SMARTER_SUBSYSTEM_SQL_USER`` and ``SMARTER_SUBSYSTEM_SQL_PASSWORD``. Their defaults are
-docker-compose.yml's smarter-mariadb service. Outside the local environment the password has no default.
+All values come from ``smarter_settings``, i.e. from ``SMARTER_SUBSYSTEM_SQL_HOST``, ``SMARTER_SUBSYSTEM_SQL_PORT``,
+``SMARTER_SUBSYSTEM_SQL_DATABASE``, ``SMARTER_SUBSYSTEM_SQL_USER`` and ``SMARTER_SUBSYSTEM_SQL_PASSWORD``. The defaults
+are those of the ``smarter-mariadb`` service in ``docker-compose.yml``. Outside of the local environment, the password
+has no default. On Kubernetes, the variables come from a Secret.
 
-These credentials are created for you by the Smarter Terraform scripts when deploying
-the Smarter platform.
+In a worker without a database (``SMARTER_DATABASE_UNAVAILABLE``), the backend is Django's dummy backend, which raises
+``ImproperlyConfigured`` on any query.
 
-For cloud deployments the chain of custody for database credentials should be:
-
-Kubernetes Secret -> environment variable -> smarter_settings -> Django DATABASES.
-
-In a worker without a database (``SMARTER_DATABASE_UNAVAILABLE``), which runs third-party code, there is no
-database to connect to: Django's dummy backend raises ``ImproperlyConfigured`` on any query.
-
-See:
-
-- https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-- https://github.com/smarter-sh/smarter-infrastructure
+See: https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 """
 if smarter_settings.database_unavailable:
     DATABASES = {"default": {"ENGINE": "django.db.backends.dummy"}}

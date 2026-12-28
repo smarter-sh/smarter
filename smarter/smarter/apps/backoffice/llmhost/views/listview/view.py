@@ -4,9 +4,9 @@ The LLM Host and LLM Host Compute list pages, which the single-page console serv
 The pages are ``/llmhost/`` and ``/llmhost/compute/``.
 
 The console renders each package's list at its page's path, and the lists call their list apis,
-:mod:`smarter.apps.backoffice.llmhost.views.listview.api`. The pages keep their view classes, named after the list apis', which
-:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry` pairs them with, so that the dashboard's global search links to
-them.
+:mod:`smarter.apps.backoffice.llmhost.views.listview.api`. The pages keep their view classes, named after the list
+apis', which :func:`smarter.apps.core.account.api.web.listview.registry.listview_registry` pairs them with, so that the
+dashboard's global search links to them.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView

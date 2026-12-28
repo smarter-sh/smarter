@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'deploy' view."""
+"""
+The cli api's ``deploy`` command, ``/api/v1/cli/deploy/<kind>/?name=<name>``: deploy a resource.
+
+It is what ``smarter deploy <kind> <name>`` calls.
+"""
 
 from smarter.lib import logging
 
@@ -10,20 +14,16 @@ logger = logging.getSmarterLogger(__name__)
 
 class ApiV1CliDeployApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'deploy' command in the Smarter command-line interface (CLI).
+    Deploy a resource, with the broker of its kind.
 
-    The 'deploy' command is a Smarter Brokered and Journaled operation that is used with any deployable Smarter resource.
-
-    The client making the HTTP request to this endpoint is expected to be the Smarter CLI, which is written in Golang and available on Windows, macOS, and Linux.
-
-    The response from this endpoint is a JSON object.
-
-    This class is a child of the Django Rest Framework View.
+    What deploying means is the kind's own: an LLMClient, for example, gets a public url. A kind that can't be deployed
+    answers with an error; the ``resources`` command says which kinds can. The work is usually done afterwards, by a
+    Celery task, so the response doesn't mean that the resource is ready.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliDeployApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"

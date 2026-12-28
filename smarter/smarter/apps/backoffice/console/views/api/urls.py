@@ -1,13 +1,10 @@
 """
-URL configuration for the dashboard's endpoints in the web console's api.
+URL configuration of the dashboard's endpoints in the web console's api, mounted at ``/api/web/console/``.
 
-These are mounted at ``/api/web/console/``, from :mod:`smarter.apps.backoffice.console.api.web.urls`,
-and the dashboard's React apps (the dashboard, the welcome dialog, the onboarding hints, the
-resource detail dialog) call them.
+They serve the dashboard's widgets, the diagrams, the global search, the resource detail dialog, the welcome dialog and
+the onboarding hints. :mod:`smarter.apps.backoffice.console.api.web.urls` includes them.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The single-page console calls these endpoints with the browser's Django session and CSRF token. See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -68,10 +65,8 @@ logger = logging.getSmarterLogger(__name__)
 
 class ConsoleApiReverseNames:
     """
-    Reverse view names for the dashboard's endpoints in the web console's api.
+    The url names of the dashboard's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

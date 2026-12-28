@@ -23,9 +23,10 @@ from .lib.thread import (
 
 GuardrailPayload = Union[SmarterDictType, list[SmarterDictType]]
 """
-What the pipeline scans and changes: a request's messages (a list), a response, or a tool message,.
+What the pipeline scans and changes: a request's messages, a response, or a tool's message, as JSON.
 
-each as the JSON of its openai type, so that a redaction can be written back to its place.
+A request's messages are a list, and the others a dictionary. Each has the form of its ``openai`` type, so that a
+redaction can be written back to its place.
 """
 
 
@@ -33,30 +34,34 @@ each as the JSON of its openai type, so that a redaction can be written back to 
 # Pipeline stage
 # ----------------------------------------------------------------------
 class GuardrailStage(str, Enum):
-    """Which side of the model call the pipeline is running on.
+    """
+    The stage of a prompt at which the guardrail pipeline runs.
 
-    Mirrors :class:`smarter.apps.backoffice.guardrail.models.GuardrailStage`, but
-    named distinctly since a :class:`~smarter.apps.backoffice.guardrail.models.Guardrail`
-    row with ``stage=both`` runs on *both* stages, while a given
-    pipeline invocation is always exactly one.
+    Mirrors :class:`smarter.apps.backoffice.guardrail.models.GuardrailStage`, but named distinctly since a
+    :class:`~smarter.apps.backoffice.guardrail.models.Guardrail` row with ``stage=both`` runs on *both* stages, while a
+    given pipeline invocation is always exactly one.
 
-    :cvar PRE: The pre-completion request, before it is sent to the LLM
-        provider.
-    :cvar POST: The post-completion response, after it comes back from
-        the LLM provider.
-    :cvar TOOL: A tool's result, before it is added to the conversation
-        that the LLM reads.
-    :cvar DEFINITION: An MCP server's definition of a tool, or its
-        instructions, before the LLM is offered it.
-    :cvar ARGUMENTS: The arguments that the LLM chose for a tool call,
-        before the call runs.
+    :cvar PRE: The pre-completion request, before it is sent to the LLM provider.
+    :cvar POST: The post-completion response, after it comes back from the LLM provider.
+    :cvar TOOL: A tool's result, before it is added to the conversation that the LLM reads.
+    :cvar DEFINITION: An MCP server's definition of a tool, or its instructions, before the LLM is offered it.
+    :cvar ARGUMENTS: The arguments that the LLM chose for a tool call, before the call runs.
     """
 
     PRE = "pre"
+    """Before the request is sent to the LLM."""
+
     POST = "post"
+    """After the LLM's response arrives."""
+
     TOOL = "tool"
+    """Before a tool's result is added to the conversation."""
+
     DEFINITION = "definition"
+    """Before the LLM is offered an MCP server's tool, or its instructions."""
+
     ARGUMENTS = "arguments"
+    """Before a tool call runs with the arguments that the LLM chose."""
 
 
 # ----------------------------------------------------------------------
@@ -69,9 +74,7 @@ class TextSegment(BaseModel):
         ``"choices[0].message.content"`` in a response,
         used by ``REDACT``/``TRANSFORM`` actions to know where to write
         results back, and by findings to report where a match occurred.
-    :vartype path: str
     :ivar text: The segment's scannable text.
-    :vartype text: str
     """
 
     path: str
@@ -105,30 +108,19 @@ class GuardrailFinding(BaseModel):
 
     :ivar guardrail_id: Primary key of the originating
         :class:`~smarter.apps.backoffice.guardrail.models.Guardrail` row.
-    :vartype guardrail_id: int
     :ivar guardrail_name: Name of the originating guardrail.
-    :vartype guardrail_name: str
     :ivar category: The guardrail's category.
-    :vartype category: str
     :ivar strategy: The guardrail's strategy.
-    :vartype strategy: str
     :ivar action: The guardrail's action.
-    :vartype action: str
     :ivar severity: The guardrail's severity, ``1`` (low) to ``5`` (critical).
-    :vartype severity: int
     :ivar triggered: Whether the strategy considered this segment a match.
-    :vartype triggered: bool
     :ivar confidence: The strategy's confidence score, for the scored strategies
         (``semantic``, ``moderation``, ``llm_judge``), or ``1.0`` for the others.
-    :vartype confidence: float or None
     :ivar matches: Every match within the segment, for the strategies that locate what they
         match (``regex``, ``keyword``, ``detector``). Empty for the scored strategies, which
         judge the segment as a whole.
-    :vartype matches: list[GuardrailMatch]
     :ivar segment_path: The :attr:`TextSegment.path` of the segment.
-    :vartype segment_path: str or None
     :ivar rationale: A human-readable explanation of the finding.
-    :vartype rationale: str or None
     """
 
     guardrail_id: int
@@ -153,22 +145,14 @@ class GuardrailOutcome(BaseModel):
     """Result of running one Guardrail row against the full payload.
 
     :ivar guardrail_id: Primary key of the evaluated guardrail.
-    :vartype guardrail_id: int
     :ivar guardrail_name: Name of the evaluated guardrail.
-    :vartype guardrail_name: str
     :ivar mode: The guardrail's mode, ``enforce`` or ``monitor``.
-    :vartype mode: str
     :ivar fail_closed: Whether the guardrail blocks when it fails to run.
-    :vartype fail_closed: bool
     :ivar priority: The guardrail's priority; lower runs first.
-    :vartype priority: int
     :ivar findings: The triggered findings, one per segment that triggered.
-    :vartype findings: list[GuardrailFinding]
     :ivar error: A description of any error raised while evaluating this guardrail, or
         ``None`` if evaluation succeeded.
-    :vartype error: str or None
     :ivar duration_ms: Wall-clock time spent evaluating this guardrail, in milliseconds.
-    :vartype duration_ms: float or None
     """
 
     guardrail_id: int
@@ -204,42 +188,45 @@ class PipelineDisposition(str, Enum):
     """
 
     ALLOWED = "allowed"
+    """Nothing triggered, or nothing that may change or stop the prompt."""
+
     FLAGGED = "flagged"
+    """The content passes, and is marked for review."""
+
     REDACTED = "redacted"
+    """The content passes, with parts of it removed."""
+
     TRANSFORMED = "transformed"
+    """The content passes, with parts of it rewritten."""
+
     BLOCKED = "blocked"
+    """The content is withheld."""
+
     ESCALATED = "escalated"
+    """The content is referred to a person."""
 
 
 class PipelineResult(BaseModel):
     """What ``GuardrailPipeline.run_pre``/``run_post`` return to the Harness.
 
     :ivar stage: Which stage this result is for.
-    :vartype stage: GuardrailStage
     :ivar disposition: The overall verdict across every guardrail
         evaluated for this call.
-    :vartype disposition: PipelineDisposition
     :ivar payload: The (possibly redacted/transformed) payload, as JSON;
         identical to the input payload when ``disposition`` is ``ALLOWED``.
         Read it as its openai type with :meth:`messages`, :meth:`completion`
         or :meth:`tool_message`, as an MCP definition with :meth:`definition`, or as a tool call's
         arguments with :meth:`arguments`.
-    :vartype payload: GuardrailPayload
     :ivar fallback_message: The user-facing message to show when
         ``disposition`` is ``BLOCKED``; ``None`` otherwise.
-    :vartype fallback_message: str or None
     :ivar outcomes: The per-guardrail results that produced this
         verdict, in priority order.
-    :vartype outcomes: list[GuardrailOutcome]
     :ivar guardrails_evaluated: The number of guardrails evaluated for
         this call, i.e. ``len(outcomes)``.
-    :vartype guardrails_evaluated: int
     :ivar total_duration_ms: Total wall-clock time spent evaluating all
         guardrails for this call, in milliseconds.
-    :vartype total_duration_ms: float or None
     :ivar request_uid: The caller-supplied request identifier, if any,
         for correlating this result with logs/traces.
-    :vartype request_uid: str or None
     """
 
     model_config = ConfigDict(extra="allow")
@@ -328,7 +315,6 @@ class PipelineResult(BaseModel):
 
         :returns: ``True`` if :attr:`disposition` is
             :attr:`PipelineDisposition.BLOCKED`.
-        :rtype: bool
         """
         return self.disposition == PipelineDisposition.BLOCKED
 
@@ -338,7 +324,6 @@ class PipelineResult(BaseModel):
 
         :returns: The flattened, triggered-only findings from
             :attr:`outcomes`, in outcome order.
-        :rtype: list[GuardrailFinding]
         """
         triggered = []
         for outcome in self.outcomes:

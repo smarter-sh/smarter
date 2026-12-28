@@ -60,14 +60,14 @@ class SAMSecretStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.account_number: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
 
     last_accessed: Optional[datetime] = Field(
         None,
-        description=f"{class_identifier}.last_accessed: The date in which this {MANIFEST_KIND} was most recently accessed. Read only.",
+        description="When the credential was last read, or null if it never was. Read only.",
     )

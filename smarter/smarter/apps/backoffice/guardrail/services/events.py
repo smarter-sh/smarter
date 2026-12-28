@@ -34,7 +34,10 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
 MAX_EXCERPT_LENGTH = 500
+"""The most characters of an event's excerpt."""
+
 MAX_EXCERPT_MATCHES = 10
+"""The most matches that an event's excerpt lists."""
 
 
 def mask(text: str, category: str) -> str:
@@ -55,13 +58,14 @@ def mask(text: str, category: str) -> str:
 
 def excerpt(finding: GuardrailFinding, segment_text: Optional[str]) -> Optional[str]:
     """
-    Return the excerpt of a finding, for its event: its matches, or the segment, masked for the ``pii`` and ``secrets`` categories.
+    Return what an event quotes of the text that triggered the guardrail.
 
-    :param finding: The finding, whose first ``MAX_EXCERPT_MATCHES`` matches are excerpted.
-    :param segment_text: The text of the segment the finding is about, used when the finding has
-        no matches.
-    :returns: The excerpt, at most ``MAX_EXCERPT_LENGTH`` characters, or None when the finding has
-        no matches and the segment is empty.
+    It lists the finding's matches, or, if the strategy doesn't locate them, quotes the segment. For the ``pii`` and
+    ``secrets`` categories it is masked: see :func:`mask`.
+
+    :param finding: The finding.
+    :param segment_text: The text of the segment that the finding is about.
+    :returns: At most :data:`MAX_EXCERPT_LENGTH` characters, or None if there are no matches and the segment is empty.
     """
     if finding.matches:
         parts = []
@@ -81,7 +85,12 @@ def excerpt(finding: GuardrailFinding, segment_text: Optional[str]) -> Optional[
 
 
 def stage_name(stage: GuardrailStage) -> str:
-    """Return the Guardrail stage of a pipeline stage: input, output, tool, definition or arguments."""
+    """
+    Return the name that a Guardrail has for a stage of the pipeline.
+
+    :param stage: The pipeline's stage.
+    :returns: ``input``, ``output``, ``tool``, ``definition`` or ``arguments``.
+    """
     if stage == GuardrailStage.PRE:
         return "input"
     if stage == GuardrailStage.TOOL:

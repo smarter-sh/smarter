@@ -47,10 +47,13 @@ def reconcile_llmhost_compute(compute_id: int, attempt: int = 1) -> Optional[Sma
     """
     Reconcile a compute's node group with its LLMHosts, and check their status.
 
-    Runs again in
-    30 seconds, until the node group is settled, or after RECONCILE_MAX_ATTEMPTS.
+    It queues itself again, in 30 seconds, until the node group is settled, at most
+    :data:`~smarter.apps.backoffice.llmhost.const.RECONCILE_MAX_ATTEMPTS` times. Errors of the cloud and the cluster are
+    logged, not raised.
 
-    :returns: The compute's state, or None if it does not exist.
+    :param compute_id: The LLMHostCompute's id.
+    :param attempt: Which attempt this is, from 1.
+    :returns: The compute's state, or None if it does not exist, or could not be reconciled.
     """
     compute = LLMHostCompute.objects.filter(pk=compute_id).first()
     if compute is None:

@@ -1,8 +1,13 @@
-"""Knox settings: the model of the authentication tokens."""
+"""
+Settings of django-rest-knox, which creates and stores the API keys of the platform.
+
+knox stores only a hash of each key, so the key itself is shown only once, when it is created. Smarter extends the model
+of the package with a name, a description and other fields. See :mod:`smarter.apps.core.drf.models`.
+"""
 
 KNOX_TOKEN_MODEL = "knox.AuthToken"
 """
-The Django model to use for Knox authentication tokens.
+The model of the tokens, which is the default of the package.
 
-Smarter uses the default.
+``SmarterAuthToken`` extends this model instead of replacing it, so the setting must not change.
 """

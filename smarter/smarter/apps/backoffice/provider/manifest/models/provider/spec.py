@@ -29,7 +29,12 @@ from .const import MANIFEST_KIND
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING or PLUGIN_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PLUGIN_LOGGING
     )
@@ -39,6 +44,7 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this module's models in their errors: ``Provider.spec``."""
 
 
 class SAMProviderSpecProvider(SmarterBasePydanticModel):
@@ -55,15 +61,15 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     )
     description: Optional[str] = Field(
         None,
-        description="A brief description of the Provider.",
+        description="A short description of the vendor and its models.",
     )
     base_url: Optional[str] = Field(
         None,
-        description="The base URL for the Provider's API.",
+        description="The base URL of the vendor's API, e.g. https://api.openai.com/v1/.",
     )
     api_key: Optional[str] = Field(
         None,
-        description="The name of the Smarter Secret containing the API key to use for verification tests.",
+        description="The name of the Secret that holds the API key for the vendor's API.",
     )
     api: Literal["openai-chat-completions", "anthropic-messages"] = Field(
         default="openai-chat-completions",
@@ -74,35 +80,38 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     )
     connectivity_test_path: Optional[str] = Field(
         default="",
-        description="The URL path to test connectivity with the Provider's API.",
+        description=(
+            "The path, below base_url, that Smarter requests to test the connection and the API key, e.g. /models. "
+            "It must answer a GET request with status 200."
+        ),
     )
     logo: Optional[str] = Field(
         None,
-        description="The logo of the Provider.",
+        description="The URL of the vendor's logo.",
     )
     website_url: Optional[str] = Field(
         None,
-        description="The website_url URL of the Provider.",
+        description="The URL of the vendor's website.",
     )
     contact_email: Optional[EmailStr] = Field(
         None,
-        description="The contact email of the Provider.",
+        description="The email address for general questions to the vendor.",
     )
     support_email: Optional[EmailStr] = Field(
         None,
-        description="The support email of the Provider.",
+        description="The email address of the vendor's technical support.",
     )
     terms_of_service_url: Optional[str] = Field(
         None,
-        description="The terms of service URL of the Provider.",
+        description="The URL of the vendor's terms of service.",
     )
     docs_url: Optional[str] = Field(
         None,
-        description="The documentation URL of the Provider.",
+        description="The URL of the vendor's API documentation.",
     )
     privacy_policy_url: Optional[str] = Field(
         None,
-        description="The privacy policy URL of the Provider.",
+        description="The URL of the vendor's privacy policy.",
     )
 
     @field_validator("name")
@@ -152,14 +161,15 @@ class SAMProviderSpecProvider(SmarterBasePydanticModel):
     @field_validator("connectivity_test_path")
     def validate_connectivity_test_path(cls, v):
         """
-        Give ``connectivity_test_path`` leading and trailing slashes, and require a valid URL path.
+        Give ``connectivity_test_path`` a leading slash, and require a valid URL path.
+
+        A trailing slash is kept, but never added: most vendors answer 404 to ``/models/``.
 
         :param v: The connectivity test path.
-        :returns: The path, with leading and trailing slashes, or None if it is empty.
+        :returns: The path, with a leading slash, or None if it is empty.
         :raises SAMValidationError: If the path is not a valid URL path.
         """
         v = SmarterValidator.leading_slash(v)
-        v = SmarterValidator.trailing_slash(v)  # type: ignore
         if v is None or SmarterValidator.is_valid_url_path(v):
             return v
         raise SAMValidationError(f"Invalid connectivity test path: {v}. Must be a valid URL path.")
@@ -266,5 +276,5 @@ class SAMProviderSpec(AbstractSAMOwnedSpecBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     provider: SAMProviderSpecProvider = Field(
-        ..., description=f"{class_identifier}.provider[obj]: the spec for the {MANIFEST_KIND}"
+        ..., description="The vendor, its API, and the Secret that holds the API key for it."
     )

@@ -2,10 +2,11 @@
 The VisitorMemory model: one fact that a visitor told an LLMClient, which it remembers in their later chat sessions.
 
 The LLM saves a fact with its ``smarter_memory_remember`` tool, as it sums up what the visitor said, e.g. "Prefers
-metric units.", and deletes one with ``smarter_memory_forget``. Only the person's own messages can lead to a fact: the tool is withdrawn
-as soon as a tool's result enters the prompt (:mod:`smarter.apps.backoffice.visitor.memories.toolkit`). The worker writes
-and deletes the rows (:mod:`smarter.apps.backoffice.visitor.tasks.memories`), and keeps at most the LLMClient's
-``maxMemories`` of them for each visitor, the newest.
+metric units.", and deletes one with ``smarter_memory_forget``. Only the person's own messages can lead to a fact: the
+tool is withdrawn as soon as a tool's result enters the prompt
+(:mod:`smarter.apps.backoffice.visitor.memories.toolkit`). The worker writes and deletes the rows
+(:mod:`smarter.apps.backoffice.visitor.tasks.memories`), and keeps at most the LLMClient's ``maxMemories`` of them for
+each visitor, the newest.
 
 A fact is personal data. It is never logged, and is deleted with its visitor: when they ask to be forgotten, or
 ``retentionDays`` after their last visit. The call that saved it stays, as every tool call does: in the session's
@@ -46,7 +47,11 @@ class VisitorMemory(TimestampedModel):
     )
 
     def __str__(self) -> str:
-        # the fact itself is personal data, so it is left out.
+        """
+        Return the ids of the visitor and the fact, but never the fact, which is personal data.
+
+        :returns: The visitor's id and the fact's own, e.g. ``42 - 913``.
+        """
         return f"{self.visitor_id} - {self.pk}"  # type: ignore[attr-defined]
 
 

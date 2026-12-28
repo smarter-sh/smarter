@@ -36,7 +36,9 @@ class SAMStorageLifecycle(BaseModel):
     deleteOn: Optional[datetime.date] = Field(
         default=None, description="Delete the data on this date, e.g. when a course ends. Example: 2027-06-30."
     )
-    keepForever: Optional[bool] = Field(default=None, description="true to never delete the data. Example: true.")
+    keepForever: Optional[bool] = Field(
+        default=None, description="Set to true to keep the data until someone deletes the resource."
+    )
 
     @model_validator(mode="after")
     def check_one_choice(self) -> "SAMStorageLifecycle":
@@ -64,16 +66,30 @@ class SAMStoredDataStatus(AbstractSAMStatusBase):
 
     accountNumber: str = Field(description="The account number of the resource's owner. Read only.")
     username: str = Field(description="The username of the resource's owner. Read only.")
-    state: str = Field(description="pending, ready, failed, or deleted, once its lifecycle has ended. Read only.")
-    stateReason: Optional[str] = Field(default=None, description="Why it can't be used, if it can't. Read only.")
-    limitBytes: int = Field(description="How many bytes it may hold. Read only.")
-    sizeBytes: int = Field(default=0, description="How many bytes it held when last measured. Read only.")
-    percentUsed: int = Field(default=0, description="How full it was when last measured, in percent. Read only.")
-    isFull: bool = Field(default=False, description="Whether it takes no more data until some is deleted. Read only.")
-    measuredAt: Optional[datetime.datetime] = Field(default=None, description="When it was last measured. Read only.")
-    lastUsedAt: Optional[datetime.datetime] = Field(default=None, description="When it was last used. Read only.")
+    state: str = Field(
+        description=(
+            "The state of the resource: pending, ready, failed, or deleted once its lifecycle has ended. Read " "only."
+        )
+    )
+    stateReason: Optional[str] = Field(
+        default=None, description="Why the resource can't be used, or empty if it can. Read only."
+    )
+    limitBytes: int = Field(description="The largest size that the data may reach, in bytes. Read only.")
+    sizeBytes: int = Field(
+        default=0, description="The size of the data when it was last measured, in bytes. Read only."
+    )
+    percentUsed: int = Field(default=0, description="sizeBytes as a percentage of limitBytes. Read only.")
+    isFull: bool = Field(
+        default=False,
+        description="Whether the limit is reached, so that no data can be added until some is deleted. Read only.",
+    )
+    measuredAt: Optional[datetime.datetime] = Field(
+        default=None, description="When the size of the data was last measured. Read only."
+    )
+    lastUsedAt: Optional[datetime.datetime] = Field(default=None, description="When the data was last used. Read only.")
     deletesOn: Optional[datetime.date] = Field(
-        default=None, description="When its data will be deleted, as things stand, or empty for never. Read only."
+        default=None,
+        description="The date on which the lifecycle deletes the data, or empty if it never does. Read only.",
     )
 
 

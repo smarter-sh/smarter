@@ -95,11 +95,13 @@ def evaluate(guardrail: Guardrail, text: str, stage: str) -> GuardrailApiEvaluat
     """
     Dry-run a guardrail on a text, as the stage that it would be screened in.
 
-    The text is the user's message (input), the LLM's reply (output), a tool's result (tool), the description of an
-    MCP server's tool (definition), or the one argument of a tool call (arguments).
+    The text is the user's message (input), the LLM's reply (output), a tool's result (tool), the description of an MCP
+    server's tool (definition), or the one argument of a tool call (arguments). No event is recorded.
 
+    :param guardrail: The guardrail, which must run on ``stage``.
+    :param text: The text.
+    :param stage: One of :data:`EVALUATED_STAGES`.
     :returns: Whether it triggered, the disposition, the text after its action, and its findings.
-    :rtype: GuardrailApiEvaluation
     """
     pipeline = GuardrailPipeline([guardrail], record_events=False)
     if stage == GuardrailStage.INPUT:
@@ -177,17 +179,37 @@ class GuardrailViewBase(SmarterAuthenticatedAPIView):
 
 
 class GuardrailView(GuardrailViewBase):
-    """Read or delete a Guardrail."""
+    """
+    The view of one Guardrail, which reads it or deletes it.
+
+    Guardrails are created and updated with manifests, so it has no ``POST`` or ``PUT``.
+    """
 
     serializer_class = GuardrailSerializer
 
     def get(self, request: Request, *args, **kwargs):
-        """Return a Guardrail that the user may read."""
+        """
+        Return a Guardrail that the user may read.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The url's ``hashed_id`` or ``guardrail_id``.
+        :returns: The Guardrail, as a :class:`~smarter.apps.backoffice.guardrail.contract.models.GuardrailApiGuardrail`.
+        :raises Http404: If there is no such Guardrail that the user may read.
+        """
         guardrail = self.get_guardrail(request, **kwargs)
         return Response(GuardrailApiGuardrail.from_model(guardrail, request.user).model_dump(mode="json"))
 
     def delete(self, request: Request, *args, **kwargs):
-        """Delete a Guardrail that the user owns."""
+        """
+        Delete a Guardrail that the user owns.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The url's ``hashed_id`` or ``guardrail_id``.
+        :returns: A 204, without content.
+        :raises Http404: If there is no such Guardrail that the user owns.
+        """
         guardrail = self.get_guardrail(request, owner=True, **kwargs)
         user_profile = guardrail.user_profile
         guardrail.delete()
@@ -200,7 +222,17 @@ class GuardrailEvaluateView(GuardrailViewBase):
     """Dry-run a Guardrail on a text."""
 
     def post(self, request: Request, *args, **kwargs):
-        """Dry-run the Guardrail on the JSON body's ``text``, as ``stage`` ``input`` (default), ``output``, ``tool``, ``definition`` or ``arguments``."""
+        """
+        Dry-run the Guardrail on a text.
+
+        :param request: The request, whose JSON body has the ``text``, and the ``stage`` to screen it as: ``input``, the
+            default, ``output``, ``tool``, ``definition`` or ``arguments``.
+        :param args: Unused.
+        :param kwargs: The url's ``hashed_id`` or ``guardrail_id``.
+        :returns: The result, as a :class:`~smarter.apps.backoffice.guardrail.contract.models.GuardrailApiEvaluation`.
+        :raises ParseError: If the text is missing or too long, or the Guardrail doesn't run on the stage. It is a 400.
+        :raises Http404: If there is no such Guardrail that the user may read.
+        """
         guardrail = self.get_guardrail(request, **kwargs)
         data = request.data if isinstance(request.data, dict) else {}
         text = data.get("text")
@@ -220,7 +252,16 @@ class GuardrailEventsView(GuardrailViewBase):
     """The latest events of a Guardrail that the user owns, on the LLMClients and Proxies that they manage."""
 
     def get(self, request: Request, *args, **kwargs):
-        """Return the latest events, optionally filtered by ``?reviewed=true|false`` and ``?disposition=``."""
+        """
+        Return the latest events of the Guardrail, newest first, at most :data:`MAX_EVENTS`.
+
+        :param request: The request. Its query string can filter the events, by ``reviewed`` (``true`` or ``false``) and
+            by ``disposition``.
+        :param args: Unused.
+        :param kwargs: The url's ``hashed_id`` or ``guardrail_id``.
+        :returns: The events, as a :class:`~smarter.apps.backoffice.guardrail.contract.models.GuardrailApiEvents`.
+        :raises Http404: If there is no such Guardrail that the user owns.
+        """
         guardrail = self.get_guardrail(request, owner=True, **kwargs)
         all_events = guardrail.events.select_related("llmclient", "proxy")  # type: ignore[attr-defined]
         events = visible_events(request.user, all_events)
@@ -238,13 +279,22 @@ class GuardrailEventsView(GuardrailViewBase):
 
 
 class GuardrailListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The Guardrails that the user may read."""
+    """
+    The list of the Guardrails that the user may read, the built-in ones included.
+
+    They are in the order in which guardrails run, by priority, and all in one response, without pages.
+    """
 
     serializer_class = GuardrailSerializer
     contract_model = GuardrailApiGuardrail
 
     def item(self, row):
-        """A Guardrail of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return a Guardrail as an item of the response.
+
+        :param row: The Guardrail.
+        :returns: Its JSON, whose ``canDelete`` says whether the requesting user may delete it.
+        """
         return GuardrailApiGuardrail.from_model(row, self.request.user).model_dump(mode="json")
 
     def get_queryset(self, *args, **kwargs) -> QuerySet[Guardrail]:

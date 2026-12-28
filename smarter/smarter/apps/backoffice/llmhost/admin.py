@@ -1,5 +1,10 @@
 # pylint: disable=W0212
-"""Admin configuration for the llmhost app."""
+"""
+The Django admin of the llmhost app: LLMHosts, LLMHostComputes, and the events of LLMHosts.
+
+Both kinds are configured with manifests, so what Smarter observes of them is read only here. The one action, on
+LLMHostComputes, reconciles their node groups.
+"""
 
 from django.contrib import admin
 
@@ -70,9 +75,12 @@ class LLMHostAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMHostEventAdmin(SmarterCustomerModelAdmin):
-    """LLMHostEvent model admin: the lifecycle of LLMHosts.
+    """
+    The Django admin of the events of LLMHosts.
 
-    Read only.
+    Events are read only.
+
+    A user sees the events of the LLMHosts that they manage.
     """
 
     model = LLMHostEvent
@@ -104,7 +112,12 @@ class LLMHostEventAdmin(SmarterCustomerModelAdmin):
         return False
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership of the LLMHost, and role."""
+        """
+        Return the events of the LLMHosts that the user manages.
+
+        :param request: The admin request.
+        :returns: The events, or none if the user cannot be resolved.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):

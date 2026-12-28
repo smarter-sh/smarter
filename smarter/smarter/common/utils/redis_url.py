@@ -1,9 +1,15 @@
 """
-Helpers for Redis urls.
+Build the urls with which the platform connects to Redis.
 
-Smarter keeps several things in one Redis server, each in its own numbered database, so
-that clearing one can't delete another: the Celery broker in 0, the Django cache in 1 and
-user sessions in 2. See ``CACHES`` and ``CELERY_BROKER_URL`` in :mod:`smarter.settings.base`.
+A Redis server has numbered databases, of which the url selects one. Smarter uses a separate database for each purpose,
+so that clearing the cache deletes neither the queued tasks nor the sessions of signed-in users:
+
+- 0: the Celery broker, ``CELERY_BROKER_URL``
+- 1: the Django cache, ``CACHES["default"]``
+- 2: user sessions, ``CACHES["sessions"]``
+
+The settings modules in :mod:`smarter.settings` build these urls. They contain the password of Redis, and must not be
+logged.
 """
 
 from typing import Optional
@@ -12,12 +18,16 @@ from urllib.parse import quote, urlsplit, urlunsplit
 
 def redis_url_with_database(url: str, database: int) -> str:
     """
-    Return a Redis url for another database on the same server.
+    Select another database in a Redis url.
 
-    :param url: A Redis url, e.g. ``redis://:secret@smarter-redis:6379/1``.
-    :param database: The number of the database, e.g. ``2``.
-    :returns: The url with its database replaced, e.g. ``redis://:secret@smarter-redis:6379/2``.
-        The credentials, host, port and query string are kept.
+    .. code-block:: python
+
+        redis_url_with_database("redis://:secret@smarter-redis:6379/1", 2)
+        # "redis://:secret@smarter-redis:6379/2"
+
+    :param url: The url, with or without a database.
+    :param database: The number of the database.
+    :returns: The url, whose other parts are unchanged.
     """
     parts = urlsplit(url)
     return urlunsplit((parts.scheme, parts.netloc, f"/{database}", parts.query, parts.fragment))
@@ -25,15 +35,21 @@ def redis_url_with_database(url: str, database: int) -> str:
 
 def redis_server_url(host_and_port: str, username: Optional[str], password: str) -> str:
     """
-    Return the url of a Redis server, with a user's credentials and no database.
+    Build the url of a Redis server, without a database.
 
-    Both are quoted, so that a character that a url reserves, such as ``@`` or ``%``, can't end
-    the credentials early. Without a username, the url authenticates as Redis's ``default`` user.
+    The credentials are percent-encoded, because a generated password can contain characters that have a meaning in a
+    url, such as ``/`` or ``@``.
+
+    .. code-block:: python
+
+        redis_server_url("smarter-redis:6379", None, "a/b")     # "redis://:a%2Fb@smarter-redis:6379"
+        redis_server_url("smarter-redis:6379", "tools", "pwd")  # "redis://tools:pwd@smarter-redis:6379"
 
     :param host_and_port: The server, e.g. ``smarter-redis:6379``.
-    :param username: The Redis ACL user, e.g. ``tools``, or None for the ``default`` user.
-    :param password: The user's password.
-    :returns: The url, e.g. ``redis://tools:secret@smarter-redis:6379``. Append ``/<database>``.
+    :param username: The Redis user, or None for the ``default`` user. See
+        :class:`~smarter.common.conf.settings.cache.RedisAclUsers`.
+    :param password: The password of the user.
+    :returns: The url. Append ``/<number>`` to select a database.
     """
     quoted_password = quote(password, safe="")
     user = ""

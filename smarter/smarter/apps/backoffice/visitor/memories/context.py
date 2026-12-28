@@ -6,9 +6,9 @@ the prompt in a context variable with :func:`visitor_memories_context`, as it ho
 (:mod:`smarter.apps.backoffice.visitor.personalization.context`). The harness reads them with
 :func:`current_visitor_memories`: it adds them to the system message, and offers the LLM the memory tools.
 
-A prompt has no memories, and no memory tools, when its session names no visitor, when the person withdrew their consent,
-or when the LLMClient's owner turned memory off. A visitor who agreed, and hasn't told the LLMClient anything yet, has
-memories with no facts: the tools are offered, so that the LLM can save the first.
+A prompt has no memories, and no memory tools, when its session names no visitor, when the person withdrew their
+consent, or when the LLMClient's owner turned memory off. A visitor who agreed, and hasn't told the LLMClient anything
+yet, has memories with no facts: the tools are offered, so that the LLM can save the first.
 """
 
 import contextlib

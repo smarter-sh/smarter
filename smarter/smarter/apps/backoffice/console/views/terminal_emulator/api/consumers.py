@@ -60,7 +60,7 @@ logger = logging.getSmarterLogger(__name__)
 
 def query_int(query: dict[str, list[str]], name: str, default: int) -> int:
     """
-    An integer query parameter of the WebSocket's url, e.g. the terminal's initial size.
+    Return an integer query parameter of the WebSocket's url, e.g. the terminal's initial size.
 
     :param query: The parsed query string.
     :param name: The parameter's name.
@@ -94,7 +94,8 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
 
     @property
     def user(self) -> object:
-        """The connected user, or None.
+        """
+        Return the connected user, or None.
 
         The log shows their id.
         """
@@ -167,7 +168,11 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
         )
 
     async def disconnect(self, code):
-        """The WebSocket closed: end the shell."""
+        """
+        End the shell, because the WebSocket closed.
+
+        :param code: The WebSocket's close code, for the log.
+        """
         self.closed = True
         if self.watchdog is not None:
             self.watchdog.cancel()
@@ -184,10 +189,13 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
 
     async def receive(self, text_data=None, bytes_data=None):
         """
-        Input or a resize from the browser.
+        Pass the browser's input to the shell, or resize its terminal.
 
-        A binary message is input. A message that is not
-        valid is ignored.
+        A message that is not valid is ignored, and a warning is logged.
+
+        :param text_data: A JSON message: a :class:`.messages.TerminalInputMessage` or a
+            :class:`.messages.TerminalResizeMessage`.
+        :param bytes_data: Input, as raw bytes. If it is given, ``text_data`` is ignored.
         """
         if self.shell is None:
             return
@@ -216,7 +224,7 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
 
     async def shell_exited(self, code: Optional[int]) -> None:
         """
-        The shell exited: tell the browser why, and close the WebSocket.
+        Tell the browser that the shell exited, and why, then close the WebSocket.
 
         :param code: The shell's exit status.
         """

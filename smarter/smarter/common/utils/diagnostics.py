@@ -1,13 +1,10 @@
 """
-Smarter.common.utils.diagnostics
-=================================
+Collect technical information about the running process, for troubleshooting.
 
-Module providing diagnostics utility functions for the Smarter framework.
-
-This module includes a function to gather diagnostics information about the
-current environment, including platform details, Python environment, resource
-usage, and network connections. The diagnostics information is returned as a
-structured dictionary that can be used for debugging and monitoring purposes.
+When a deployment misbehaves, the first questions are which versions it runs, how long it has been up, and whether it is
+short of memory. :func:`get_diagnostics` answers them from within the process, without access to its container.
+:meth:`smarter_settings.to_json() <smarter.common.conf.settings.Settings.to_json>` includes the result with the
+platform's settings.
 """
 
 import os
@@ -24,12 +21,25 @@ from smarter.lib.typing import SmarterDictType
 
 def get_diagnostics() -> SmarterDictType:
     """
-    Gathers diagnostics information about the current environment, including.
+    Return a snapshot of the process, its host and its Python installation.
 
-    platform details, Python environment, resource usage, and network connections.
+    The result has the following structure:
 
-    :return: A dictionary containing the diagnostics information.
-    :rtype: SmarterDictType
+    - ``created_at``: the time of the snapshot.
+    - ``environment``:
+
+      - ``platform``: the operating system, and the id, working directory, start time and uptime of the process.
+      - ``python``: the version of Python, the installed packages with their versions, and the names of the loaded
+        modules.
+      - ``resources``: the memory and CPU usage, open files and threads of the process, and the usage of the disk.
+      - ``network``: the network connections of the process.
+
+    .. note::
+
+        The function takes at least 0.1 seconds, because it measures the CPU usage over that interval, and it lists all
+        installed packages. Don't call it in every request.
+
+    :returns: The snapshot, as a nested dictionary that can be serialized as JSON.
     """
 
     def get_installed_packages():

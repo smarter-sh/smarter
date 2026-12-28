@@ -1,4 +1,9 @@
-"""How an ApiPlugin turns the LLM's arguments and the signed-in user into one HTTP request."""
+"""
+How an ApiPlugin builds one HTTP request from its manifest, the LLM's arguments and the signed-in user.
+
+The LLM never decides whose data is asked for: ``{smarter_user_id}``, the signed-in user's id, is replaced only in the
+values of the manifest.
+"""
 
 import re
 from typing import Optional, Union
@@ -22,12 +27,17 @@ from .request import ApiPluginRequest, merge_arguments
 
 
 class ApiPluginResolution(ApiPluginRecords):
-    """How an ApiPlugin turns the LLM's arguments and the signed-in user into one HTTP request."""
+    """
+    The part of an ApiPlugin that builds the HTTP request of a tool call.
+
+    :meth:`resolved_request` returns the request. It fills in the endpoint's placeholders, and adds the arguments to the
+    url's parameters or the body.
+    """
 
     @property
     def uses_end_user(self) -> bool:
         """
-        Whether the endpoint, or a value of the ``urlParams``, ``headers`` or ``body``, contains ``{smarter_user_id}``.
+        Return whether any part of the request contains ``{smarter_user_id}``.
 
         See :mod:`smarter.apps.backoffice.llmtool.end_user`.
         """

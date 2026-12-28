@@ -2,23 +2,22 @@
 The web console's Extensions pages, and their api.
 
 Superusers manage extensions on two pages of the single-page console (ADR-035), which renders
-``@smarter/extension-console``'s list or an extension's page at their paths. Every other user sees
-the same pages read-only: the extensions that their account may use, without their settings, their
-availability or the platform admin's Secrets, and without any action.
+``@smarter/extension-console``'s list or an extension's page at their paths. Every other user sees the same pages
+read-only: the extensions that their account may use, without their settings, their availability or the platform admin's
+Secrets, and without any action.
 
-- **Extensions** (``/extensions/``): the installed extensions, and the registry's, which can be
-  installed, and an archive's upload.
-- **An extension** (``/extensions/<slug>/``): its documentation, tools, settings, availability,
-  versions and resources, and every action on it.
+- **Extensions** (``/extensions/``): the installed extensions, and the registry's, which can be installed, and an
+  archive's upload.
+- **An extension** (``/extensions/<slug>/``): its documentation, tools, settings, availability, versions and resources,
+  and every action on it.
 
-The api is a set of POST endpoints in the web console's api, under ``/api/web/llmtool/extensions/``
-(see :mod:`smarter.apps.backoffice.llmtool.extension.api.web.urls`). The actions are for superusers only; the
-list, the registry and an extension's detail are read-only for everyone else. Each validates its request and builds its response with the models of
-:mod:`~smarter.apps.backoffice.llmtool.extension.contract`, and carries out its action with the
+The api is a set of POST endpoints in the web console's api, under ``/api/web/llmtool/extensions/`` (see
+:mod:`smarter.apps.backoffice.llmtool.extension.api.web.urls`). The actions are for superusers only; the list, the
+registry and an extension's detail are read-only for everyone else. Each validates its request and builds its response
+with the models of :mod:`~smarter.apps.backoffice.llmtool.extension.contract`, and carries out its action with the
 :class:`~smarter.apps.backoffice.llmtool.extension.installer.ExtensionInstaller` or the
-:mod:`~smarter.apps.backoffice.llmtool.extension.registry` client, as the admin console and the management
-commands do. An action's failure is a 400 with ``{"error": "..."}``, whose message is meant for
-the person who tried it.
+:mod:`~smarter.apps.backoffice.llmtool.extension.registry` client, as the admin console and the management commands do.
+An action's failure is a 400 with ``{"error": "..."}``, whose message is meant for the person who tried it.
 """
 
 from http import HTTPStatus
@@ -79,11 +78,19 @@ from .toolkit import ExtensionToolkit
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.EXTENSION_LOGGING])
 
 FORBIDDEN = "Only superusers may manage extensions."
+"""The answer to a user who isn't a superuser."""
+
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+"""The largest archive that can be uploaded."""
 
 
 def detail_url(slug: str) -> str:
-    """Return the url of an extension's detail page."""
+    """
+    Return the url of an extension's detail page.
+
+    :param slug: The extension's slug.
+    :returns: The url's path.
+    """
     # pylint: disable=import-outside-toplevel
     from .urls import ExtensionReverseNames
 
@@ -91,7 +98,11 @@ def detail_url(slug: str) -> str:
 
 
 def list_url() -> str:
-    """Return the url of the Extensions list page."""
+    """
+    Return the url of the Extensions list page.
+
+    :returns: The url's path.
+    """
     # pylint: disable=import-outside-toplevel
     from .urls import ExtensionReverseNames
 
@@ -114,6 +125,7 @@ def extension_detail(extension: Extension) -> ExtensionDetail:
     Return everything that an extension's detail page shows.
 
     :param extension: The extension.
+    :returns: The extension's detail. If its code can't be loaded, the reason is in it, and its tools are not.
     """
     summary = ExtensionSummary.from_model(extension, detail_url(extension.slug))
     version = extension.installed_version
@@ -185,6 +197,7 @@ def read_only_detail(detail: ExtensionDetail) -> ExtensionDetail:
     version are left out.
 
     :param detail: Everything that the detail page shows a superuser.
+    :returns: A copy of the detail, without them.
     """
     return detail.model_copy(
         update={
@@ -215,6 +228,7 @@ def registry_extensions(index: "registry.RegistryIndex") -> list[RegistryExtensi
     Return the registry's extensions, with what each card offers on this platform.
 
     :param index: The registry's verified index.
+    :returns: The extensions, sorted by name.
     """
     installed = {extension.slug: extension for extension in Extension.objects.select_related("installed_version")}
     entries = []
@@ -285,13 +299,13 @@ class ExtensionApiHandler:
     """
     The logic of one endpoint of the Extensions api, apart from how its request arrives and its response leaves.
 
-    Two transports mix it in: :class:`ExtensionApiView`, the web console's api (POST only, a Django session,
-    errors as ``{"error": ...}``), and :class:`smarter.apps.backoffice.llmtool.extension.api.v1.views.ExtensionApiV1View`,
-    the REST api under ``/api/v1/extensions/`` (an api key, errors as ``{"detail": ...}``). A transport
-    implements :meth:`request_data`, calls :meth:`respond`, and turns its result into a response.
+    Two transports mix it in: :class:`ExtensionApiView`, the web console's api (POST only, a Django session, errors as
+    ``{"error": ...}``), and :class:`smarter.apps.backoffice.llmtool.extension.api.v1.views.ExtensionApiV1View`, the
+    REST api under ``/api/v1/extensions/`` (an api key, errors as ``{"detail": ...}``). A transport implements
+    :meth:`request_data`, calls :meth:`respond`, and turns its result into a response.
 
-    Subclasses implement :meth:`handle`, which returns a contract model, and set :attr:`request_model`
-    if the request has a body.
+    Subclasses implement :meth:`handle`, which returns a contract model, and set :attr:`request_model` if the request
+    has a body.
     """
 
     request_model: Optional[type[BaseModel]] = None
@@ -324,11 +338,22 @@ class ExtensionApiHandler:
         return {}
 
     def installer(self, request) -> ExtensionInstaller:
-        """Return an installer that acts as the requesting superuser."""
+        """
+        Return an installer that acts as the requesting superuser.
+
+        :param request: The request.
+        :returns: The installer.
+        """
         return ExtensionInstaller(user=request.user)  # type: ignore[arg-type]
 
     def extension(self, slug: str) -> Extension:
-        """Return an installed extension, or raise Extension.DoesNotExist."""
+        """
+        Return an installed extension, or raise Extension.DoesNotExist.
+
+        :param slug: The extension's slug.
+        :returns: The extension.
+        :raises Extension.DoesNotExist: If no such extension is installed.
+        """
         return Extension.objects.select_related("installed_version").get(slug=slug)
 
     def parse(self, request) -> Optional[BaseModel]:
@@ -592,7 +617,15 @@ class ExtensionEnableHandler(ExtensionActionHandler):
     """Enable an extension."""
 
     def act(self, request, extension, body) -> str:
-        """Enable the extension, after checking that it is compatible, loads, and has its required settings."""
+        """
+        Enable the extension, after checking that it is compatible, loads, and has its required settings.
+
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body.
+        :returns: A message for the person.
+        :raises SmarterExtensionInstallError: If it can't be enabled.
+        """
         self.installer(request).enable(extension)
         return f"Enabled {extension.display_name}."
 
@@ -601,7 +634,14 @@ class ExtensionDisableHandler(ExtensionActionHandler):
     """Disable an extension."""
 
     def act(self, request, extension, body) -> str:
-        """Disable the extension."""
+        """
+        Disable the extension.
+
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body.
+        :returns: A message for the person.
+        """
         self.installer(request).disable(extension)
         return f"Disabled {extension.display_name}."
 
@@ -610,7 +650,14 @@ class ExtensionUpdateHandler(ExtensionActionHandler):
     """Update an extension to the registry's newest compatible version."""
 
     def act(self, request, extension, body) -> str:
-        """Install the registry's newest compatible version of the extension."""
+        """
+        Install the registry's newest compatible version of the extension.
+
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body.
+        :returns: A message for the person, with the new version.
+        """
         updated = registry.install_from_registry(extension.slug, user=request.user)  # type: ignore[arg-type]
         return f"Updated {extension.display_name} to {updated.installed_version.version}."  # type: ignore[union-attr]
 
@@ -624,6 +671,10 @@ class ExtensionRollbackHandler(ExtensionActionHandler):
         """
         Make one of the extension's installed versions the one that runs.
 
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body, with the id of the version.
+        :returns: A message for the person.
         :raises ValueError: If the version is not one of the extension's.
         """
         version = ExtensionVersion.objects.filter(pk=body.version_id, extension=extension).first()
@@ -646,6 +697,10 @@ class ExtensionConfigureHandler(ExtensionActionHandler):
         the platform admin, or the id of one of the platform admin's Secrets, or neither, which
         clears it.
 
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body, with the values of the settings, and the secrets.
+        :returns: A message for the person.
         :raises ValueError: If the extension has no installed version, a secret setting does not
             exist, or a Secret is not one of the platform admin's.
         """
@@ -690,6 +745,10 @@ class ExtensionAvailabilityHandler(ExtensionActionHandler):
         """
         Make the extension available to every account, or to the given accounts.
 
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body, with ``all_accounts``, or the ids of the accounts.
+        :returns: A message for the person.
         :raises ValueError: If some of the accounts do not exist.
         """
         accounts = list(Account.objects.filter(pk__in=body.account_ids))
@@ -707,7 +766,14 @@ class ExtensionUninstallHandler(ExtensionActionHandler):
     """Uninstall an extension."""
 
     def act(self, request, extension, body) -> str:
-        """Uninstall the extension."""
+        """
+        Uninstall the extension.
+
+        :param request: The request.
+        :param extension: The extension.
+        :param body: The request's body.
+        :returns: A message for the person.
+        """
         self.installer(request).uninstall(extension)
         return f"Uninstalled {extension.display_name}."
 
@@ -744,7 +810,7 @@ class ExtensionApiView(ExtensionApiHandler, SmarterAuthenticatedNeverCachedWebVi
 
     @property
     def formatted_class_name(self) -> str:  # type: ignore[override]
-        """The class name, for logging."""
+        """Return the class name, formatted for the log."""
         return f"{self.formatted_text(__name__)}.{self.__class__.__name__}"
 
     def error(self, message: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST) -> JsonResponse:

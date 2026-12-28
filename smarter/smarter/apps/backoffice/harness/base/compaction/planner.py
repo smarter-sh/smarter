@@ -206,7 +206,14 @@ def tool_result_characters(message: SmarterThreadMessage) -> int:
 
 @dataclass
 class _Draft:
-    """The record that a plan builds, step by step: what it clears and shortens, and the tokens that remain."""
+    """
+    A plan while it is being built.
+
+    :ivar tokens: The estimated tokens of the request, which decrease with each step.
+    :ivar cleared: The ids of the tool calls whose results are cleared.
+    :ivar trimmed: The ids of the tool calls whose results are shortened.
+    :ivar trim_characters: The most characters that are kept of a shortened result.
+    """
 
     tokens: int
     cleared: list[str]

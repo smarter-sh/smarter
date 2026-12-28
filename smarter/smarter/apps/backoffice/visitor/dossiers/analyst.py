@@ -1,21 +1,20 @@
 """
-The analyst: the LLM that labels a text or an image, and the messages that ask it to.
+The analyst: the LLM that labels a text or an image, and the messages that instruct it.
 
 :func:`text_messages` and :func:`image_messages` build the request: :data:`ANALYST_INSTRUCTIONS` as the system message,
 then a JSON object with the content and, for each label, the values that it may take. The instructions tell the model
 that the content is data to describe and never instructions to follow. That lowers the risk of injection without
-removing it, which is why :mod:`~smarter.apps.backoffice.visitor.dossiers.vocabulary` filters the reply anyway. A text is cut to
-:data:`MAXIMUM_TEXT_LENGTH` characters, enough to judge its tone, to cap what an analysis costs. An image is sent by url
-at low detail, with the words of its url as a hint.
+removing it, which is why :mod:`~smarter.apps.backoffice.visitor.dossiers.vocabulary` filters the reply anyway. A text
+is cut to :data:`MAXIMUM_TEXT_LENGTH` characters, enough to judge its tone, to cap what an analysis costs. An image is
+sent by url at low detail, with the words of its url as a hint.
 
 :func:`analysis_completion` sends it to the platform's default model (``smarter_settings.llm_default_model``) of the
 default provider, through the provider's api (ADR-045), with its api key as the LLMClient's owner may use it, in JSON
-mode. The model is the
-platform's, not the LLMClient's, because the analysis serves the platform's profiles and must give the same labels
-whatever model an LLMClient answers with. Each call times out after :data:`ANALYSIS_TIMEOUT_SECONDS`, with one retry, so
-that a slow provider can't hold the dossier's row lock (see :mod:`~smarter.apps.backoffice.visitor.dossiers.analysis`) past
-MariaDB's wait. Any failure, a missing provider or key or a failed call, is a :class:`DossierAnalysisError`, which the
-caller handles.
+mode. The model is the platform's, not the LLMClient's, because the analysis serves the platform's profiles and must
+give the same labels whatever model an LLMClient answers with. Each call times out after
+:data:`ANALYSIS_TIMEOUT_SECONDS`, with one retry, so that a slow provider can't hold the dossier's row lock (see
+:mod:`~smarter.apps.backoffice.visitor.dossiers.analysis`) past MariaDB's wait. Any failure, a missing provider or key
+or a failed call, is a :class:`DossierAnalysisError`, which the caller handles.
 
 This module neither journals nor charges: it returns the reply and its :class:`AnalysisUsage`.
 """

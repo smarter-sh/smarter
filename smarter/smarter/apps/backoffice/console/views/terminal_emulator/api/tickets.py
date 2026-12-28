@@ -84,7 +84,7 @@ class TerminalTicketApiView(SmarterAuthenticatedNeverCachedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """Return the view's class name, as log and error messages show it."""
         class_name = f"{__name__}.{TerminalTicketApiView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -96,7 +96,6 @@ class TerminalTicketApiView(SmarterAuthenticatedNeverCachedWebView):
         :param args: Additional positional arguments forwarded by the URL dispatcher.
         :param kwargs: Additional keyword arguments forwarded by the URL dispatcher.
         :returns: The ticket, and the WebSocket's path.
-        :rtype: django.http.JsonResponse
         """
         user_id = request.user.pk
         if user_id is None:

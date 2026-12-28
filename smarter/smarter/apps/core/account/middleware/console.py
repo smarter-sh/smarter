@@ -53,6 +53,15 @@ class SmarterUserProfileSelectionMiddleware(SmarterMiddlewareMixin):
     async_capable = True
 
     def __call__(self, request: HttpRequest) -> Awaitable[HttpResponseBase] | HttpResponseBase:
+        """
+        Process the request with the user profile that the user selected in the web console.
+
+        The selection is read from the session. It is ignored for exempt paths and for requests with an API key, and
+        reset after the response.
+
+        :param request: The request.
+        :returns: The response, or an awaitable of it on an ASGI server.
+        """
         if self.async_mode:
             return self.__acall__(request)
 
@@ -69,6 +78,14 @@ class SmarterUserProfileSelectionMiddleware(SmarterMiddlewareMixin):
             selected_user_profile_id.reset(token)
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
+        """
+        Process the request on an ASGI server.
+
+        See :meth:`__call__`.
+
+        :param request: The request.
+        :returns: The response.
+        """
         async_get_response = cast(Callable[[HttpRequest], Awaitable[HttpResponseBase]], super().__acall__)
 
         if self.deserves_amnesty(request.path) or self.has_api_token(request):

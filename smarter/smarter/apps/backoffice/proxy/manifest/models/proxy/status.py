@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Proxy.status."""
+"""The read-only ``status`` section of a Proxy manifest."""
 
 import os
 from typing import ClassVar, Optional
@@ -15,7 +15,7 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 class SAMProxyStatus(AbstractSAMStatusBase):
     """
-    Smarter API Proxy Manifest - Status class.
+    The owner and URL of a Proxy, and the address to which it forwards requests.
 
     Read only. Besides ownership, it reports where the Proxy is, and where it forwards to.
     """
@@ -23,15 +23,15 @@ class SAMProxyStatus(AbstractSAMStatusBase):
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     accountNumber: str = Field(
-        description=f"{class_identifier}.accountNumber: The account owner of this {MANIFEST_KIND}. Read only.",
+        description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.",
     )
     username: str = Field(
-        description=f"{class_identifier}.username: The Smarter user who created this {MANIFEST_KIND}. Read only.",
+        description=f"The username of the {MANIFEST_KIND}'s owner. Read only.",
     )
     url: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.url: The URL of the {MANIFEST_KIND}'s passthrough endpoint, to use as the base "
+            f"The URL of the {MANIFEST_KIND}'s passthrough endpoint, to use as the base "
             "URL of the provider's SDK: https://<name>.<domain>/ once spec.customDomain is verified, else "
             "/api/v1/proxy/<name>/ on the platform. Read only."
         ),
@@ -39,14 +39,14 @@ class SAMProxyStatus(AbstractSAMStatusBase):
     upstreamUrl: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.upstreamUrl: The base URL of the provider's API, to which requests are "
+            "The base URL of the provider's API, to which requests are "
             "forwarded: spec.baseUrl, else the Provider's. Read only."
         ),
     )
     apiKeySecret: Optional[str] = Field(
         default=None,
         description=(
-            f"{class_identifier}.apiKeySecret: The name of the Secret whose API key is added to requests: "
+            "The name of the Secret whose API key is added to requests: "
             "spec.apiKey, else the Provider's. None if there is none. Read only."
         ),
     )

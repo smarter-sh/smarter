@@ -60,6 +60,7 @@ def launch_llmhost(llmhost_id: int) -> Optional[str]:
 
     A failure is recorded on the LLMHost (:func:`record_task_failure`), not raised.
 
+    :param llmhost_id: The LLMHost's id.
     :returns: The LLMHost's status, or None if it does not exist.
     """
     llmhost = LLMHost.objects.filter(pk=llmhost_id).first()
@@ -86,6 +87,8 @@ def destroy_llmhost(llmhost_id: int, purge: bool = False) -> Optional[str]:
 
     A failure is recorded on the LLMHost (:func:`record_task_failure`), not raised.
 
+    :param llmhost_id: The LLMHost's id.
+    :param purge: Whether to delete its model volume too.
     :returns: The LLMHost's status, or None if it does not exist.
     """
     llmhost = LLMHost.objects.filter(pk=llmhost_id).first()
@@ -145,7 +148,8 @@ def refresh_llmhost_status(llmhost_id: Optional[int] = None) -> dict[str, str]:
     """
     Check the status of an LLMHost, or of every deployed LLMHost.
 
-    :returns: The status of each LLMHost checked, by name.
+    :param llmhost_id: The LLMHost's id, or None for every deployed one.
+    :returns: The status of each LLMHost checked, by name. Empty if the cluster is unavailable.
     """
     if llmhost_id is not None:
         llmhosts = LLMHost.objects.filter(pk=llmhost_id)

@@ -1,7 +1,8 @@
 """
 Celery tasks that verify a Provider and its models, with their test banks.
 
-Each is queued by a function of :mod:`smarter.apps.backoffice.provider.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10).
+Each is queued by a function of :mod:`smarter.apps.backoffice.provider.tasks.queue`, never with ``.delay()`` (ADR-030,
+rule 10).
 """
 
 from smarter.apps.backoffice.provider.const import TASK_NAME_PREFIX

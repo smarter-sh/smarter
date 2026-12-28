@@ -626,33 +626,6 @@ The client's resource families, e.g. ``client.guardrails``. Every method returns
       :throws APIStatusError: If the prompt failed, e.g. the LLM provider returned an error. The   error's ``body`` is the error response.
       :rtype: Promise<PromptResponse>
 
-   .. js:method:: providerRequest(id, options?)
-
-      A chat session's request to the LLM provider: the body that Smarter sends to the provider's
-      OpenAI-compatible ``v1/chat/completions`` api.
-
-      The body has the model, temperature, token limit and tools of the session's latest prompt (or
-      the LLMClient's, before its first prompt), and the whole conversation, including the latest
-      answer, without Smarter's own messages, fields, api url or key. It can be sent with curl, or to
-      the Prompt Passthrough api. Only a user who may read the LLMClient receives it.
-
-      **Example**
-
-      .. code-block:: typescript
-
-         const chat = await client.llmClients.chat("calculator");
-         await chat.send("What is 17 times 23?");
-         const body = await client.llmClients.providerRequest("calculator", { sessionKey: chat.sessionKey });
-         console.log(body.model, body.messages.length);
-
-      :param id: The LLMClient's id or hashed id.
-      :type id: SmarterId
-      :param options: ``sessionKey``: the chat session's key, or none for a new session, whose body is the LLMClient's introduction.
-      :type options: PromptOptions | undefined
-      :returns: The request body.
-      :throws NotFoundError: If the LLMClient does not exist, or the user may not read it.
-      :rtype: Promise<object>
-
    .. js:method:: stream(id, prompt, options?)
 
       Prompt an LLMClient, and stream its progress: the LLM requests, tool calls and plugin calls.
@@ -1099,6 +1072,7 @@ The client's resource families, e.g. ``client.guardrails``. Every method returns
 
    A plugin's manifest kind is its class, e.g. ``ApiPlugin`` or ``SqlPlugin``. ``Plugins.apply``
    accepts any of them, and ``Plugins.describe`` and ``Plugins.delete`` look the kind up by name.
+   ``Plugins.exampleManifest`` and ``Plugins.jsonSchema`` are those of a ``StaticPlugin``.
 
    Extends ``SmarterKindResource``, and has its methods.
 
@@ -1109,7 +1083,7 @@ The client's resource families, e.g. ``client.guardrails``. Every method returns
 
       The manifest kind, e.g. ``Guardrail``.
 
-      :type: "Plugin"
+      :type: "StaticPlugin"
 
    .. js:attribute:: model
 
@@ -1854,7 +1828,7 @@ The client's resource families, e.g. ``client.guardrails``. Every method returns
 
 .. js:data:: PLUGIN_KINDS
 
-   The manifest kinds of plugins.
+   The manifest kinds of plugins. ``Plugin`` is the deprecated name of ``StaticPlugin``.
 
    :type: readonly string[]
 

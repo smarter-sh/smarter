@@ -1,4 +1,10 @@
-"""Write the JSON Schema of the web console's Approvals page api contract."""
+"""
+``manage.py export_tool_call_approvals_schema``: write the JSON Schema of the web console's Approvals page.
+
+Run it with ``make tool-call-approvals-contract`` after changing
+:mod:`smarter.apps.backoffice.llmtool.approvals.contract`, and commit the file. The web console generates its TypeScript
+types from it, and a test fails while it is out of date.
+"""
 
 from smarter.apps.backoffice.llmtool.approvals.contract import (
     SCHEMA_PATH,
@@ -8,7 +14,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_tool_call_approvals_schema command."""
+    """Write the JSON Schema, and print its path."""
 
     help = (
         "Write the JSON Schema of the web console's Approvals page api, from which the console generates its "

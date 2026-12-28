@@ -1,4 +1,9 @@
-"""The broker of the deprecated kind ``SmarterAuthToken``, the former name of the kind ``AuthToken``."""
+"""
+The broker of the deprecated kind ``SmarterAuthToken``, the former name of the kind ``AuthToken``.
+
+Existing manifests of the former kind continue to work. The broker inherits everything from
+:class:`~smarter.apps.core.drf.manifest.brokers.auth_token.SAMAuthTokenBroker` except the name of the kind.
+"""
 
 from typing import Type
 

@@ -1,4 +1,16 @@
-"""Offer the LLM the tools of the LLMClient's resources and Smarter's built-in tools, and say which a session without a signed-in user lacks."""
+"""
+Offer the LLM all of a prompt's tools: those of the LLMClient's resources, and Smarter's built-in ones.
+
+- **Resources** are what the LLMClient's manifest lists: plugins, MCPClients, Extensions and Vectorsearches.
+- **Built-in tools** are those that Smarter answers itself: memory, actions such as an email, media, and other
+  LLMClients that act as agents.
+
+The loaders in :mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` create the toolkits, so that this module imports
+none of the apps that define them (ADR-050).
+
+Some tools need to know who the user is, and are left out of a session without a signed-in user.
+:meth:`ToolkitsMixin.report_signed_in_only_tools` names them in a note.
+"""
 
 from smarter.apps.backoffice.llmtool.end_user import current_end_user
 from smarter.apps.backoffice.llmtool.toolkit import SignedInOnlyTools
@@ -15,12 +27,10 @@ from .plugins import (
 
 class ToolkitsMixin(PluginToolsMixin):
     """
-    Add the tools of the LLMClient's plugins, MCP servers, Extensions and Vectorsearches, and Smarter's own, to a.
+    Offers the LLM the tools of the LLMClient's resources, and Smarter's built-in ones.
 
-    prompt's request.
-
-    Each kind of tool is loaded into its toolkit, whose tools are offered to the LLM, and which answers the LLM's
-    calls of them. See :class:`~.tool_calls.ToolCallsMixin`.
+    Each kind of tool is loaded into its toolkit, whose tools are offered to the LLM, and which answers the LLM's calls
+    of them. See :class:`~.tool_calls.ToolCallsMixin`.
     """
 
     def offer_resource_tools(self, input_text: str) -> None:
@@ -44,9 +54,7 @@ class ToolkitsMixin(PluginToolsMixin):
 
     def offer_built_in_tools(self) -> None:
         """
-        Offer the LLM the tools that Smarter answers itself, when the prompt has them: memory, actions, media and.
-
-        agents.
+        Offer the LLM the tools that Smarter answers itself: memory, actions, media and agents.
 
         A tool that a result already in the thread rules out, e.g. the one that saves a fact, is withdrawn at once.
         """
@@ -55,7 +63,7 @@ class ToolkitsMixin(PluginToolsMixin):
 
     def report_signed_in_only_tools(self) -> None:
         """
-        Say which tools Smarter left out of an anonymous session, because they need to know who the user is.
+        Append a note that names the tools that were left out because no user is signed in.
 
         The LLM isn't told: the message is for the people who read the chat. See
         :mod:`smarter.apps.backoffice.llmtool.end_user`.

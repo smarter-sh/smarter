@@ -124,6 +124,28 @@ summary:
     same applies whenever an existing kind's manifest model or example changes.
     See `smarter-api-contract`.
 
+## Field descriptions
+
+The docstring of each manifest model, and the `description` of each field, are
+published in the kind's JSON Schema, and from there in the SDKs, the VS Code
+extension and the documentation. Write them for the author of a manifest:
+
+- Say what the value is, or what it does, in a full sentence: "The city of the
+  organization's address.", not "The city for the Account."
+- Leave out the field's path, its type, and whether it is required. The schema
+  already gives them.
+- A model's docstring says what the section holds: "The credential, and the date
+  on which it expires.", never the name of the class ("Smarter API Secret
+  Manifest - Spec class.").
+- Give the default, the unit, and the condition when there is one: "Defaults to
+  30.", "in tokens", "Only with the regex strategy."
+- A credential field is "The name of the Secret that holds ...".
+- Write an example in the shape that the field's type accepts.
+- End a status field with "Read only."
+
+`test_descriptions_say_what_the_field_is` (in the contract's `test_sam.py`)
+fails on a missing description, a path, or a class name.
+
 ## Broker conventions
 
 - Logging: `logger = logging.getSmarterLogger(__name__, any_switches=[<app switch>, SmarterWaffleSwitches.MANIFEST_LOGGING])`.

@@ -1,4 +1,9 @@
-"""Smarter API Manifest - Connection.spec."""
+"""
+Pydantic models of an API request's parameters, query string and headers, and of the values that test them.
+
+The manifests of SqlPlugins and ApiPlugins use the models of the same names in
+:mod:`smarter.apps.backoffice.llmtool.manifest.models.common`. No code of the platform imports the ones in this module.
+"""
 
 from enum import Enum
 from typing import Any, List, Optional, Union
@@ -10,10 +15,15 @@ from smarter.lib.django.validators import SmarterValidator
 
 
 class UrlParam(BaseModel):
-    """Model for storing url param k-v pairs."""
+    """
+    One parameter of a request's query string, such as ``units=metric``.
 
-    key: str = Field(..., description="The key (ie 'name') of the url param.")
-    value: Union[str, int, float, bool] = Field(..., description="The value for the key.")
+    Both parts are converted to text, and rejected unless they are clean strings. See
+    :meth:`~smarter.lib.django.validators.SmarterValidator.validate_clean_string`.
+    """
+
+    key: str = Field(..., description="The name of the parameter, e.g. units.")
+    value: Union[str, int, float, bool] = Field(..., description="The value of the parameter, e.g. metric.")
 
     @field_validator("key")
     def validate_name(cls, v):
@@ -45,10 +55,14 @@ class UrlParam(BaseModel):
 
 
 class RequestHeader(BaseModel):
-    """Model for storing HTTP request headers."""
+    """
+    One HTTP header of a request, such as ``Accept: application/json``.
 
-    name: str = Field(..., description="The name of the HTTP header.")
-    value: Union[str, int, float, bool] = Field(..., description="The value of the HTTP header.")
+    The name and the value are checked, so that a header can't contain a line break that would add another header.
+    """
+
+    name: str = Field(..., description="The name of the header, e.g. Accept.")
+    value: Union[str, int, float, bool] = Field(..., description="The value of the header, e.g. application/json.")
 
     @field_validator("name")
     def validate_name(cls, v):
@@ -82,10 +96,14 @@ class RequestHeader(BaseModel):
 
 
 class TestValue(BaseModel):
-    """TestValue class for generic parameter test values."""
+    """
+    The value that a parameter takes when the query or request is tested.
 
-    name: str = Field(..., description="The name of the parameter being tested.")
-    value: Any = Field(..., description="The test value for the parameter.")
+    The value is converted to text, since it is inserted into the text of a query or a url.
+    """
+
+    name: str = Field(..., description="The name of the parameter.")
+    value: Any = Field(..., description="The value that the parameter takes in a test.")
 
     @field_validator("value")
     def validate_value(cls, v) -> Optional[str]:
@@ -103,20 +121,37 @@ class TestValue(BaseModel):
 
 
 class ParameterType(str, Enum):
-    """Enum for parameter types."""
+    """
+    The JSON Schema data types that a parameter can have.
+
+    The LLM is told the type of each parameter, so that it supplies a value of that type.
+    """
 
     STRING = "string"
+    """Text."""
+
     NUMBER = "number"  # Used for both float and double
+    """A number with or without a decimal part."""
+
     INTEGER = "integer"
+    """A whole number."""
+
     BOOLEAN = "boolean"
+    """True or false."""
+
     OBJECT = "object"
+    """A JSON object, i.e. named values."""
+
     ARRAY = "array"
+    """A list of values."""
+
     NULL = "null"
+    """No value."""
 
 
 class Parameter(BaseModel):
     """
-    Parameter class for parameterized Connections.
+    A parameter of a tool, which the LLM supplies when it calls the tool.
 
     This structure is
     intended to match that which is used in the OpenAPI
@@ -128,18 +163,20 @@ class Parameter(BaseModel):
     class Config:
         use_enum_values = True
 
-    name: str = Field(..., description="The name of the parameter.")
+    name: str = Field(..., description="The name of the parameter, e.g. city.")
     type: ParameterType = Field(
         ...,
-        description="The data type of the parameter (one of: string, number, integer, boolean, object, array, null).",
+        description="The JSON Schema data type of the parameter: string, number, integer, boolean, object, array or null.",
     )
-    description: Optional[str] = Field(default=None, description="A description of the parameter.")
-    required: bool = Field(default=False, description="Whether the parameter is required.")
+    description: Optional[str] = Field(
+        default=None, description="What the parameter means. The LLM reads it to decide which value to pass."
+    )
+    required: bool = Field(default=False, description="Whether the LLM must supply a value. Defaults to false.")
     enum: Optional[List[str]] = Field(
         default=None,
-        description="A list of allowed values for the parameter. Example: ['Celsius', 'Fahrenheit']",
+        description="The only values that the parameter accepts. Example: ['Celsius', 'Fahrenheit'].",
     )
-    default: Any = Field(None, description="The default value of the parameter, if any.")
+    default: Any = Field(None, description="The value that is used when the LLM supplies none.")
 
     @field_validator("default")
     def validate_default(cls, v):

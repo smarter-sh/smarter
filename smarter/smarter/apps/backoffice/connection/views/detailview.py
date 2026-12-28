@@ -12,8 +12,8 @@ from smarter.apps.core.platform.console.app import ConsoleAppView
 
 
 class ApiConnectionDetailView(ConsoleAppView):
-    """An ApiConnection's manifest page: the single-page console's, at the path that Django served it at."""
+    """Serve the single-page console at the url of an ApiConnection's manifest page."""
 
 
 class SqlConnectionDetailView(ConsoleAppView):
-    """An SqlConnection's manifest page: the single-page console's, at the path that Django served it at."""
+    """Serve the single-page console at the url of a SqlConnection's manifest page."""

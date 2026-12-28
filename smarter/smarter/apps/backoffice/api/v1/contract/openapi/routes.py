@@ -79,10 +79,13 @@ A resource's routes take either its numeric id or its hashed id, e.g. ``<int:gua
 """
 
 NOT_YET_MODELED = "Not modeled yet. The REST reads of each resource family are the next part of the contract."
+"""The reason why the document omits a route whose response has no Pydantic model yet."""
 
 WEB_CONSOLE = "A web console action, which clients replace with the cli api's manifests."
+"""The reason why the document omits a route that only the web console calls."""
 
 PROVIDER_PASSTHROUGH = "A Proxy's passthrough, whose requests and responses are its provider's api, not Smarter's."
+"""The reason why the document omits a Proxy's passthrough routes."""
 
 UNDOCUMENTED_ROUTES: dict[str, str] = {
     PLUGINS.path("{plugin_id}/clone/{new_name}"): WEB_CONSOLE,

@@ -17,7 +17,7 @@ from .verify import verify_provider, verify_provider_model
 
 def queue_verify_provider(provider: Provider) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.provider.tasks.verify.verify_provider`, which runs a provider's test bank.
+    Queue the Celery task that runs every check of a Provider.
 
     The ``provider_verification_requested`` receiver calls it, e.g. when :meth:`Provider.verify` is called.
 
@@ -29,7 +29,7 @@ def queue_verify_provider(provider: Provider) -> None:
 
 def queue_verify_provider_model(provider_model: ProviderModel) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.provider.tasks.verify.verify_provider_model`, which runs a provider model's test bank.
+    Queue the Celery task that runs every check of a Provider's model.
 
     The ``model_verification_requested`` receiver calls it, e.g. when a ProviderModel is created.
 

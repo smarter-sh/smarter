@@ -1,4 +1,8 @@
-"""A SkillPlugin's example manifest, and the example skill it carries."""
+"""
+A SkillPlugin's example manifest.
+
+``smarter manifest`` prints it, and the api contract publishes it.
+"""
 
 from datetime import datetime
 from typing import Optional
@@ -49,6 +53,7 @@ description: Turns raw meeting transcripts or rough notes into structured meetin
 3. Every action item must have an owner. Never invent an owner. Use "Unassigned" instead.
 4. Quote decisions as closely to the attendees' own words as possible.
 """
+"""The SKILL.md of the example manifest."""
 
 
 EXAMPLE_TEMPLATE = """# {Meeting title}
@@ -58,27 +63,25 @@ EXAMPLE_TEMPLATE = """# {Meeting title}
 ## Action items
 ## Open questions
 """
+"""The file that the example skill bundles."""
 
 
 class SkillPluginExample(SkillPluginRecords):
-    """A SkillPlugin's example manifest."""
+    """
+    The part of a SkillPlugin that has its example manifest.
+
+    It has a complete example skill, with a bundled template.
+    """
 
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Use Pydantic models to generate an example manifest for a SkillPlugin.
+        Return an example manifest of a SkillPlugin, as JSON-compatible data.
 
-        :param kwargs: Optional keyword arguments to customize the example manifest.
-        :type kwargs: Optional[SmarterDictType]
+        More examples are in ``smarter/plugins/skill/`` of https://github.com/smarter-sh/example-manifests.
 
-        :return: An example manifest as a dictionary.
-        :rtype: SmarterDictType
-
-        See Also:
-
-        - :class:`SAMSkillPlugin`
-        - :class:`SkillData`
-        - ``smarter/plugins/skill/`` in https://github.com/smarter-sh/example-manifests for more examples.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         metadata = SAMPluginCommonMetadata(
             name="meeting_notes",

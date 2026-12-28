@@ -2,8 +2,8 @@
 The web console's LLMHosts report api.
 
 - ``GET /api/web/llmhost/reports/summary/``: the LLMHosts and LLMHostComputes of the users whom the signed-in user may
-  see. Its query string is :class:`~smarter.apps.backoffice.llmhost.api.web.reports.contract.LLMHostsQuery`: ``granularity``,
-  ``start`` and ``end`` (ISO dates). The answer is an
+  see. Its query string is :class:`~smarter.apps.backoffice.llmhost.api.web.reports.contract.LLMHostsQuery`:
+  ``granularity``, ``start`` and ``end`` (ISO dates). The answer is an
   :class:`~smarter.apps.backoffice.llmhost.api.web.reports.contract.LLMHostsReport`.
 
 Whose LLMHosts a user sees is decided by :func:`~smarter.apps.core.account.reports.scope.usage_scope`.

@@ -206,7 +206,7 @@ The client, ``new Smarter({...})``, and its options. See :doc:`../configuration`
 
    The SDK's version.
 
-   :type: "1.1.0-alpha.2"
+   :type: "1.1.1"
 
 .. js:class:: SmarterOptions
 

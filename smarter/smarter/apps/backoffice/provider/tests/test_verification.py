@@ -142,6 +142,43 @@ class TestProviderVerification(ProviderTestBase):
                 with self.subTest(check=check.__name__):
                     self.assertFalse(check(provider=self.provider))
 
+    def test_optional_fields(self):
+        """A Provider passes the checks of the fields that its manifest leaves out, which send no request."""
+        for field in ("website_url", "terms_of_service_url", "docs_url", "privacy_policy_url"):
+            setattr(self.provider, field, None)
+        for field in ("contact_email", "support_email", "contact_email_verified", "support_email_verified", "logo"):
+            setattr(self.provider, field, None)
+        with patch.object(provider_checks, "test_web_page", side_effect=AssertionError("not called")):
+            for check in (
+                provider_checks.verify_provider_logo,
+                provider_checks.verify_provider_contact_email,
+                provider_checks.verify_provider_support_email,
+                provider_checks.verify_provider_website_url,
+                provider_checks.verify_provider_terms_of_service_url,
+                provider_checks.verify_provider_docs_url,
+                provider_checks.verify_provider_privacy_policy_url,
+            ):
+                with self.subTest(check=check.__name__):
+                    self.assertTrue(check(provider=self.provider))
+        self.assertFalse(ProviderVerification.objects.filter(provider=self.provider).exists())
+
+    def test_no_base_url(self):
+        """A Provider without a base url fails the connectivity check, rather than raising an exception."""
+        self.provider.base_url = None
+        self.assertFalse(provider_checks.verify_provider_api_connectivity(provider=self.provider))
+
+    def test_api_key(self):
+        """The Provider's Secret is an API key as good as the environment's, and a Provider without either fails."""
+        os.environ.pop(f"{self.provider.name.upper()}_API_KEY")
+        self.assertFalse(provider_checks.verify_provider_production_api_key(provider=self.provider))
+        self.provider.api_key = Secret.objects.create(
+            name=f"test_provider_verification_key_{self.hash_suffix}",
+            user_profile=self.user_profile,
+            encrypted_value=Secret.encrypt(API_KEY),
+        )
+        self.addCleanup(Secret.objects.filter(pk=self.provider.api_key.pk).delete)
+        self.assertTrue(provider_checks.verify_provider_production_api_key(provider=self.provider))
+
     def test_docs_url(self):
         """Test that a provider whose docs url is reachable passes the check."""
         with patch.object(provider_checks, "test_web_page", return_value=True):

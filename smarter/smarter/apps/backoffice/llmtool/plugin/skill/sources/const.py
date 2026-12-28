@@ -1,10 +1,15 @@
-"""The limits, timeout and user agent of a skill's retrieval."""
+"""
+The limits, the timeout and the user agent of a skill's retrieval.
+
+They bound what a skill's url can make Smarter download and store.
+"""
 
 from smarter.apps.backoffice.llmtool.manifest.models.skill_plugin.document import (
     MAX_RESOURCE_LENGTH,
 )
 
 GITHUB_API_URL = "https://api.github.com"
+"""The address of GitHub's REST api."""
 
 
 REQUEST_TIMEOUT = 15
@@ -12,6 +17,7 @@ REQUEST_TIMEOUT = 15
 
 
 MAX_REDIRECTS = 3
+"""How many redirects a request follows."""
 
 
 MAX_RESPONSE_BYTES = 4 * MAX_RESOURCE_LENGTH
@@ -30,3 +36,4 @@ MAX_TOTAL_RESOURCE_BYTES = 10_000_000
 
 
 USER_AGENT = "smarter-skill-plugin"
+"""The ``User-Agent`` of each request."""

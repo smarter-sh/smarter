@@ -2,7 +2,7 @@
 
 import os
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 
@@ -12,6 +12,7 @@ from smarter.apps.backoffice.llmtool.plugin.tests.base_classes import (
     mock_web_host,
     resolves_to,
 )
+from smarter.apps.backoffice.provider.const import ANTHROPIC_VERSION
 from smarter.apps.backoffice.provider.models import (
     Provider,
     ProviderApis,
@@ -200,6 +201,37 @@ class TestProviderApiKeys(ProviderTestBase):
         self.provider.base_url = None
         with self.assertRaises(SmarterValueError):
             self.provider.test_connectivity()
+
+    def test_connectivity_test_url(self):
+        """The path is below the base url's own path, whether or not either has a slash."""
+        for base_url in ("https://api.example.com/v1", "https://api.example.com/v1/"):
+            for path in ("models", "/models"):
+                with self.subTest(base_url=base_url, path=path):
+                    self.provider.base_url = base_url
+                    self.provider.connectivity_test_path = path
+                    self.assertEqual(self.provider.connectivity_test_url, "https://api.example.com/v1/models")
+        self.provider.connectivity_test_path = ""
+        self.assertEqual(self.provider.connectivity_test_url, "https://api.example.com/v1/")
+        self.provider.connectivity_test_path = None
+        self.assertEqual(self.provider.connectivity_test_url, "https://api.example.com/v1/")
+
+    def test_connectivity_of_anthropic(self):
+        """Anthropic's models endpoint requires anthropic-version, even with its OpenAI-compatible api's headers."""
+        self.provider.base_url = "https://api.anthropic.com/v1/"
+        self.provider.connectivity_test_path = "models"
+        self.provider.api_key = Secret.objects.create(
+            name=f"test_provider_models_connectivity_key_{self.hash_suffix}",
+            user_profile=self.user_profile,
+            encrypted_value=Secret.encrypt("sk-ant-secret"),
+        )
+        self.addCleanup(Secret.objects.filter(pk=self.provider.api_key.pk).delete)
+        client = MagicMock()
+        client.get.return_value.status_code = 200
+        with patch("smarter.apps.backoffice.provider.egress.provider_http_client", return_value=client):
+            self.assertTrue(self.provider.test_connectivity())
+        client.get.assert_called_once()
+        self.assertEqual(client.get.call_args.args, ("https://api.anthropic.com/v1/models",))
+        self.assertEqual(client.get.call_args.kwargs["headers"]["anthropic-version"], ANTHROPIC_VERSION)
 
 
 class TestProviderProperties(ProviderTestBase):

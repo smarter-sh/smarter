@@ -1,4 +1,10 @@
-"""Regenerate and compile the web console's gettext message catalogs."""
+"""
+``manage.py update_console_messages``: regenerate the message catalogs of the platform's translations.
+
+Run it with ``make i18n-messages`` after changing a text that users read, in a template, in Python or in the web
+console. It collects the texts into each language's ``.po`` files, where translators write the translations, and
+compiles them to the ``.mo`` files that Django reads.
+"""
 
 import os
 from pathlib import Path

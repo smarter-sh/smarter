@@ -1,4 +1,10 @@
-"""Write the Smarter api contract: the SAM JSON Schemas and examples, and the Smarter api's OpenAPI document."""
+"""
+``manage.py export_api_contract``: write the files that describe the Smarter api to programs.
+
+They are the JSON Schema and an example of each kind of manifest, and the api's OpenAPI document. The files are
+committed, and the SDKs, the cli and the web console copy them, so a test fails when one is out of date.
+``make api-contract`` runs the command in the container, and copies the files to the working tree.
+"""
 
 from smarter.apps.backoffice.api.v1.contract.const import OPENAPI_PATH, SAM_SCHEMA_DIR
 from smarter.apps.backoffice.api.v1.contract.openapi import write_openapi
@@ -8,12 +14,12 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py export_api_contract command.
+    Write the api contract's files.
 
-    Writes the JSON Schema of every SAM kind to ``sam/<Kind>.schema.json``, and the cli api's
-    OpenAPI document to ``openapi.json``, in :mod:`smarter.apps.backoffice.api.v1.contract`, or to
-    ``--sam-dir`` and ``--openapi``. Run it after changing a SAM model, or the cli api, and commit
-    the files.
+    The command writes the JSON Schema and an example of every SAM kind to ``sam/<Kind>.schema.json`` and
+    ``sam/<Kind>.example.json``, and the OpenAPI document to ``openapi.json``, in
+    :mod:`smarter.apps.backoffice.api.v1.contract`, or where ``--sam-dir`` and ``--openapi`` say. Run it after changing
+    a SAM model, or a route of the api, and commit the files.
     """
 
     help = "Write the SAM JSON Schemas and examples, and the Smarter api's OpenAPI document."

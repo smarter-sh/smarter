@@ -1,10 +1,11 @@
 """
 The cli's history: its commands one by one, newest first, a page at a time.
 
-Each row is one journal entry of :func:`~smarter.apps.backoffice.api.reports.usage.cli_entries`: when, who, with which Smarter API
-key, the kind of resource and the command, its HTTP status, the resource that it acted on, and its message, or its
-error. A page is read with a keyset cursor (:mod:`smarter.apps.core.account.reports.entries`), so that the thousandth page opens as
-fast as the first, and can be narrowed to a user, a key, a command, a kind, a resource, the failures, or the changes.
+Each row is one journal entry of :func:`~smarter.apps.backoffice.api.reports.usage.cli_entries`: when, who, with which
+Smarter API key, the kind of resource and the command, its HTTP status, the resource that it acted on, and its message,
+or its error. A page is read with a keyset cursor (:mod:`smarter.apps.core.account.reports.entries`), so that the
+thousandth page opens as fast as the first, and can be narrowed to a user, a key, a command, a kind, a resource, the
+failures, or the changes.
 """
 
 from smarter.apps.backoffice.api.web.cli.reports.contract import (
@@ -34,7 +35,7 @@ from .usage import (
 
 def history_entries(rows: list[SAMJournal]) -> list[CliHistoryEntry]:
     """
-    A page's rows, with their users', keys' and resources' names, and their messages.
+    Return a page's rows, with their users', keys' and resources' names, and their messages.
 
     :param rows: The page's journal entries.
     :returns: One row per entry.
@@ -79,7 +80,7 @@ def history_entries(rows: list[SAMJournal]) -> list[CliHistoryEntry]:
 
 def build_history_page(user_profile: UserProfile, query: CliHistoryQuery) -> CliHistoryPage:
     """
-    A page of the cli's history, newest first, as a user may see it.
+    Return a page of the cli's history, newest first, as a user may see it.
 
     :param user_profile: The user's profile.
     :param query: The page's cursor, size and filters.

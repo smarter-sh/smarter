@@ -44,6 +44,25 @@ class TestOpenAIChatCompletionsApi(SmarterTestBase):
         keyless = OpenAIChatCompletionsApi("https://api.example.com/v1/", None)
         self.assertEqual(keyless.auth_headers(), {})
 
+    def test_request_url(self):
+        """The url is the one that the SDK's client posts a completion to, with or without the base url's last slash."""
+        url = "https://api.example.com/v1/chat/completions"
+        self.assertEqual(self.api.request_url, url)
+        self.assertEqual(OpenAIChatCompletionsApi("https://api.example.com/v1", "sk-test").request_url, url)
+        self.assertIsNone(OpenAIChatCompletionsApi(None, "sk-test").request_url)
+        sent_urls = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            sent_urls.append(str(request.url))
+            return httpx.Response(400, json={"error": {"message": "no"}})
+
+        http_client = httpx.Client(transport=httpx.MockTransport(answer))
+        api = OpenAIChatCompletionsApi("https://api.example.com/v1/", "sk-test", max_retries=0)
+        with patch(f"{MODULE}.provider_http_client", return_value=http_client):
+            with self.assertRaises(openai.BadRequestError):
+                api.complete(self.request)
+        self.assertEqual(sent_urls, [url])
+
     def test_complete_points_the_client_at_the_provider(self):
         with (
             patch(f"{MODULE}.configure_openai_module") as configure,

@@ -1,17 +1,18 @@
 """
 The protocol of a toolkit: everything that offers the LLM tools, and answers its calls of them.
 
-An LLMClient's tools come from many resources: its plugins, MCP servers, Extensions and Vectorsearches, an
-Interview's cart, and the memory of each visitor. Each kind has a toolkit, in the app that owns the resource, and
-every toolkit answers the same questions about the functions that it owns: whether a function is its own, the name
-that people know it by and the name of the resource that offers it, whether a call waits for a person first, which
-resource's budget a call needs, the call's result, and whether that result may be cached. A harness asks those questions of the prompt's toolkits through
-:class:`~smarter.apps.backoffice.harness.base.tools.ToolCallDispatcher`, so it
-never needs to know one kind of tool from another (ADR-050).
+An LLMClient's tools come from many resources: its plugins, MCP servers, Extensions and Vectorsearches, an Interview's
+cart, and the memory of each visitor. Each kind has a toolkit, in the app that owns the resource, and every toolkit
+answers the same questions about the functions that it owns: whether a function is its own, the name that people know it
+by and the name of the resource that offers it, whether a call waits for a person first, which resource's budget a call
+needs, the call's result, and whether that result may be cached. A harness asks those questions of the prompt's toolkits
+through :class:`~smarter.apps.backoffice.harness.base.tools.ToolCallDispatcher`, so it never needs to know one kind of
+tool from another (ADR-050).
 
 :class:`Toolkit` is a structural protocol: a toolkit doesn't subclass it, it has its methods. Each toolkit but the
-plugins' and the cart's is loaded by a function in its own app, which :mod:`~smarter.apps.backoffice.llmtool.toolkit_loaders`
-lists, and which reads what it needs of the prompt from the harness, as a :class:`ToolkitHost`. The toolkits are:
+plugins' and the cart's is loaded by a function in its own app, which
+:mod:`~smarter.apps.backoffice.llmtool.toolkit_loaders` lists, and which reads what it needs of the prompt from the
+harness, as a :class:`ToolkitHost`. The toolkits are:
 
 - :class:`~smarter.apps.backoffice.llmtool.plugin.toolkit.PluginToolkit`, the LLMClient's plugins;
 - :class:`~smarter.apps.backoffice.llmtool.extension.toolkit.ExtensionToolkit`, its Extensions;
@@ -228,59 +229,96 @@ class ToolkitHost(Protocol):
 
     @property
     def prompt(self) -> Optional["Prompt"]:
-        """The prompt, whose LLMClient's manifest says which tools it has."""
+        """Return the prompt, whose LLMClient's manifest says which tools it has."""
         ...
 
     @property
     def user_profile(self) -> Optional["UserProfile"]:
-        """The user profile on whose behalf the prompt runs."""
+        """Return the user profile on whose behalf the prompt runs."""
         ...
 
     @property
     def model(self) -> Optional[str]:
-        """The LLM's model, some of which can't call tools."""
+        """Return the LLM's model, some of which can't call tools."""
         ...
 
     @property
     def messages(self) -> Optional[list["SmarterThreadMessage"]]:
-        """The prompt's thread, from which a toolkit counts what earlier prompts did."""
+        """Return the prompt's thread, from which a toolkit counts what earlier prompts did."""
         ...
 
     @property
     def guardrail_pipeline(self) -> Optional["GuardrailPipeline"]:
-        """The LLMClient's Guardrails, if it has any."""
+        """Return the LLMClient's Guardrails, if it has any."""
         ...
 
     def charged_guardrail_calls(self, llmclient_locator: str) -> AbstractContextManager[None]:
-        """Journal and charge the Guardrails' LLM calls made within the context."""
+        """
+        Journal, and charge, the Guardrails' LLM calls that are made within the context.
+
+        :param llmclient_locator: The record locator of the LLMClient.
+        :returns: The context manager.
+        """
         ...
 
     def handle_memory_guardrails(self, fact: str) -> Optional[str]:
-        """Screen a fact that the LLM saves about the visitor: the fact, redacted, or None if a Guardrail blocked it."""
+        """
+        Screen, with the Guardrails, a fact that the LLM saves about the visitor.
+
+        :param fact: The fact.
+        :returns: The fact, redacted, or None if a Guardrail blocked it.
+        """
         ...
 
     def handle_action_guardrails(self, text: str) -> Optional[str]:
-        """Screen text that the LLM wrote for an action: the text, redacted, or None if a Guardrail blocked it."""
+        """
+        Screen, with the Guardrails, text that the LLM wrote for an action.
+
+        :param text: The text.
+        :returns: The text, redacted, or None if a Guardrail blocked it.
+        """
         ...
 
     def personalization_paused(self) -> bool:
-        """Whether the prompt must not be personalized for its visitor, e.g. during an Interview."""
+        """
+        Return whether the prompt must not be personalized for its visitor, e.g. during an Interview.
+
+        :returns: True if it must not be.
+        """
         ...
 
     def media_charges(self, llmclient_locator: str) -> tuple[list[str], Optional[int]]:
-        """Who pays for the prompt's files: the record locators to charge, and the id of the user billed."""
+        """
+        Return who pays for the files that the prompt makes.
+
+        :param llmclient_locator: The record locator of the LLMClient.
+        :returns: The record locators to charge, and the id of the user who is billed.
+        """
         ...
 
     def append_note(self, content: str) -> None:
-        """Tell the person what Smarter did, in the chat, without telling the LLM."""
+        """
+        Tell the person what Smarter did, in the chat, without telling the LLM.
+
+        :param content: What to tell the person.
+        """
         ...
 
     def append_error(self, content: str) -> None:
-        """Tell the person what went wrong, in the chat, without telling the LLM."""
+        """
+        Tell the person what went wrong, in the chat, without telling the LLM.
+
+        :param content: What to tell the person.
+        """
         ...
 
     def replace_system_instructions(self, marker: str, instructions: Optional[str]) -> None:
-        """Put instructions at the end of the system prompt, in place of those that start with the same marker."""
+        """
+        Put instructions at the end of the system prompt, in place of those that start with the same marker.
+
+        :param marker: The text that the instructions start with.
+        :param instructions: The instructions, or None to remove those that are there.
+        """
         ...
 
 

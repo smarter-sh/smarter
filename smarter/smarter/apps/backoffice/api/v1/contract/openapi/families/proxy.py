@@ -23,20 +23,16 @@ PROXIES = ApiFamily(
     mount=namespace,
     resources="Proxies",
 )
-"""The Proxies' family, whose routes are mounted at its app's name, in the singular.
-
-Its plural is given: inflect adds only an s to a capitalized Proxy.
-"""
+"""The Proxies' family, whose routes are mounted at its app's name, in the singular."""
 
 
 def proxy_paths() -> dict[str, OpenApiPathItem]:
     """
-    The Proxies' list, relative to the server's ``/api/v1``.
+    Return the Proxies' list, relative to the server's ``/api/v1``.
 
     Their passthroughs are the providers' apis.
 
     :returns: The paths, e.g. ``{"/proxy/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = PROXIES
     return {

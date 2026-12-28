@@ -21,12 +21,6 @@ whose definition changed and awaits approval is left out, and reported in
 Guardrails whose stage is ``definition``, they screen each definition that is offered: one that
 they block is left out, and reported in :attr:`MCPToolkit.blocked`, and one that they redact is
 offered redacted. See :mod:`smarter.apps.backoffice.mcpclient.screening`.
-
-.. note::
-
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import hashlib
@@ -88,14 +82,16 @@ if TYPE_CHECKING:
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
 FUNCTION_NAME_PATTERN = re.compile(r"[^A-Za-z0-9_-]")
+"""Every character that the name of an OpenAI function may not have."""
+
 MAX_FUNCTION_NAME_LENGTH = 64
+"""The maximum length of an OpenAI function name."""
 
 MCP_INSTRUCTIONS_PREFIX = 'Instructions from the "'
 """How each MCP server's section of the system prompt begins.
 
 See :meth:`MCPToolkit.system_prompt`.
 """
-"""The maximum length of an OpenAI function name."""
 MAX_DESCRIPTION_LENGTH = 1024
 """The maximum length of a tool description offered to the LLM."""
 TOOL_CACHE_NAMESPACE = "mcpclient"
@@ -104,7 +100,14 @@ TOOL_CACHE_NAMESPACE = "mcpclient"
 
 @dataclass(frozen=True)
 class MCPFunction:
-    """A function tool offered to the LLM, and what it calls."""
+    """
+    A function tool that is offered to the LLM, and the MCP tool or resource that a call of it reaches.
+
+    :ivar name: The function's name, from :meth:`MCPToolkit.function_name`.
+    :ivar mcpclient: The MCPClient of the server.
+    :ivar kind: ``tool``, or ``read_resource`` for the function that reads the server's resources.
+    :ivar tool_name: The tool's name, as the server reports it, or None for ``read_resource``.
+    """
 
     name: str
     mcpclient: MCPClient
@@ -186,17 +189,17 @@ class MCPToolkit:
     """
     The MCP tools, instructions and tool call dispatch of one prompt.
 
-    :param mcpclients: The LLMClient's active MCPClients, in order of priority.
-    :param guardrails: The LLMClient's guardrail pipeline, if it has Guardrails whose stage is ``definition``, to
-        screen each definition before it is offered. See :mod:`smarter.apps.backoffice.mcpclient.screening`.
-
-    **Example usage**::
+    .. code-block:: python
 
         toolkit = MCPToolkit(LLMClientMCPClients.mcpclients_for(llmclient)).load()
         tools.extend(toolkit.tools)
         ...
         if toolkit.owns(tool_call.function.name):
             content = toolkit.call(tool_call.function.name, arguments)
+
+    :param mcpclients: The LLMClient's active MCPClients, in order of priority.
+    :param guardrails: The LLMClient's guardrail pipeline. If it has Guardrails whose stage is ``definition``, they
+        screen each definition before it is offered. See :mod:`smarter.apps.backoffice.mcpclient.screening`.
     """
 
     def __init__(self, mcpclients: list[MCPClient], guardrails: Optional["GuardrailPipeline"] = None):
@@ -304,7 +307,13 @@ class MCPToolkit:
         return verdict.definition
 
     def screened_instructions(self, mcpclient: MCPClient, instructions: str) -> Optional[str]:
-        """Return a server's instructions as the definition Guardrails left them, or None if one blocked them."""
+        """
+        Return a server's instructions as the definition Guardrails left them.
+
+        :param mcpclient: The MCPClient whose server wrote the instructions.
+        :param instructions: The instructions.
+        :returns: The instructions, possibly redacted, or None if a Guardrail blocked them.
+        """
         screened = self.screen(mcpclient, "instructions", instructions_definition(instructions))
         if screened is None:
             return None
@@ -321,7 +330,8 @@ class MCPToolkit:
 
         :param mcpclient: The MCPClient.
         :param tools: The tools of its server's catalog.
-        :param view: Which of the catalog's definitions are approved (:func:`~smarter.apps.backoffice.mcpclient.pins.approved_view`).
+        :param view: Which of the catalog's definitions are approved, from
+            :func:`~smarter.apps.backoffice.mcpclient.pins.approved_view`.
         :param acts_for_user: Whether the server is this platform's staff-only MCPServer endpoint, whose results are
             never cached.
         """
@@ -392,13 +402,18 @@ class MCPToolkit:
         return "\n\n".join(sections)
 
     def mcpclient_for(self, function_name: str) -> Optional[MCPClient]:
-        """Return the MCPClient of one of this toolkit's tools."""
+        """
+        Return the MCPClient that offers a function.
+
+        :param function_name: The function that the LLM called.
+        :returns: The MCPClient, or None for a function that isn't one of this toolkit's.
+        """
         function = self.functions.get(function_name)
         return function.mcpclient if function else None
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of this toolkit's.
 
         :param function_name: The function that the LLM called.
         :returns: True for one of the MCP servers' tools, or their resource reads.

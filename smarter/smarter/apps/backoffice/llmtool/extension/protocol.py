@@ -82,6 +82,7 @@ def extension_logger(slug: str) -> ExtensionLogger:
     Return the logger of an extension's code, switched by ``SmarterWaffleSwitches.EXTENSION_LOGGING``.
 
     :param slug: The extension's slug.
+    :returns: The logger, named ``smarter_extensions.<slug>``.
     """
     return logging.getSmarterLogger(
         f"smarter_extensions.{slug}", any_switches=[SmarterWaffleSwitches.EXTENSION_LOGGING]
@@ -134,6 +135,7 @@ class ExtensionContext:
     logger: ExtensionLogger = field(default=None, compare=False)  # type: ignore[assignment]
 
     def __post_init__(self):
+        """Give the context the extension's logger, unless it was given one."""
         if self.logger is None:
             object.__setattr__(self, "logger", extension_logger(self.slug))
 
@@ -141,7 +143,8 @@ class ExtensionContext:
         """
         Return whether one of the extension's waffle switches is on.
 
-        :param name: The switch's name in the manifest's ``[[tool.smarter.switches]]``, without the ``ext_<slug>_`` prefix.
+        :param name: The switch's name in the manifest's ``[[tool.smarter.switches]]``, without the ``ext_<slug>_``
+            prefix.
         :returns: True if the switch exists and is on, as it was when the tool was called.
         """
         return self.switches.get(name, False)
@@ -203,7 +206,11 @@ class SmarterExtensionTool:
 
     @classmethod
     def tool_description(cls) -> str:
-        """The tool's description for the LLM: :attr:`description`, or the class docstring."""
+        """
+        Return the tool's description for the LLM: :attr:`description`, or the class docstring.
+
+        :returns: The description, on one line, cut to the longest that is sent to the LLM.
+        """
         text = cls.description
         if not text:
             text = inspect.getdoc(cls)
@@ -217,7 +224,11 @@ class SmarterExtensionTool:
 
     @classmethod
     def parameters(cls) -> SmarterDictType:
-        """The tool's parameters for the LLM: the JSON schema of :attr:`arguments_model`."""
+        """
+        Return the tool's parameters for the LLM: the JSON schema of :attr:`arguments_model`.
+
+        :returns: The JSON schema, of type ``object``.
+        """
         schema = cls.arguments_model.model_json_schema()
         schema.pop("title", None)
         schema["type"] = "object"

@@ -75,57 +75,47 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
 
     companyName: str = Field(
         ...,
-        description=(
-            f"{class_identifier}.companyName[str]. The legal entity of your Smarter {MANIFEST_KIND} for invoicing and legal correspondence."
-        ),
+        description="The legal name of the organization, for invoices and correspondence.",
     )
     phoneNumber: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.phoneNumber[str]. The primary phone number for the {MANIFEST_KIND}."),
+        description="The organization's main telephone number.",
     )
     address1: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.address1[str]. The primary address for the {MANIFEST_KIND}."),
+        description="The street address of the organization.",
     )
     address2: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.address2[str]. Optional. The secondary address for the {MANIFEST_KIND}."),
+        description="The second line of the street address, e.g. a suite or floor.",
     )
     city: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.city[str]. The city for the {MANIFEST_KIND}."),
+        description="The city of the organization's address.",
     )
     state: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.state[str]. The state for the {MANIFEST_KIND}."),
+        description="The state or province of the organization's address.",
     )
     postalCode: Optional[str] = Field(
         None,
-        description=(f"{class_identifier}.postalCode[str]. The postal code for the {MANIFEST_KIND}."),
+        description="The postal code of the organization's address.",
     )
     country: str = Field(
         validators.ACCOUNT_DEFAULT_COUNTRY,
-        description=(
-            f"{class_identifier}.country[str]. The ISO 3166 country code for the {MANIFEST_KIND}. Default: USA."
-        ),
+        description="The two-letter ISO 3166 code of the organization's country. Defaults to US.",
     )
     language: str = Field(
         validators.ACCOUNT_DEFAULT_LANGUAGE,
-        description=(
-            f"{class_identifier}.language[str]. The primary BCP 47 language tag for the {MANIFEST_KIND}. Default: en-US."
-        ),
+        description="The BCP 47 tag of the organization's language. Defaults to en-US.",
     )
     timezone: str = Field(
         validators.ACCOUNT_DEFAULT_TIMEZONE,
-        description=(
-            f"{class_identifier}.timezone[str]. The primary IANA timezone for the {MANIFEST_KIND}. Default: America/New_York."
-        ),
+        description="The IANA name of the organization's time zone. Defaults to America/New_York.",
     )
     currency: str = Field(
         validators.ACCOUNT_DEFAULT_CURRENCY,
-        description=(
-            f"{class_identifier}.currency[str]. The primary ISO 4217 currency for the {MANIFEST_KIND}. Default: USD."
-        ),
+        description="The ISO 4217 code of the organization's currency. Defaults to USD.",
     )
 
     @field_validator("currency")
@@ -175,7 +165,7 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
     parent: Optional[str] = Field(
         None,
         description=(
-            f"{class_identifier}.parent[str]. Optional. The account number of the {MANIFEST_KIND} above this one in "
+            f"The account number of the {MANIFEST_KIND} above this one in "
             "its organization, e.g. a department's company. Omitted means directly under the Smarter account, the "
             "root of the account tree."
         ),
@@ -183,7 +173,7 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
     shareScope: Optional[str] = Field(
         None,
         description=(
-            f"{class_identifier}.shareScope[str]. Optional. The account number of this {MANIFEST_KIND} or one of "
+            f"The account number of this {MANIFEST_KIND} or one of "
             "its ancestors, whose whole subtree may read this account's resources, e.g. an IT department that "
             "shares its Secrets and Connections with its company. Omitted means that the account shares nothing."
         ),
@@ -191,7 +181,7 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
     useSharedResources: bool = Field(
         True,
         description=(
-            f"{class_identifier}.useSharedResources[bool]. Optional. Whether this {MANIFEST_KIND}, and every one under "
+            f"Whether this {MANIFEST_KIND}, and every one under "
             "it, may use what accounts outside its own subtree share. The Smarter account's resources, e.g. its "
             "Providers, are always shared. Omitted means yes."
         ),
@@ -199,7 +189,7 @@ class SAMAccountSpecConfig(AbstractSAMSpecBase):
     hasStudents: bool = Field(
         False,
         description=(
-            f"{class_identifier}.hasStudents[bool]. Optional. Whether this {MANIFEST_KIND} is a course's, whose users "
+            f"Whether this {MANIFEST_KIND} is a course's, whose users "
             "are students. Each of them is emailed an API key when they are added, and has at most one active key. "
             "Omitted means no."
         ),
@@ -233,5 +223,5 @@ class SAMAccountSpec(AbstractSAMSpecBase):
 
     config: SAMAccountSpecConfig = Field(
         ...,
-        description=(f"{class_identifier}.config[object]. The configuration for the {MANIFEST_KIND}."),
+        description="The account's contact details, its place in the tree of accounts, and what it shares.",
     )

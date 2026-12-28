@@ -18,13 +18,17 @@ from .base import BaseGuardrailStrategy, StrategyContext, StrategyMatch
 from .detectors import MAX_MATCHES
 
 FLAGS = {"IGNORECASE": re.IGNORECASE, "MULTILINE": re.MULTILINE, "DOTALL": re.DOTALL}
+"""The flags of Python's ``re`` module, by their names in a manifest."""
 
 
 @lru_cache(maxsize=512)
 def compile_pattern(pattern: str, flags: tuple[str, ...]) -> re.Pattern:
     """
-    Compile and cache a regex pattern with the given named flags.
+    Compile a regular expression with named flags, once per process.
 
+    :param pattern: The regular expression.
+    :param flags: Names of :data:`FLAGS`.
+    :returns: The compiled pattern.
     :raises GuardrailConfigError: If a flag is unknown, or the pattern does not compile.
     """
     combined = 0
@@ -40,7 +44,13 @@ def compile_pattern(pattern: str, flags: tuple[str, ...]) -> re.Pattern:
 
 
 def compiled_pattern(guardrail: Guardrail) -> re.Pattern:
-    """Return the Guardrail's compiled pattern."""
+    """
+    Return the Guardrail's compiled pattern.
+
+    :param guardrail: The Guardrail, whose ``flags`` are ``IGNORECASE`` by default.
+    :returns: The compiled pattern.
+    :raises GuardrailConfigError: If the Guardrail has no pattern, or an invalid one.
+    """
     if not guardrail.pattern:
         raise GuardrailConfigError(f"Guardrail '{guardrail.name}' uses strategy regex but has no pattern.")
     flags = guardrail.settings.get("flags")

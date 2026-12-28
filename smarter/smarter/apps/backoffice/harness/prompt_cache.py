@@ -102,7 +102,7 @@ class PromptCacheHit(Exception):
 
 def normalize_message(text: str) -> str:
     """
-    Return a message in the form that its cache key is made from.
+    Return a message in the form from which its cache key is made.
 
     :param text: The user's message.
     :returns: The message, case-folded, with its whitespace collapsed, and without trailing punctuation.

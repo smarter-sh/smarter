@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Vectorstore.metadata."""
+"""The ``metadata`` section of a Vectorstore manifest."""
 
 import os
 from typing import ClassVar
@@ -12,7 +12,10 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMVectorstoreMetadata(AbstractSAMMetadataBase):
-    """Smarter API Vectorstore Manifest - Metadata class."""
+    """The ``metadata`` of a Vectorstore.
+
+    A Vectorsearch refers to the store by its ``name``.
+    """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 

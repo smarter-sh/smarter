@@ -1,4 +1,16 @@
-"""The LLMHosts' REST reads, model discovery and deployment, under ``/api/v1/llmhosts/``."""
+"""
+Describes the operations under ``/api/v1/llmhosts/`` for the OpenAPI document.
+
+An LLMHost runs an open-weight model on the platform's Kubernetes cluster. Its operations are:
+
+- the reads of the LLMHosts that the user may read, with their status, and a report of those that they own;
+- ``discover/`` and ``discover/manifest/``: a search of a model catalog, and the draft of a manifest for one of its
+  models;
+- ``{id}/plan/`` and ``{id}/logs/``: the Kubernetes resources that a deployment would apply, and the inference server's
+  logs, for the owner;
+- ``{id}/deploy/`` and ``{id}/undeploy/``: queue the deployment, which creates billable infrastructure, or its removal,
+  for the owner.
+"""
 
 from smarter_types import SAMKinds
 
@@ -34,10 +46,9 @@ LLMHOSTS = ApiFamily(
 
 def llmhost_paths() -> dict[str, OpenApiPathItem]:
     """
-    The LLMHosts' REST reads, discovery and deployment, relative to the server's ``/api/v1``.
+    Return the LLMHosts' REST reads, discovery and deployment, relative to the server's ``/api/v1``.
 
     :returns: The paths, e.g. ``{"/llmhosts/": ...}``.
-    :rtype: dict[str, OpenApiPathItem]
     """
     family = LLMHOSTS
     resource = family.resource

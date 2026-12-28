@@ -1,5 +1,13 @@
 # pylint: disable=W0718,C0302
-"""Smarter API FileLibraryPlugin Manifest handler (ADR-040)."""
+"""
+The broker of the kind FileLibraryPlugin, which applies and describes its manifests (ADR-040).
+
+A file library plugin's manifest has ``spec.fileLibraryData``: the bucket, cloud drive or FileStore whose files its tool
+finds, and how it chooses them. :class:`SAMFileLibraryPluginBroker` converts the manifest to and from the plugin's rows
+in the database, and answers the cli's ``apply``, ``describe``, ``delete`` and ``example_manifest`` commands. The
+commands and conversions that every kind of plugin shares are in its base class,
+:class:`~smarter.apps.backoffice.llmtool.manifest.brokers.plugin_base.SAMPluginBaseBroker`.
+"""
 
 from typing import Optional, Type
 
@@ -49,63 +57,16 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
     """
-    Broker for Smarter API FileLibraryPlugin manifests.
+    The broker of FileLibraryPlugin manifests.
 
-    This class is responsible for loading, validating, and parsing Smarter API YAML FileLibraryPlugin manifests,
-    and initializing the corresponding Pydantic model. It provides generic services for FileLibraryPlugins,
-    such as instantiation, creation, update, and deletion.
+    The broker reads a manifest from the request, or rebuilds one from the database: the plugin's metadata is in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`, its prompt settings in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginPrompt`, its selector in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginSelector`, and its own data in
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginDataFileLibrary`.
 
-    A FileLibraryPlugin shows the LLM's readers files from the operator's own S3 bucket, through
-    links to Smarter. ``spec.fileLibraryData`` names the bucket, the IAM role through which Smarter
-    reads it, the filters and the selection rule. A CloudFront private key is referred to by the name of its
-    Smarter Secret.
-
-    **Responsibilities:**
-
-      - Load and validate FileLibraryPlugin manifests.
-      - Parse manifest data and initialize the `SAMFileLibraryPlugin` Pydantic model.
-      - Manage plugin lifecycle: create, update, delete, and describe.
-      - Interface with Django ORM models for plugin metadata, prompt, selector, and file library data.
-
-    **Parameters:**
-
-      - `manifest`: The manifest, as a Pydantic model or a dict (must match the expected manifest kind).
-      - `plugin_meta`: Django ORM model for plugin metadata.
-      - `plugin_data`: Django ORM model for file library plugin data.
-      - `user_profile`: User profile associated with the plugin.
-      - `name`: Plugin name.
-
-    **Example Manifest Response:**
-
-    .. code-block:: json
-
-        {
-            "apiVersion": "smarter.sh/v1",
-            "kind": "Plugin",
-            "metadata": {
-                "name": "cli_test_plugin",
-                "description": "...",
-                "version": "0.2.0",
-                "tags": [],
-                "annotations": null,
-                "pluginClass": "filelibrary"
-            },
-            "spec": {
-                "prompt": { },
-                "selector": { },
-                "fileLibraryData": { }
-            },
-            "status": {
-                "created": "2025-06-24T21:38:36.368058+00:00",
-                "modified": "2025-06-24T21:38:36.434526+00:00"
-            }
-        }
-
-    .. seealso::
-
-        - `SAMPluginBaseBroker` for base broker functionality.
-        - `SAMFileLibraryPlugin` for the manifest model.
-        - Django ORM models: `PluginMeta`, `PluginDataFileLibrary`, `PluginPrompt`, `PluginSelector`.
+    ``get`` is inherited. ``prompt``, ``deploy``, ``undeploy`` and ``logs`` are refused, because a plugin is used
+    through the LLMClients that list it.
     """
 
     # override the base abstract manifest model with the FileLibraryPlugin model
@@ -119,38 +80,13 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def __init__(self, *args, **kwargs):
         """
-        Initialize the SAMFileLibraryPluginBroker instance.
+        Initialize the broker, and build its manifest from the client's manifest data, if there is any.
 
-        This constructor initializes the broker by calling the parent class's
-        constructor, which will attempt to bootstrap the class instance
-        with any combination of raw manifest data (in JSON or YAML format),
-        a manifest dict, or existing Django ORM models. If a manifest
-        is provided and its kind matches the expected kind for this broker,
-        the manifest is initialized from it.
+        The base class says where the manifest can come from: see
+        :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
 
-        This class can bootstrap itself in any of the following ways:
-
-        - request.body (yaml or json string)
-        - name + account (determined via authentication of the request object)
-        - manifest dict
-        - manifest instance
-        - filepath to a manifest file
-
-        If raw manifest data is provided, whether as a string or a dictionary,
-        the base class constructor only goes as
-        far as keeping it as manifest data. The actual manifest model initialization
-        is deferred to this constructor.
-
-        :param args: Positional arguments passed to the parent constructor.
-        :param kwargs: Keyword arguments passed to the parent constructor.
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker(manifest=data, plugin_meta=plugin_meta)
-        .. seealso::
-            - `SAMPluginBaseBroker.__init__`
+        :param args: The base class's positional arguments.
+        :param kwargs: The base class's keyword arguments.
         """
         super().__init__(*args, **kwargs)
         self.init_manifest_from_data(SAMFileLibraryPlugin)
@@ -162,25 +98,7 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
         )
 
     def plugin_init(self):
-        """
-        Initialize the SAMFileLibraryPluginBroker instance.
-
-        This method initializes the broker by calling the parent class's `init` method.
-        It sets up any necessary state or configurations required for handling FileLibraryPlugin manifests.
-
-        :return: None
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            broker.init()
-
-        .. seealso::
-
-            - `SAMPluginBaseBroker.init`
-        """
+        """Reset the broker's plugin, manifest, and everything built from them, so that they are read again."""
         super().plugin_init()
         self._manifest = None
         self._plugin_data = None
@@ -193,122 +111,34 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted class name for logging.
-
-        This property provides a human-readable class name string, combining the parent class name
-        (from `super().formatted_class_name`) with the current class name. This is useful for
-        log messages, debugging, and tracing execution in complex broker hierarchies.
-
-        :return: Formatted class name string, e.g. ``BaseBroker.SAMFileLibraryPluginBroker()``
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            print(broker.formatted_class_name)
-            # Output: BaseBroker.SAMFileLibraryPluginBroker()
-
-        .. seealso::
-            - `SAMPluginBaseBroker.formatted_class_name`
-        """
+        """Return the class name, formatted for the log."""
         class_name = f"{SAMFileLibraryPluginBroker.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def kind(self) -> str:
-        """
-        Returns the manifest kind for this broker.
-
-        This property provides the manifest kind string, which is used to identify the type of plugin manifest
-        handled by this broker. For file library plugins, this is typically set to ``MANIFEST_KIND``.
-
-        :return: Manifest kind string (e.g. ``"Plugin"``)
-        :rtype: str
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            print(broker.kind)
-            # Output: "Plugin"
-
-        .. seealso::
-
-            - `MANIFEST_KIND` constant in `smarter.apps.backoffice.llmtool.manifest.models.file_library_plugin.const`
-            - `SAMFileLibraryPluginBroker.manifest`
-        """
+        """Return the kind of the manifests that this broker handles: ``FileLibraryPlugin``."""
         return MANIFEST_KIND
 
     @property
     def ORMModelClass(self) -> Type[PluginDataFileLibrary]:
-        """
-        Returns the Django ORM model class for file library plugin data.
-
-        This property provides the Django ORM model class that represents the file library plugin data
-        associated with this broker. It is used for database operations related to file library plugin data.
-
-        :return: Django ORM model class for file library plugin data.
-        :rtype: Type[PluginDataFileLibrary]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            ORMModelClass = broker.ORMModelClass
-            print(ORMModelClass.__name__)
-            # Output: "PluginDataFileLibrary"
-        .. seealso::
-            - `PluginDataFileLibrary` Django ORM model.
-            - `SAMFileLibraryPluginBroker.plugin_data`
-        """
+        """Return the Django model of the plugin's data, ``PluginDataFileLibrary``."""
         return PluginDataFileLibrary
 
     @property
     def SAMModelClass(self) -> Type[SAMFileLibraryPlugin]:
-        """
-        Return the Pydantic model class for the broker.
-
-        :return: The Pydantic model class definition for the broker.
-        :rtype: Type[SAMFileLibraryPlugin]
-        """
+        """Return the Pydantic model of the manifest."""
         return SAMFileLibraryPlugin
 
     @property
     def manifest(self) -> Optional[SAMFileLibraryPlugin]:
         """
-        Returns the manifest for the file library plugin as a Pydantic model instance.
+        Return the manifest, building it on first use.
 
-        This can be initialized any of three ways:
-        1. If already from the constructor, return the cached manifest.
-        2. If the plugin metadata exists, build the manifest from the Django ORM models.
-        3. If manifest data is provided, build the manifest from it.
+        The client's manifest is preferred. Without one, the manifest is built from the plugin's rows in the database.
 
-        This property initializes and returns a `SAMFileLibraryPlugin` object, representing the full manifest for an file library plugin.
-        The manifest is built using data from the client's manifest data, including API version, kind, metadata, and specification.
-        Child models (such as metadata and spec) are automatically initialized by Pydantic using the provided data.
-
-        :return: The initialized file library plugin manifest as a Pydantic model, or None if not available.
-        :rtype: Optional[SAMFileLibraryPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.model_dump_json())
-
-        .. seealso::
-
-            - `SAMFileLibraryPlugin`
-            - `SAMPluginCommonMetadata`
-            - `SAMFileLibraryPluginSpec`
+        :returns: The manifest, or None if there is neither.
+        :raises SAMPluginBrokerError: If the plugin's data or specification cannot be built.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMFileLibraryPlugin):
@@ -368,30 +198,7 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     @property
     def plugin(self) -> Optional[FileLibraryPlugin]:
-        """
-        Returns the `FileLibraryPlugin` instance managed by this broker.
-
-        This property lazily initializes and returns a `FileLibraryPlugin` object, using the current plugin metadata,
-        user profile, manifest, and name. If the plugin has already been initialized, the cached instance is returned.
-
-        :return: The managed `FileLibraryPlugin` instance, or None if initialization fails.
-        :rtype: Optional[FileLibraryPlugin]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            plugin = broker.plugin
-            if plugin:
-                print(plugin.name)
-
-        .. seealso::
-
-            - `FileLibraryPlugin`
-            - `SAMFileLibraryPluginBroker.manifest`
-            - `SAMFileLibraryPluginBroker.plugin_meta`
-        """
+        """Return the :class:`FileLibraryPlugin`, created on first use from its metadata or its manifest."""
         if self._plugin:
             return self._plugin
         self._plugin = FileLibraryPlugin(
@@ -405,31 +212,10 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
     @property
     def plugin_data(self) -> Optional[PluginDataFileLibrary]:
         """
-        Returns the `PluginDataFileLibrary` object for this broker.
+        Return the plugin's data, from the cache or the database.
 
-        This property retrieves the file library plugin data from the database, using the associated `plugin_meta`.
-        If the data has already been loaded, the cached instance is returned. If `plugin_meta` is not set,
-        this property returns None.
-
-        :return: The `PluginDataFileLibrary` instance for this plugin, or None if not available.
-        :rtype: Optional[PluginDataFileLibrary]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            data = broker.plugin_data
-            if data:
-                print(data.bucket)
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving the plugin data from the database.
-
-        .. seealso::
-
-            - `PluginDataFileLibrary`
-            - `SAMFileLibraryPluginBroker.plugin_meta`
+        :returns: The :class:`~smarter.apps.backoffice.llmtool.models.PluginDataFileLibrary`, or None if the plugin, or
+            its data, does not exist.
         """
         if self._plugin_data:
             return self._plugin_data
@@ -455,29 +241,20 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
     @property
     def ready(self) -> bool:
         """
-        Check if the broker is ready for operations.
+        Return whether the broker can carry out a command.
 
-        This property determines whether the broker has been properly initialized and is ready to perform operations such as applying manifests or querying connections. It checks the presence of the manifest and connection properties.
+        Beyond the base class's conditions, it needs its manifest or its plugin to be initialized. When it is ready, it
+        sends the ``broker_ready`` signal.
 
-        :return: True if the broker is ready, False otherwise.
-        :rtype: bool
-
-        .. seealso::
-
-            :meth:`SAMApiConnectionBroker.manifest`
-            :meth:`SAMApiConnectionBroker.connection`
-
-        **Example usage**::
-            if broker.ready:
-                print("Broker is ready for operations.")
+        :returns: True if it can.
         """
         if not super().ready:
             logger.debug("returning False because SAMPluginBaseBroker is not ready")
             return False
         if self._manifest or self._plugin:
             logger.debug(
-                "returning True because manifest %s and/or plugin %s has been initialized",
-                self._manifest,
+                "returning True. has manifest: %s, plugin: %s",
+                bool(self._manifest),
                 self._plugin,
             )
             self.send_broker_ready(broker_ready)
@@ -494,8 +271,7 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
         For a bucket of the operator's, that is the external id that Smarter generated for the plugin, and the
         platform's own AWS account. For a cloud drive, see :meth:`drive_status`.
 
-        :return: The status, or None if the plugin doesn't exist yet.
-        :rtype: Optional[SAMFileLibraryPluginStatus]
+        :returns: The status, or None if the plugin doesn't exist yet.
         """
         common = super().plugin_status_pydantic()
         if common is None:
@@ -545,26 +321,11 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def plugin_file_library_spec_data_orm2pydantic(self) -> Optional[FileLibraryData]:
         """
-        Convert plugin file library data from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's data into the manifest's ``spec.fileLibraryData``.
 
-        A CloudFront private key is rendered as the name of its Secret, never its value.
+        A CloudFront private key is given as the name of its Secret, never its value.
 
-        :return: The file library plugin data as a Pydantic model, or None if not available.
-        :rtype: Optional[FileLibraryData]
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            file_library_data = broker.plugin_file_library_spec_data_orm2pydantic()
-            print(file_library_data.model_dump_json())
-
-        .. seealso::
-
-            - `PluginDataFileLibrary`
-            - `PluginDataFileLibrary.manifest_data`
-            - `FileLibraryData`
+        :returns: The data, or None if the plugin does not exist.
         """
         if self._plugin_file_library_spec_data:
             return self._plugin_file_library_spec_data
@@ -577,32 +338,12 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def plugin_file_library_spec_orm2pydantic(self) -> Optional[SAMFileLibraryPluginSpec]:
         """
-        Convert the file library plugin specification from the Django ORM model format to the Pydantic manifest format.
+        Convert the plugin's rows into the manifest's ``spec``.
 
-        This method constructs a `SAMFileLibraryPluginSpec` Pydantic model using the prompt, selector,
-        and file library data associated with the current `plugin_meta`. It retrieves each component
-        using their respective ORM-to-Pydantic conversion methods.
+        The spec has the plugin's sharing, prompt settings, selector and ``fileLibraryData``.
 
-        :return: The file library plugin specification as a Pydantic model.
-        :rtype: SAMFileLibraryPluginSpec
-
-        **Example:**
-
-        .. code-block:: python
-
-            broker = SAMFileLibraryPluginBroker()
-            file_library_spec = broker.plugin_file_library_spec_orm2pydantic()
-            print(file_library_spec.model_dump_json())
-
-        :raises SAMPluginBrokerError:
-            If there is an error retrieving or converting any component of the plugin specification.
-
-        .. seealso::
-
-            - `SAMFileLibraryPluginSpec`
-            - `SAMPluginCommonSpecPrompt`
-            - `SAMPluginCommonSpecSelector`
-            - `FileLibraryData`
+        :returns: The spec, or None if the plugin does not exist.
+        :raises SAMPluginBrokerError: If the plugin's data cannot be converted.
         """
         if self._plugin_file_library_spec:
             return self._plugin_file_library_spec
@@ -628,38 +369,19 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate any relevant caches when the manifest or plugin data changes."""
+        """Clear the cached copies of the plugin's data and metadata, after either changed."""
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
         PluginDataFileLibrary.get_cached_object(invalidate=True, plugin=self.plugin_meta)  # type: ignore
         return super().cache_invalidations()
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example manifest for an file library plugin.
+        Return an example FileLibraryPlugin manifest, which the cli's ``manifest`` command prints.
 
-        This method generates and returns a sample manifest structure for an file library plugin, using
-        `FileLibraryPlugin.example_manifest`. The response is wrapped in a `SmarterJournaledJsonResponse`
-        for consistent API output.
-
-        :param request: Django HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments passed to the manifest generator.
-        :return: JSON response containing the example manifest.
-        :rtype: SmarterJournaledJsonResponse
-
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.example_manifest(request, foo="bar")
-            print(response.data)
-
-        .. seealso::
-
-            - `FileLibraryPlugin.example_manifest`
-            - `SmarterJournaledJsonResponse`
-            - `SmarterJournalCliCommands`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         logger.debug(
             "called for %s %s %s",
@@ -674,53 +396,14 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Serialize and return the manifest for an file library plugin as a JSON response.
+        Return the plugin as a manifest, whose ``status`` says who owns it, and when it was created and changed.
 
-        This method collects and validates all required components of an file library plugin manifest, including metadata,
-        prompt configuration, selector criteria, and file library data. It ensures that all plugin objects are present and
-        ready, and provides informative error responses if any required component is missing or invalid.
-
-        The returned manifest contains the following top-level fields:
-
-        - ``apiVersion``: Manifest API version string.
-        - ``kind``: Manifest kind (usually "Plugin").
-        - ``metadata``: Plugin metadata (name, description, version, tags, annotations, plugin class).
-        - ``spec``: Specification details (prompt configuration, selector criteria, file library plugin data).
-        - ``status``: Creation and last modification timestamps.
-
-        Example response:
-
-        .. code-block:: json
-
-           {
-               "apiVersion": "smarter.sh/v1",
-               "kind": "Plugin",
-               "metadata": {
-                   "name": "cli_test_plugin",
-                   "description": "...",
-                   "version": "0.2.0",
-                   "tags": [],
-                   "annotations": null,
-                   "pluginClass": "filelibrary"
-               },
-               "spec": {
-                   "prompt": {  },
-                   "selector": {  },
-                   "fileLibraryData": {  }
-               },
-               "status": {
-                   "created": "2025-06-24T21:38:36.368058+00:00",
-                   "modified": "2025-06-24T21:38:36.434526+00:00"
-               }
-           }
-
-        Error handling:
-            - If manifest is not set, a ``SAMPluginBrokerError`` is raised.
-
-        Returns
-        -------
-        SmarterJournaledJsonResponse
-            JSON response containing the plugin manifest or error details.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        :raises SAMBrokerNotFoundError: If there is no such plugin that the user may read.
+        :raises SAMPluginBrokerError: If the plugin's rows are incomplete.
         """
         logger.debug(
             "called for %s %s %s",
@@ -738,37 +421,19 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest to the database.
+        Create or update the plugin from the manifest.
 
-        This method copies the manifest data to the Django ORM model and saves it to the database.
-        It first ensures the manifest is loaded and validated by calling the base class's `apply` method.
-        If the plugin or its metadata is not properly initialized, an error is raised.
+        A plugin that its manifest already initialized completely is not written again. The caches are cleared after the
+        plugin is written.
 
-        :param request: Django HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments for manifest application.
-        :return: JSON response indicating success or error details.
-        :rtype: SmarterJournaledJsonResponse
+        A mistake in the manifest is raised, and the cli's view answers it with its own status (issue #1187).
 
-        **Example:**
-
-        .. code-block:: python
-
-            response = broker.apply(request, name="cli_test_plugin")
-            print(response.data)
-
-        :raises SAMPluginBrokerError:
-            If the plugin or plugin metadata is not initialized
-        :raises SAMBrokerNotReadyError:
-            If the plugin is not ready after creation
-
-        .. seealso::
-
-            - `SAMPluginBaseBroker.apply`
-            - `FileLibraryPlugin.create`
-            - `FileLibraryPlugin.save`
-            - `SmarterJournaledJsonResponse`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command, or an error if the plugin is not ready after it is written.
+        :raises SAMBrokerError: If the user is not authenticated, or doesn't own the plugin.
+        :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.apply.__name__)
@@ -830,17 +495,13 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Prompt with the file library plugin (not implemented).
+        Refuse the ``prompt`` command: a plugin is used through the LLMClients that list it.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         super().prompt(request, kwargs)
@@ -849,23 +510,14 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the file library plugin.
+        Delete the plugin, unless a resource uses it, e.g. an LLMClient.
 
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating success or error.
-        :rtype: SmarterJournaledJsonResponse
-
-        :raises SAMPluginBrokerError:
-            If the plugin or plugin metadata is not initialized.
-
-        .. seealso::
-
-            - `FileLibraryPlugin.delete`
-            - `SmarterJournaledJsonResponse`
-            - :meth:`SAMPluginBaseBroker.set_and_verify_name_param`
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerError: If the user is not authenticated or doesn't own the plugin, or a resource uses it.
+        :raises SAMPluginBrokerError: If the plugin cannot be initialized.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.delete.__name__)
@@ -895,17 +547,13 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deploy the file library plugin (not implemented).
+        Refuse the ``deploy`` command: a plugin has nothing to deploy.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.deploy.__name__)
@@ -913,17 +561,13 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Undeploy the file library plugin (not implemented).
+        Refuse the ``undeploy`` command: a plugin has nothing to undeploy.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug(
             "called for %s %s %s",
@@ -936,17 +580,13 @@ class SAMFileLibraryPluginBroker(SAMPluginBaseBroker):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve logs for the file library plugin (not implemented).
+        Refuse the ``logs`` command: a plugin has no logs of its own.
 
-        :raises SAMBrokerNotImplementedError:
-            Always raised to indicate that this method is not implemented.
-
-        :param request: The HTTP request object.
-        :type request: HttpRequest
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-        :return: JSON response indicating error.
-        :rtype: SmarterJournaledJsonResponse
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         logger.debug("called for %s %s %s", self.kind, self.name, self.user_profile)
         command = SmarterJournalCliCommands(self.logs.__name__)

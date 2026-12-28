@@ -8,11 +8,13 @@ from django.dispatch import receiver
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.backoffice.llmtool.signals import plugin_deleting
+from smarter.apps.core.customdomain.const import CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.signals import (
     custom_domain_verification_status_changed,
     custom_domain_verified,
 )
+from smarter.apps.core.drf.const import API_KEY_LISTVIEW_CACHE_KIND
 from smarter.apps.core.manifest.broker import AbstractBroker
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
 from smarter.common.utils import mask_identifier
@@ -643,3 +645,6 @@ def handle_broker_ready(sender, broker: AbstractBroker, **kwargs):
 
 
 connect_listview_cache(LLMCLIENT_LISTVIEW_CACHE_KIND, *LLMCLIENT_LISTVIEW_CACHE_MODELS)
+# the API key list shows the LLMClients that require a key, and the Custom Domain list those that use a domain.
+connect_listview_cache(API_KEY_LISTVIEW_CACHE_KIND, "llmclient.LLMClientAPIKey")
+connect_listview_cache(CUSTOM_DOMAIN_LISTVIEW_CACHE_KIND, "llmclient.LLMClient")

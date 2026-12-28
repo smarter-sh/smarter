@@ -1,18 +1,11 @@
-"""
-Parse a manifest's text, YAML or JSON, into the dict that its Pydantic model validates, and write a dict back as YAML.
+r"""
+Convert manifests between YAML or JSON text and dicts.
 
-A manifest arrives as text: a file, a request body, or a string that an extension or a
-management command passes on. This module turns that text into a dict, and a dict back into
-the YAML that ``smarter describe`` prints, and nothing more.
-Whether the dict is a valid manifest, i.e. whether it has an ``apiVersion``, a ``kind``,
-``metadata`` and a ``spec`` of the right types, is decided by the kind's Pydantic model.
+The functions don't validate the content of a manifest, which is the responsibility of the Pydantic model of its kind.
 
-YAML is a superset of JSON, but JSON text is read with the JSON parser all the same. A JSON
-encoder writes a character outside the Basic Multilingual Plane, such as the emoji 🌧, as a
-pair of escapes, ``"\\ud83c\\udf27"``. The JSON parser joins the pair into the one character,
-while PyYAML reads each escape on its own, as a lone surrogate, which is not valid Unicode, and
-which Pydantic rejects ("unable to parse raw data as a unicode string"). Text that isn't JSON
-is read as YAML.
+Although YAML is nearly a superset of JSON, JSON text is parsed with the JSON parser. PyYAML doesn't combine the two
+escape sequences with which JSON represents a character outside the Basic Multilingual Plane, such as an emoji
+(``"\ud83c\udf27"``). The resulting surrogates aren't valid Unicode, and Pydantic rejects them.
 """
 
 import re
@@ -28,17 +21,14 @@ from .exceptions import SAMValidationError
 
 def yaml_error_summary(error: Exception) -> str:
     """
-    Return where a YAML text could not be parsed, and why, without quoting the text.
+    Summarize a YAML error without quoting the text that caused it.
 
-    e.g. ``line 7, column 10: ScannerError: found undefined alias``.
-
-    A manifest can contain a credential, as a Secret's does, and an error message is written to the log. PyYAML's own
-    message quotes the line that it could not parse. Its description of the problem can quote a word of the line,
-    e.g. a password that starts with an asterisk, which YAML reads as an alias. The description is therefore cut at its
+    A manifest can contain credentials, and error messages are logged. The message of a PyYAML exception quotes the
+    invalid line, and its description of the problem can quote a word of it, so the description is truncated at the
     first quotation mark.
 
-    :param error: The error that PyYAML raised, or a ValueError that it raised for a value, e.g. an impossible date.
-    :returns: The summary, in one line.
+    :param error: The exception of PyYAML, or a ``ValueError`` for an invalid value, e.g. a nonexistent date.
+    :returns: The summary, e.g. ``line 7, column 10: ScannerError: found undefined alias``.
     """
     summary = type(error).__name__
     problem = getattr(error, "problem", None)
@@ -56,17 +46,16 @@ def yaml_error_summary(error: Exception) -> str:
 
 def parse_manifest(manifest: Union[str, SmarterDictType]) -> SmarterDictType:
     """
-    Parse a manifest's YAML or JSON text into a dict.
+    Parse the YAML or JSON text of a manifest.
 
     .. code-block:: python
 
         data = parse_manifest(yaml_text)
         manifest = SAMGuardrail.model_validate(data)
 
-    :param manifest: The manifest, as YAML or JSON text, or as a dict, which is returned as is.
-    :returns: The manifest, as a dict.
-    :raises SAMValidationError: If the text is not valid YAML, or is not a YAML object, e.g. a
-        list or a plain string.
+    :param manifest: The text of the manifest. A dict is returned unchanged.
+    :returns: The manifest as a dict.
+    :raises SAMValidationError: If the text is neither valid YAML nor JSON, or doesn't contain an object.
     """
     if isinstance(manifest, dict):
         return manifest
@@ -88,12 +77,12 @@ def parse_manifest(manifest: Union[str, SmarterDictType]) -> SmarterDictType:
 
 def read_manifest_file(file_path: str) -> SmarterDictType:
     """
-    Read a manifest file, YAML or JSON, into a dict.
+    Read a manifest from a YAML or JSON file.
 
-    :param file_path: The path of the manifest file.
-    :returns: The manifest, as a dict.
-    :raises FileNotFoundError: If there is no such file.
-    :raises SAMValidationError: If the file is not a YAML or JSON object.
+    :param file_path: The path of the file.
+    :returns: The manifest as a dict.
+    :raises FileNotFoundError: If the file doesn't exist.
+    :raises SAMValidationError: If the file doesn't contain a YAML or JSON object.
     """
     with open(file_path, encoding="utf-8") as file:
         text = file.read()
@@ -102,16 +91,16 @@ def read_manifest_file(file_path: str) -> SmarterDictType:
 
 
 def manifest_to_yaml(data: SmarterDictType) -> str:
-    """
-    Return a manifest as YAML, in the order of its fields, as ``smarter describe`` prints it.
+    r"""
+    Convert a manifest to YAML, preserving the order of its keys.
 
     .. code-block:: python
 
         manifest_to_yaml({"apiVersion": "smarter.sh/v1", "kind": "Secret"})
-        # 'apiVersion: smarter.sh/v1\\nkind: Secret\\n'
+        # 'apiVersion: smarter.sh/v1\nkind: Secret\n'
 
-    :param data: The manifest, or any part of one.
-    :returns: The YAML, in block style, with non-ASCII characters written as they are.
+    :param data: The manifest, or a part of it.
+    :returns: The YAML text, in block style, with unescaped non-ASCII characters.
     """
     # sort_keys=False keeps the fields in the dict's order: apiVersion, kind, metadata, spec, status.
     text = yaml.safe_dump(data, default_flow_style=False, sort_keys=False, allow_unicode=True)

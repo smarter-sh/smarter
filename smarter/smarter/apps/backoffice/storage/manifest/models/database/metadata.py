@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Database.metadata."""
+"""The ``metadata`` section of a Database manifest."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,6 @@ MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
 
 
 class SAMDatabaseMetadata(AbstractSAMMetadataBase):
-    """Smarter API Database Manifest - Metadata class."""
+    """The ``metadata`` of a Database: the name and description of an application's database."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER

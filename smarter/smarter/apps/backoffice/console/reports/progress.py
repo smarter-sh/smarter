@@ -6,18 +6,19 @@ The progress reports: what the students of a class have done.
   failed, and the resources that they own.
 
 Nothing is recorded for the reports alone. What a student did is their journal entries
-(:class:`~smarter.apps.core.journal.models.SAMJournal`), what they built is the resources that they own now, and what they
-spent is their profile's charges. So:
+(:class:`~smarter.apps.core.journal.models.SAMJournal`), what they built is the resources that they own now, and what
+they spent is their profile's charges. So:
 
 - the journal is written only while the ``ENABLE_JOURNAL`` switch is on, and kept for
-  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months: a range starts no earlier than :func:`~smarter.apps.core.account.reports.entries.earliest_day`;
+  ``SMARTER_PLATFORM_JOURNAL_RETENTION_MONTHS`` months: a range starts no earlier than
+  :func:`~smarter.apps.core.account.reports.entries.earliest_day`;
 - a request that no user signed in for, e.g. a prompt to a deployed LLMClient, is nobody's;
 - an entry names a user, not an account: the requests of a user of several accounts are counted in each;
 - a deleted LLMClient isn't counted.
 
-Who sees whom is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision, as in the user list: a superuser sees every
-account, an account's administrator their account, and anyone else only themselves. The reports have counts and times,
-never what a student, or an LLM, wrote.
+Who sees whom is :func:`~smarter.apps.core.account.reports.scope.usage_scope`'s decision, as in the user list: a
+superuser sees every account, an account's administrator their account, and anyone else only themselves. The reports
+have counts and times, never what a student, or an LLM, wrote.
 """
 
 from collections.abc import Iterable
@@ -97,6 +98,7 @@ IS_PLATFORM_ERROR = Q(status_code__gte=SERVER_ERROR_STATUS) | Q(status_code__in=
 """The condition of the failures that aren't a student's mistakes: the platform's, and those of a limit."""
 
 IS_REJECTED = IS_FAILED & ~IS_PLATFORM_ERROR
+"""The condition of the failures that are a student's mistakes, e.g. an invalid manifest."""
 
 STATUS_ORDER: tuple[ProgressStatus, ...] = ("not_started", "unknown", "inactive", "active")
 """The order of a class's students: those who may need help first."""
@@ -107,7 +109,7 @@ STATUS_ORDER: tuple[ProgressStatus, ...] = ("not_started", "unknown", "inactive"
 ###############################################################################
 def progress_range(query: StudentProgressQuery, today: date) -> tuple[date, date]:
     """
-    The range of days that a progress report covers.
+    Return the range of days that a progress report covers.
 
     :param query: The report's query.
     :param today: Today, in UTC.
@@ -120,7 +122,7 @@ def progress_range(query: StudentProgressQuery, today: date) -> tuple[date, date
 
 def count_aggregates(within: Optional[Q] = None) -> SmarterDictType:
     """
-    The aggregates of a set of entries: the database's part of :class:`ProgressCounts`.
+    Return the aggregates of a set of entries: the database's part of :class:`ProgressCounts`.
 
     :param within: Counts only the entries that meet this too, or None for all.
     :returns: An aggregate for each of its fields.
@@ -140,7 +142,7 @@ def count_aggregates(within: Optional[Q] = None) -> SmarterDictType:
 
 def counts_of(row: SmarterDictType) -> SmarterDictType:
     """
-    The fields of :class:`ProgressCounts`, from a row of :func:`count_aggregates`.
+    Return the fields of :class:`ProgressCounts`, from a row of :func:`count_aggregates`.
 
     :param row: The row, which may have other columns too.
     :returns: The fields.
@@ -151,7 +153,7 @@ def counts_of(row: SmarterDictType) -> SmarterDictType:
 
 def entries_in_range(user_ids: Iterable[int], start: date, end: date) -> QuerySet[SAMJournal]:
     """
-    The journal entries of some users in a range of days.
+    Return the journal entries of some users in a range of days.
 
     :param user_ids: The users' ids.
     :param start: The range's first day.
@@ -169,11 +171,11 @@ def progress_status(
     last_active: Optional[datetime], has_worked: bool, journal_enabled: bool, now: datetime
 ) -> ProgressStatus:
     """
-    Whether a student works.
+    Return whether a student is active, inactive or hasn't started, as far as the journal shows.
 
     :param last_active: Their latest request, or None if the journal has none.
-    :param has_worked: Whether they own an LLMClient or have spent anything, which they may have done while the
-        journal was off, or longer ago than it is kept.
+    :param has_worked: Whether they own an LLMClient or have spent anything, which they may have done while the journal
+        was off, or longer ago than it is kept.
     :param journal_enabled: Whether the journal is being written.
     :param now: The time now.
     :returns: Their status.
@@ -192,13 +194,13 @@ def progress_status(
 
 def journal_by_user(user_ids: list[int], start: date, end: date) -> dict[int, SmarterDictType]:
     """
-    What the journal says of each of some users, in one query.
+    Return what the journal says of each of some users, in one query.
 
     :param user_ids: The users' ids.
     :param start: The range's first day.
     :param end: The range's last day.
-    :returns: For each user with an entry, of any day, their :func:`count_aggregates` and ``days_active`` in the
-        range, and their ``first_prompt`` and ``last_active`` of any day.
+    :returns: For each user with an entry, of any day, their :func:`count_aggregates` and ``days_active`` in the range,
+        and their ``first_prompt`` and ``last_active`` of any day.
     """
     first_time, after_last_time = range_bounds(start, end)
     in_range = Q(created_at__gte=first_time, created_at__lt=after_last_time)
@@ -221,7 +223,7 @@ def journal_by_user(user_ids: list[int], start: date, end: date) -> dict[int, Sm
 
 def llmclients_by_profile(profile_ids: list[int]) -> dict[int, tuple[int, int]]:
     """
-    How many LLMClients each of some users owns.
+    Return how many LLMClients each of some users owns.
 
     :param profile_ids: The users' profile ids.
     :returns: For each who owns one, how many, and how many of them are deployed.
@@ -240,7 +242,7 @@ def llmclients_by_profile(profile_ids: list[int]) -> dict[int, tuple[int, int]]:
 
 def users_of_several_accounts(user_ids: list[int]) -> set[int]:
     """
-    Which of some users have profiles in more than one account.
+    Return which of some users have profiles in more than one account.
 
     :param user_ids: The users' ids.
     :returns: Their ids.
@@ -253,7 +255,7 @@ def users_of_several_accounts(user_ids: list[int]) -> set[int]:
 
 def student_rows(profiles: list[UserProfile], start: date, end: date, journal_enabled: bool) -> list[StudentProgress]:
     """
-    The progress of some students, in a fixed number of queries.
+    Return the progress of some students, in a fixed number of queries.
 
     :param profiles: Their profiles, with their users and accounts.
     :param start: The range's first day.
@@ -317,7 +319,7 @@ def student_rows(profiles: list[UserProfile], start: date, end: date, journal_en
 ###############################################################################
 def class_account(user_profile: UserProfile, account_id: Optional[int]) -> Optional[Account]:
     """
-    The account of a class that a user may see.
+    Return the account of a class that a user may see.
 
     :param user_profile: The signed-in user's profile.
     :param account_id: The account's id, or None for the user's own.
@@ -333,7 +335,7 @@ def class_account(user_profile: UserProfile, account_id: Optional[int]) -> Optio
 
 def visible_descendants(user_profile: UserProfile, account: Account) -> list[int]:
     """
-    The accounts under an account that a user may see: every one for a superuser, none for anyone else.
+    Return the accounts under an account that a user may see: every one for a superuser, none for anyone else.
 
     :param user_profile: The signed-in user's profile.
     :param account: The account.
@@ -349,7 +351,7 @@ def class_profiles(
     user_profile: UserProfile, account_ids: list[int], include_administrators: bool
 ) -> list[UserProfile]:
     """
-    The students of some accounts, as a user may see them.
+    Return the students of some accounts, as a user may see them.
 
     :param user_profile: The signed-in user's profile.
     :param account_ids: The accounts' ids.
@@ -371,7 +373,7 @@ def class_profiles(
 
 def class_totals(profiles: list[UserProfile], students: list[StudentProgress]) -> ClassProgressTotals:
     """
-    A class's students and their requests, added up, each student once.
+    Return a class's students and their requests, added up, each student once.
 
     :param profiles: The students' profiles.
     :param students: Their rows, in the same order.
@@ -408,7 +410,7 @@ def class_totals(profiles: list[UserProfile], students: list[StudentProgress]) -
 
 def user_statuses(profiles: list[UserProfile], students: list[StudentProgress]) -> dict[int, ProgressStatus]:
     """
-    Each user's status, the furthest of their rows': a user who built something in one account has started.
+    Return each user's status, the furthest of their rows': a user who built something in one account has started.
 
     :param profiles: The students' profiles.
     :param students: Their rows, in the same order.
@@ -427,7 +429,7 @@ def class_periods(
     entries: QuerySet[SAMJournal], query: StudentProgressQuery, start: date, end: date
 ) -> list[ClassProgressPeriod]:
     """
-    A class's requests in each period of a range.
+    Return a class's requests in each period of a range.
 
     :param entries: The range's entries.
     :param query: The report's query.
@@ -446,7 +448,7 @@ def class_periods(
 
 def period_rows(entries: QuerySet[SAMJournal], query: StudentProgressQuery) -> list[SmarterDictType]:
     """
-    The counts of the periods that have entries.
+    Return the counts of the periods that have entries.
 
     :param entries: The entries.
     :param query: The report's query, whose granularity is the periods' length.
@@ -460,14 +462,19 @@ def period_rows(entries: QuerySet[SAMJournal], query: StudentProgressQuery) -> l
 
 
 def student_order(student: StudentProgress) -> tuple[int, str]:
-    """The sort key of a class's students: by status, in :data:`STATUS_ORDER`, then by username."""
+    """
+    Return the sort key of a class's students.
+
+    :param student: The student's row.
+    :returns: The position of the student's status in :data:`STATUS_ORDER`, then the username.
+    """
     retval = (STATUS_ORDER.index(student.status), student.username)
     return retval
 
 
 def build_class_progress(user_profile: UserProfile, account: Account, query: ClassProgressQuery) -> ClassProgressReport:
     """
-    A class's progress: one row per student.
+    Build a class's progress: one row per student.
 
     :param user_profile: The signed-in user's profile.
     :param account: The class's account, one that :func:`class_account` found.
@@ -514,7 +521,7 @@ def student_periods(
     entries: QuerySet[SAMJournal], query: StudentProgressQuery, start: date, end: date
 ) -> list[StudentProgressPeriod]:
     """
-    A student's requests in each period of a range.
+    Return a student's requests in each period of a range.
 
     :param entries: The range's entries.
     :param query: The report's query.
@@ -533,7 +540,7 @@ def student_periods(
 
 def student_failures(entries: QuerySet[SAMJournal]) -> list[StudentFailure]:
     """
-    A student's failed requests, by kind of resource, command and HTTP status.
+    Return a student's failed requests, by kind of resource, command and HTTP status.
 
     :param entries: The range's entries.
     :returns: The failures, the most first. They add up to the rejected requests and the platform's errors.
@@ -548,7 +555,7 @@ def student_failures(entries: QuerySet[SAMJournal]) -> list[StudentFailure]:
 
 def milestone(name: ProgressMilestone, reached_at: Optional[datetime], reached: bool = False) -> StudentMilestone:
     """
-    A milestone.
+    Build a milestone of a student.
 
     :param name: Which one.
     :param reached_at: When it was reached, or None if that isn't known.
@@ -561,12 +568,12 @@ def milestone(name: ProgressMilestone, reached_at: Optional[datetime], reached: 
 
 def student_milestones(profile: UserProfile, student: StudentProgress) -> list[StudentMilestone]:
     """
-    What a student has reached, in the order of a course.
+    Return what a student has reached, in the order of a course.
 
     :param profile: The student's profile.
     :param student: Their row.
-    :returns: Every milestone, those that they haven't reached too. The first LLMClient is the oldest that they own
-        now; the first deployment has a time only if it was journaled.
+    :returns: Every milestone, those that they haven't reached too. The first LLMClient is the oldest that they own now;
+        the first deployment has a time only if it was journaled.
     """
     entries = SAMJournal.objects.filter(user_id=profile.user.pk)
     firsts = entries.aggregate(
@@ -590,10 +597,11 @@ def build_student_progress(
     user_profile: UserProfile, profile: UserProfile, query: StudentProgressQuery
 ) -> StudentProgressReport:
     """
-    One student's progress.
+    Build the report of one student's progress.
 
     :param user_profile: The signed-in user's profile.
-    :param profile: The student's profile, one that :func:`~smarter.apps.core.account.reports.users.detail_profile` found.
+    :param profile: The student's profile, one that :func:`~smarter.apps.core.account.reports.users.detail_profile`
+        found.
     :param query: The report's query.
     :returns: The report.
     :raises UsageQueryError: if the range can't be reported.

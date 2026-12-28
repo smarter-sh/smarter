@@ -1,25 +1,15 @@
 """
-Overridden JSON utilities for the Smarter platform.
+A replacement for the standard library's :mod:`json`, with an encoder for the types that Smarter uses.
 
-This module wraps the standard :mod:`json` library with the following enhancements:
+:func:`dumps` differs from :func:`json.dumps` in its defaults:
 
-- Uses :class:`SmarterJSONEncoder` as the default encoder.
-- Standardizes indentation to 2 characters.
-- Falls back to :func:`str` for non-serializable objects.
+- The encoder is :class:`SmarterJSONEncoder`, which supports dates and times, decimals, UUIDs, sets, Django's lazy
+  strings, Pydantic urls and taggit's tags.
+- The indentation is 2 spaces.
+- Values that the encoder doesn't support are converted with :class:`str`.
 
-:class:`SmarterJSONEncoder` adds serialization support for the following types:
-
-- :class:`datetime.datetime`, :class:`datetime.date`, :class:`datetime.time`, :class:`datetime.timedelta`
-- :class:`decimal.Decimal`
-- :class:`uuid.UUID`
-- ``taggit.managers.TaggableManager``
-
-The following symbols are re-exported unmodified from :mod:`json`:
-
-- :exc:`~json.JSONDecodeError`
-- :class:`~json.JSONDecoder`
-- :func:`~json.load`
-- :func:`~json.loads`
+:class:`~json.JSONDecodeError`, :class:`~json.JSONDecoder`, :func:`~json.load` and :func:`~json.loads` are those of the
+standard library.
 """
 
 import datetime
@@ -46,12 +36,11 @@ from pydantic import HttpUrl
 @functools.cache
 def _logger():
     """
-    Return this module's logger, wrapped so that each message starts with its caller's name.
+    Return the logger of this module.
 
-    The wrapper is imported on first use, not at import: :mod:`smarter.lib.logging` imports this
-    module (through ``console_helpers``), so importing it here would be circular.
+    The import is deferred to avoid a circular import, because :mod:`smarter.lib.logging` imports this module.
 
-    :returns: The module's :class:`~smarter.lib.logging.waffle_switched_logger.WaffleSwitchedLoggerWrapper`.
+    :returns: The wrapped logger.
     """
     # pylint: disable=import-outside-toplevel
     from .logging.waffle_switched_logger import WaffleSwitchedLoggerWrapper
@@ -61,10 +50,10 @@ def _logger():
 
 def _get_duration_components(duration: datetime.timedelta) -> tuple[int, int, int, int, int]:
     """
-    Split a timedelta into days, hours, minutes, seconds and microseconds.
+    Split a timedelta into its components.
 
     :param duration: The timedelta.
-    :returns: A tuple of ``(days, hours, minutes, seconds, microseconds)``.
+    :returns: A tuple of days, hours, minutes, seconds and microseconds.
     """
     days = duration.days
     seconds = duration.seconds
@@ -84,8 +73,7 @@ def is_aware(value: datetime.datetime | datetime.time) -> bool:
     """
     Return whether a datetime or time is timezone-aware.
 
-    The concept is defined in Python's docs:
-    https://docs.python.org/library/datetime.html#datetime.tzinfo
+    See https://docs.python.org/library/datetime.html#datetime.tzinfo for the definition.
 
     :param value: The datetime or time.
     :returns: True if ``value.utcoffset()`` is not None.
@@ -98,8 +86,8 @@ def duration_iso_string(duration: datetime.timedelta) -> str:
     """
     Format a timedelta as an ISO 8601 duration, e.g. ``P1DT02H03M04.000005S``.
 
-    :param duration: The timedelta; a negative one is prefixed with ``-``.
-    :returns: The ISO 8601 string.
+    :param duration: The timedelta. If it is negative, the result begins with ``-``.
+    :returns: The duration.
     """
     if duration < datetime.timedelta(0):
         sign = "-"
@@ -117,16 +105,14 @@ def duration_iso_string(duration: datetime.timedelta) -> str:
 
 def _is_class(o: object, module: str, *names: str) -> bool:
     """
-    Return whether ``o``'s class has one of ``names`` and is defined in ``module``.
+    Return whether a value is an instance of a class that is identified by its name.
 
-    It identifies a class by name, so that the class need not be imported, e.g. to avoid
-    import timing issues during startup.
+    This avoids importing the class, which may not be possible before Django's apps are ready.
 
     :param o: The value.
     :param module: The dotted name of the module that defines the class.
-    :param names: The class names to accept.
-    :returns: True if ``type(o).__name__`` is one of ``names`` and ``type(o).__module__`` is
-        ``module``.
+    :param names: The accepted class names.
+    :returns: True if the class of ``o`` is defined in ``module`` and has one of the names.
     """
     value_class = type(o)
     if value_class.__name__ not in names:
@@ -137,12 +123,12 @@ def _is_class(o: object, module: str, *names: str) -> bool:
 
 def _datetime_iso_string(value: datetime.datetime) -> str:
     """
-    Format a datetime as in "Date Time String Format" of the ECMA-262 specification, for :class:`SmarterJSONEncoder`.
+    Format a datetime according to the ECMA-262 date time string format.
 
-    Microseconds are cut to milliseconds, and a UTC offset of ``+00:00`` is written ``Z``.
+    Microseconds are truncated to milliseconds, and a UTC offset of ``+00:00`` is replaced by ``Z``.
 
     :param value: The datetime.
-    :returns: The ISO 8601 string, e.g. ``2025-12-01T12:34:56.789Z``.
+    :returns: The formatted datetime, e.g. ``2025-12-01T12:34:56.789Z``.
     """
     r = value.isoformat()
     if value.microsecond:
@@ -156,11 +142,11 @@ def _datetime_iso_string(value: datetime.datetime) -> str:
 
 def _time_iso_string(value: datetime.time) -> str:
     """
-    Format a time as an ISO 8601 string, with microseconds cut to milliseconds, for :class:`SmarterJSONEncoder`.
+    Format a time in ISO 8601 format, with microseconds truncated to milliseconds.
 
     :param value: The time.
-    :returns: The ISO 8601 string, e.g. ``12:34:56.789``.
-    :raises ValueError: For a timezone-aware time.
+    :returns: The formatted time, e.g. ``12:34:56.789``.
+    :raises ValueError: If the time is timezone-aware.
     """
     if is_aware(value):
         raise ValueError("JSON can't represent timezone-aware times.")
@@ -173,25 +159,24 @@ def _time_iso_string(value: datetime.time) -> str:
 
 class SmarterJSONEncoder(json.JSONEncoder):
     """
-    A JSON encoder for the types that :class:`json.JSONEncoder` can't serialize.
+    JSON encoder that supports the types that Smarter uses.
 
-    It handles dates and times, decimals, UUIDs, Django's lazy strings, sets, Pydantic urls,
-    generic relations and taggit's tags and managers. :func:`dumps` uses it by default, and
-    Django model fields use it as their ``encoder``.
+    In addition to the types that :class:`json.JSONEncoder` supports, it encodes dates and times, decimals, UUIDs, sets,
+    Django's lazy strings and generic relations, Pydantic urls, and taggit's tags. It is the default encoder of
+    :func:`dumps`, and can be used as the ``encoder`` of a Django ``JSONField``.
     """
 
     def default(self, o: Any) -> Any:
         """
-        Encode a value that :class:`json.JSONEncoder` can't.
+        Return a serializable representation of a value.
 
-        Datetimes, dates and times become ISO 8601 strings, timedeltas ISO 8601 durations,
-        decimals, UUIDs, lazy strings and urls strings, sets lists, and generic relations and
-        taggit tags their names or lists.
+        Dates, times and durations are represented in ISO 8601 format, sets and generic relations as lists, tags as
+        their names, and decimals, UUIDs, urls and lazy strings as strings.
 
         :param o: The value.
-        :returns: A JSON-serializable value.
-        :raises ValueError: For a timezone-aware time.
-        :raises TypeError: For any other type, from :meth:`json.JSONEncoder.default`.
+        :returns: The representation.
+        :raises ValueError: If the value is a timezone-aware time.
+        :raises TypeError: If the type isn't supported.
         """
         # Types that json.JSONEncoder handles itself never reach default(). When called
         # directly, pass them to super().default(), which raises TypeError.
@@ -217,12 +202,13 @@ class SmarterJSONEncoder(json.JSONEncoder):
 
     def _default_by_class_name(self, o: Any) -> Any:
         """
-        Encode a generic relation or a taggit tag or manager, which :meth:`default` identifies by class name.
+        Return a serializable representation of a generic relation, or of a tag or tag manager of taggit.
+
+        These types are identified by name, because they can't be imported before Django's apps are ready.
 
         :param o: The value.
-        :returns: A JSON-serializable value: a list for a generic relation or a taggable manager, a
-            tag's name for a tag or a tagged item.
-        :raises TypeError: For any other type, from :meth:`json.JSONEncoder.default`.
+        :returns: A list of objects for a generic relation, a list of names for a tag manager, or the name of a tag.
+        :raises TypeError: If the type isn't supported.
         """
         # Handle Django's GenericRelatedObjectManager and Django's
         # TaggableManager without importing them directly in order to avoid
@@ -251,26 +237,24 @@ class SmarterJSONEncoder(json.JSONEncoder):
 @functools.cache
 def with_str_fallback(encoder_class: type[json.JSONEncoder]) -> type[json.JSONEncoder]:
     """
-    Return a subclass of ``encoder_class`` that serializes any value it can't encode with :func:`str`.
+    Return a subclass of an encoder that converts unsupported values with :class:`str`.
 
-    The encoder's own :meth:`~json.JSONEncoder.default` runs first, so its types keep their
-    format, e.g. a datetime is still an ISO 8601 string. The subclass is built once per
-    encoder class.
+    Values that the encoder supports are encoded as before. The subclass is cached for each encoder class.
 
-    :param encoder_class: The encoder to extend.
-    :returns: The extended encoder class.
+    :param encoder_class: The encoder class.
+    :returns: The subclass.
     """
 
     # mypy can't check a base class that is a variable; encoder_class is a JSONEncoder subclass.
     class StrFallbackEncoder(encoder_class):  # type: ignore[valid-type,misc]
-        """Encode with ``encoder_class``, else with :func:`str`."""
+        """Encoder that converts values with :class:`str` if ``encoder_class`` doesn't support them."""
 
         def default(self, o: Any) -> Any:
             """
-            Encode ``o`` with the parent encoder, else as ``str(o)``.
+            Return a serializable representation of a value.
 
             :param o: The value.
-            :returns: A JSON-serializable value.
+            :returns: The representation by ``encoder_class``, or ``str(o)`` if it doesn't support the type.
             """
             try:
                 return super().default(o)
@@ -296,16 +280,15 @@ def dumps(
     **kw: object,
 ) -> str:
     """
-    Serialize ``obj`` to a JSON string, with Smarter's defaults.
+    Serialize a value to a JSON string.
 
-    The arguments are those of :func:`json.dumps`, with these defaults:
+    The parameters are those of :func:`json.dumps`, with the following defaults:
 
     - ``cls`` is :class:`SmarterJSONEncoder`.
     - ``indent`` is 2.
-    - A value that the encoder can't serialize becomes ``str(value)``, unless ``default``
-      is given. The encoder still handles its own types first.
+    - Unless ``default`` is given, values that the encoder doesn't support are converted with :class:`str`.
 
-    :param obj: The value to serialize.
+    :param obj: The value.
     :returns: The JSON string.
     """
     encoder_class = cls
@@ -335,15 +318,14 @@ def dumps(
 
 def to_jsonable(obj: Any, cls: Optional[type[json.JSONEncoder]] = None) -> Any:
     """
-    Return ``obj`` as plain JSON data: dicts, lists, strings, numbers, booleans and None.
+    Convert a value to plain JSON data: dicts, lists, strings, numbers, booleans and None.
 
-    It is ``json.loads(dumps(obj))``, without the indentation: an indented dump runs in pure
-    Python, while a compact one runs in the standard library's C encoder. Use it to snapshot
-    data, e.g. before storing it in a ``JSONField``.
+    The result is that of ``json.loads(dumps(obj))``, but the intermediate JSON isn't indented, which allows the
+    standard library to use its faster C encoder.
 
-    :param obj: The value to convert.
-    :param cls: The encoder; :class:`SmarterJSONEncoder` by default. Values it can't encode
-        become ``str(value)``.
+    :param obj: The value.
+    :param cls: The encoder class, by default :class:`SmarterJSONEncoder`. Values that it doesn't support are converted
+        with :class:`str`.
     :returns: The JSON data.
     """
     encoder_class = cls

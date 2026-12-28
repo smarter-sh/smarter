@@ -1,4 +1,4 @@
-"""Smarter API Catalog Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of Catalogs."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 

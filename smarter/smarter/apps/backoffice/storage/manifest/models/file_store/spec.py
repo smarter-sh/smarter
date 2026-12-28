@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - FileStore.spec.
+The ``spec`` section of a FileStore manifest.
 
 The spec defines the size limit and the lifecycle of an app's file storage, for example:
 
@@ -37,21 +37,19 @@ class SAMFileStoreSpecConfig(BaseModel):
         default=None,
         ge=1,
         description=(
-            f"{class_identifier}.limitMb: how many megabytes it may hold. Optional. The platform sets the default and "
+            "How many megabytes it may hold. Optional. The platform sets the default and "
             "the largest limit. Example: 500."
         ),
     )
-    lifecycle: SAMStorageLifecycle = Field(
-        ..., description=f"{class_identifier}.lifecycle[obj]: Required, when its data is deleted."
-    )
+    lifecycle: SAMStorageLifecycle = Field(..., description="When Smarter deletes the files.")
 
 
 class SAMFileStoreSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API FileStore Manifest - Spec class."""
+    """The ``spec`` of a FileStore manifest, whose ``config`` sets the size limit and the lifecycle."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
     config: SAMFileStoreSpecConfig = Field(
         ...,
-        description=f"{class_identifier}.config[obj]: Required, the limit and the lifecycle of the {MANIFEST_KIND}.",
+        description="The size limit and the lifecycle of the FileStore.",
     )

@@ -1,4 +1,10 @@
-"""ApiConnection model."""
+"""
+The ApiConnection model: the address and authentication of a web API, and the requests that are sent to it.
+
+The model prepares each request and reports its result. The request itself is sent by
+:func:`~smarter.apps.backoffice.connection.execution.execute_api_call`, which needs no database and can therefore run in
+the tool worker (ADR-038).
+"""
 
 from http import HTTPStatus
 from typing import Any, Optional, Union
@@ -35,33 +41,29 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class ApiConnection(ConnectionBase):
     """
-    Stores API connection configuration.
+    A web API that Smarter can call: its base url, and how Smarter authenticates to it.
 
-    This model defines the connection details for a remote API,
-    including authentication method, base URL, credentials, timeout, and proxy settings.
-    It provides methods for testing the API and proxy connections, and for validating
-    the configuration.
+    ApiPlugins and Vectorstores refer to an ApiConnection. The plugin supplies the endpoint, the parameters and the body
+    of each request, and the connection supplies the rest:
 
-    ``ApiConnection`` is a concrete subclass of :class:`ConnectionBase` and is referenced by
-    :class:`PluginDataApi` to provide the connection. It supports a variety
-    of authentication methods (none, basic, token, OAuth), as well as proxy configuration for secure
-    and flexible integration with external APIs.
+    .. code-block:: python
 
-    This model is responsible for:
-      - Managing API credentials and secrets using the :class:`Secret` model.
-      - Constructing connection strings and request headers for different authentication schemes.
-      - Providing methods for testing connectivity to the API and proxy endpoints.
-      - Supporting timeout and proxy configuration for robust and secure API access.
-      - Integrating with the Smarter plugin system to enable dynamic, authenticated API requests.
+        connection = ApiConnection.objects.with_read_permission_for(user).get(name="weather_api")
+        connection.execute_query("/v1/forecast", params={"city": "Vancouver"})  # {"city": "Vancouver", ...}
 
-    Typical use cases include plugins that need to retrieve or send data to external REST APIs,
-    integrate with third-party services, or expose organizational APIs to the Smarter LLM platform.
+    **Authentication.** :attr:`auth_method` decides how the api key, a Smarter Secret, is sent:
 
-    See also:
+    - ``basic`` sends ``Authorization: Basic <api key>``. The Secret must hold the base64-encoded credentials.
+    - ``token`` sends ``Authorization: Bearer <api key>``.
+    - ``none`` sends no header.
+    - ``oauth`` is accepted, but not implemented: it sends no header either.
 
-    - :class:`ConnectionBase`
-    - :class:`PluginDataApi`
-    - :class:`smarter.apps.core.account.models.Secret`
+    **Safety.** The base url comes from a manifest, so :meth:`execute_query` refuses to call an address inside the
+    platform's own network.
+
+    .. note::
+
+        The ``proxy_*`` fields are stored, but :meth:`execute_query` doesn't use them: requests are sent directly.
     """
 
     # pylint: disable=C0115
@@ -71,9 +73,9 @@ class ApiConnection(ConnectionBase):
 
     last_status_code: Optional[int] = None
     """
-    The HTTP status code of the most recent :meth:`execute_query` response, or ``None`` if no.
+    The HTTP status code of the most recent response to :meth:`execute_query`.
 
-    request was sent, or the server could not be reached.
+    It is None if no request was sent, or if the server could not be reached. It isn't stored in the database.
     """
 
     AUTH_METHOD_CHOICES = [
@@ -82,11 +84,24 @@ class ApiConnection(ConnectionBase):
         ("token", "Token Auth"),
         ("oauth", "OAuth"),
     ]
+    """
+    The choices of :attr:`auth_method`, each with its label.
+
+    The values are those of
+    :class:`~smarter.apps.backoffice.connection.manifest.models.api_connection.enum.AuthMethods`.
+    """
+
     PROXY_PROTOCOL_CHOICES = [("http", "HTTP"), ("https", "HTTPS"), ("socks", "SOCKS")]
+    """The choices of :attr:`proxy_protocol`, each with its label.
+
+    A manifest accepts only ``http`` and ``https``.
+    """
 
     base_url = models.URLField(
         help_text="The root domain of the API. Example: 'https://api.example.com'.",
     )
+    """The root url of the API, to which :meth:`execute_query` adds the endpoint."""
+
     api_key = models.ForeignKey(
         Secret,
         on_delete=models.CASCADE,
@@ -95,6 +110,11 @@ class ApiConnection(ConnectionBase):
         blank=True,
         null=True,
     )
+    """The Secret that holds the api key, or None if the API needs none.
+
+    Deleting the Secret deletes the connection.
+    """
+
     auth_method = models.CharField(
         help_text="The authentication method to use. Example: 'Basic Auth', 'Token Auth'.",
         max_length=50,
@@ -103,6 +123,11 @@ class ApiConnection(ConnectionBase):
         blank=True,
         null=True,
     )
+    """How the api key is sent.
+
+    See the class's description.
+    """
+
     timeout = models.IntegerField(
         help_text="The timeout for the API request in seconds. Default is 30 seconds.",
         default=30,
@@ -110,6 +135,8 @@ class ApiConnection(ConnectionBase):
         blank=True,
         null=True,
     )
+    """The number of seconds to wait for a response."""
+
     # Proxy fields
     proxy_protocol = models.CharField(
         max_length=10,
@@ -119,9 +146,20 @@ class ApiConnection(ConnectionBase):
         blank=True,
         null=True,
     )
+    """The protocol of the network proxy.
+
+    Only :meth:`test_proxy` uses the proxy.
+    """
+
     proxy_host = models.CharField(max_length=255, blank=True, null=True)
+    """The host of the network proxy."""
+
     proxy_port = models.IntegerField(blank=True, null=True)
+    """The port of the network proxy."""
+
     proxy_username = models.CharField(max_length=255, blank=True, null=True)
+    """The username for the network proxy."""
+
     proxy_password = models.ForeignKey(
         Secret,
         on_delete=models.CASCADE,
@@ -130,10 +168,20 @@ class ApiConnection(ConnectionBase):
         blank=True,
         null=True,
     )
+    """The Secret that holds the password for the network proxy.
+
+    Deleting the Secret deletes the connection.
+    """
 
     @property
     def connection_string(self) -> str:
-        """Return the connection string, from :meth:`get_connection_string`."""
+        """
+        Return the base url and a masked authentication method.
+
+        See :meth:`get_connection_string`.
+
+        :returns: The connection string.
+        """
         return self.get_connection_string()
 
     def test_proxy(self) -> bool:
@@ -158,10 +206,12 @@ class ApiConnection(ConnectionBase):
 
     def test_connection(self) -> bool:
         """
-        Report the API connection as working, without testing it.
+        Report that the API works, without sending a request to it.
 
-        An api's root path is rarely a meaningful endpoint, so a request to it would not show
-        whether the plugin's endpoints work. This is called whenever the connection is saved.
+        The root path of an API is rarely a meaningful endpoint, so a request to it would not show whether the endpoints
+        of the plugins work. :meth:`validate` calls this method whenever the connection is saved.
+
+        :returns: True.
         """
         try:
             logger.debug(
@@ -177,13 +227,29 @@ class ApiConnection(ConnectionBase):
             return False
 
     def get_connection_string(self, masked: bool = True) -> str:
-        """Return the connection string."""
+        """
+        Return a text that identifies the API in the log: its base url and authentication method, but never the key.
+
+        .. code-block:: python
+
+            connection.get_connection_string()  # "https://api.example.com (Auth: ******)"
+            connection.get_connection_string(masked=False)  # "https://api.example.com (Auth: token)"
+
+        :param masked: Whether to replace the name of the authentication method by asterisks.
+        :returns: The connection string.
+        """
         if masked:
             return f"{self.base_url} (Auth: ******)"
         return f"{self.base_url} (Auth: {self.auth_method})"
 
     def save(self, *args, **kwargs):
-        """Override the save method to validate the field dicts."""
+        """
+        Convert the name to snake_case if necessary, validate the connection, and save it.
+
+        :param args: Positional arguments for Django's ``save()``.
+        :param kwargs: Keyword arguments for Django's ``save()``.
+        :raises SmarterValueError: If the validation fails.
+        """
         if isinstance(self.name, str) and not SmarterValidator.is_valid_snake_case(self.name):
             snake_case_name = to_snake_case(self.name)
             logger.warning(
@@ -196,7 +262,13 @@ class ApiConnection(ConnectionBase):
         super().save(*args, **kwargs)
 
     def validate(self) -> bool:
-        """Validate the API connection."""
+        """
+        Validate the connection.
+
+        It always succeeds, since :meth:`test_connection` sends no request.
+
+        :returns: True.
+        """
         super().validate()
         return self.test_connection()
 
@@ -325,6 +397,11 @@ class ApiConnection(ConnectionBase):
         api_connection_query_failed.send(sender=self.__class__, connection=self, status_code=status_code, error=error)
 
     def __str__(self) -> str:
+        """
+        Return the name and the masked connection string, e.g. ``weather_api - https://api.example.com (Auth: ******)``.
+
+        :returns: The text, or ``unassigned`` if the connection has no name yet.
+        """
         return self.name + " - " + self.get_connection_string() if isinstance(self.name, str) else "unassigned"
 
 

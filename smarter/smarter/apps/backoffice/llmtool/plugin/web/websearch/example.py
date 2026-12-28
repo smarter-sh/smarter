@@ -1,4 +1,8 @@
-"""A WebsearchPlugin's example manifest."""
+"""
+A WebsearchPlugin's example manifest.
+
+``smarter manifest`` prints it, and the api contract publishes it.
+"""
 
 from datetime import datetime
 from typing import Optional
@@ -39,20 +43,21 @@ from .records import WebsearchPluginRecords
 
 
 class WebsearchPluginExample(WebsearchPluginRecords):
-    """A WebsearchPlugin's example manifest."""
+    """
+    The part of a WebsearchPlugin that has its example manifest.
+
+    It is built from the manifest's Pydantic models, so it is always valid.
+    """
 
     @classmethod
     def example_manifest(cls, kwargs: Optional[SmarterDictType] = None) -> SmarterDictType:
         """
-        Use Pydantic models to generate an example manifest for a WebsearchPlugin.
+        Return an example manifest of a WebsearchPlugin, as JSON-compatible data.
 
-        :param kwargs: Optional keyword arguments to customize the example manifest.
-        :return: An example manifest as a dictionary.
+        More examples are in ``smarter/plugins/websearch/`` of https://github.com/smarter-sh/example-manifests.
 
-        See Also:
-
-        - :class:`SAMWebsearchPlugin`
-        - ``smarter/plugins/websearch/`` in https://github.com/smarter-sh/example-manifests for more examples.
+        :param kwargs: Unused.
+        :returns: The manifest.
         """
         metadata = SAMPluginCommonMetadata(
             name="research_assistant",

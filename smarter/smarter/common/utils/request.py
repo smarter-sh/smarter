@@ -1,24 +1,13 @@
 """
-Smarter.common.utils.request
-=============================
+Determine whether the user of a request is signed in.
 
-Helpers for request authentication detection in Django and DRF.
+In a view that Django serves, ``request.user.is_authenticated`` is sufficient. Middleware and shared code can't rely on
+it, because they also handle requests that have no ``user`` attribute, e.g. because the authentication middleware hasn't
+run yet, as well as the request classes of Django REST Framework. :func:`is_authenticated_request` handles all of these
+cases, and returns False instead of raising an exception.
 
-This module provides the ``is_authenticated_request`` function, which determines whether a given
-request object is authenticated. It supports Django's ``HttpRequest``, Django REST Framework's ``Request``,
-and ASGIRequest types, and provides extensive logging for debugging and auditing purposes.
-
-**Example usage:**
-
-.. code-block:: python
-
-    from smarter.common.utils import is_authenticated_request
-    from django.http import HttpRequest
-
-    request = HttpRequest()
-    request.user = SomeUserObject()
-    authenticated = is_authenticated_request(request)
-    print(authenticated)  # True or False depending on user.is_authenticated
+It is a convenience for decisions such as whether to log or throttle a request. The permission classes and decorators of
+a view control access.
 """
 
 import random
@@ -34,49 +23,19 @@ if TYPE_CHECKING:
 
 logger = logging.getSmarterLogger(__name__)
 RequestType = Union["HttpRequest", "Request", "ASGIRequest"]
+"""The request classes of Django and Django REST Framework."""
 
 
 def is_authenticated_request(request: Optional[RequestType]) -> bool:
     """
-    Determines whether the provided request is authenticated.
+    Return whether the user of a request is signed in.
 
-    Provides extensive logging for debugging purposes.
+    The result is cached in Redis for ``smarter_settings.subsystem_cache_expiration`` seconds, for each combination of
+    HTTP method, path and username. A change to the user's authentication within that time isn't detected.
 
-    :param request: The request object to check. This can be an instance of :class:`django.http.HttpRequest`, :class:`rest_framework.request.Request`, or :class:`django.core.handlers.wsgi.ASGIRequest`. If ``None`` is provided, the function will return ``False``.
-
-    :type request: Optional[Union[HttpRequest, Request, ASGIRequest]]
-
-    :return: Returns ``True`` if the request is authenticated (i.e., the request has a ``user`` attribute and ``user.is_authenticated`` is ``True``). Returns ``False`` otherwise.
-    :rtype: bool
-
-    :raises Exception: Any unexpected error during attribute access will be caught and logged; the function will return ``False`` in such cases.
-
-    .. note::
-        This function is compatible with Django and Django REST Framework request objects. It also supports ASGIRequest and can be used in unit tests with mock objects that have the required attributes.
-
-    .. warning::
-        If the request object does not have a ``user`` attribute, or if ``user.is_authenticated`` is not available, the function will return ``False``. Any exceptions are logged as warnings.
-
-    **Example usage:**
-
-    .. code-block:: python
-
-        from smarter.common.utils import is_authenticated_request
-        from django.http import HttpRequest
-
-        request = HttpRequest()
-        request.user = SomeUserObject()
-        authenticated = is_authenticated_request(request)
-        print(authenticated)  # True or False depending on user.is_authenticated
-
-    .. code-block:: python
-
-        # Example with DRF Request
-        from rest_framework.request import Request
-
-        drf_request = Request(...)
-        authenticated = is_authenticated_request(drf_request)
-        print(authenticated)
+    :param request: The request, or None.
+    :returns: True if the request has a user who is authenticated. False if it has none, or if the value isn't a
+        request.
     """
     # pylint: disable=import-outside-toplevel
     from cache_results import cache_results
@@ -92,12 +51,12 @@ def is_authenticated_request(request: Optional[RequestType]) -> bool:
 
 def _is_authenticated_request_cache_key(request: Optional[RequestType]) -> str:
     """
-    Build the cache key of :func:`is_authenticated_request` for one request.
+    Return the cache key for :func:`is_authenticated_request`.
 
-    A valid request gets a key made of its method, path and username. Anything else gets a key
-    with a random number in it, so that its result is never shared with another call.
+    The key consists of the method, path and username. A value that isn't a request has none of these, and receives a
+    random key, so that unrelated values don't share a result.
 
-    :param request: The request object to check, or ``None``.
+    :param request: The request, or None.
     :returns: The cache key.
     """
     # pylint: disable=import-outside-toplevel
@@ -117,10 +76,12 @@ def _is_authenticated_request_cache_key(request: Optional[RequestType]) -> str:
 
 def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
     """
-    Decide whether a request is authenticated, without caching, for :func:`is_authenticated_request`.
+    Determine whether the user of a request is signed in, without the cache.
 
-    :param request: The request object to check, or ``None``.
-    :returns: ``True`` if ``request.user.is_authenticated`` is ``True``, otherwise ``False``.
+    An unexpected exception is logged, and the user is considered unauthenticated.
+
+    :param request: The request, or None.
+    :returns: True if ``request.user.is_authenticated`` is true.
     """
     # pylint: disable=import-outside-toplevel
     from django.core.handlers.asgi import ASGIRequest
@@ -164,14 +125,15 @@ def _check_is_authenticated_request(request: Optional[RequestType]) -> bool:
 
 def _unauthenticated_request_result(request: RequestType, retval: bool) -> bool:
     """
-    Log what a request that is not authenticated carries, and return the result for it.
+    Log why a request may be unauthenticated, and return the result for it.
 
-    Logs the request's ``SMARTER_IS_INTERNAL_API_REQUEST`` flag, if it has one, and whether it has an
-    ``Authorization`` header (only the header's first four characters).
+    The DEBUG messages state whether the request is an internal one, and whether it has an ``Authorization`` header.
+    Only the first four characters of the header are logged, which belong to the name of the scheme, e.g. ``Bear`` for
+    ``Bearer``, and not to the credentials.
 
-    :param request: The request, whose ``user.is_authenticated`` is false.
+    :param request: The request.
     :param retval: The value of ``request.user.is_authenticated``.
-    :returns: ``retval`` if the request has headers, otherwise ``False``.
+    :returns: ``retval``, or False if the request has no headers.
     """
     if hasattr(request, SMARTER_IS_INTERNAL_API_REQUEST):
         logger.debug(

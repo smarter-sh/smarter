@@ -117,26 +117,19 @@ class ToolCallsMixin(PromptCacheMixin):
         output: str = "",
     ) -> None:
         """
-        Handle a tool call by a function, an MCP server or an extension.
+        Charge and record a tool call that has run, and send the ``chat_tool_called`` signal.
 
-        example: ext_weather_get_weather()
+        The call is charged to the resources that it used. The LLM's tokens aren't charged again, since they were
+        charged with its completion. A Celery task saves the record, a
+        :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall` row.
 
-        :param function_name: The name of the tool function called.
-        :type function_name: str
-        :param function_args: The arguments passed to the tool function.
-        :type function_args: str
-        :param extra_resource_locators: The record locators of any other resources that the tool
-            call used, e.g. an MCPClient, to include in the charge.
-        :type extra_resource_locators: Optional[list[str]]
+        :param function_name: The function that the LLM called, e.g. ``ext_weather_get_weather``.
+        :param function_args: The arguments of the call.
+        :param extra_resource_locators: The record locators of the resources that the call used, e.g. an MCPClient. The
+            first is recorded as the one that answered, unless a plugin did.
         :param tool_call_id: The id of the tool call, by which the LLM's message that made it is found.
-        :type tool_call_id: str
-        :param plugin: The plugin that the call used, if any.
-        :type plugin: Optional[PluginBase]
-        :param output: What the tool returned, as the LLM receives it.
-        :type output: str
-
-        :returns: None
-        :rtype: None
+        :param plugin: The plugin that answered the call, if any.
+        :param output: The tool's result, as the LLM receives it.
         """
         logger.debug("%s", function_name)
         request = self.first_iteration[_InternalKeys.REQUEST_KEY]
@@ -179,15 +172,11 @@ class ToolCallsMixin(PromptCacheMixin):
 
     def handle_plugin_called(self, plugin: PluginBase) -> None:
         """
-        Handle a plugin tool call.
+        Charge and record a tool call that a plugin answered, and send the ``chat_plugin_called`` signal.
 
-        example: SqlPlugin, ApiPlugin, StaticPlugin etc.
+        The call is charged to the plugin, and to its connection if it has one, as an SqlPlugin and an ApiPlugin do.
 
-        :param plugin: The plugin instance that was called.
-        :type plugin: PluginBase
-
-        :returns: None
-        :rtype: None
+        :param plugin: The plugin.
         """
         chat_plugin_called.send(
             sender=self.harness,
@@ -210,16 +199,14 @@ class ToolCallsMixin(PromptCacheMixin):
 
     def process_tool_call(self, tool_call: ChatCompletionMessageToolCallUnion):
         """
-        Process a tool call from the LLM.
+        Answer one of the LLM's tool calls, and add the result to the thread.
 
-        This method handles both built-in tool calls
-        and plugin tool calls.
+        The module's docstring lists the steps. A call that a budget forbids is answered too, with a refusal that the
+        LLM can explain to the person.
 
-        :param tool_call: The tool call data from the LLM.
-        :type tool_call: ChatCompletionMessageToolCallUnion
-
-        :returns: None
-        :rtype: None
+        :param tool_call: The LLM's tool call.
+        :raises SmarterValueError: If the call isn't of a function, or the prompt's list of tool calls is missing.
+        :raises SmarterConfigurationError: If no toolkit offered the function in this prompt.
         """
         logger.debug("called")
         if not isinstance(tool_call, ChatCompletionMessageToolCall):
@@ -359,11 +346,13 @@ class ToolCallsMixin(PromptCacheMixin):
 
     def tool_budget_refusal(self, function_name: str) -> Optional[str]:
         """
-        Check the budget of the resource that a tool call would use, e.g. its plugin or MCP server.
+        Return why a budget forbids a tool call, if one does.
 
-        Its toolkit names the resource (see :meth:`~.base.tools.ToolCallDispatcher.budget_refusal`).
+        The budgets are those of the resource that the call would use, e.g. its plugin or MCPClient, which the
+        function's toolkit names. See :meth:`~.base.tools.ToolCallDispatcher.budget_refusal`.
 
-        :returns: The tool response that tells the LLM why the tool cannot be used, or None if it can.
+        :param function_name: The function that the LLM called.
+        :returns: The text that the LLM is given in place of a result, or None if the tool may run.
         """
         dispatcher = self.tool_dispatcher()
         return dispatcher.budget_refusal(function_name, self.__class__.__name__)

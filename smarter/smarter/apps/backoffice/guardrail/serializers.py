@@ -1,5 +1,10 @@
 # pylint: disable=missing-class-docstring,W0212
-"""Guardrail serializers."""
+"""
+Django REST framework serializers of the guardrail app's models.
+
+- :class:`GuardrailSerializer`: a guardrail, for the web console's list and the cli's ``get`` command;
+- :class:`GuardrailEventSerializer`: an event, without what the guardrail's owner may not see.
+"""
 
 from typing import TYPE_CHECKING
 
@@ -43,7 +48,12 @@ class GuardrailSerializer(MetaDataWithOwnershipModelSerializer):
         return fields
 
     def get_manifest_url(self, obj: Guardrail) -> str:
-        """The URL of the Guardrail's detail view, which renders its manifest."""
+        """
+        Return the url of the Guardrail's manifest page in the web console.
+
+        :param obj: The Guardrail.
+        :returns: The url's path, e.g. ``/guardrail/guardrails/rMTAwx/``.
+        """
         # pylint: disable=C0415
         from .urls import GuardrailReverseNames
 

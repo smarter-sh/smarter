@@ -1,13 +1,18 @@
 # pylint: disable=W0718
 """
-The broker of ``Provider`` manifests: what each cli and api verb does to a Provider.
+The broker of ``Provider`` manifests: what each cli and api command does to a Provider.
 
 A Provider is an LLM vendor's api that Smarter sends prompts to (see
-:class:`~smarter.apps.backoffice.provider.models.Provider`). :class:`SAMProviderBroker` translates between its
-manifest and its database row: ``apply`` creates or updates the Provider from the manifest, ``describe`` returns the
-Provider as a manifest that can be applied again, ``get`` lists the Providers that the user may read, and ``delete``
-removes one that nothing depends on. A Provider is ready once it is applied and verified, so ``deploy`` and
-``undeploy`` are not implemented. Every response is journaled.
+:class:`~smarter.apps.backoffice.provider.models.Provider`). :class:`SAMProviderBroker` translates between its manifest
+and its database row:
+
+- ``apply`` creates or updates the Provider from the manifest, and requests its verification;
+- ``describe`` returns the Provider as a manifest, with its API key masked;
+- ``get`` lists the account's Providers that the user may read;
+- ``delete`` removes a Provider that nothing depends on.
+
+A Provider serves every account that may read it, so only a superuser can apply or delete one. There is nothing to
+deploy, so ``deploy`` and ``undeploy`` are not implemented. Every response is journaled.
 """
 
 import datetime
@@ -16,6 +21,7 @@ from urllib.parse import urljoin
 
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest
+from django.utils import timezone
 
 from smarter.apps.backoffice.provider.manifest.enum import SAMProviderSpecKeys
 from smarter.apps.backoffice.provider.manifest.models.provider.const import (
@@ -32,7 +38,11 @@ from smarter.apps.backoffice.provider.manifest.models.provider.spec import (
 from smarter.apps.backoffice.provider.manifest.models.provider.status import (
     SAMProviderStatus,
 )
-from smarter.apps.backoffice.provider.models import Provider
+from smarter.apps.backoffice.provider.models import (
+    Provider,
+    ProviderStatus,
+    ProviderVerification,
+)
 from smarter.apps.backoffice.provider.serializers import ProviderSerializer
 from smarter.apps.core.account.membership import valid_resource_owners_for_user
 from smarter.apps.core.account.models import User, UserProfile
@@ -67,64 +77,75 @@ from smarter.lib.typing import SmarterDictType, required
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether this module logs: while the PROVIDER_LOGGING waffle switch is on.
+
+    :param level: The level of the message, not used.
+    :returns: True if the module's messages are logged.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROVIDER_LOGGING)
 
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 MAX_RESULTS = 1000
+"""The most Providers that a list should return.
+
+Nothing reads it: :meth:`SAMProviderBroker.get` returns them all.
 """
-Maximum number of results to return for list operations.
 
-This limit helps prevent performance issues and excessive data retrieval.
 
-TODO: Make this configurable via smarter_settings.
+VERIFIED_FIELDS = frozenset(
+    {
+        "api",
+        "api_key",
+        "base_url",
+        "connectivity_test_path",
+        "contact_email",
+        "docs_url",
+        "logo",
+        "privacy_policy_url",
+        "support_email",
+        "terms_of_service_url",
+        "website_url",
+    }
+)
+"""
+The Provider's fields that its verification checks.
+
+A change to any of them makes the last verification out of date.
 """
 
 
 class SAMProviderBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Provider Broker handling."""
+    """An error of a command on a Provider, which the api returns to the client as an error response."""
 
     @property
     def get_formatted_err_message(self):
-        """The error message prefix for Provider broker errors."""
+        """
+        Return the prefix of the error's message, which names the broker.
+
+        :returns: ``Smarter API Provider Manifest Broker Error``.
+        """
         return "Smarter API Provider Manifest Broker Error"
 
 
 class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     """
-    Smarter API Provider Manifest Broker.
+    Processes the cli and api commands on a Provider, whose manifest is a :class:`SAMProvider`.
 
-    This class manages the lifecycle of Smarter API Provider manifests, including loading, validating, parsing, and mapping them to Django ORM models and Pydantic models for serialization and deserialization.
-    **Responsibilities:**
-      - Load and validate Smarter API YAML Provider manifests.
-      - Parse manifests and initialize the corresponding Pydantic model (`SAMProvider`).
-      - Interact with Django ORM models representing provider manifests.
-      - Create, update, delete, and query Django ORM models.
-      - Transform Django ORM models into Pydantic models for serialization/deserialization.
+    The api builds the broker of the manifest's kind, and calls the method that has the command's name, e.g.
+    :meth:`apply`. The commands that every kind shares, and how a broker loads its manifest, are in
+    :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
 
-    **Example Usage:**
+    .. code-block:: python
 
-      .. code-block:: python
+        broker = SAMProviderBroker(request, manifest=manifest)
+        broker.manifest.spec.provider.base_url  # https://api.acme-llm.com
+        response = broker.apply(request)
 
-         broker = SAMProviderBroker()
-         manifest = broker.manifest
-         if manifest:
-             print(manifest.apiVersion, manifest.kind)
-
-    .. warning::
-
-       If the manifest data or its metadata is missing, the manifest may not be initialized and `None` may be returned.
-
-    .. seealso::
-
-       - `SAMProvider` (Pydantic model)
-       - Django ORM models: `smarter.apps.backoffice.provider.models.Provider`
-
-    .. todo::
-
-       Make the maximum results for list operations configurable via `smarter_settings`.
+    Other apps use two of its class methods: :meth:`providers_named`, for the Provider that a manifest names, and
+    :meth:`dependents`, for the resources that use a Provider.
     """
 
     # override the base abstract manifest model with the Provider model
@@ -144,21 +165,11 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     @property
     def provider(self) -> Optional[Provider]:
         """
-        Return the Provider associated with this broker, if available.
+        Return the Provider that the command is about: the account's Provider that has the manifest's name.
 
-        :returns: The `Provider` instance, or `None` if not set.
+        It is read from the database once, and then kept.
 
-        **Example usage:**
-
-        .. code-block:: python
-
-           provider = broker.provider
-           if provider:
-               print(f"Provider name: {provider.name}")
-
-        See Also:
-
-           - :class:`smarter.apps.backoffice.provider.models.Provider`
+        :returns: The Provider, or None if the account has none of this name.
         """
         if self._provider is None and self.name and self.account:
             self._provider = Provider.objects.filter(user_profile__account=self.account, name=self.name).first()
@@ -193,31 +204,14 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the Smarter API Provider manifest (Pydantic model) into a dictionary suitable for Django ORM operations.
+        Return the manifest's metadata and its ``spec.provider`` as the fields of the ``Provider`` model.
 
-        :returns: A dictionary with keys and values formatted for Django ORM model assignment.
+        The names are converted to snake case, e.g. ``baseUrl`` to ``base_url``. The name comes from the metadata, not
+        from ``spec.provider``. The result has fields that a manifest can't change, which :meth:`apply` removes, and its
+        ``api_key`` is the name of a Secret.
 
-        .. note::
-
-           Field names are automatically converted from camelCase to snake_case to match Django conventions.
-
-        .. attention::
-
-           The returned dictionary may include fields that are not editable in the Django ORM model. Ensure you filter out read-only fields before saving.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           orm_data = broker.manifest_to_django_orm()
-           for key, value in orm_data.items():
-               setattr(user, key, value)
-           user.save()
-
-        See Also:
-
-           - :meth:`django_orm_to_manifest_dict`
-           - :class:`smarter.apps.core.account.models.Provider`
+        :returns: The fields, by name.
+        :raises SAMProviderBrokerError: If there is no manifest, or it can't be converted.
         """
         metadata = super().manifest_to_django_orm()
         if not isinstance(self.manifest, SAMProvider):
@@ -235,32 +229,14 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """
-        Convert a Django ORM `Provider` model instance into a dictionary formatted for Pydantic manifest consumption.
+        Return the Provider as a manifest, whose names are in camel case.
 
-        :returns: A dictionary representing the Smarter API Provider manifest, or `None` if the user is not set.
+        ``apiKey`` is ``*****`` if the Provider has a key, so the manifest must be given the name of its Secret before
+        it can be applied. The version, the tags and the annotations are always the same, whatever the Provider's own
+        are.
 
-        .. note::
-
-           Field names are automatically converted from snake_case to camelCase for compatibility with Pydantic models.
-
-        :raises: :class:`SAMProviderBrokerError` if `self.user` is not set.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           manifest_dict = broker.django_orm_to_manifest_dict()
-           if manifest_dict:
-               print(manifest_dict["spec"]["config"]["email"])
-
-        See Also:
-
-           - :meth:`manifest_to_django_orm`
-           - :class:`SAMProvider`
-           - :class:`smarter.apps.core.account.models.Provider`
-           - :class:`smarter.lib.manifest.enum.SamKeys`
-           - :class:`smarter.lib.manifest.enumSAMMetadataKeys`
-           - :class:`smarter.lib.manifest.enumSAMProviderSpecKeys`
+        :returns: The manifest, with its ``status``.
+        :raises SAMProviderBrokerError: If the broker has no Provider.
         """
         if not isinstance(self.provider, Provider):
             raise SAMProviderBrokerError(f"Expected type Provider but got {type(self.provider)}", thing=self.kind)
@@ -308,7 +284,7 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
             support_email_verified=self.provider.support_email_verified,
             tos_accepted_at=self.provider.tos_accepted_at,
             tos_accepted_by=self.provider.tos_accepted_by.email if self.provider.tos_accepted_by else None,
-            can_activate=True,
+            can_activate=self.provider.can_activate,
         )
 
         provider_model = SAMProvider(
@@ -327,25 +303,18 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     @property
     def SerializerClass(self) -> Type[ProviderSerializer]:
         """
-        Get the Django REST Framework serializer class for the Smarter API Provider.
+        Return the serializer of a Provider, whose fields are the columns that ``get`` shows.
 
-        :returns: The `ProviderSerializer` class.
-        :rtype: Type[ModelSerializer]
+        :returns: The ``ProviderSerializer`` class.
         """
         return ProviderSerializer
 
     @property
     def formatted_class_name(self) -> str:
         """
-        Return a formatted class name string for logging and diagnostics.
+        Return the broker's name for the log, with the identity of this instance.
 
-        :returns: A string representing the fully qualified class name, including the parent class.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           logger.debug(broker.formatted_class_name)
+        :returns: The name of the parent class, followed by this class's name and the object's id.
         """
         parent_class = super().formatted_class_name
         return f"{parent_class}.{SAMProviderBroker.__name__}[{id(self)}]"
@@ -353,40 +322,20 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     @property
     def kind(self) -> str:
         """
-        Return the manifest kind string for the Smarter API Provider.
+        Return the kind of manifest that the broker processes.
 
-        :returns: The manifest kind as a string (e.g., ``"Provider"``).
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           if broker.kind == "Provider":
-               print("This broker handles Provider manifests.")
+        :returns: ``Provider``.
         """
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMProvider]:
         """
-        Get the manifest for the Smarter API Provider as a Pydantic model.
+        Return the manifest as a Pydantic model, which is validated at the first use and then kept.
 
-        :returns: A `SAMProvider` Pydantic model instance representing the Smarter API Provider manifest, or None if not initialized.
-
-        .. note::
-
-           The top-level manifest model (`SAMProvider`) must be explicitly initialized with manifest data, typically using ``**data`` from the client's manifest data.
-
-        .. warning::
-
-           If the manifest data or its metadata is missing, the manifest will not be initialized and None may be returned.
-
-        **Example usage**::
-
-            # Access the manifest property
-            manifest = broker.manifest
-            if manifest:
-                print(manifest.apiVersion, manifest.kind)
+        :returns: The manifest, or None if the broker was given none, e.g. for ``get``.
+        :raises SAMProviderBrokerError: If the broker holds the manifest of another kind.
+        :raises pydantic.ValidationError: If the manifest isn't a valid Provider manifest.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMProvider):
@@ -403,49 +352,28 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     ORMMetaModelClass = Provider
-    """The Django ORM model that holds the resource's name and owner: :class:`Provider`."""
+    """The Django model that holds the resource's name and owner: ``Provider``."""
 
     @property
     def ORMModelClass(self) -> Type[Provider]:
         """
-        Return the model class associated with the Smarter API Provider.
+        Return the Django model of the broker's kind.
 
-        :returns: The `Provider` model class.
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           model_cls = broker.ORMModelClass
-           provider_instance = model_cls.objects.get(name="example_provider")
-
-        .. seealso::
-
-           - :class:`smarter.apps.backoffice.provider.models.Provider`
+        :returns: The ``Provider`` class.
         """
         return Provider
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return the Django model class associated with the Smarter API Provider manifest.
+        Return an example manifest, for the cli's ``manifest`` command.
 
-        :returns: The Django `Provider` model class.
+        The example sets every field, including those of ``status``, which are ignored when a manifest is applied. It is
+        built with the Pydantic models, so it is always valid.
 
-        **Example usage:**
-
-        .. code-block:: python
-
-           user_cls = broker.ORMModelClass
-           user = user_cls.objects.get(username="example_user")
-
-        .. seealso::
-
-           - :class:`smarter.apps.core.account.models.Provider`
-           - :meth:`manifest_to_django_orm`
-           - :meth:`django_orm_to_manifest_dict`
-           - :class:`smarter.apps.SamKeys`
-           - :class:`SAMMetadataKeys`
-           - :class:`SAMProviderSpecKeys`
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A response that contains the manifest.
         """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
 
@@ -462,10 +390,10 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         spec_provider = SAMProviderSpecProvider(
             name="acme_llm_company",
             description="Leading provider of innovative LLM solutions.",
-            base_url="https://api.acme-llm.com",
-            api_key="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            base_url="https://api.acme-llm.com/v1/",
+            api_key="acme_api_key",
             api="openai-chat-completions",
-            connectivity_test_path="https://api.acme-llm.com/api/v1/ping",
+            connectivity_test_path="/models",
             logo="https://www.acme-llm.com/assets/logo.png",
             website_url="https://www.acme-llm.com",
             contact_email="contact@acme-llm.com",
@@ -504,37 +432,16 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve Smarter API Provider manifests as a list of serialized Pydantic models.
+        List the account's Providers that the user may read, for the cli's ``get`` command.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments, including optional filter parameters.
+        The Smarter admin's built-in Providers are listed only for the Smarter admin's own account.
 
-        :returns: A `SmarterJournaledJsonResponse` containing a list of user manifests and metadata.
-
-        .. note::
-
-           If a provider name is provided in `kwargs`, only manifests for that provider are returned; otherwise, all manifests for the account are listed.
-
-        :raises: :class:`SAMProviderBrokerError`
-           If serialization fails for any provider
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           response = broker.get(request, name="openai")
-           print(response.data["spec"]["items"])
-
-        See Also:
-
-           - :class:`smarter.apps.backoffice.provider.serializers.ProviderSerializer`
-           - :meth:`django_orm_to_manifest_dict`
-           - :class:`smarter.lib.manifest.response.SmarterJournaledJsonResponse`
-           - :class:`smarter.lib.manifest.enum.SamKeys`
-           - :class:`smarter.lib.manifest.enum.SAMMetadataKeys`
-           - :class:`smarter.lib.manifest.enum.SCLIResponseGet`
-           - :class:`smarter.lib.manifest.enum.SCLIResponseGetData`
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: ``name`` returns only the Provider of this name. An annotation selector returns only the
+            Providers that match it.
+        :returns: A response that contains the Providers, as manifests, and the titles of the columns.
+        :raises SAMProviderBrokerError: If a Provider can't be converted to a manifest.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
         name: Optional[str] = kwargs.get(SAMMetadataKeys.NAME.value, None)
@@ -577,42 +484,39 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest data to the Django ORM `Provider` model and persist changes to the database.
+        Create or update the Provider that the manifest describes, for the cli's ``apply`` command.
 
-        .. note::
+        ``apiKey`` names a Secret that the user owns. If the manifest has none, the Provider keeps its key. The fields
+        that a manifest can't change, e.g. ``is_active`` and ``status``, are ignored.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        A new Provider is inactive until it is verified. ``apply`` requests that verification, which runs in a Celery
+        task and activates a Provider that passes: see :meth:`_request_verification`. The superuser who applies the
+        manifest vouches for its email addresses, and accepts the vendor's terms of service.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        .. code-block:: yaml
 
-        :returns: A `SmarterJournaledJsonResponse` containing the updated user manifest.
+            apiVersion: smarter.sh/v1
+            kind: Provider
+            metadata:
+              name: acme_llm_company
+              description: Our own LLM server
+              version: 1.0.0
+            spec:
+              provider:
+                name: acme_llm_company
+                description: Our own LLM server
+                baseUrl: https://api.acme-llm.com/v1/
+                apiKey: acme_api_key # the name of a Secret
+                api: openai-chat-completions
+                connectivityTestPath: /models
 
-        .. note::
-
-           This method copies the manifest data to the corresponding Django ORM model and saves the model instance. Logging is performed to record the invocation and parameters.
-
-        .. attention::
-
-           Fields in the manifest that are not editable (e.g., ``id``, ``date_joined``, ``last_login``, ``username``, ``is_superuser``) are removed before saving to the ORM model.
-
-        :raises: :class:`SAMProviderBrokerError`
-           If the user instance is not set or is invalid
-
-        **Example usage:**
-
-        .. code-block:: python
-
-           response = broker.apply(request)
-           print(response.data)
-
-        See Also:
-
-           - :meth:`manifest_to_django_orm`
-           - :class:`smarter.apps.backoffice.provider.models.Provider`
-           - :class:`SAMProviderBrokerError`
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A response that says what was applied.
+        :raises SAMBrokerPermissionError: If the user is not a superuser.
+        :raises SAMBrokerNotFoundError: If the user has no Secret of the name in ``apiKey``.
+        :raises SAMProviderBrokerError: If the request has no user, or the Provider can't be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.user:
@@ -642,7 +546,8 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         # the manifest's api key is the name of a Secret, rather than the Secret itself.
         api_key_name = data.pop(SAMProviderSpecKeys.API_KEY.value, None)
         api_key = self._get_api_key_secret(api_key_name, command)
-        self._save_provider(data, readonly_fields, api_key, command)
+        changed_fields = self._save_provider(data, readonly_fields, api_key, command)
+        self._request_verification(changed_fields)
         self.cache_invalidations()
         return self.json_response_ok(command=command, data=self.command_result())
 
@@ -673,14 +578,17 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
         readonly_fields: list[str],
         api_key: Optional[Secret],
         command: SmarterJournalCliCommands,
-    ) -> None:
+    ) -> list[str]:
         """
         Copy the manifest's editable fields to the provider, creating it if needed, then save it and its tags.
+
+        It also records the acceptances that the verification checks: see :meth:`_record_acceptances`.
 
         :param data: The manifest's fields, as the Django ORM names them. The read-only fields are removed from it.
         :param readonly_fields: The fields that a manifest cannot change.
         :param api_key: The provider's api key Secret, or None to keep the provider's.
         :param command: The cli command, for the error.
+        :returns: The names of the fields whose values changed.
         :raises SAMProviderBrokerError: If the provider cannot be saved.
         """
         try:
@@ -689,57 +597,95 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
                 data.pop(field, None)
             if self.provider is None:
                 self._provider = Provider(user_profile=self.user_profile)
-            for key, value in data.items():
-                setattr(self.provider, key, value)
-            if not isinstance(self.provider, Provider):
+            provider = self.provider
+            if not isinstance(provider, Provider):
                 raise SAMProviderBrokerError("Provider is not set", thing=self.kind, command=command)
             if api_key:
-                self.provider.api_key = api_key
-            self.provider.save()
-            self.provider.tags.set(tags)
+                data[SAMProviderSpecKeys.API_KEY.value] = api_key
+            changed_fields = self.assign_changed_fields(provider, data)
+            self._record_acceptances(provider, changed_fields)
+            provider.save()
+            provider.tags.set(tags)
         except Exception as e:
             raise SAMProviderBrokerError(
                 f"Failed to apply {self.kind} {self.provider if isinstance(self.provider, Provider) else None}",
                 thing=self.kind,
                 command=command,
             ) from e
+        return changed_fields
+
+    def _record_acceptances(self, provider: Provider, changed_fields: list[str]) -> None:
+        """
+        Record that the user vouches for the provider's email addresses, and accepts the vendor's terms of service.
+
+        Nothing else can record them for a Provider that a manifest creates, and it can't be verified without them. An
+        existing date is kept until the address, or the url of the terms, changes.
+
+        :param provider: The provider, which is not saved.
+        :param changed_fields: The names of the fields that the manifest changed.
+        """
+        now = timezone.now()
+        if provider.contact_email_verified is None or "contact_email" in changed_fields:
+            provider.contact_email_verified = now if provider.contact_email else None
+        if provider.support_email_verified is None or "support_email" in changed_fields:
+            provider.support_email_verified = now if provider.support_email else None
+        accept_terms = not provider.tos_accepted or "terms_of_service_url" in changed_fields
+        if accept_terms and isinstance(self.user, User):
+            provider.tos_accepted_at = now
+            provider.tos_accepted_by = self.user
+
+    def _request_verification(self, changed_fields: list[str]) -> None:
+        """
+        Request the provider's verification, unless its last one still holds or an admin has disabled the provider.
+
+        A verified provider is verified again only when a field that the verification checks has changed. The results of
+        its earlier checks are then deleted, because they describe the old values. A provider that is deprecated,
+        suspended or flagged keeps its status: verifying it would only mark it as failed.
+
+        :param changed_fields: The names of the fields that the manifest changed.
+        """
+        provider = self.provider
+        if provider is None:
+            return
+        if provider.is_deprecated or provider.is_suspended or provider.is_flagged:
+            logger.warning("%s is deprecated, suspended or flagged, so it is not verified.", provider.name)
+            return
+        changed_checks = VERIFIED_FIELDS.intersection(changed_fields)
+        if changed_checks:
+            ProviderVerification.objects.filter(provider=provider).delete()
+        elif provider.status == ProviderStatus.VERIFIED:
+            return
+        provider.verify()
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        .. attention::
+        Refuse the command: a Provider can't be prompted.
 
-            this is not implemented for the Smarter API Provider manifest.
+        An LLMClient that uses the Provider can.
 
-        :raises: :class:`SAMBrokerNotImplementedError`
-            Always raised to indicate that the prompt operation is not implemented for this manifest type.
-
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: Never returns; always raises an exception.
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Nothing, since it always raises an exception.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Describe the Smarter API Provider manifest by retrieving the corresponding Django ORM `Provider` model instance.
+        Return a Provider as a manifest, for the cli's ``describe`` command.
 
-        The Provider is the account's own, or else one with this name that the user may read, e.g.
-        a built-in Provider that the Smarter admin shares with every account. See
-        :meth:`smarter.apps.core.manifest.broker.AbstractBroker.readable_by_name`.
+        The Provider is the account's own, or else one of this name that the user may read, e.g. a built-in Provider
+        that the Smarter admin shares with every account. See
+        :meth:`~smarter.apps.core.manifest.broker.AbstractBroker.readable_by_name`. Its API key is masked.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments, including the name of the Provider to describe.
-
-        :returns: A `SmarterJournaledJsonResponse` containing the user manifest data.
-
-        :raises: :class:`SAMBrokerNotFoundError`
-           If the user may read no provider with the specified name.
-        :raises: :class:`SAMProviderBrokerError`
-           If serialization fails for the provider.
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: ``name`` is the Provider's name, if the broker has none.
+        :returns: A response that contains the manifest.
+        :raises SAMBrokerNotFoundError: If the user may read no Provider of this name.
+        :raises SAMProviderBrokerError: If the Provider can't be converted to a manifest.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
 
@@ -767,17 +713,16 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     @classmethod
     def dependents(cls, instance: Provider) -> SAMDependents:
-        """Return the resources that use a Provider.
+        """
+        Return the resources that use a Provider.
 
-        Proxies and Vectorstores refer to the Provider itself. LLMClients, plugins and Guardrails
-        refer to a Provider by name (see :meth:`dependents_by_name`), so they only depend on this
-        Provider when no other active Provider has the same name.
+        Proxies and Vectorstores refer to the Provider itself. LLMClients, plugins and Guardrails refer to a Provider by
+        name (see :meth:`dependents_by_name`), so they depend on this Provider only when no other active Provider has
+        the same name.
 
         :param instance: The Provider.
-        :type instance: Provider
-        :return: The Proxies, Vectorstores, LLMClients, plugins and Guardrails that use the Provider.
-            The plugins have their own kinds.
-        :rtype: SAMDependents
+        :returns: The Proxies, Vectorstores, LLMClients, plugins and Guardrails that use the Provider. The plugins have
+            their own kinds.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.proxy.models import Proxy
@@ -795,16 +740,15 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     @classmethod
     def dependents_by_name(cls, name: str) -> SAMDependents:
-        """Return the resources that name a Provider, whichever Provider of that name each of them finds.
+        """
+        Return the resources that name a Provider, whichever Provider of that name each of them finds.
 
         An LLMClient names one for its prompts, and may name others for its images, speech and transcription, and for
         the variants of its experiment. A Guardrail keeps its provider in its ``config``, so Guardrails are filtered in
         Python, last, and only as far as :meth:`has_dependents` reads.
 
         :param name: The Provider's name.
-        :type name: str
-        :return: The LLMClients, plugins and Guardrails that name it. The plugins have their own kinds.
-        :rtype: SAMDependents
+        :returns: The LLMClients, plugins and Guardrails that name it. The plugins have their own kinds.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.guardrail.models import Guardrail
@@ -844,12 +788,11 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     @classmethod
     def references(cls, instance: Provider) -> SAMDependents:
-        """Return the resources that a Provider uses: the Secret of its api key.
+        """
+        Return the resources that a Provider uses: the Secret of its API key.
 
         :param instance: The Provider.
-        :type instance: Provider
-        :return: Its Secret.
-        :rtype: SAMDependents
+        :returns: Its Secret, or no rows if it has no API key.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -861,18 +804,16 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     @classmethod
     def providers_named(cls, name: Optional[str], user_profile: Optional[UserProfile]) -> QuerySet:
-        """Return the Provider that a resource uses by name, as the one row of a QuerySet.
+        """
+        Return the Provider that a resource uses by name, as the one row of a QuerySet.
 
-        An LLMClient, a plugin and a Guardrail name their Provider, rather than referring to one row.
-        The name is resolved as a prompt resolves it: the active Provider of that name, ignoring case,
-        that the resource's owner may read. An LLMClient without one uses the default Provider.
+        An LLMClient, a plugin and a Guardrail name their Provider, rather than referring to one row. The name is
+        resolved as a prompt resolves it: the active Provider of that name, ignoring case, that the resource's owner may
+        read. An LLMClient without one uses the default Provider.
 
         :param name: The Provider's name, or None for the default Provider.
-        :type name: Optional[str]
-        :param user_profile: The owner of the resource that names it.
-        :type user_profile: Optional[UserProfile]
-        :return: The Provider, or no rows if there is none.
-        :rtype: QuerySet
+        :param user_profile: The owner of the resource that names it, or None to ignore read permissions.
+        :returns: The Provider, or no rows if there is none.
         """
         providers = Provider.objects.filter(is_active=True)
         providers = providers.filter(name__iexact=name) if name else providers.filter(is_default=True)
@@ -883,14 +824,12 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that use this Provider.
+        """
+        Return a broker for each resource that uses the Provider, which prevents the Provider's deletion.
 
-        Proxies and Vectorstores refer to the Provider itself. LLMClients, plugins and Guardrails
-        refer to a Provider by name, so they only depend on this Provider when no other active
-        Provider has the same name.
+        See :meth:`dependents` for which resources those are.
 
-        :return: A broker for each Proxy, Vectorstore, LLMClient, plugin and Guardrail that uses this Provider.
-        :rtype: List[SAMDependency]
+        :returns: A broker for each Proxy, Vectorstore, LLMClient, plugin and Guardrail that uses this Provider.
         """
         provider = self.provider
         if not provider and self.name and self.user_profile:
@@ -899,18 +838,16 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the Smarter API Provider manifest by removing the corresponding Django ORM `Provider` model instance.
+        Delete the user's Provider of the name in the request, for the cli's ``delete`` command.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments, including the username to delete.
-
-        :returns: A `SmarterJournaledJsonResponse` indicating the result of the delete operation.
-
-        :raises: :class:`SAMBrokerNotFoundError`
-           If the provider with the specified name does not exist.
-        :raises: :class:`SAMProviderBrokerError`
-           If deletion fails for the provider.
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty response.
+        :raises SAMBrokerPermissionError: If the user is not a superuser.
+        :raises SAMBrokerNotFoundError: If the user owns no Provider of this name.
+        :raises SAMBrokerDependenciesError: If a resource depends on the Provider.
+        :raises SAMProviderBrokerError: If the request has no user, or the Provider can't be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
 
@@ -948,42 +885,39 @@ class SAMProviderBroker(AbstractBroker[Provider, Provider]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Deploy the Smarter API Provider manifest by activating the corresponding Django ORM `Provider` model instance.
+        Refuse the command: a Provider can't be deployed.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        LLMClients can use it as soon as it is active.
 
-        :raises: :class:`SAMProviderBrokerError`
-           If deployment fails for the user.
-
-        :returns: A `SmarterJournaledJsonResponse` indicating the result of the deploy operation.
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Nothing, since it always raises an exception.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError(message="Deploy not implemented", thing=self.kind, command=command)
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Undeploy the Smarter API Provider manifest by deactivating the corresponding Django ORM `Provider` model instance.
+        Refuse the command: a Provider can't be undeployed.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :raises: :class:`SAMProviderBrokerError`
-           If undeployment fails for the user.
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Nothing, since it always raises an exception.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(message="Undeploy not implemented", thing=self.kind, command=command)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Retrieve logs related to the Smarter API Provider manifest.
+        Return an empty log, for the cli's ``logs`` command, since a Provider keeps none.
 
-        :param request: The Django `HttpRequest` object.
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
-
-        :returns: A `SmarterJournaledJsonResponse` whose logs are empty: a Provider keeps none.
+        :param request: The api request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: A response whose logs are empty.
         """
         return self.json_response_logs()

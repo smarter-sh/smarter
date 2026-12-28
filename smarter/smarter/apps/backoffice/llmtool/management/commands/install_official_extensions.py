@@ -1,4 +1,9 @@
-"""Install the official Smarter Extensions from the registry."""
+"""
+``manage.py install_official_extensions``: install the official Smarter Extensions from the registry.
+
+``initialize_platform`` runs it before it loads the example manifests, because an LLMClient that lists an extension that
+isn't installed is skipped.
+"""
 
 from smarter.apps.backoffice.llmtool.const import OFFICIAL_EXTENSIONS
 from smarter.apps.backoffice.llmtool.extension import registry
@@ -18,13 +23,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """
-    Django manage.py install_official_extensions command.
-
-    ``manage.py initialize_platform`` runs it before it loads the example manifests, whose LLMClients
-    list the official extensions: an LLMClient that needs an extension that is not installed is
-    skipped.
-    """
+    """Install, or update, and enable the official extensions."""
 
     help = (
         "Install, or update, the official Smarter Extensions from the registry, and enable those whose required "
@@ -39,6 +38,9 @@ class Command(SmarterCommand):
 
         ``initialize_providers`` creates the platform's Secrets, e.g. ``google_maps_api_key``, which
         the weather extension's setting of the same name then uses.
+
+        :param installer: The installer.
+        :param extension: The extension.
         """
         manifest = extension.installed_version.parsed_manifest  # type: ignore[union-attr]
         owner = smarter_cached_objects.smarter_admin_user_profile
@@ -57,9 +59,9 @@ class Command(SmarterCommand):
         One whose required api key the platform doesn't have, e.g. the weather extension's Google Maps key, is left
         disabled, with a warning: every vendor's key is optional, and none may fail a deployment.
 
-        :raises SmarterExtensionInstallError: If any official extension was not installed and enabled for another reason,
-            after every one was attempted: the example LLMClients that use a missing official extension
-            are skipped, so a deployment without one is broken, and the init job must fail.
+        :raises SmarterExtensionInstallError: If any official extension was not installed and enabled for another
+            reason, after every one was attempted: the example LLMClients that use a missing official extension are
+            skipped, so a deployment without one is broken, and the init job must fail.
         """
         if not registry.is_enabled():
             self.stdout.write(self.style.WARNING("The extension registry is disabled: no extensions were installed."))

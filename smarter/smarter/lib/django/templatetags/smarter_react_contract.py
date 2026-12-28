@@ -1,22 +1,16 @@
 """
-Pydantic models of the JSON that the React template tag manager reads and returns.
+Pydantic models of a Vite manifest and of the assets of a React app.
 
-The manager is
+- :class:`ViteManifest` represents the ``manifest.json`` file that Vite generates for a React app.
+- :class:`ReactAppAssets` contains the JavaScript and CSS files that a Django template must include for the app. It is
+  the return value of each ``<app>_react_assets`` template tag.
+
+They are used by
 :class:`~smarter.lib.django.templatetags.smarter_react_templatetag_manager.SmarterReactTemplateTagManager`.
 
-- :class:`ViteManifest` is a Vite-generated React ``manifest.json``: a map of
-  :class:`ViteManifestChunk` keyed by source path. The manager validates the
-  file against it when it loads it, and collects an entry point's assets with
-  its methods.
-- :class:`ReactAppAssets` is what every ``<app>_react_assets`` template tag
-  returns: the ordered JS and CSS files that a Django template includes for a
-  React app.
-
-The manifest is a third-party shape. :class:`ViteManifestChunk` declares the
-fields that Vite documents, and allows extra fields, which newer Vite (or
-Rolldown) versions add, so that a Vite upgrade doesn't break page rendering.
-Smarter's own addition, the ``_custom`` entry that every package's
-``vite.config.ts`` writes after the build, is a :class:`ReactAppBuildInfo`.
+:class:`ViteManifestChunk` declares the documented fields, but permits additional ones, so that an upgrade of Vite or
+Rolldown that adds fields doesn't prevent pages from being rendered. The ``_custom`` entry is specific to Smarter. The
+``vite.config.ts`` file of each package adds it after the build (:class:`ReactAppBuildInfo`).
 """
 
 from datetime import datetime
@@ -34,18 +28,17 @@ from pydantic import (
 from smarter.lib.typing import SmarterDictType
 
 ReactAssetType = Literal["js", "css"]
-"""The kinds of asset that a React app's entry point loads."""
+"""The type of an asset that a React app loads."""
 
 BUILD_INFO_KEY = "_custom"
-"""The key of the build information that each React package's ``vite.config.ts`` adds to its manifest.json."""
+"""The key of the build information in ``manifest.json``."""
 
 
 class ViteManifestChunk(BaseModel):
     """
-    One entry of a Vite-generated ``manifest.json``: a chunk, or a static asset.
+    An entry of a Vite manifest, which describes a chunk or a static asset.
 
-    See https://vite.dev/guide/backend-integration. Extra fields are allowed,
-    because Vite and Rolldown add their own.
+    See https://vite.dev/guide/backend-integration.
 
     Example::
 
@@ -79,7 +72,7 @@ class ViteManifestChunk(BaseModel):
 
 class ReactAppBuildInfo(BaseModel):
     """
-    The build information that each React package's ``vite.config.ts`` adds to its manifest.json, as ``_custom``.
+    The build information in the ``_custom`` entry of a manifest.
 
     Example::
 
@@ -99,12 +92,11 @@ class ReactAppBuildInfo(BaseModel):
 
 class ViteManifest(BaseModel):
     """
-    A React app's Vite-generated ``manifest.json``: its chunks, keyed by source path, and Smarter's build information.
+    The Vite manifest of a React app.
 
-    In the file, the build information is the ``_custom`` entry, beside the
-    chunks. Validating a manifest.json splits it out into :attr:`build_info`,
-    and dumping the model puts it back, so ``model_dump(by_alias=True)`` has the
-    file's shape.
+    In the file, the build information is stored in the ``_custom`` entry, alongside the chunks. Validation moves it to
+    :attr:`build_info`, and serialization restores it, so that ``model_dump(by_alias=True)`` returns the format of the
+    file.
 
     See the example in :mod:`smarter.lib.django.templatetags.smarter_react_templatetag_manager`.
     """
@@ -120,12 +112,12 @@ class ViteManifest(BaseModel):
     @classmethod
     def split_build_info(cls, data: object) -> object:
         """
-        Split a manifest.json's ``_custom`` entry from its chunks.
+        Separate the ``_custom`` entry of a manifest from its chunks.
 
-        Input that already has ``chunks``, e.g. keyword arguments, is left as is.
+        Data that already contains the ``chunks`` field is returned unchanged.
 
-        :param data: The manifest.json's content.
-        :returns: The model's fields.
+        :param data: The content of ``manifest.json``.
+        :returns: The values of the model's fields.
         """
         if not isinstance(data, dict) or "chunks" in data:
             return data
@@ -137,10 +129,10 @@ class ViteManifest(BaseModel):
     @model_serializer(mode="wrap")
     def join_build_info(self, handler: SerializerFunctionWrapHandler) -> SmarterDictType:
         """
-        Dump the manifest in the shape of manifest.json, with the build information as its ``_custom`` entry.
+        Serialize the manifest in the format of ``manifest.json``.
 
         :param handler: Pydantic's default serializer.
-        :returns: The chunks, keyed by source path, and ``_custom``.
+        :returns: The chunks, keyed by source path, and the ``_custom`` entry.
         """
         data = handler(self)
         manifest = dict(data["chunks"])
@@ -150,17 +142,17 @@ class ViteManifest(BaseModel):
 
     def __bool__(self) -> bool:
         """
-        Return whether the manifest has any chunks.
+        Return whether the manifest contains any chunks.
 
-        :returns: True if the manifest has chunks.
+        :returns: True if there is at least one chunk.
         """
         return bool(self.chunks)
 
     def entry_key(self) -> Optional[str]:
         """
-        Find the key of the manifest's entry point, the first chunk with ``"isEntry": true``.
+        Return the key of the entry point, which is the first chunk with ``"isEntry": true``.
 
-        :returns: The entry point's key, or None if the manifest has no entry point.
+        :returns: The key, or None if the manifest has no entry point.
         """
         for key, chunk in self.chunks.items():
             if chunk.is_entry:
@@ -169,16 +161,15 @@ class ViteManifest(BaseModel):
 
     def collect_assets(self, key: str, asset_type: ReactAssetType, seen: Optional[set[str]] = None) -> list[str]:
         """
-        Recursively collect the JS or CSS files of a chunk and of its static imports.
+        Return the JavaScript or CSS files of a chunk and of all chunks that it statically imports.
 
-        A chunk's own files come first, followed by those of each of its
-        ``imports``, depth first, in the order they are listed. Each chunk is
-        visited once, so circular imports terminate.
+        The files of the chunk itself come first, followed by those of its imports in depth-first order. Each chunk is
+        visited only once, so circular imports are supported.
 
-        :param key: The manifest key of the chunk to collect assets for.
-        :param asset_type: ``"js"`` for the chunks' ``file``, ``"css"`` for their ``css`` files.
-        :param seen: The keys already visited, used by the recursion.
-        :returns: The asset file paths, relative to the app's static directory.
+        :param key: The key of the chunk.
+        :param asset_type: ``"js"`` or ``"css"``.
+        :param seen: The keys that have already been visited, for recursive calls.
+        :returns: The paths of the files, relative to the static directory of the app.
         """
         if seen is None:
             seen = set()
@@ -199,10 +190,7 @@ class ViteManifest(BaseModel):
 
 class ReactAppAssets(BaseModel):
     """
-    The ordered JS and CSS files of a React app's entry point, which a Django template includes.
-
-    Every ``<app>_react_assets`` template tag returns one. Templates read its
-    attributes, e.g. ``{% for css_file in assets.css %}``.
+    The JavaScript and CSS files of a React app, in the order in which a template must include them.
 
     Example::
 

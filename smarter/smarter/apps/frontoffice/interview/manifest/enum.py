@@ -1,4 +1,4 @@
-"""Smarter API Interview Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of Interviews."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 

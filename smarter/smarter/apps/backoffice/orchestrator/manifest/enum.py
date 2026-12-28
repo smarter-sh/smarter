@@ -1,4 +1,4 @@
-"""Smarter API Orchestrator Manifest - enumerated datatypes."""
+"""Enumerations of the keys and values in the manifests of Orchestrators."""
 
 # from smarter.lib.manifest.enum import SmarterEnumAbstract
 

@@ -55,7 +55,12 @@ A listener that exceeds this limit, typically because the browser's connection i
 
 
 class BroadcastUnavailableError(Exception):
-    """Raised when a subscription cannot be established because Redis is unavailable."""
+    """
+    Raised by :meth:`Broadcast.listen` if Redis is unavailable, so that no messages can be received.
+
+    The caller should end its response. Browsers reconnect to an event stream automatically, and so retry the
+    subscription.
+    """
 
 
 def redis_url() -> str:
@@ -96,7 +101,14 @@ def publish(channel: str, message: str) -> bool:
 
 
 class Listener:
-    """The queue of undelivered messages for a single open HTTP response."""
+    """
+    The messages that wait to be sent to one browser.
+
+    An open HTTP response has a listener of its own, so that a slow browser delays only itself. :class:`Broadcast` adds
+    messages with :meth:`give`, and the response retrieves them with :meth:`next`. The queue contains at most
+    :data:`MAXIMUM_WAITING` messages. If a browser is too slow to receive them, the listener is closed instead of
+    consuming more and more memory.
+    """
 
     def __init__(self) -> None:
         self.messages: asyncio.Queue[Optional[str]] = asyncio.Queue(maxsize=MAXIMUM_WAITING)

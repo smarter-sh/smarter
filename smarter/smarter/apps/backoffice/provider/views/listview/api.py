@@ -1,8 +1,10 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The web console's api for the Provider list: the list itself, and its clone, rename and delete actions.
 
-Provider list view in the Smarter Dashboard.
+The behavior that all of the console's lists share is in :mod:`smarter.apps.core.account.api.web.listview`. The urls are
+in :mod:`smarter.apps.backoffice.provider.api.web.urls`, and the page that shows the list is
+:mod:`smarter.apps.backoffice.provider.views.listview.view`.
 """
 
 from smarter.apps.backoffice.provider.caching import (
@@ -33,19 +35,10 @@ SORT_FIELDS = {
 
 class ProviderListApiView(SmarterListApiView):
     """
-    Render the provider list view for the Smarter Workbench web console.
+    Return the Providers that the signed-in user may read, as JSON, for the Provider list page.
 
-    This view displays all providers available to the authenticated user as cards, providing a quick overview and access to provider details.
-
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    :returns: Rendered HTML page with a card for each provider, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
+    The url may restrict the list to the user's own Providers, ``owned``, or to those of other people, ``shared``. The
+    list can be sorted by any of :data:`SORT_FIELDS`.
     """
 
     model = Provider
@@ -57,14 +50,22 @@ class ProviderListApiView(SmarterListApiView):
 
 
 class ProviderListApiActionMixin(SmarterListApiActionView):
-    """The Provider list's resource, for its clone, rename and delete apis."""
+    """
+    What the clone, rename and delete actions of the Provider list share: the model, its serializer and its cache.
+
+    A url names the Provider by its id, as ``provider_id``.
+    """
 
     model = Provider
     serializer_class = ProviderSerializer
     id_kwarg = "provider_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached Providers."""
+        """
+        Discard the user's cached Providers, after an action changed one of them.
+
+        :param user_profile: The user profile whose cached Providers are discarded.
+        """
         invalidate_all_cached_providers_for_user_profile(user_profile=user_profile)
 
 

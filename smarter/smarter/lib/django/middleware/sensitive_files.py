@@ -1,258 +1,52 @@
 """
-Middleware that blocks requests targeting sensitive files, configuration artifacts, and common attack-probe endpoints.
+Middleware that rejects requests for sensitive files, and throttles the clients that send them.
 
-This middleware detects suspicious path access attempts commonly associated
-with automated scanners, vulnerability enumeration tools, credential
-harvesting, and reconnaissance activity.
+Vulnerability scanners request paths such as ``/.env``, ``/.git/config`` and ``/wp-login.php`` in search of credentials,
+backups and known vulnerabilities. :class:`SmarterBlockSensitiveFilesMiddleware` responds to them with the platform's
+standard ``404 Not Found`` page, so that a client can't determine that the path was blocked.
 
-Key Features
-============
+**Detection.** The path is first normalized (:meth:`~SmarterBlockSensitiveFilesMiddleware.normalize_path`), which
+prevents evasion by double URL encoding, Unicode variants, null bytes or path traversal. The entire path and each of its
+segments are then compared with :data:`SENSITIVE_FILES`, which contains exact names and glob patterns. Paths that match
+``SENSITIVE_FILES_AMNESTY_PATTERNS``, such as those under ``/static/``, are exempt.
 
-- Blocks requests for sensitive files and directories
-- Normalizes paths to reduce encoding bypasses
-- Supports async and sync Django execution
-- IP-based throttling for repeated suspicious requests
-- Amnesty allowlist support
-- In-memory sensitive-path inspection, with one precompiled pattern
-- Unicode normalization and traversal protection
-- Feature-flag enablement via Django Waffle
+**Throttling.** Each request for a sensitive path is counted, for the client's IP address and for its network, i.e. the
+/24 network of an IPv4 address or the /64 network of an IPv6 address:
 
-Threat Mitigation
-=================
+- After :attr:`~SmarterBlockSensitiveFilesMiddleware.THROTTLE_LIMIT` requests from an address, or
+  :attr:`~SmarterBlockSensitiveFilesMiddleware.NETWORK_THROTTLE_LIMIT` requests from a network, the response is
+  ``429 Too Many Requests`` for :attr:`~SmarterBlockSensitiveFilesMiddleware.THROTTLE_TIMEOUT` seconds.
+- If an address is throttled :attr:`~SmarterBlockSensitiveFilesMiddleware.STRIKE_LIMIT` times within
+  :attr:`~SmarterBlockSensitiveFilesMiddleware.STRIKE_WINDOW` seconds, it remains throttled for
+  :attr:`~SmarterBlockSensitiveFilesMiddleware.HOLD_TIMEOUT` seconds, since scanners often return after several hours.
 
-This middleware helps mitigate several classes of reconnaissance and
-probing attacks, including:
+Throttling affects only requests for sensitive paths. All other requests are processed normally, because many users can
+share one public IP address, e.g. in a university or company network.
 
-- exposed environment file discovery
-- source-control directory probing
-- credential and key harvesting attempts
-- database backup discovery
-- framework fingerprinting
-- phpMyAdmin and admin-panel scanning
-- path traversal and encoding bypass attempts
-- automated vulnerability scanners
-
-On AWS, the ingress answers the most common probes first: each environment's Traefik routes refuse
-``/.env``, ``/.git/``, ``*.php`` and ``wp-*`` on the platform host, the api host and the deployed
-chatbots' hosts with a 403, before they reach a pod (smarter-infrastructure,
-``aws/terraform/smarter/edge-probe-paths.tf``). This middleware remains the complete list, and the
-defence for the hosts the ingress doesn't cover, such as a Proxy's custom host or a Custom Domain.
-
-Behavior
-========
-
-For each request, the middleware:
-
-#. Verifies middleware feature-flag enablement
-#. Normalizes and decodes the request path
-#. Applies amnesty allowlist checks
-#. Detects sensitive path patterns, and lets any other request through
-#. Resolves the client IP address
-#. Applies IP-based throttling checks
-#. Answers a sensitive path with the platform's ordinary ``404 Not Found``
-
-A blocked path gets exactly the response of any url that does not exist, so a
-scanner cannot tell that it was blocked, nor that the path is of interest.
-
-On AWS, the cluster's ingress keeps its own log of these probes, with the
-probing address, for 14 days (smarter-infrastructure,
-``aws/terraform/kubernetes_ingress/ingress_log.tf``, issue #1279). It doesn't
-answer them: this middleware does, for every host Smarter serves.
-
-Repeated suspicious requests from the same client IP result in temporary
-throttling of its sensitive-path requests: ``429 Too Many Requests``, with a
-``Retry-After`` header of ``THROTTLE_TIMEOUT`` seconds, or ``HOLD_TIMEOUT`` for
-a client that keeps coming back. Its other requests are served as usual.
-
-Path Normalization
-==================
-
-Request paths undergo several normalization steps before inspection:
-
-- repeated URL decoding
-- Unicode normalization using ``NFKC``
-- slash normalization
-- null-byte removal
-- duplicate slash collapsing
-- traversal sequence normalization
-- lowercase normalization
-
-These transformations help mitigate common evasion techniques such as:
-
-- double URL encoding
-- mixed slash traversal
-- Unicode homoglyph tricks
-- null-byte injection
-
-Sensitive Path Detection
-========================
-
-Sensitive resource detection supports:
-
-- exact path matching
-- glob-style wildcard matching
-- segment-level inspection
-- full-path inspection
-
-Examples of protected resources include:
-
-- ``.env``, and its copies (``.env1``, ``.env_copy``)
-- ``wp-config.php``, and its copies under other names (``wp-config.txt``)
-- ``settings.py``
-- ``.git/``
-- ``id_rsa``
-- ``credentials.json``, ``.netrc``, ``.pypirc`` and ``.dev.vars``
-- ``requirements.txt``
-- ``composer.json``, and package managers' folders (``.composer``, ``node_modules``)
-- any ``*.php``, and WordPress's and Laravel's paths (``wp-admin``, ``livewire``)
-- VPN appliances' login pages (``global-protect``, ``+CSCOE+``, ``dana-na``)
-- database dumps and archives (``*.sql``, ``*.zip``, ``*.tar.gz``), and backup copies (``~``, ``*.old``,
-  ``*.save``, ``*.orig``)
-- credentials in dotfiles (``.git-credentials``, ``.bash_history``, gcloud's ``.config``), and Spring
-  Boot's ``actuator``
-- Vite's build folder (``.vite/manifest.json``), outside ``/static/``
-
-Probes of a host that Smarter doesn't serve, which
-:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` rejects before this
-middleware runs, count toward the same throttle: see
-:meth:`SmarterBlockSensitiveFilesMiddleware.throttle_rejected_request`.
-
-Amnesty Support
-================
-
-Certain paths may bypass inspection through:
-
-- configured amnesty URL lists
-- regex-based allowlist patterns
-
-Amnesty checks are applied before sensitive-file detection.
-
-Caching
-========
-
-The glob patterns are compiled once, into one regular expression, and each
-process remembers the result for the most recent paths in memory. Nothing is
-cached in Redis: the check costs microseconds, which is less than a round trip,
-and a changed pattern list applies as soon as a process starts.
-
-Throttle Configuration
-======================
-
-The middleware uses the following default limits:
-
-- ``THROTTLE_LIMIT`` = 5 sensitive-path requests
-- ``THROTTLE_TIMEOUT`` = 600 seconds
-- ``NETWORK_THROTTLE_LIMIT`` = 10 sensitive-path requests from one network
-- ``STRIKE_LIMIT`` = 2 times throttled, within ``STRIKE_WINDOW`` = 86400 seconds,
-  before the client is held for ``HOLD_TIMEOUT`` = 86400 seconds
-
-The throttle applies to sensitive paths only. A throttled client gets the ``429``
-for each further probe, but its ordinary requests are served as usual: many
-real users share one address (a campus network, an office's proxy, a mobile
-carrier's NAT), and one machine's probes must not lock all of them out of the
-console, the api or a deployed LLMClient's public chat (issue #1280).
-
-Some scanners spread one sweep over several addresses of a network, and stay
-under ``THROTTLE_LIMIT`` at each. So the probes of a network, the /24 of an
-IPv4 address or the /64 of an IPv6 address, are also counted together, and at
-``NETWORK_THROTTLE_LIMIT`` every address in it gets the ``429`` for its next
-probes, for ``THROTTLE_TIMEOUT`` (issue #1321). Its ordinary requests are still
-served.
-
-Probe campaigns come back hours later, long after ``THROTTLE_TIMEOUT``. A
-client throttled ``STRIKE_LIMIT`` times within ``STRIKE_WINDOW`` is held for
-``HOLD_TIMEOUT``, so that each new sweep is answered with the ``429`` from its
-first probe (issue #1281).
-
-Throttle state is maintained per client IP, and per network, using the
-application cache backend.
-
-Cache keys use the format:
+**Cache keys.** The counters are stored in the cache with the following keys:
 
 .. code-block:: text
 
-   sensitive_files_throttle:<client_ip>   the client's probe count
-   sensitive_files_strikes:<client_ip>    how many times it was throttled
-   sensitive_files_hold:<client_ip>       set while it is held
-   sensitive_files_network_throttle:<network>   the probe count of the client's network
+   sensitive_files_throttle:<client_ip>         the number of requests from the client
+   sensitive_files_network_throttle:<network>   the number of requests from the network
+   sensitive_files_strikes:<client_ip>          the number of times that the client was throttled
+   sensitive_files_hold:<client_ip>             exists while the extended throttle is active
 
-Async Compatibility
-===================
+**Unknown hosts.** Requests for hosts that Smarter doesn't serve are rejected by
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` before they reach this
+middleware. That middleware calls :meth:`~SmarterBlockSensitiveFilesMiddleware.throttle_rejected_request`, so that they
+are also counted.
 
-The middleware supports both synchronous and asynchronous Django
-execution models.
+**Logging.** Log messages contain the path, but not the client's IP address, which is personal data. Non-printable
+characters in the path are escaped (:func:`loggable_path`), so that a request can't create forged log entries.
 
-Coroutine-based request handlers are detected automatically during
-middleware initialization.
+**Ingress.** On AWS, the ingress controller already rejects the most common paths with ``403`` on the platform, API and
+chatbot hosts (``aws/terraform/smarter/edge-probe-paths.tf`` in smarter-infrastructure). This middleware contains the
+complete list, and also applies to hosts that those rules don't include, such as custom domains. The ingress controller
+logs such requests with the client address for 14 days (``aws/terraform/kubernetes_ingress/ingress_log.tf``).
 
-Async request execution delegates synchronous request processing through
-``sync_to_async()``.
-
-Feature Flags
-=============
-
-Middleware activation is controlled using Django Waffle:
-
-- ``ENABLE_MIDDLEWARE_SENSITIVE_FILES``
-
-When disabled, the middleware behaves as a transparent pass-through.
-
-Logging
-========
-
-The middleware emits structured logs for:
-
-- middleware initialization
-- amnesty grants
-- sensitive request blocking
-- throttling events
-- path normalization checks
-- client IP resolution failures
-
-The logs name the request's path, never the client's IP address, which is
-personal data.
-
-A scanner writes the path, and the normalization decodes it, so it may hold a
-newline or Unicode's line separator. The logs write it through
-:func:`loggable_path`, which escapes every character that can't be printed, so
-that a probe can neither split its log entry nor forge another (issue #1327).
-
-Classes
-========
-
-.. autosummary::
-   :toctree: generated/
-
-   SmarterBlockSensitiveFilesMiddleware
-
-Dependencies
-============
-
-- Django
-- asgiref
-- Django Waffle
-- application cache backend
-
-Warnings
-========
-
-IP-based throttling may affect multiple users sharing the same public IP
-address.
-
-Care should be taken when deploying behind proxies or load balancers to
-ensure correct client IP extraction.
-
-Overly broad amnesty patterns may unintentionally weaken protection.
-
-Notes
-=====
-
-This middleware depends on helper functionality provided by
-:class:`smarter.common.mixins.SmarterMiddlewareMixin`.
-
-Sensitive file inspection intentionally favors defensive matching and
-may block requests resembling common attack patterns even if the target
-resource does not exist.
+The middleware is enabled by the ``ENABLE_MIDDLEWARE_SENSITIVE_FILES`` waffle switch, and supports both sync and async
+mode.
 """
 
 from __future__ import annotations
@@ -302,6 +96,7 @@ else:
 
 
 ALLOWED_PATTERNS = SENSITIVE_FILES_AMNESTY_PATTERNS
+"""The exempt paths, from :data:`smarter.common.conf.const.SENSITIVE_FILES_AMNESTY_PATTERNS`."""
 
 SENSITIVE_FILES = frozenset(
     {
@@ -457,39 +252,60 @@ SENSITIVE_FILES = frozenset(
         ".vite",
     }
 )
+"""
+The names and glob patterns of the files and paths that vulnerability scanners request.
+
+They belong to software that the platform doesn't run, such as WordPress, or to files that must never be served, such as
+credentials, backups and version control data. No legitimate client requests them.
+"""
 
 EXACT_MATCHES = frozenset(pattern for pattern in SENSITIVE_FILES if "*" not in pattern)
+"""The entries of :data:`SENSITIVE_FILES` without a wildcard, for a fast lookup."""
+
 GLOB_MATCHES = frozenset(pattern for pattern in SENSITIVE_FILES if "*" in pattern)
+"""The entries of :data:`SENSITIVE_FILES` with a wildcard, e.g. ``*.sql``."""
 
 GLOB_REGEX = re.compile("|".join(fnmatch.translate(pattern) for pattern in sorted(GLOB_MATCHES)))
-"""Every pattern of :data:`GLOB_MATCHES`, compiled once into one regular expression."""
+"""A regular expression that matches any of the patterns in :data:`GLOB_MATCHES`."""
 
 SENSITIVE_PATH_CACHE_SIZE = 4096
-"""How many recent paths each process remembers the result of :func:`is_sensitive_path` for."""
+"""The number of paths for which each process caches the result of :func:`is_sensitive_path`."""
 
 REPEATED_SLASHES = re.compile(r"/+")
-"""Collapses repeated slashes in a request path."""
+"""Matches one or more consecutive slashes."""
 
 
 class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     """
-    Middleware that blocks requests probing for sensitive files.
+    Respond with ``404`` to requests for sensitive files, and with ``429`` to clients that repeat them.
 
-    **Features:**
-
-    - ASGI and WSGI compatible
-    - Path normalization
-    - Amnesty support
-    - Request throttling
-    - In-memory inspection
+    Only requests for sensitive files are affected. All other requests of the same client are processed normally,
+    because many users can share one IP address. The middleware is enabled by the ``ENABLE_MIDDLEWARE_SENSITIVE_FILES``
+    waffle switch. :mod:`smarter.lib.django.middleware.sensitive_files` describes the detection and the limits in
+    detail.
     """
 
     THROTTLE_LIMIT = 5
+    """The number of requests for sensitive files after which an IP address is throttled."""
+
     THROTTLE_TIMEOUT = 600
+    """The duration of the throttle, in seconds."""
+
     NETWORK_THROTTLE_LIMIT = 10
+    """
+    The number of requests for sensitive files after which a network is throttled.
+
+    It prevents a scanner from avoiding the limit by using many addresses of one network.
+    """
+
     STRIKE_LIMIT = 2
+    """The number of times that an address can be throttled before the throttle is extended."""
+
     STRIKE_WINDOW = 86400
+    """The period, in seconds, in which the throttles of an address are counted."""
+
     HOLD_TIMEOUT = 86400
+    """The duration of the extended throttle, in seconds."""
 
     def __init__(self, get_response: GetResponseCallable | AsyncGetResponseCallable) -> None:
         super().__init__(get_response)
@@ -498,14 +314,14 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase | Awaitable[HttpResponseBase]:
         """
-        Inspect a request synchronously, or hand it to :meth:`__acall__` in async mode.
+        Process a request in sync mode, or delegate to :meth:`__acall__` in async mode.
 
-        An amnesty path, or a request while ``ENABLE_MIDDLEWARE_SENSITIVE_FILES`` is off, passes
-        through untouched.
+        Requests aren't inspected if the path is exempt from middleware, e.g. a health check, or if the switch is
+        inactive.
 
-        :param request: The incoming request.
-        :returns: A ``429`` if the client is throttled, the platform's ``404`` for a sensitive
-            path, or otherwise the next handler's response (a coroutine in async mode).
+        :param request: The HTTP request.
+        :returns: ``404`` for a sensitive path, or ``429`` if the client is throttled. Otherwise the response of the
+            next middleware or the view, or a coroutine in async mode.
         """
         if self.async_mode:
             return self.__acall__(request)
@@ -525,11 +341,13 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     async def __acall__(self, request: HttpRequest) -> HttpResponseBase:
         """
-        Inspect a request in async mode, running the synchronous inspection in a thread.
+        Process a request in async mode.
 
-        :param request: The incoming request.
-        :returns: A ``429`` if the client is throttled, the platform's ``404`` for a sensitive
-            path, or otherwise the next handler's response.
+        The path is inspected in a thread, since the cache is accessed synchronously.
+
+        :param request: The HTTP request.
+        :returns: ``404`` for a sensitive path, or ``429`` if the client is throttled. Otherwise the response of the
+            next middleware or the view.
         """
         if self.deserves_amnesty(request.path):
             return await super().__acall__(request)
@@ -547,10 +365,7 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     @cached_property
     def formatted_class_name(self) -> str:
-        """Return the formatted class name for logging.
-
-        It names the instance, not a request.
-        """
+        """The formatted name of the class for log messages, including the id of the instance."""
         class_name = f"{__name__}.{self.__class__.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -559,17 +374,12 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
         request: HttpRequest,
     ) -> HttpResponse | None:
         """
-        Check a request's path against the amnesty list and the sensitive files, and its client against the throttle.
+        Determine whether a request must be rejected, and count it if its path is sensitive.
 
-        Only a sensitive path is answered here. Any other request passes, even from a throttled client:
-        many real users share one address, and one machine's probes must not lock them all out
-        (issue #1280). An ordinary request therefore costs no cache round trip.
+        The cache is accessed only for sensitive paths.
 
-        Side effect: a sensitive path adds one to the client's probe count in the cache.
-
-        :param request: The incoming request.
-        :returns: A ``429`` if the path is sensitive and the client is throttled, the platform's ``404``
-            for any other sensitive path, or None to let the request through.
+        :param request: The HTTP request.
+        :returns: ``404`` for a sensitive path, ``429`` if the client is throttled, or None if the request is permitted.
         """
         normalized_path = self.normalize_path(request.path)
 
@@ -607,19 +417,15 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def throttle_rejected_request(self, request: HttpRequest) -> HttpResponse | None:
         """
-        Count a probe that an earlier middleware rejected, and answer it with a ``429`` if its client is throttled.
+        Count a request for a sensitive path on a host that Smarter doesn't serve.
 
-        :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware` comes before
-        this middleware, and rejects, with a 400, a request for a host that Smarter doesn't serve.
-        Most scanners probe a deployed LLMClient's host, which they find in the certificate
-        transparency logs, for files that don't belong to it (``/.env``, ``/wp-login.php``). Before
-        this method, those probes counted toward no throttle, and a scanner could send hundreds.
+        Scanners find the host names of LLMClients in certificate transparency logs, and request sensitive paths from
+        them. :class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`, which precedes
+        this middleware, rejects a request for an unknown host with ``400``, and calls this method. These requests
+        increment the same counters as other requests for sensitive paths.
 
-        A sensitive path adds one to the client's probe count, exactly as it would on a host that
-        Smarter serves. Any other path is left to the caller's own 400, as in :meth:`_inspect_request`.
-
-        :param request: The request that the caller rejected.
-        :returns: A ``429`` if the path is sensitive and the client is throttled, otherwise None.
+        :param request: The rejected request.
+        :returns: ``429`` if the path is sensitive and the client is throttled, otherwise None.
         """
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_MIDDLEWARE_SENSITIVE_FILES):
             return None
@@ -646,12 +452,11 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def throttled_response(self, normalized_path: str, retry_after: int) -> HttpResponse:
         """
-        Log a throttled request, and return its ``429``, with a ``Retry-After`` of the throttle's length.
+        Log a throttled request, and return the ``429`` response.
 
-        :param normalized_path: The request's normalized path, for the log.
-        :param retry_after: The throttle's length in seconds: ``THROTTLE_TIMEOUT``, or ``HOLD_TIMEOUT``
-            for a client that is held.
-        :returns: The ``429`` response.
+        :param normalized_path: The normalized path, for the log message.
+        :param retry_after: The value of the ``Retry-After`` header, in seconds.
+        :returns: The response.
         """
         # a scanner wrote the path: escape its newlines before logging it (issue #1327).
         logged_path = loggable_path(normalized_path)
@@ -674,12 +479,13 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def normalize_path(path: str) -> str:
         """
-        Normalize a request path, to defeat traversal and encoding bypasses.
+        Normalize the path of a request, so that encoded variants of a sensitive path are detected.
 
-        The path is url-decoded twice, NFKC-normalized, its backslashes turned into slashes, its
-        null bytes removed, its repeated slashes collapsed, its traversal resolved, and lower-cased.
+        The path is URL-decoded twice and normalized to the Unicode form NFKC. Backslashes are replaced with slashes,
+        null bytes are removed, repeated slashes are collapsed, ``.`` and ``..`` segments are resolved, and the result
+        is converted to lower case.
 
-        :param path: The raw request path.
+        :param path: The path of the request.
         :returns: The normalized path, which always starts with ``/``.
         """
 
@@ -702,13 +508,11 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def is_amnesty_path(self, path: str) -> bool:
         """
-        Return whether a path is exempt from the sensitive-file check.
+        Return whether a path is exempt from inspection.
 
-        A path is exempt when it is an amnesty url, or when it or one of its segments matches an
-        allowed pattern.
-
-        :param path: The normalized request path.
-        :returns: True if the path is exempt.
+        :param path: The normalized path.
+        :returns: True if the path is one of the amnesty URLs, or the path or one of its segments matches an allowed
+            pattern.
         """
         if path.replace("/", "") in self.amnesty_urls:
             return True
@@ -727,12 +531,10 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def is_throttled(self, client_ip: str) -> bool:
         """
-        Return whether a client has reached the throttle limit of sensitive-file probes, or is held.
+        Return whether a client is throttled.
 
-        While the cache can't be read, e.g. during a Redis outage, no client is throttled (issue #1091).
-
-        :param client_ip: The client's ip address.
-        :returns: True if :meth:`throttle_timeout` gives a timeout.
+        :param client_ip: The IP address of the client.
+        :returns: True if :meth:`throttle_timeout` returns a timeout.
         """
         retry_after = self.throttle_timeout(client_ip)
         is_throttled = retry_after is not None
@@ -740,15 +542,14 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def throttle_timeout(self, client_ip: str) -> int | None:
         """
-        Return how long a throttled client must wait, in seconds, or None if it isn't throttled.
+        Return the throttle timeout of a client.
 
-        Reads the client's probe count and hold, and its network's probe count, in one cache round
-        trip. While the cache can't be read, e.g. during a Redis outage, no client is throttled
-        (issue #1091).
+        All counters are read in a single cache request. If the cache is unavailable, a warning is logged, and the
+        client isn't throttled.
 
-        :param client_ip: The client's ip address.
-        :returns: ``HOLD_TIMEOUT`` if the client is held, ``THROTTLE_TIMEOUT`` if its count is at least
-            ``THROTTLE_LIMIT`` or its network's is at least ``NETWORK_THROTTLE_LIMIT``, otherwise None.
+        :param client_ip: The IP address of the client.
+        :returns: ``HOLD_TIMEOUT`` if the extended throttle is active, ``THROTTLE_TIMEOUT`` if the client or its network
+            has reached its limit, or None if the client isn't throttled.
         """
         throttle_key = self.get_throttle_key(client_ip)
         network_key = self.get_network_throttle_key(client_ip)
@@ -776,13 +577,12 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def increment_throttle(self, client_ip: str) -> None:
         """
-        Add one to the probe counts of a client and of its network, and reset their ``THROTTLE_TIMEOUT``.
+        Increment the counters of a client and its network.
 
-        The probe that brings the client's count to ``THROTTLE_LIMIT`` throttles the client, and is a
-        strike (:meth:`add_strike`). A network gets no strikes, so it is never held. While the cache
-        can't be written, e.g. during a Redis outage, the probe isn't counted.
+        When the client's counter reaches ``THROTTLE_LIMIT``, a strike is recorded (:meth:`add_strike`). Strikes aren't
+        recorded for networks. If the cache is unavailable, a warning is logged, and the request isn't counted.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         """
         throttle_key = self.get_throttle_key(client_ip)
         network_key = self.get_network_throttle_key(client_ip)
@@ -802,12 +602,12 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def count_probe(self, key: str) -> int:
         """
-        Add one to a probe count in the cache, and reset its ``THROTTLE_TIMEOUT``.
+        Increment a counter, and reset its expiration to ``THROTTLE_TIMEOUT``.
 
-        The caller handles cache errors.
+        The caller must handle cache errors.
 
-        :param key: The count's cache key.
-        :returns: The new count.
+        :param key: The cache key of the counter.
+        :returns: The new value.
         """
         try:
             count = cache.incr(key)
@@ -819,12 +619,11 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 
     def add_strike(self, client_ip: str) -> None:
         """
-        Count one more time that a client was throttled, and hold it once it reaches ``STRIKE_LIMIT``.
+        Record that a client was throttled, and activate the extended throttle when ``STRIKE_LIMIT`` is reached.
 
-        A strike is remembered for ``STRIKE_WINDOW`` from the client's first, so a scanner that comes
-        back within a day is held for ``HOLD_TIMEOUT`` (issue #1281). The caller handles cache errors.
+        Strikes expire ``STRIKE_WINDOW`` seconds after the first one. The caller must handle cache errors.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         """
         strikes_key = self.get_strikes_key(client_ip)
 
@@ -849,9 +648,9 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def get_throttle_key(client_ip: str) -> str:
         """
-        Return the cache key of a client's probe count.
+        Return the cache key of the request counter of a client.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         :returns: The cache key.
         """
         return f"sensitive_files_throttle:{client_ip}"
@@ -859,10 +658,11 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def get_network_throttle_key(client_ip: str) -> str:
         """
-        Return the cache key of the probe count of a client's network, its /24 for IPv4 or /64 for IPv6.
+        Return the cache key of the request counter of a client's network.
 
-        :param client_ip: The client's ip address.
-        :returns: The cache key.
+        :param client_ip: The IP address of the client.
+        :returns: The cache key, which contains the /24 network of an IPv4 address or the /64 network of an IPv6
+            address.
         """
         network = network_of(client_ip)
         return f"sensitive_files_network_throttle:{network}"
@@ -870,9 +670,9 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def get_strikes_key(client_ip: str) -> str:
         """
-        Return the cache key of how many times a client was throttled.
+        Return the cache key of the strike counter of a client.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         :returns: The cache key.
         """
         return f"sensitive_files_strikes:{client_ip}"
@@ -880,9 +680,9 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def get_hold_key(client_ip: str) -> str:
         """
-        Return the cache key that is set while a client is held.
+        Return the cache key that exists while the extended throttle of a client is active.
 
-        :param client_ip: The client's ip address.
+        :param client_ip: The IP address of the client.
         :returns: The cache key.
         """
         return f"sensitive_files_hold:{client_ip}"
@@ -890,20 +690,20 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
     @staticmethod
     def iter_path_segments(path: str) -> Iterable[str]:
         """
-        Return the non-empty segments of a path, e.g. ``a`` and ``b`` for ``/a//b/``.
+        Iterate over the non-empty segments of a path.
 
-        :param path: The path.
-        :returns: A generator of the segments.
+        :param path: The path, e.g. ``/a//b/``.
+        :returns: A generator of the segments, e.g. ``a`` and ``b``.
         """
         return (segment for segment in path.split("/") if segment)
 
     @classmethod
     def is_sensitive_request(cls, path: str) -> bool:
         """
-        Return whether a normalized path asks for a sensitive file.
+        Return whether a path refers to a sensitive file.
 
-        :param path: The normalized request path.
-        :returns: True if the path, or one of its segments, is a sensitive file.
+        :param path: The normalized path.
+        :returns: The result of :func:`is_sensitive_path`.
         """
         is_sensitive = is_sensitive_path(path)
         return is_sensitive
@@ -912,12 +712,9 @@ class SmarterBlockSensitiveFilesMiddleware(SmarterMiddlewareMixin):
 @lru_cache(maxsize=SENSITIVE_PATH_CACHE_SIZE)
 def is_sensitive_path(path: str) -> bool:
     """
-    Return whether a normalized path, or one of its segments, matches a sensitive file.
+    Return whether a path or one of its segments matches :data:`SENSITIVE_FILES`.
 
-    The path matches when it, or a segment of it, is one of :data:`EXACT_MATCHES`, or matches
-    :data:`GLOB_REGEX`. It is pure, so each process remembers the most recent results.
-
-    :param path: The normalized request path.
+    :param path: The normalized path.
     :returns: True if the path is sensitive.
     """
     normalized_full_path = path.lstrip("/")
@@ -939,17 +736,17 @@ def is_sensitive_path(path: str) -> bool:
 
 def loggable_path(path: str) -> str:
     r"""
-    Return a path with every character that can't be printed escaped, for a log message.
+    Escape the non-printable characters of a path for a log message.
 
-    A scanner writes a probe's path, and :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path`
-    decodes it: ``%0A`` becomes a newline, and ``%E2%80%A8`` Unicode's line separator. Logged as it
-    is, such a path splits its log entry in two, or forges a second one (issue #1327). Each such
-    character is written as its Python escape instead, e.g. ``\n`` or ``\u2028``. Every other
-    character, non-ASCII ones included, is kept. The normalization turns backslashes into slashes,
-    so an escape in the log is never one that the scanner wrote.
+    :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path` decodes escape sequences such as ``%0A`` (newline) and
+    ``%E2%80%A8`` (Unicode line separator). If they were logged unchanged, a client could split a log entry or forge an
+    additional one. Each of these characters is replaced with its Python escape sequence, e.g. ``\n`` or ``\u2028``. All
+    printable characters, including non-ASCII ones, are retained.
 
-    :param path: The normalized request path.
-    :returns: The path, on one line, safe to log.
+    The normalized path contains no backslashes, so an escape sequence in the result can't originate from the client.
+
+    :param path: The normalized path.
+    :returns: The path as a single line.
     """
     characters = []
     for character in path:

@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 SCHEMA_PATH = Path(__file__).parent / "extension-list.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("extension-list.schema.json")
+"""The ``$id`` of the committed JSON Schema."""
 
 
 class ExtensionListModel(BaseModel):
@@ -58,7 +59,11 @@ class ExtensionListModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """
+        Return the model as the api returns it.
+
+        :returns: The model's fields, as JSON.
+        """
         return self.model_dump(mode="json")
 
 
@@ -83,7 +88,7 @@ class ExtensionListItem(ExtensionListModel):
     @classmethod
     def from_model(cls, extension: "Extension") -> "ExtensionListItem":
         """
-        The list item of an installed extension.
+        Return the list item of an installed extension.
 
         :param extension: The extension, with its installed version.
         :returns: The extension's list item.
@@ -134,7 +139,11 @@ Their dependencies are included with them.
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     _, schema = models_json_schema(
         [(model, "serialization") for model in RESPONSE_MODELS],
         title="Smarter LLMTool list Extensions api contract",
@@ -147,7 +156,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``extension-list.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``extension-list.schema.json``.
+
+    :returns: The schema, as indented JSON with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

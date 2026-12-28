@@ -30,7 +30,11 @@ CompactionTrigger = Literal["threshold", "overflow"]
 
 
 class CompactionUsage(BaseModel):
-    """The tokens of the request that wrote a compaction's summary, which are charged to the LLMClient."""
+    """
+    The tokens of the request that wrote a compaction's summary.
+
+    The LLM writes the summary, so it costs tokens like any other request, and they are charged to the LLMClient.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

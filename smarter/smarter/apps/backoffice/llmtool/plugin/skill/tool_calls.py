@@ -1,4 +1,8 @@
-"""A SkillPlugin's tool calls: the skill's instructions, or one of its bundled files."""
+"""
+A SkillPlugin's tool calls.
+
+A call returns the skill's instructions, or, with ``resource``, one of its bundled files.
+"""
 
 from typing import Union
 
@@ -16,7 +20,11 @@ from .records import SkillPluginRecords
 
 
 class SkillPluginToolCalls(SkillPluginRecords):
-    """A SkillPlugin's tool calls: the skill's instructions, or one of its bundled files."""
+    """
+    The part of a SkillPlugin that answers the LLM's tool calls.
+
+    Each call sends the signals of :mod:`smarter.apps.backoffice.llmtool.signals.skill`.
+    """
 
     def tool_call_fetch_plugin_response(
         self, function_args: Union[SmarterDictType, str, None]
@@ -44,9 +52,7 @@ class SkillPluginToolCalls(SkillPluginRecords):
             ]
 
         :param function_args: The function arguments, as a dict or as the JSON string sent by OpenAI.
-        :type function_args: Union[SmarterDictType, str, None]
-        :return: The skill's instructions, or the bundled file.
-        :rtype: dict
+        :returns: The skill's instructions, or the bundled file.
         :raises SmarterSkillPluginError: If the arguments are malformed, the plugin is not ready or
             lacks data, or the requested resource does not exist.
 

@@ -1,5 +1,11 @@
 # pylint: disable=C0114,C0115
-"""Connection admin."""
+"""
+The Django admin pages of the SqlConnection and ApiConnection models.
+
+Both are registered with Smarter's own admin site,
+:data:`~smarter.apps.core.account.admin.site.smarter_restricted_admin_site`. Each lists only the connections that the
+signed-in user may manage.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
@@ -21,11 +27,10 @@ logger = logging.getSmarterLogger(__name__)
 
 class SqlConnectionAdmin(SmarterCustomerModelAdmin):
     """
-    Connection SQL model admin.
+    The Django admin page of the SqlConnection model.
 
-    This is a primary Smarter resource,
-    that descends directly from MetaDataWithOwnershipModel. Visibility
-    is determined by ownership and role.
+    The list shows each connection's owner, database engine, host, database and username. It never shows the password,
+    which is stored in a Smarter Secret.
     """
 
     model = SqlConnection
@@ -48,7 +53,12 @@ class SqlConnectionAdmin(SmarterCustomerModelAdmin):
     )
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the SqlConnections that the signed-in user may manage.
+
+        :param request: The admin page's request.
+        :returns: The SqlConnections. The queryset is empty for a user who isn't signed in.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
@@ -59,11 +69,9 @@ class SqlConnectionAdmin(SmarterCustomerModelAdmin):
 
 class ApiConnectionAdmin(SmarterCustomerModelAdmin):
     """
-    ApiConnection model admin.
+    The Django admin page of the ApiConnection model.
 
-    This is a primary Smarter resource,
-    that descends directly from MetaDataWithOwnershipModel. Visibility
-    is determined by ownership and role.
+    The list shows each connection's owner and base url, and the Secret that holds its api key, but not the key itself.
     """
 
     model = ApiConnection
@@ -84,7 +92,12 @@ class ApiConnectionAdmin(SmarterCustomerModelAdmin):
     )
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the ApiConnections that the signed-in user may manage.
+
+        :param request: The admin page's request.
+        :returns: The ApiConnections. The queryset is empty for a user who isn't signed in.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):

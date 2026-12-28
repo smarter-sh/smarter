@@ -1,4 +1,4 @@
-"""Smarter API Interview Manifest Constants."""
+"""Constants of the Interview manifest."""
 
 from smarter_types import SAMKinds
 

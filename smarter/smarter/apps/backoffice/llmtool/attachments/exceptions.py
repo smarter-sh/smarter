@@ -1,4 +1,8 @@
-"""The exception raised when an attached file is rejected or cannot be processed."""
+"""
+Provides :class:`AttachmentError`, raised when an attached file is rejected or cannot be processed.
+
+The views and the tasks of attachments catch it, and show its message to the person who attached the file.
+"""
 
 
 class AttachmentError(Exception):

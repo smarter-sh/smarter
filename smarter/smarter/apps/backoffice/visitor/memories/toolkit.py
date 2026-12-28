@@ -43,9 +43,16 @@ FORGET = f"{FUNCTION_NAME_PREFIX}forget"
 """The tool that deletes a fact."""
 
 SAVED = "saved"
+"""The status of a fact that was queued to be saved."""
+
 FORGOTTEN = "forgotten"
+"""The status of a fact that was queued to be deleted."""
+
 REFUSED = "refused"
+"""The status of a fact that wasn't saved, because a tool's result had entered the prompt or a Guardrail blocked it."""
+
 INVALID = "invalid"
+"""The status of a call that the LLM can correct: an unknown tool, wrong arguments, an empty fact or an unknown id."""
 
 WITHDRAWN_TEXT = (
     "Nothing was saved. Facts are saved only from the person's own messages, before any tool's result, and this "
@@ -174,7 +181,7 @@ class MemoryToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of the memory tools.
 
         :param function_name: The function that the LLM called.
         :returns: True for the memory tools that this prompt offers.
@@ -211,7 +218,7 @@ class MemoryToolkit:
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """
-        Return None: memory uses no resource that a budget applies to.
+        Return None, since memory uses no resource that a budget applies to.
 
         :param function_name: The function that the LLM called.
         :returns: None.

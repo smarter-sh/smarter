@@ -102,7 +102,7 @@ class SideBySideMixin(InterviewsMixin):
 
     def control_answer(self) -> Optional[ChatCompletion]:
         """
-        Return the control's final answer, if the prompt ended with one that a variant may be paired with.
+        Return the control's final answer, if a variant's may be shown beside it.
 
         :returns: The answer, or None for a prompt that paused for a tool call's confirmation or a question, or whose
             answer an output Guardrail blocked, or that has no answer of the LLM's.
@@ -175,9 +175,7 @@ class SideBySideMixin(InterviewsMixin):
 
     def variant_messages(self, settings: SessionSettings) -> list[ChatCompletionMessageParam]:
         """
-        Return the thread that the variant answers: the control's, without its final answer, with the variant's system.
-
-        prompt.
+        Return the control's thread, without its final answer and with the variant's system prompt.
 
         :param settings: The variant's settings.
         :returns: The messages.

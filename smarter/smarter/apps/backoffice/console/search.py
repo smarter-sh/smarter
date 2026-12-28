@@ -3,18 +3,18 @@ The dashboard's global search: find the Smarter resources of every kind that a u
 
 The search box on the dashboard sends one query, which is one of:
 
-- **text**, e.g. ``support``: resources whose name or description contains it, ignoring case, or
-  that have the tag ``support``;
+- **text**, e.g. ``support``: resources whose name or description contains it, ignoring case, or that have the tag
+  ``support``;
 - **a tag**, ``tag:production``: resources that have the tag ``production``;
-- **an annotation selector requirement**, e.g. ``acme.com/crm-account-id=A-10042`` or
-  ``!acme.com/archived``: see :mod:`smarter.apps.core.annotation.selectors`. Text that contains ``=``, or
-  begins with ``!``, is a requirement. Text with a ``/`` and no spaces is a requirement when it is a
-  valid annotation key, e.g. ``acme.com/crm-account-id``, and text otherwise.
+- **an annotation selector requirement**, e.g. ``acme.com/crm-account-id=A-10042`` or ``!acme.com/archived``: see
+  :mod:`smarter.apps.core.annotation.selectors`. Text that contains ``=``, or begins with ``!``, is a requirement. Text
+  with a ``/`` and no spaces is a requirement when it is a valid annotation key, e.g. ``acme.com/crm-account-id``, and
+  text otherwise.
 
-Every list of the web console (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`) is searched
-with its list api's own queryset, so a user finds only what their lists show them, and with its own
-serializer, so each result links to the same page as the list does. The results are grouped by
-list, a few per list, each group with a link to its list, narrowed by the same query.
+Every list of the web console (:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry`) is
+searched with its list api's own queryset, so a user finds only what their lists show them, and with its own serializer,
+so each result links to the same page as the list does. The results are grouped by list, a few per list, each group with
+a link to its list, narrowed by the same query.
 """
 
 from typing import Literal, Optional
@@ -69,7 +69,11 @@ class GlobalSearchModel(BaseModel):
 
 
 class GlobalSearchResult(GlobalSearchModel):
-    """One resource that matches the query."""
+    """
+    One resource that matches the query, with a link to its page.
+
+    A :class:`GlobalSearchGroup` holds it.
+    """
 
     name: str = Field(..., description="The resource's name.")
     description: str = Field(default="", description="The resource's description.")
@@ -77,7 +81,11 @@ class GlobalSearchResult(GlobalSearchModel):
 
 
 class GlobalSearchGroup(GlobalSearchModel):
-    """The resources of one list that match the query."""
+    """
+    The resources of one list, e.g. the Guardrails, that match the query.
+
+    It counts every match, but holds only the first few, with a link to the list, which shows the others.
+    """
 
     label: str = Field(..., description="The list's name, e.g. Guardrails.")
     count: int = Field(..., ge=1, description="How many of the list's resources match.")
@@ -88,7 +96,11 @@ class GlobalSearchGroup(GlobalSearchModel):
 
 
 class GlobalSearchResponse(GlobalSearchModel):
-    """The response of the global search."""
+    """
+    The response of the global search: the matches, grouped by list.
+
+    An invalid query, e.g. a malformed annotation selector, has an :attr:`error` and no groups.
+    """
 
     query: str = Field(default="", description="The query, as it was searched.")
     mode: SearchMode = Field(default="text", description="How the query was understood.")

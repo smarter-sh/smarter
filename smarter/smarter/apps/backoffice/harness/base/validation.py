@@ -37,19 +37,21 @@ REQUIRED_ATTRIBUTES = {
 
 
 class ProviderValidation(ProviderSettings):
-    """Checks that the provider has everything that a prompt needs, and that its user may be charged."""
+    """
+    Checks that the harness has everything that a prompt needs, and that its user may be charged.
+
+    :meth:`validate` raises an exception that says what is missing, and :attr:`ready` returns whether the harness can
+    run.
+    """
 
     def validate(self):
         """
-        Validate that all required properties are set.
+        Check that the prompt, its request, its user and the Provider's settings are all set.
 
-        Raise
-        SmarterValueError if any required property is missing.
+        If the harness has no account, it is given the account of the prompt's owner.
 
-        :raises SmarterValueError: If any required property is missing.
-
-        :returns: None
-        :rtype: None
+        :raises SmarterValueError: If something is missing, or the default model isn't one that the Provider offers.
+        :raises SmarterConfigurationError: If the Provider has no API key.
         """
         if not self.prompt:
             raise SmarterValueError(f"{self.formatted_class_name}: prompt object is required")
@@ -69,13 +71,12 @@ class ProviderValidation(ProviderSettings):
 
     def raise_missing_api_key(self):
         """
-        Log, with instructions, that the provider has no API key, and raise.
+        Log how to set the Provider's missing API key, and raise.
 
-        A built-in Provider is created without a key when its Secret doesn't exist, so
-        that the platform runs without it. Its prompts fail here, with an error that the prompt's
-        response reports, rather than in the provider's SDK. The key's only source is the Provider's
-        API key Secret, which no service reads from the environment (ADR-038, phase 3): the error says
-        how to set the Secret.
+        A built-in Provider is created without a key when its Secret doesn't exist, so that the platform runs without
+        it. Its prompts fail here, with an error that the prompt's response reports, rather than in the provider's SDK.
+        The key's only source is the Provider's API key Secret, which no service reads from the environment (ADR-038,
+        phase 3): the error says how to set the Secret.
 
         :raises SmarterConfigurationError: Always.
         """
@@ -112,10 +113,10 @@ class ProviderValidation(ProviderSettings):
     @cached_property
     def ready(self) -> bool:
         """
-        Check whether the harness is ready to run a prompt.
+        Return whether the harness is ready to run a prompt: it has a prompt, a request and an account.
 
-        :returns: True if it is ready, False otherwise.
-        :rtype: bool
+        :returns: True if it is ready.
+        :raises SmarterBudgetExceededError: If a budget forbids charges to the user who pays.
         """
         retval = bool(self.prompt) and bool(self.data) and bool(self.account)
         if retval:

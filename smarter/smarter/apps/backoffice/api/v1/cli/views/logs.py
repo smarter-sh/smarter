@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'logs' view."""
+"""
+The cli api's ``logs`` command, ``/api/v1/cli/logs/<kind>/?name=<name>``: return a resource's logs.
+
+It is what ``smarter logs <kind> <name>`` calls.
+"""
 
 from smarter.lib import logging
 
@@ -10,20 +14,14 @@ logger = logging.getSmarterLogger(__name__)
 
 class ApiV1CliLogsApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'logs' command in the Smarter command-line interface (CLI).
+    Return the logs of a resource, with the broker of its kind.
 
-    The 'logs' command is a Smarter Brokered and Journaled operation that is used with some Smarter resources.
-
-    The client making the HTTP request to this endpoint is expected to be the Smarter CLI, which is written in Golang and available on Windows, macOS, and Linux.
-
-    The response from this endpoint is a JSON object.
-
-    This class is a child of the Django Rest Framework View.
+    A kind whose broker keeps no logs answers with an error.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliLogsApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"

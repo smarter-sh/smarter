@@ -1,4 +1,8 @@
-"""A WebsearchPlugin's tool definition: its description, and the arguments its operations take."""
+"""
+A WebsearchPlugin's tool definition, which a prompt sends to the LLM.
+
+Its arguments depend on whether the manifest lets the LLM search the web, read pages, or both.
+"""
 
 from typing import Optional
 
@@ -15,11 +19,15 @@ from .records import WebsearchPluginRecords
 
 
 class WebsearchPluginTool(WebsearchPluginRecords):
-    """A WebsearchPlugin's tool definition: its description, and the arguments its operations take."""
+    """
+    The part of a WebsearchPlugin that defines its tool.
+
+    Its arguments depend on whether the manifest lets the LLM search the web, read pages, or both.
+    """
 
     @property
     def tool_description(self) -> str:
-        """The tool description presented to the LLM: what the plugin does, and how to use it."""
+        """Return the tool description presented to the LLM: what the plugin does, and how to use it."""
         plugin_data = self.plugin_data
         if not plugin_data:
             return ""
@@ -39,10 +47,10 @@ class WebsearchPluginTool(WebsearchPluginRecords):
         """
         Return the plugin tool definition for OpenAI function calling.
 
-        The parameters depend on the operations that the plugin performs. Each call must set
-        exactly one of ``query`` or ``url``.
+        The parameters depend on the operations that the plugin performs. Each call must set exactly one of ``query`` or
+        ``url``.
 
-        :return: The tool definition, or ``None`` if the plugin is not ready.
+        :returns: The tool definition, or ``None`` if the plugin is not ready.
 
         **Example:**
 

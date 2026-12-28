@@ -1,4 +1,9 @@
-"""Creates, updates, saves, deletes and clones a plugin."""
+"""
+Creates, updates, saves, deletes and clones a plugin.
+
+A plugin is several rows, which are written in one transaction: either all of them are saved, or none is. Each change
+sends its signal (:mod:`smarter.apps.backoffice.llmtool.signals.plugin`).
+"""
 
 import copy
 import re
@@ -92,16 +97,20 @@ def copy_row(row: Union[PluginSelector, PluginPrompt, PluginDataBase], plugin_me
 
 
 class PluginLifecycle(PluginReadiness, PluginCaching):
-    """Writes a plugin's rows in one transaction, and sends the signals of its lifecycle."""
+    """
+    The part of a plugin that writes its rows, and sends the signals of its lifecycle.
+
+    A plugin that is constructed with a manifest creates, or updates, itself. A row whose values did not change is not
+    saved again.
+    """
 
     @property
     def persisted(self) -> bool:
         """
-        Whether :meth:`create` or :meth:`update` has written the current manifest to the database.
+        Return whether :meth:`create` or :meth:`update` has written the current manifest to the database.
 
-        A plugin that is constructed with a manifest creates, or updates, itself. A manifest broker
-        checks this, so that applying a manifest writes the plugin once, rather than once in the
-        constructor and again in ``apply()``.
+        A plugin that is constructed with a manifest creates, or updates, itself. A manifest broker checks this, so that
+        applying a manifest writes the plugin once, rather than once in the constructor and again in ``apply()``.
         """
         return self._manifest is not None and self._persisted_manifest is self._manifest
 
@@ -109,8 +118,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
         Create a plugin from either yaml or a dictionary.
 
-        :return: True if the plugin was created, or updated because it already exists.
-        :rtype: bool
+        :returns: True if the plugin was created, or updated because it already exists.
         :raises SmarterPluginError: If the plugin manifest, or the user profile that will own the plugin, is not set.
         """
         if not self._manifest:
@@ -140,7 +148,11 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         return True
 
     def _manifest_tags(self) -> set[str]:
-        """Return the manifest's tags, which are set apart from the other fields, through a TaggableManager."""
+        """
+        Return the manifest's tags, which are set apart from the other fields, through a TaggableManager.
+
+        :returns: The tags, empty if the manifest has none.
+        """
         if not self._manifest or not self._manifest.metadata.tags:
             return set()
         return set(self._manifest.metadata.tags)
@@ -165,8 +177,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
         Update a plugin.
 
-        :return: True if the plugin was updated successfully, False otherwise.
-        :rtype: bool
+        :returns: True if the plugin was updated successfully, False otherwise.
         :raises SmarterPluginError: If the plugin manifest is not set or the plugin does not exist.
         """
 
@@ -248,9 +259,9 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
         Save a plugin.
 
-        :return: True if the plugin was saved successfully, False otherwise.
-        :rtype: bool
-        :raises SmarterPluginError: If the plugin meta, selector, prompt, or data is not set or is not the correct instance.
+        :returns: True if the plugin was saved successfully, False otherwise.
+        :raises SmarterPluginError: If the plugin meta, selector, prompt, or data is not set or is not the correct
+            instance.
         """
 
         def committed():
@@ -290,8 +301,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
 
         A plugin that isn't ready is deleted too, e.g. one that is missing its selector or prompt.
 
-        :return: True if the plugin was deleted, False if it has no PluginMeta to delete.
-        :rtype: bool
+        :returns: True if the plugin was deleted, False if it has no PluginMeta to delete.
         """
 
         def committed():
@@ -329,11 +339,8 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         Clone a plugin.
 
         :param new_name: The new name for the cloned plugin. If None, a name will be generated.
-        :type new_name: Optional[str]
         :param user_profile: The owner of the cloned plugin. If None, the clone has the same owner as the plugin.
-        :type user_profile: Optional[UserProfile]
-        :return: The id of the cloned plugin if successful, False otherwise.
-        :rtype: Optional[int]
+        :returns: The id of the cloned plugin if successful, False otherwise.
         :raises SmarterPluginError: If the plugin is not ready.
         """
 

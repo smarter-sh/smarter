@@ -1,11 +1,11 @@
 """
-What a provider itself billed, read from its own organization usage and cost api, to compare with what Smarter recorded.
+What a Provider's vendor billed, read from the vendor's own usage and cost api.
 
-Smarter records every call that it makes to a Provider (a :class:`~smarter.apps.core.account.models.Charge` per call, tied
-to its journal entry), but a provider bills its whole organization: every key and every project, including usage that never went through
-this platform, such as a developer's key or a test suite. A Provider's usage report shows a superuser both, and the
-difference. :func:`read_billing` reads the provider's billing with the Provider's admin API key, the Secret named
-``<provider name>_admin_api_key`` (:func:`admin_api_key`), from:
+Smarter records every call that it makes to a Provider (a :class:`~smarter.apps.core.account.models.Charge` per call,
+tied to its journal entry), but a provider bills its whole organization: every key and every project, including usage
+that never went through this platform, such as a developer's key or a test suite. A Provider's usage report shows a
+superuser both, and the difference. :func:`read_billing` reads the provider's billing with the Provider's admin API key,
+the Secret named ``<provider name>_admin_api_key`` (:func:`admin_api_key`), from:
 
 - OpenAI's Costs and Usage apis, with an OpenAI Admin key: :mod:`smarter.apps.backoffice.provider.billing.openai_costs`;
 - Anthropic's Admin api cost and usage reports, with an Anthropic Admin key:
@@ -96,7 +96,9 @@ def admin_api_key_secret_name(provider: Provider) -> str:
 
 def admin_api_key(provider: Provider) -> Optional[str]:
     """
-    A Provider's admin API key: the value of the Secret :func:`admin_api_key_secret_name`, owned by the Provider's owner.
+    Return a Provider's admin API key, which is the value of a Secret of the Provider's owner.
+
+    :func:`admin_api_key_secret_name` names the Secret.
 
     :param provider: The Provider.
     :returns: The key, or None if there is no such Secret. Never log it.

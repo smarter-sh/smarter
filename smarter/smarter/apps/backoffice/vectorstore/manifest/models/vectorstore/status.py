@@ -1,4 +1,4 @@
-"""Smarter API Manifest - Vectorstore.status."""
+"""The read-only ``status`` section of a Vectorstore manifest."""
 
 import datetime
 import os
@@ -33,73 +33,76 @@ class SAMVectorstoreCondition(BaseModel):
     class_identifier: ClassVar[str] = f"{MODULE_IDENTIFIER}.condition"
 
     type: VectorstoreConditionTypeValue = Field(
-        description=f"{class_identifier}.type: Credentials, Volume, Server or Index."
+        description="The requirement that the condition describes: Credentials, Volume, Server or Index."
     )
     status: VectorstoreConditionStatusValue = Field(
-        description=f"{class_identifier}.status: True if it is met, False if it isn't, Unknown before it is checked."
+        description="Whether the requirement is met: True, False, or Unknown until it is checked."
     )
-    reason: str = Field(default="", description=f"{class_identifier}.reason: one word, e.g. Bound or ImagePullBackOff.")
-    message: str = Field(default="", description=f"{class_identifier}.message: what was found, for a person.")
-    lastTransitionTime: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.lastTransitionTime: when its status last changed."
+    reason: str = Field(
+        default="", description="The reason for the status, as one word, e.g. Bound or ImagePullBackOff."
     )
+    message: str = Field(default="", description="The reason for the status, as a sentence.")
+    lastTransitionTime: Optional[datetime.datetime] = Field(default=None, description="When the status last changed.")
 
 
 class SAMVectorstoreStatus(AbstractSAMStatusBase):
-    """Smarter API Vectorstore Manifest - Status class.
+    """
+    The state, address and contents of a Vectorstore.
 
     Read only.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER
 
-    accountNumber: str = Field(description=f"{class_identifier}.accountNumber: the owner's account. Read only.")
-    username: str = Field(description=f"{class_identifier}.username: the owner. Read only.")
+    accountNumber: str = Field(description=f"The account number of the {MANIFEST_KIND}'s owner. Read only.")
+    username: str = Field(description=f"The username of the {MANIFEST_KIND}'s owner. Read only.")
     vectorstoreStatus: str = Field(
-        description=f"{class_identifier}.vectorstoreStatus: pending, provisioning, ready, stopped, failed or deleting."
+        description="The state of the Vectorstore: pending, provisioning, ready, stopped, failed or deleting. Read only."
     )
     message: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.message: what is happening, e.g. what a deploy waits for, or why it failed.",
+        description="What a deploy in progress is waiting for, or why the last one failed. Read only.",
     )
     conditions: List[SAMVectorstoreCondition] = Field(
         default_factory=list,
-        description=f"{class_identifier}.conditions: what its database needs to be ready, as of its last deploy or check.",
+        description="The requirements that the database must meet to be ready, as of the last deploy or check. Read only.",
     )
     attempt: Optional[int] = Field(
-        default=None, description=f"{class_identifier}.attempt: the number of checks that its last deploy has made."
+        default=None, description="The number of times that the last deploy has checked the database. Read only."
     )
     maxAttempts: Optional[int] = Field(
-        default=None, description=f"{class_identifier}.maxAttempts: the checks that a deploy makes before it fails."
+        default=None, description="The number of checks after which a deploy fails. Read only."
     )
     nextRetryAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.nextRetryAt: when a deploy in progress checks again."
+        default=None, description="When a deploy in progress checks the database again. Read only."
     )
     lastError: Optional[str] = Field(
         default=None,
-        description=f"{class_identifier}.lastError: the last error of its last deploy, which may have been retried since.",
+        description="The last error of the last deploy, even if a later attempt succeeded. Read only.",
     )
     indexName: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.indexName: the Pinecone index, or Qdrant collection."
+        default=None, description="The name of the Pinecone index or Qdrant collection. Read only."
     )
-    endpoint: Optional[str] = Field(default=None, description=f"{class_identifier}.endpoint: where it is reached.")
+    endpoint: Optional[str] = Field(default=None, description="The URL of the database. Read only.")
     apiKeySecret: Optional[str] = Field(
-        default=None, description=f"{class_identifier}.apiKeySecret: the Secret with a self-hosted database's API key."
+        default=None, description="The name of the Secret that holds the API key of a self-hosted database. Read only."
     )
-    vectorCount: int = Field(default=0, description=f"{class_identifier}.vectorCount: as of lastCheckedAt.")
-    documentCount: int = Field(default=0, description=f"{class_identifier}.documentCount: its documents.")
-    snapshotCount: int = Field(default=0, description=f"{class_identifier}.snapshotCount: its snapshots, or backups.")
+    vectorCount: int = Field(
+        default=0, description="The number of vectors in the database at lastCheckedAt. Read only."
+    )
+    documentCount: int = Field(default=0, description="The number of documents that have been loaded. Read only.")
+    snapshotCount: int = Field(default=0, description="The number of snapshots or backups that are kept. Read only.")
     deployedAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.deployedAt: when it was deployed. Read only."
+        default=None, description="When the Vectorstore was deployed. Read only."
     )
     lastCheckedAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.lastCheckedAt: when its status was last checked. Read only."
+        default=None, description="When Smarter last checked the database. Read only."
     )
     lastSnapshotAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.lastSnapshotAt: when its last snapshot was taken. Read only."
+        default=None, description="When the last snapshot was taken. Read only."
     )
     lastMaintenanceAt: Optional[datetime.datetime] = Field(
-        default=None, description=f"{class_identifier}.lastMaintenanceAt: when its maintenance last ran. Read only."
+        default=None, description="When maintenance last ran. Read only."
     )
 
 

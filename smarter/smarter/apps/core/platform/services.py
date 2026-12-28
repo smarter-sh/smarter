@@ -52,6 +52,7 @@ name the real one in the configuration of the app that has it.
 """
 
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
 from django.db import models
@@ -94,6 +95,12 @@ RESOLVE_SECRET = "resolve_secret"
 ISSUE_STUDENT_API_KEY = "issue_student_api_key"
 """``(user_profile, weeks) -> SmarterAuthToken``: issue a student a new API key, and email it to them."""
 
+CHAT_SESSION_COUNT = "chat_session_count"
+"""``(user_profile) -> int``: the number of chat sessions that a user has in an account."""
+
+DELETE_JOURNALED_CHARGES = "delete_journaled_charges"
+"""``(cutoff) -> int``: delete the charges of journaled requests that were created before a time."""
+
 SERVICES: tuple[str, ...] = (
     RESOURCE_DETAIL_URL,
     MANIFEST_DATA,
@@ -103,6 +110,8 @@ SERVICES: tuple[str, ...] = (
     DELETE_WITH_BROKER,
     RESOLVE_SECRET,
     ISSUE_STUDENT_API_KEY,
+    CHAT_SESSION_COUNT,
+    DELETE_JOURNALED_CHARGES,
 )
 """Every service's name.
 
@@ -283,9 +292,39 @@ def issue_student_api_key(user_profile: "UserProfile", weeks: int) -> "SmarterAu
     return api_key
 
 
+def chat_session_count(user_profile: "UserProfile") -> int:
+    """
+    Return the number of chat sessions that a user has in an account.
+
+    See :data:`CHAT_SESSION_COUNT`.
+
+    :param user_profile: The user's profile in the account.
+    :returns: The number of sessions.
+    """
+    function = get(CHAT_SESSION_COUNT)
+    count: int = function(user_profile)
+    return count
+
+
+def delete_journaled_charges(cutoff: datetime) -> int:
+    """
+    Delete the charges of journaled requests that were created before a time.
+
+    See :data:`DELETE_JOURNALED_CHARGES`.
+
+    :param cutoff: The time. Charges that were created at or after it are kept.
+    :returns: The number of charges that were deleted.
+    """
+    function = get(DELETE_JOURNALED_CHARGES)
+    count: int = function(cutoff)
+    return count
+
+
 __all__ = [
     "BUDGET_SERIES_URL",
+    "CHAT_SESSION_COUNT",
     "CONSOLE_SESSION",
+    "DELETE_JOURNALED_CHARGES",
     "DELETE_WITH_BROKER",
     "DEPENDENT_NAMES",
     "ISSUE_STUDENT_API_KEY",
@@ -294,7 +333,9 @@ __all__ = [
     "RESOURCE_DETAIL_URL",
     "SERVICES",
     "budget_series_url",
+    "chat_session_count",
     "console_session",
+    "delete_journaled_charges",
     "delete_with_broker",
     "dependent_names",
     "get",

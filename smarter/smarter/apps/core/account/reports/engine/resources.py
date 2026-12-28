@@ -43,9 +43,6 @@ The fields that can contain the name of a resource.
 The first one that the resource's model has is used.
 """
 
-TOOL_KINDS = ("pluginmeta", "mcpclient", "extension", "vectorsearch")
-"""The kinds of resource that an LLM calls as a tool, whose charges are of type plugin or tool."""
-
 
 @dataclass
 class ResolvedResource:
@@ -167,7 +164,6 @@ def resolve_resources(record_locators: Iterable[Optional[str]]) -> dict[str, Res
 
 __all__ = [
     "NAME_FIELDS",
-    "TOOL_KINDS",
     "ResolvedResource",
     "kind_of",
     "locator_models",

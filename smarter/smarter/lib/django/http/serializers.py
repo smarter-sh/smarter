@@ -1,12 +1,11 @@
 """
-Serializers for Django HTTP requests and user objects in the Smarter API.
+Serializers of HTTP requests, primarily for the journal.
 
-This module defines custom serializers for:
+Serialized requests are stored in the journal and must not contain credentials. Therefore:
 
-- Serializing the `User` model for API responses.
-- Representing anonymous and authenticated HTTP request data for use with the Django REST Framework.
-
-These serializers enable structured, validated, and documented representations of HTTP request and user data for API endpoints and internal processing.
+- Only the headers in :data:`SAFE_META_KEYS` are included. Cookies are never included.
+- Credentials in the body are replaced (:func:`redact_body`).
+- Sensitive query parameters, such as the session key of a chat, are masked.
 """
 
 import re
@@ -27,13 +26,14 @@ from smarter.common.utils.utils import (
 )
 
 MAX_SERIALIZED_BODY_SIZE = 1024 * 1024
-"""The largest request body, in bytes, that a serialized request keeps.
+"""
+The maximum size of a request body that is serialized, in bytes.
 
-A larger one is replaced by its size.
+Only the size of a larger body is recorded.
 """
 
 REDACTED_VALUE = "********"
-"""What a credential in a serialized request body is replaced with."""
+"""The replacement for credentials in a serialized request body."""
 
 SENSITIVE_BODY_KEYS = frozenset(
     {
@@ -55,25 +55,25 @@ SENSITIVE_BODY_KEYS = frozenset(
     }
 )
 """
-The keys, in snake_case, whose values a serialized request body never keeps.
+The keys, in snake_case, whose values are credentials.
 
-A key is also sensitive when it ends in ``_`` and one of these, e.g. ``proxyPassword`` or
-``aws_secret_access_key``. Keys are matched whole, not as substrings, so that usage counters
-such as ``max_tokens`` are kept.
+A key is also sensitive if it ends with an underscore followed by one of these names, e.g. ``proxyPassword`` or
+``aws_secret_access_key``. Other partial matches aren't considered, so that values such as ``max_tokens`` are retained.
 """
 
 _CAMEL_CASE_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+"""Matches the positions between two words of a camelCase name, at which it is split."""
 
 JSON_VALUE: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
-"""Validates a parsed request body as JSON."""
+"""Validates that a parsed request body consists only of JSON types."""
 
 
 def is_sensitive_body_key(key: str) -> bool:
     """
-    Return whether a request body's key names a credential.
+    Return whether the value of a key is a credential, according to :data:`SENSITIVE_BODY_KEYS`.
 
     :param key: The key, in snake_case, camelCase or kebab-case.
-    :returns: True if the key, or its last ``_``-separated suffix, is in :data:`SENSITIVE_BODY_KEYS`.
+    :returns: True if the key is sensitive.
     """
     normalized = _CAMEL_CASE_BOUNDARY.sub("_", key).lower().replace("-", "_")
     if normalized in SENSITIVE_BODY_KEYS:
@@ -83,10 +83,10 @@ def is_sensitive_body_key(key: str) -> bool:
 
 def redact_body(value: JsonValue) -> JsonValue:
     """
-    Return a copy of a parsed request body, with its credentials replaced by :data:`REDACTED_VALUE`.
+    Return a copy of a parsed request body in which credentials are replaced with :data:`REDACTED_VALUE`.
 
-    A value is replaced when its key is sensitive (see :func:`is_sensitive_body_key`), and a Secret
-    manifest's ``spec.config.value`` is always replaced.
+    The values of sensitive keys are replaced (:func:`is_sensitive_body_key`), and the ``spec.config.value`` field of
+    Secret manifests.
 
     :param value: The parsed body, or a part of it.
     :returns: The redacted copy.
@@ -111,10 +111,11 @@ def redact_body(value: JsonValue) -> JsonValue:
 
 def read_body(request: HttpRequest) -> bytes:
     """
-    Return a request's raw body.
+    Return the raw body of a request.
 
-    :param request: The request.
-    :returns: The body, or empty bytes if it has none, or it was read as a stream, e.g. a file upload.
+    :param request: The HTTP request.
+    :returns: The body. It is empty if the request has no body, or if it has already been read as a stream, e.g. for a
+        file upload.
     """
     try:
         body = getattr(request, "body", None)
@@ -127,11 +128,11 @@ def read_body(request: HttpRequest) -> bytes:
 
 def parse_body_text(text: str) -> JsonValue:
     """
-    Parse a request body's text as JSON, or else as YAML, e.g. a manifest.
+    Parse the text of a request body as JSON or YAML.
 
-    :param text: The body's text.
-    :returns: The parsed value, or the text itself if it is neither, or is YAML that isn't JSON,
-        e.g. with a date or an integer key.
+    :param text: The text.
+    :returns: The parsed value. If the text can't be parsed, or contains YAML types that JSON doesn't support, such as
+        dates or integer keys, the text itself is returned.
     """
     try:
         return JSON_VALUE.validate_json(text)
@@ -145,15 +146,10 @@ def parse_body_text(text: str) -> JsonValue:
 
 def serialize_body(request: HttpRequest) -> JsonValue:
     """
-    Return a request's body, parsed and redacted, for the journal.
+    Return the body of a request, parsed and redacted.
 
-    A JSON or YAML body is returned parsed, other text as it is, and a binary or larger than
-    :data:`MAX_SERIALIZED_BODY_SIZE` body only as its size. Credentials are replaced by
-    :func:`redact_body`; text that can't be parsed can't be redacted, and is kept only if it
-    has no sensitive key in it.
-
-    :param request: The request.
-    :returns: The body, None if there is none or it can't be read, or ``{"size": n}``.
+    :param request: The HTTP request.
+    :returns: The result of :func:`serialize_body_bytes`.
     """
     body = read_body(request)
     retval = serialize_body_bytes(body)
@@ -162,13 +158,15 @@ def serialize_body(request: HttpRequest) -> JsonValue:
 
 def serialize_body_bytes(body: bytes) -> JsonValue:
     """
-    Return a body, parsed and redacted, for the journal, as :func:`serialize_body` does for a request's.
+    Return a body, parsed and redacted.
 
-    It also serializes bodies that are not a Django request's, e.g. those that a Proxy forwards and
-    the provider's responses.
+    This function is also used for the requests that a Proxy forwards and the responses of the LLM provider.
 
-    :param body: The body.
-    :returns: The body, None if it is empty, or ``{"size": n}``.
+    :param body: The raw body.
+    :returns: The parsed and redacted value for JSON and YAML, the original text for other text, or None if the body is
+        empty. Only the size is returned, as ``{"size": n}``, if the body is binary, larger than
+        :data:`MAX_SERIALIZED_BODY_SIZE`, or text that contains the name of a sensitive key and therefore can't be
+        redacted reliably.
     """
     if not body:
         return None
@@ -206,21 +204,20 @@ SAFE_META_KEYS = frozenset(
     }
 )
 """
-The ``request.META`` keys that a serialized request keeps.
+The keys of ``request.META`` that are included in a serialized request.
 
-Serialized requests are stored in the journal, so this is an allowlist: headers that
-carry credentials (``HTTP_AUTHORIZATION``, ``HTTP_COOKIE``, ``HTTP_X_CSRFTOKEN``),
-and the server's own environment, are never stored.
+Headers that contain credentials, such as ``HTTP_AUTHORIZATION``, ``HTTP_COOKIE`` and ``HTTP_X_CSRFTOKEN``, and the
+environment variables of the server must not be added.
 """
 
 
 def masked_query_string(query_string: str) -> str:
     """
-    Return a request's query string, with the values of its sensitive parameters masked.
+    Mask the values of the sensitive parameters in a query string.
 
-    :param query_string: The query string, without its ``?``, e.g. ``session_key=<key>&page=2``.
-    :returns: The query string, with each :data:`~smarter.common.utils.utils.SENSITIVE_QUERY_PARAMETERS`
-        value masked by :func:`~smarter.common.utils.utils.mask_identifier`.
+    :param query_string: The query string, without the leading ``?``, e.g. ``session_key=<key>&page=2``.
+    :returns: The query string, in which the values of :data:`~smarter.common.utils.utils.SENSITIVE_QUERY_PARAMETERS`
+        are masked with :func:`~smarter.common.utils.utils.mask_identifier`.
     """
     # mask_url_query() reads a url: "?" + the query string is a url with only a query.
     masked_url = mask_url_query("?" + query_string)
@@ -231,11 +228,11 @@ def masked_query_string(query_string: str) -> str:
 
 def masked_parameters(parameters: dict[str, str]) -> dict[str, str]:
     """
-    Return a request's parameters, with the values of its sensitive parameters masked.
+    Mask the values of the sensitive parameters in a dictionary.
 
     :param parameters: The parameters, e.g. ``{"session_key": "<key>", "page": "2"}``.
-    :returns: A copy, with each :data:`~smarter.common.utils.utils.SENSITIVE_QUERY_PARAMETERS` value masked by
-        :func:`~smarter.common.utils.utils.mask_identifier`.
+    :returns: A copy, in which the values of :data:`~smarter.common.utils.utils.SENSITIVE_QUERY_PARAMETERS` are masked
+        with :func:`~smarter.common.utils.utils.mask_identifier`.
     """
     masked: dict[str, str] = {}
     for name, value in parameters.items():
@@ -247,13 +244,11 @@ def masked_parameters(parameters: dict[str, str]) -> dict[str, str]:
 
 class UserSerializer(serializers.ModelSerializer):
     """
-    Serializes the ``User`` model for use in Django REST Framework APIs.
+    Serializes a ``User`` as its username.
 
-    This serializer provides a minimal representation of the ``User`` object, exposing only the ``username`` field.
-    It is intended for use in API responses where user identification is required, but sensitive information
-    should be excluded.
+    .. warning::
 
-    :param str username: The unique username of the user.
+        Do not add sensitive fields, such as the email address. The result is stored in the journal.
 
     **Example**
 
@@ -266,13 +261,6 @@ class UserSerializer(serializers.ModelSerializer):
         serializer = UserSerializer(user)
         print(serializer.data)
         # Output: {'username': 'alice'}
-
-    .. note::
-        This serializer is designed to be minimal for privacy and security. Only the ``username`` field is exposed.
-
-    .. warning::
-        Do not extend this serializer to include sensitive fields (such as passwords or email addresses) unless
-        absolutely necessary and with proper security considerations.
     """
 
     # pylint: disable=missing-class-docstring
@@ -285,26 +273,20 @@ class UserSerializer(serializers.ModelSerializer):
 
 class HttpAnonymousRequestSerializer(serializers.Serializer):
     """
-    Serializes anonymous HTTP request data for the Smarter API.
+    Serializes a request without its user.
 
-    This serializer is designed to represent the structure of an unauthenticated Django HTTP request,
-    capturing key request attributes for use in API endpoints, logging, or debugging. It is intended
-    for scenarios where user authentication is not required or available.
+    Credentials are removed or masked, as described in :mod:`smarter.lib.django.http.serializers`. For authenticated
+    requests, use :class:`HttpAuthenticatedRequestSerializer`.
 
-    :param str url: The absolute URL of the request (read-only, derived from the request object).
-    :param str method: The HTTP method (e.g., ``GET``, ``POST``, ``PUT``, ``DELETE``).
-    :param dict GET: Query parameters from the request URL.
-    :param dict POST: Data submitted in the body of a POST request.
-    :param dict META: The request's headers and metadata, limited to :data:`SAFE_META_KEYS`.
-    :param body: The request's body, parsed and with its credentials redacted (see :func:`serialize_body`).
-    :param str path: The path portion of the request URL.
-    :param str encoding: The encoding used for the request body.
-    :param str content_type: The MIME type of the request body.
-
-    Cookies are never serialized, and ``META`` keeps only :data:`SAFE_META_KEYS`, because
-    serialized requests are stored in the journal and must not hold API keys or session ids. For the
-    same reason, a chat's session key is masked wherever the request carries it: in ``url``, ``GET``,
-    ``POST``, ``META["QUERY_STRING"]`` and ``META["HTTP_REFERER"]``.
+    :param str url: The absolute URL, or None if it can't be determined.
+    :param str method: The HTTP method, e.g. ``GET``.
+    :param dict GET: The query parameters.
+    :param dict POST: The form data.
+    :param dict META: The headers in :data:`SAFE_META_KEYS`.
+    :param body: The parsed and redacted body (:func:`serialize_body`).
+    :param str path: The path of the URL.
+    :param str encoding: The encoding of the form data.
+    :param str content_type: The MIME type of the body.
 
     **Example**
 
@@ -322,25 +304,17 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
         serializer = HttpAnonymousRequestSerializer(request)
         print(serializer.data)
-        # Output (example):
         # {
         #     'url': None,
         #     'method': 'GET',
         #     'GET': {'search': 'test'},
         #     'POST': {},
         #     'META': {},
+        #     'body': None,
         #     'path': '/api/v1/resource/',
         #     'encoding': 'utf-8',
         #     'content_type': 'application/json'
         # }
-
-    .. note::
-        The ``url`` field is computed from the request object if available. If the request does not
-        provide a method for building the absolute URI, this field may be ``None``.
-
-    .. warning::
-        This serializer does not include user authentication information. For authenticated requests,
-        use :class:`HttpAuthenticatedRequestSerializer`.
     """
 
     url = serializers.SerializerMethodField()
@@ -371,7 +345,7 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
     def to_representation(self, instance):
         """
-        Serialize the request, adding its absolute ``url``.
+        Serialize a request, and mask its URL and parameters.
 
         :param instance: The request.
         :returns: The serialized request.
@@ -386,10 +360,10 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
     def get_url(self, obj) -> Optional[str]:
         """
-        Return the absolute url of ``obj.request``.
+        Return the absolute URL of the request in the ``request`` attribute of an object.
 
-        :param obj: An object with a ``request`` attribute.
-        :returns: The absolute url, or None if there is no request or it can't build one.
+        :param obj: The object.
+        :returns: The URL, or None if there is no request or its URL can't be determined.
         """
         if not obj:
             return None
@@ -403,10 +377,10 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
     def get_META(self, obj) -> dict[str, str]:  # pylint: disable=invalid-name
         """
-        Return the request's ``META``, limited to :data:`SAFE_META_KEYS`.
+        Return the values in ``request.META`` whose keys are in :data:`SAFE_META_KEYS`.
 
         :param obj: The request.
-        :returns: The allowed keys and their values, as strings.
+        :returns: The values as strings, with sensitive query parameters masked.
         """
         meta = getattr(obj, "META", None)
         if not isinstance(meta, dict):
@@ -423,18 +397,18 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
     def get_body(self, obj: HttpRequest) -> JsonValue:
         """
-        Return the request's body, parsed and with its credentials redacted.
+        Return the parsed and redacted body of a request.
 
         :param obj: The request.
-        :returns: See :func:`serialize_body`.
+        :returns: The result of :func:`serialize_body`.
         """
         return serialize_body(obj)
 
     def create(self, validated_data) -> HttpRequest:
         """
-        Build a new, unsaved :class:`~django.http.HttpRequest` from the validated data.
+        Create a request from validated data.
 
-        :param validated_data: The request attributes to set.
+        :param validated_data: The attributes of the request.
         :returns: The request.
         """
         req = HttpRequest()
@@ -444,10 +418,10 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
     def update(self, instance: HttpRequest, validated_data):
         """
-        Set the validated data's attributes on an existing request.
+        Update the attributes of a request from validated data.
 
-        :param instance: The request to change.
-        :param validated_data: The request attributes to set.
+        :param instance: The request.
+        :param validated_data: The new values of the attributes.
         :returns: The same request.
         """
         for attr, value in validated_data.items():
@@ -457,21 +431,9 @@ class HttpAnonymousRequestSerializer(serializers.Serializer):
 
 class HttpAuthenticatedRequestSerializer(HttpAnonymousRequestSerializer):
     """
-    Serializes authenticated HTTP request data for the Smarter API.
+    Serializes a request, including the username of its user.
 
-    This serializer extends :class:`HttpAnonymousRequestSerializer` to include user information,
-    allowing for the representation of authenticated Django HTTP requests. It is intended for use
-    in API endpoints, logging, or debugging where both request and user context are required.
-
-    :param str url: The absolute URL of the request (read-only, derived from the request object).
-    :param str method: The HTTP method (e.g., ``GET``, ``POST``, ``PUT``, ``DELETE``).
-    :param dict GET: Query parameters from the request URL.
-    :param dict POST: Data submitted in the body of a POST request.
-    :param dict META: The request's headers and metadata, limited to :data:`SAFE_META_KEYS`.
-    :param str path: The path portion of the request URL.
-    :param str encoding: The encoding used for the request body.
-    :param str content_type: The MIME type of the request body.
-    :param user: The authenticated user making the request, serialized using :class:`UserSerializer`.
+    :param user: The username. All other fields are inherited from :class:`HttpAnonymousRequestSerializer`.
 
     **Example**
 
@@ -490,26 +452,8 @@ class HttpAuthenticatedRequestSerializer(HttpAnonymousRequestSerializer):
         request.user = User(username="bob")
 
         serializer = HttpAuthenticatedRequestSerializer(request)
-        print(serializer.data)
-        # Output (example):
-        # {
-        #     'url': None,
-        #     'method': 'POST',
-        #     'GET': {},
-        #     'POST': {'data': 'value'},
-        #     'META': {},
-        #     'path': '/api/v1/secure/',
-        #     'encoding': 'utf-8',
-        #     'content_type': 'application/json',
-        #     'user': 'bob'
-        # }
-
-    .. note::
-        The ``user`` field is serialized using :class:`UserSerializer` and only exposes the username by default.
-
-    .. warning::
-        Ensure that sensitive user information is not exposed by extending :class:`UserSerializer` with caution.
-        This serializer should only be used in contexts where authenticated user data is appropriate.
+        print(serializer.data["user"])
+        # bob
     """
 
     user = UserSerializer()
@@ -525,7 +469,7 @@ class HttpAuthenticatedRequestSerializer(HttpAnonymousRequestSerializer):
 
     def to_representation(self, instance):
         """
-        Serialize the request, replacing the serialized ``user`` with its username.
+        Serialize a request, with the username as the value of ``user``.
 
         :param instance: The request.
         :returns: The serialized request.

@@ -1,21 +1,19 @@
 # pylint: disable=W0613
-"""Smarter API command-line interface 'schema' view."""
+"""
+The cli api's ``json-schema`` command, ``/api/v1/cli/json-schema/<kind>/``: return the JSON Schema of a kind's manifest.
+
+Editors validate and complete manifests with it, e.g. the Smarter extension of VS Code.
+"""
 
 from .base import CliBaseApiView
 
 
 class ApiV1CliSchemaApiView(CliBaseApiView):
     """
-    This is the API endpoint for the 'schema' command in the Smarter command-line interface (CLI).
+    Return the JSON Schema of a kind's manifest, with the kind's broker.
 
-    The 'schema' command is a Smarter Brokered and Journaled operation that is used with all Smarter resources.
-
-    The client making the HTTP request to this endpoint is expected to be either the Smarter CLI,
-    written in Golang and available on Windows, macOS, and Linux, or the Smarter web console /docs/
-
-    The response from this endpoint is a JSON object containing the published JSON schema.
-
-    This class is a child of the Django Rest Framework View.
+    The schema is generated from the Pydantic model that validates the manifest. The view is public: it needs no API
+    key, because the web console's documentation pages and editors read it too.
     """
 
     # make this view public
@@ -24,7 +22,7 @@ class ApiV1CliSchemaApiView(CliBaseApiView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this mixin."""
+        """Return the view's class name, as log and error messages show it."""
         inherited_class = super().formatted_class_name
         this_class = f".{ApiV1CliSchemaApiView.__name__}[{id(self)}]"
         return f"{inherited_class}{self.formatted_text(this_class)}"

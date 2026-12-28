@@ -1,25 +1,10 @@
 """
-The settings of an LLMClient that its model can never honor, each with the settings to use instead.
+Validate the settings of an LLMClient against the capabilities of its model.
 
-An LLMClient's manifest sets defaultModel, and may set defaultTemperature and defaultReasoningEffort, and give it
-tools (plugins, mcpClients or extensions). Some combinations can never work: a reasoning_effort that the model
-doesn't support, tools on a model that rejects them, or a temperature that the model refuses at every effort that
-the LLMClient's requests use. :func:`llmclient_settings_errors` finds them when the manifest is applied, through
-the LLMClient spec's validator, so that the person who wrote it learns at once, with a message that names the
-setting to change and a value that works, rather than from a chat that fails later.
-
-It checks the settings in the order in which they depend on each other: the reasoning effort first
-(:func:`reasoning_effort_error`), then the tools (:func:`tools_error`), then the temperature
-(:func:`temperature_error`), at the effort that the requests will really use. A temperature that only some of the
-LLMClient's requests can use is not an error: e.g. a model that accepts it only with reasoning_effort 'none' uses
-it in the requests that offer tools. The chat provider changes the other requests, and warns about them in Smarter
-Chat's sandbox mode.
-
-Only the models in :data:`~.table.OPENAI_MODEL_CAPABILITIES` are checked. Any other model, e.g. another provider's,
-has no errors here, and :mod:`smarter.lib.openai.model_quirks` learns its rules from its errors at runtime.
-
-:func:`closest_reasoning_effort` picks the effort that a message suggests: the supported one nearest to what was
-asked, the higher on a tie, so that 'minimal' on a model that supports 'none' and 'low' suggests 'low'.
+:func:`llmclient_settings_errors` is called by the validator of the LLMClient manifest's spec. It reports combinations
+of defaultModel, defaultReasoningEffort, defaultTemperature and tools that can't work, with a message that recommends an
+alternative. Settings that apply to only some of the LLMClient's requests are valid: the chat provider adapts the other
+requests, and reports this in the sandbox mode of Smarter Chat.
 """
 
 from typing import Optional
@@ -40,11 +25,12 @@ from .table import (
 
 def closest_reasoning_effort(reasoning_effort: str, supported: tuple[str, ...]) -> str:
     """
-    The supported reasoning effort that is closest to the one asked for, the higher one on a tie.
+    Return the supported reasoning effort that is closest to the requested one.
 
-    :param reasoning_effort: The reasoning effort asked for, e.g. 'minimal'.
-    :param supported: The model's supported reasoning efforts, at least one.
-    :returns: e.g. 'low' for 'minimal', when the model supports 'none' and 'low'.
+    :param reasoning_effort: The requested reasoning effort, e.g. 'minimal'.
+    :param supported: The supported reasoning efforts, at least one.
+    :returns: The closest effort, or the higher of two that are equally close. For example, 'low' for 'minimal' if
+        'none' and 'low' are supported.
     """
     efforts = list(OPENAI_REASONING_EFFORTS)
     wanted = 0
@@ -68,7 +54,14 @@ def closest_reasoning_effort(reasoning_effort: str, supported: tuple[str, ...]) 
 
 
 def reasoning_effort_error(model: str, reasoning_effort: str, capabilities: OpenAIModelCapabilities) -> Optional[str]:
-    """The error for a defaultReasoningEffort that the model doesn't support, or None."""
+    """
+    Return an error message if the model doesn't support the defaultReasoningEffort.
+
+    :param model: The defaultModel.
+    :param reasoning_effort: The defaultReasoningEffort.
+    :param capabilities: The capabilities of the model.
+    :returns: The error message, or None.
+    """
     if not capabilities.reasons:
         message = (
             f"defaultModel {model} doesn't reason, so it doesn't accept defaultReasoningEffort: {reasoning_effort}. "
@@ -88,7 +81,13 @@ def reasoning_effort_error(model: str, reasoning_effort: str, capabilities: Open
 
 
 def tools_error(model: str, capabilities: OpenAIModelCapabilities) -> Optional[str]:
-    """The error for tools on a model that can't use them, or None."""
+    """
+    Return an error message if the model doesn't support function tools.
+
+    :param model: The defaultModel.
+    :param capabilities: The capabilities of the model.
+    :returns: The error message, or None.
+    """
     if capabilities.accepts_tools:
         return None
     message = (
@@ -107,10 +106,17 @@ def temperature_error(
     capabilities: OpenAIModelCapabilities,
 ) -> Optional[str]:
     """
-    The error for a defaultTemperature that the model can never use, or None.
+    Return an error message if none of the LLMClient's requests can use the defaultTemperature.
 
-    A temperature that some of the LLMClient's requests can use is not an error, e.g. on a model
-    that accepts it only with reasoning_effort 'none', which the requests that offer tools use.
+    For example, a model may support the temperature only with a reasoning_effort of 'none'. If requests with tools use
+    that effort, the setting is valid.
+
+    :param model: The defaultModel.
+    :param temperature: The defaultTemperature.
+    :param reasoning_effort: The defaultReasoningEffort, or None.
+    :param has_tools: Whether the LLMClient has tools.
+    :param capabilities: The capabilities of the model.
+    :returns: The error message, or None.
     """
     if capabilities.temperature == "rejected":
         message = f"defaultModel {model} doesn't accept a temperature. Remove defaultTemperature."
@@ -151,17 +157,15 @@ def llmclient_settings_errors(
     has_tools: bool,
 ) -> list[str]:
     """
-    The settings of an LLMClient that its model can never honor, each with the settings to use instead.
+    Return the errors in an LLMClient's settings with respect to the capabilities of its model.
 
-    Only the models in :data:`OPENAI_MODEL_CAPABILITIES` are checked: any other model, or none, has
-    no errors. Settings that only some of the LLMClient's requests can use are not errors: the chat
-    provider changes those requests, and warns about them in Smarter Chat's sandbox mode.
+    Only models in :data:`OPENAI_MODEL_CAPABILITIES` are validated.
 
-    :param model: The LLMClient's defaultModel.
-    :param temperature: Its defaultTemperature, or None to leave it to the platform.
-    :param reasoning_effort: Its defaultReasoningEffort, or None to leave it to the model.
-    :param has_tools: Whether it has plugins, mcpClients or extensions.
-    :returns: The errors, empty if there are none.
+    :param model: The defaultModel.
+    :param temperature: The defaultTemperature, or None if it isn't set.
+    :param reasoning_effort: The defaultReasoningEffort, or None if it isn't set.
+    :param has_tools: Whether the LLMClient has plugins, mcpClients or extensions.
+    :returns: The error messages.
     """
     errors: list[str] = []
     if model is None:

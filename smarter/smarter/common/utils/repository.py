@@ -1,19 +1,11 @@
 """
-Smarter.common.utils.repository
-===============================
+Determine the source code repository that the platform was cloned from.
 
-Utility functions for finding the source code repository of the running platform.
+The web console links to the repository, e.g. to its workflows and their status badges. If somebody runs a fork, the
+links refer to the fork.
 
-A fork of Smarter has its own repository, its own CI workflows and
-their badges, so the web console links to the repository that this codebase was
-cloned from, which ``git remote -v`` reports. The Docker image has no ``.git``
-directory, so a platform that runs in a container falls back to
-:data:`DEFAULT_REPOSITORY_URL`.
-
-Functions
----------
-- get_repository_url: Returns the https url of the repository, without credentials.
-- parse_git_remotes: Returns the url of a repository from the output of ``git remote -v``.
+The url is read from the git remotes of the working copy. The Docker image contains no ``.git`` directory, so a deployed
+platform uses :data:`DEFAULT_REPOSITORY_URL`.
 """
 
 import re
@@ -26,28 +18,37 @@ from smarter.common.const import REPO_ROOT
 from smarter.lib import logging
 
 DEFAULT_REPOSITORY_URL = "https://github.com/smarter-sh/smarter"
-"""The repository that a platform without a ``.git`` directory, e.g. in the Docker image, reports."""
+"""The repository of The Smarter Project, which is used if the remotes can't be read."""
 
 logger = logging.getSmarterLogger(__name__)
 
-GIT_TIMEOUT = 2  # seconds. git answers instantly, or not at all.
+GIT_TIMEOUT = 2
+"""The number of seconds to wait for git, which reads only a local file and normally responds immediately."""
 
 # git@github.com:smarter-sh/smarter.git
 SCP_LIKE_REMOTE = re.compile(r"^(?:[\w.-]+@)?(?P<host>[\w.-]+):(?P<path>(?!//)[^\s]+)$")
+"""
+Matches the short form of an ssh url, ``[user@]host:path``, e.g. ``git@github.com:smarter-sh/smarter.git``.
+
+:mod:`urllib` can't parse this form, because it has no scheme.
+"""
 
 
 def normalize_remote_url(remote: str) -> Optional[str]:
     """
-    Return the https url of a git remote, or None if it isn't one that a browser can open.
+    Convert the url of a git remote to an https url that a browser can open.
 
-    Converts ssh remotes (``git@github.com:org/repo.git``, ``ssh://git@github.com/org/repo``)
-    to https, on any host, and removes credentials, an ssh port, a trailing ``.git`` and a
-    trailing slash, so that a token embedded in the remote never reaches the browser.
+    .. code-block:: python
 
-    :param remote: The url of a git remote.
-    :type remote: str
-    :returns: The https url of the repository, or None.
-    :rtype: Optional[str]
+        normalize_remote_url("git@github.com:org/repo.git")               # "https://github.com/org/repo"
+        normalize_remote_url("ssh://git@github.com:22/org/repo.git")      # "https://github.com/org/repo"
+        normalize_remote_url("https://user:token@example.com/org/repo/")  # "https://example.com/org/repo"
+
+    Credentials are removed, because the web console sends the url to the browser, and a remote can contain an access
+    token.
+
+    :param remote: The url of the remote.
+    :returns: The https url, or None if the remote isn't on a server, e.g. a path in the file system.
     """
     remote = remote.strip()
     match = SCP_LIKE_REMOTE.match(remote)
@@ -71,14 +72,12 @@ def normalize_remote_url(remote: str) -> Optional[str]:
 
 def parse_git_remotes(output: str) -> Optional[str]:
     """
-    Return the https url of a repository from the output of ``git remote -v``.
+    Extract the url of the repository from the output of ``git remote -v``.
 
-    Prefers the ``origin`` remote's fetch url, then any other fetch url.
+    A working copy can have several remotes. ``origin``, the one that it was cloned from, takes precedence.
 
-    :param output: The output of ``git remote -v``: lines of ``<name>\\t<url> (fetch|push)``.
-    :type output: str
-    :returns: The https url of the repository, or None if no remote has one.
-    :rtype: Optional[str]
+    :param output: The output. Its lines have the format ``<name> <url> (fetch|push)``.
+    :returns: The https url, or None if no remote is on a server.
     """
     fetch_remotes: list[tuple[str, str]] = []
     for line in output.splitlines():
@@ -96,19 +95,12 @@ def parse_git_remotes(output: str) -> Optional[str]:
 @cache
 def get_repository_url() -> str:
     """
-    Return the https url of the source code repository of the running platform.
+    Return the url of the repository that the platform was cloned from.
 
-    Runs ``git remote -v`` in the repository's root folder. Falls back to
-    :data:`DEFAULT_REPOSITORY_URL` when git, or a
-    ``.git`` directory, isn't there, as in the Docker image, or no remote has a url
-    that a browser can open.
+    git is executed only once per process, and the result is cached.
 
-    Example:
-        >>> get_repository_url()
-        'https://github.com/smarter-sh/smarter'
-
-    :returns: The https url of the repository, without credentials.
-    :rtype: str
+    :returns: The https url, without credentials. It is :data:`DEFAULT_REPOSITORY_URL` if git isn't installed, the code
+        isn't in a git repository, or no remote is on a server.
     """
     try:
         result = subprocess.run(  # nosec B603 B607

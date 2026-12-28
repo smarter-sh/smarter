@@ -2,10 +2,11 @@
 Counting a visitor's profile again from their votes, and saving it in place of the old one.
 
 :func:`count_profile` is what the worker runs after each of a visitor's votes
-(:func:`smarter.apps.backoffice.visitor.tasks.profiles.count_visitor_profile`). It recounts from scratch rather than adding the new
-vote: it reads the visitor's latest :data:`MAXIMUM_VOTES` votes across all their sessions, finds each voted answer in
-its session's thread, feeds it to a :class:`~smarter.apps.backoffice.visitor.profiles.counter.ProfileCounter`, and replaces the
-visitor's preferences with the result in one transaction.
+(:func:`smarter.apps.backoffice.visitor.tasks.profiles.count_visitor_profile`). It recounts from scratch rather than
+adding the new vote: it reads the visitor's latest :data:`MAXIMUM_VOTES` votes across all their sessions, finds each
+voted answer in its session's thread, feeds it to a
+:class:`~smarter.apps.backoffice.visitor.profiles.counter.ProfileCounter`, and replaces the visitor's preferences with
+the result in one transaction.
 
 Recounting keeps the profile true to the votes as they are now: a vote changed from like to dislike, or withdrawn,
 counts as it stands; old votes beyond the limit fall away as tastes change; and a vote on an answer that is gone from

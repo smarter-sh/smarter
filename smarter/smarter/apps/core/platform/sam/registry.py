@@ -10,6 +10,7 @@ itself. The registry connects the two: each app says which broker it has, and an
 **What it provides**
 
 - :func:`get_broker` returns the broker class of a kind. Most callers need only this.
+- :func:`get_model` returns the Django model of a kind.
 - :func:`broker_classes` returns all of them, for example to find everything that a user owns.
 - :func:`register_brokers` adds an app's brokers.
 - :func:`registered_kinds` and :func:`unregistered_kinds` tell which kinds have a broker, and which don't.
@@ -46,10 +47,11 @@ import functools
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Optional
 
+from django.db import models
 from django.utils.module_loading import import_string
 from smarter_types import SAMKinds
 
-from smarter.common.exceptions import SmarterConfigurationError
+from smarter.common.exceptions import SmarterConfigurationError, SmarterValueError
 
 if TYPE_CHECKING:
     from smarter.apps.core.manifest.broker import AbstractBroker
@@ -132,6 +134,23 @@ def get_broker(kind: str) -> Optional[type["AbstractBroker"]]:
     return retval
 
 
+def get_model(kind: str) -> type[models.Model]:
+    """
+    Return the Django model that holds the name and owner of a kind's resources, e.g. ``PluginMeta`` for ``SqlPlugin``.
+
+    The kind's broker declares the model, so a core app can query the resources of an app that it can't import.
+
+    :param kind: The kind, e.g. ``Provider``.
+    :returns: The model.
+    :raises SmarterValueError: If no broker is registered for the kind.
+    """
+    broker_class = get_broker(kind)
+    if broker_class is None:
+        raise SmarterValueError(f"No broker is registered for the kind {kind}.")
+    retval = broker_class.ORMMetaModelClass
+    return retval
+
+
 def unregistered_kinds() -> list[str]:
     """
     Return the SAM kinds that no app registered a broker for.
@@ -148,6 +167,7 @@ def unregistered_kinds() -> list[str]:
 __all__ = [
     "broker_classes",
     "get_broker",
+    "get_model",
     "register_brokers",
     "registered_kinds",
     "unregistered_kinds",

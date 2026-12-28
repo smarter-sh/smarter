@@ -60,12 +60,13 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
 
-from django.apps import apps
 from django.db.models import Count, OuterRef, Q, QuerySet, Subquery, Sum
 from django.db.models.expressions import BaseExpression
+from smarter_types import SAMKinds
 
 from smarter.apps.core.account.models import Account, Charge, ChargeTypes, UserProfile
 from smarter.apps.core.account.models.charge import get_daily_actuals
+from smarter.apps.core.platform.sam import registry
 from smarter.lib.reports.contract import NO_API_KEY, UsageScope
 from smarter.lib.reports.periods import UsageQueryError, range_bounds
 from smarter.lib.typing import SmarterDictType
@@ -554,9 +555,9 @@ def resolve_api_keys(record_locators: Iterable[Optional[str]]) -> dict[Optional[
     for record_locator in record_locators:
         key_ids_by_locator[record_locator] = api_key_id(record_locator)
     key_ids = [key_id for key_id in key_ids_by_locator.values() if key_id is not None]
-    # the drf app's token model, which is built on this app, so it is looked up by name.
-    smarter_auth_token_model = apps.get_model("drf", "SmarterAuthToken")
-    rows = smarter_auth_token_model.objects.filter(key_id__in=key_ids).values("key_id", "name")
+    # the drf app is built on this one, so its model comes from the registry.
+    smarter_auth_token_model = registry.get_model(SAMKinds.AUTH_TOKEN_V2.value)
+    rows = smarter_auth_token_model._default_manager.filter(key_id__in=key_ids).values("key_id", "name")
     names: dict[str, str] = {}
     for row in rows:
         names[str(row["key_id"])] = row["name"] or ""

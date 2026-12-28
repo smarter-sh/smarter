@@ -1,4 +1,9 @@
-"""Write the JSON Schema of the extension registry's index, which the registry's CI validates against."""
+"""
+``manage.py export_extension_registry_schema``: write the JSON Schema of the extension registry's index.
+
+Copy the file to the extension registry's ``schema/`` directory, where its CI validates the index against it. The
+index's models are in :mod:`smarter.apps.backoffice.llmtool.extension.registry`.
+"""
 
 from smarter.apps.backoffice.llmtool.extension.registry import (
     INDEX_SCHEMA_PATH,
@@ -9,7 +14,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_extension_registry_schema command."""
+    """Write the JSON Schema of the registry's index, and print its path."""
 
     help = (
         "Write the JSON Schema of the Smarter Extension registry's index.json to "

@@ -1,30 +1,9 @@
 """
-URL configuration for the Dashboard app's dropzone views.
+URL configuration of the Manifest Drop Zone page.
 
-This module registers URL patterns for the prompt dropzone sub-application
-of the dashboard. The page applies manifests with the public api's ``/api/v1/cli/apply/``. Registration is conditional on the
-``SMARTER_APP_CONSOLE_MANIFEST_DROPZONE_ENABLE`` setting: when disabled, no routes are
-registered and an informational log message is emitted.
-
-Attributes:
-    app_name (str): The Django application namespace, taken from
-        :data:`.const.namespace`.
-    urlpatterns (list): The list of URL patterns registered for this app.
-        Empty when ``smarter_settings.app_console_manifest_dropzone_enable`` is
-        ``False``.
-
-Classes:
-    DropzoneReverseNames: Convenience class that centralises the
-        ``reverse()`` name strings used by this URL configuration.
-
-Example:
-    Include these URLs from a parent URL configuration::
-
-        from django.urls import path
-
-        urlpatterns = [
-            path("dropzone/", include("smarter.apps.backoffice.console.views.dropzone.urls")),
-        ]
+The page is registered only if ``smarter_settings.app_console_manifest_dropzone_enable`` is set when Django starts.
+Otherwise there are no url patterns, and a message is logged that names the environment variable that enables it,
+``SMARTER_APP_CONSOLE_MANIFEST_DROPZONE_ENABLE``.
 """
 
 from django.urls import path

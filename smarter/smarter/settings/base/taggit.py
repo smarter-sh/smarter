@@ -1,7 +1,11 @@
-"""Django-taggit settings: how tags are slugified and compared."""
+"""
+Settings of django-taggit, which adds tags to resources.
+
+Tags come from the ``tags`` in the metadata of a manifest, and are used to organize and filter resources.
+"""
 
 TAGGIT_STRIP_UNICODE_WHEN_SLUGIFYING = True
-"""If True, strips unicode characters when slugifying tags."""
+"""Create the slugs of tags with ASCII characters only."""
 
 TAGGIT_CASE_INSENSITIVE = True
 """

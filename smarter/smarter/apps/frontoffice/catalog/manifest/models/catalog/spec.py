@@ -1,5 +1,5 @@
 """
-Smarter API Manifest - Catalog.spec: what a business sells.
+The ``spec`` section of a Catalog manifest: the items that a business sells.
 
 .. code-block:: yaml
 
@@ -147,77 +147,73 @@ class SAMCatalogSpecPart(AbstractSAMSpecBase):
 
 
 class SAMCatalogSpecCategory(SAMCatalogSpecPart):
-    """Smarter API Catalog Manifest Catalog.spec.categories[]: a section of the menu, e.g. Pizzas."""
+    """A section of the menu, such as Pizzas."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".categories"
 
-    id: CatalogId = Field(..., description=f"{class_identifier}.id[str]: the category's id, which items name.")
+    id: CatalogId = Field(..., description="The id of the category, to which items refer.")
     name: str = Field(
-        ..., min_length=1, max_length=MAX_NAME_LENGTH, description=f"{class_identifier}.name[str]: its name."
+        ..., min_length=1, max_length=MAX_NAME_LENGTH, description="The name of the category, e.g. Pizzas."
     )
     description: Optional[str] = Field(
         default=None,
         max_length=MAX_DESCRIPTION_LENGTH,
-        description=f"{class_identifier}.description[str]: what it holds. Optional.",
+        description="A short description of the category.",
     )
 
 
 class SAMCatalogSpecModifierOption(SAMCatalogSpecPart):
-    """Smarter API Catalog Manifest Catalog.spec.modifierGroups[].options[]: one choice, e.g. Large, or Mushrooms."""
+    """One option of a modifier group, such as Large or Mushrooms."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".modifierGroups.options"
 
-    id: CatalogId = Field(..., description=f"{class_identifier}.id[str]: the option's id, unique in its group.")
-    name: str = Field(
-        ..., min_length=1, max_length=MAX_NAME_LENGTH, description=f"{class_identifier}.name[str]: its name."
-    )
+    id: CatalogId = Field(..., description="The id of the option, unique in its group.")
+    name: str = Field(..., min_length=1, max_length=MAX_NAME_LENGTH, description="The name of the option, e.g. Large.")
     price: CatalogPrice = Field(
         default=Decimal("0"),
         description=(
-            f"{class_identifier}.price[decimal]: what it adds to the item's price, or, in a group whose pricing is "
+            "What it adds to the item's price, or, in a group whose pricing is "
             "replace, the item's price. Defaults to 0."
         ),
     )
     available: bool = Field(
         default=True,
-        description=f"{class_identifier}.available[bool]: whether a customer may pick it today. Defaults to true.",
+        description="Whether a customer can choose the option today. Defaults to true.",
     )
 
 
 class SAMCatalogSpecModifierGroup(SAMCatalogSpecPart):
     """
-    Smarter API Catalog Manifest Catalog.spec.modifierGroups[]: a choice that changes an item, e.g. Size or Toppings.
+    A choice that changes an item, such as Size or Toppings.
 
     Items name the groups that apply to them, so that one group serves many items.
     """
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".modifierGroups"
 
-    id: CatalogId = Field(..., description=f"{class_identifier}.id[str]: the group's id, which items name.")
-    name: str = Field(
-        ..., min_length=1, max_length=MAX_NAME_LENGTH, description=f"{class_identifier}.name[str]: its name."
-    )
+    id: CatalogId = Field(..., description="The id of the group, to which items refer.")
+    name: str = Field(..., min_length=1, max_length=MAX_NAME_LENGTH, description="The name of the group, e.g. Size.")
     description: Optional[str] = Field(
         default=None,
         max_length=MAX_DESCRIPTION_LENGTH,
-        description=f"{class_identifier}.description[str]: what it asks the customer. Optional.",
+        description="The question that the group asks the customer.",
     )
     min: int = Field(
         default=0,
         ge=0,
         le=MAX_OPTIONS,
-        description=f"{class_identifier}.min[int]: the fewest options that a customer picks. Defaults to 0.",
+        description="The smallest number of options that a customer must choose. Defaults to 0.",
     )
     max: int = Field(
         default=1,
         ge=1,
         le=MAX_OPTIONS,
-        description=f"{class_identifier}.max[int]: the most options that a customer picks. Defaults to 1.",
+        description="The largest number of options that a customer can choose. Defaults to 1.",
     )
     pricing: Literal[tuple(SAMCatalogPricing.all())] = Field(  # type: ignore[valid-type]
         default=ADD,
         description=(
-            f"{class_identifier}.pricing[str]: how an option's price changes the item's: {ADD} adds it, and "
+            f"How an option's price changes the item's: {ADD} adds it, and "
             f"{REPLACE} makes it the item's price, e.g. a size. One of: {SAMCatalogPricing.all()}. Defaults to {ADD}."
         ),
     )
@@ -225,7 +221,7 @@ class SAMCatalogSpecModifierGroup(SAMCatalogSpecPart):
         ...,
         min_length=1,
         max_length=MAX_OPTIONS,
-        description=f"{class_identifier}.options[list]: the choices, 1 to {MAX_OPTIONS}.",
+        description=f"The options of the group, from 1 to {MAX_OPTIONS}.",
     )
 
     @model_validator(mode="after")
@@ -252,57 +248,54 @@ class SAMCatalogSpecModifierGroup(SAMCatalogSpecPart):
 
 
 class SAMCatalogSpecItem(SAMCatalogSpecPart):
-    """Smarter API Catalog Manifest Catalog.spec.items[]: something that a customer can order, e.g. a Margherita."""
+    """An item that a customer can order, such as a Margherita."""
 
     class_identifier: ClassVar[str] = MODULE_IDENTIFIER + ".items"
 
-    id: CatalogId = Field(..., description=f"{class_identifier}.id[str]: the item's id, which an order's lines name.")
+    id: CatalogId = Field(..., description="The id of the item, to which the lines of an order refer.")
     name: str = Field(
-        ..., min_length=1, max_length=MAX_NAME_LENGTH, description=f"{class_identifier}.name[str]: its name."
+        ..., min_length=1, max_length=MAX_NAME_LENGTH, description="The name of the item, e.g. Margherita."
     )
     category: Optional[CatalogId] = Field(
         default=None,
-        description=f"{class_identifier}.category[str]: the id of its category. Optional.",
+        description="The id of the category that contains the item.",
     )
     description: Optional[str] = Field(
         default=None,
         max_length=MAX_DESCRIPTION_LENGTH,
-        description=f"{class_identifier}.description[str]: what it is, which the LLM reads to the customer. Optional.",
+        description="A description of the item, which the LLM can read to the customer.",
     )
     price: CatalogPrice = Field(
         ...,
         description=(
-            f"{class_identifier}.price[decimal]: what one costs, before its modifiers. A group whose pricing is "
-            f"{REPLACE} sets the price instead."
+            f"The price of one item, before its modifiers. A modifier group whose pricing is {REPLACE} sets "
+            "the price instead."
         ),
     )
     available: bool = Field(
         default=True,
-        description=f"{class_identifier}.available[bool]: whether a customer may order it today. Defaults to true.",
+        description="Whether a customer can order the item today. Defaults to true.",
     )
     tags: list[Annotated[str, Field(min_length=1, max_length=MAX_NAME_LENGTH)]] = Field(
         default_factory=list,
         max_length=MAX_TAGS,
-        description=f"{class_identifier}.tags[list]: words that describe it, e.g. vegetarian or spicy. Optional.",
+        description="Words that describe the item, e.g. vegetarian or spicy.",
     )
     modifierGroups: list[CatalogId] = Field(
         default_factory=list,
         max_length=MAX_MODIFIER_GROUPS,
-        description=f"{class_identifier}.modifierGroups[list]: the ids of the modifier groups that apply to it.",
+        description="The ids of the modifier groups that apply to the item.",
     )
     removable: list[Annotated[str, Field(min_length=1, max_length=MAX_NAME_LENGTH)]] = Field(
         default_factory=list,
         max_length=MAX_REMOVABLE,
-        description=f"{class_identifier}.removable[list]: the ingredients that a customer may leave off. Optional.",
+        description="The ingredients that a customer can have left out.",
     )
     maxQuantity: int = Field(
         default=DEFAULT_MAX_QUANTITY,
         ge=1,
         le=MAX_QUANTITY,
-        description=(
-            f"{class_identifier}.maxQuantity[int]: the most of it, with the same choices, in one line of an order. "
-            f"Defaults to {DEFAULT_MAX_QUANTITY}."
-        ),
+        description="The largest quantity of the item, with the same choices, in one line of an order. Defaults to 20.",
     )
 
 
@@ -323,7 +316,7 @@ class SAMCatalogSpecSource(AbstractSAMSpecBase):
         pattern=r"^https://",
         max_length=2000,
         description=(
-            f"{class_identifier}.url[str]: an https url that returns the Catalog's contents, as JSON or YAML, in the "
+            "An https url that returns the Catalog's contents, as JSON or YAML, in the "
             "manifest's own schema. Optional."
         ),
     )
@@ -332,7 +325,7 @@ class SAMCatalogSpecSource(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAX_NAME_LENGTH,
         description=(
-            f"{class_identifier}.plugin[str]: the name of a Plugin, e.g. a SqlPlugin or an ApiPlugin, whose result is "
+            "The name of a Plugin, e.g. a SqlPlugin or an ApiPlugin, whose result is "
             "the Catalog's contents. Optional."
         ),
     )
@@ -341,29 +334,25 @@ class SAMCatalogSpecSource(AbstractSAMSpecBase):
         min_length=1,
         max_length=MAX_NAME_LENGTH,
         description=(
-            f"{class_identifier}.mcpClient[str]: the name of an MCPClient, one of whose tools returns the Catalog's "
-            "contents. Requires tool. Optional."
+            "The name of an MCPClient, one of whose tools returns the Catalog's " "contents. Requires tool. Optional."
         ),
     )
     tool: Optional[str] = Field(
         default=None,
         min_length=1,
         max_length=MAX_NAME_LENGTH,
-        description=f"{class_identifier}.tool[str]: the name of the MCPClient's tool. Only with mcpClient.",
+        description="The name of the MCPClient's tool. Only with mcpClient.",
     )
     arguments: dict[str, JsonValue] = Field(
         default_factory=dict,
-        description=(
-            f"{class_identifier}.arguments[obj]: the arguments of the Plugin's or the tool's call. Not with url. "
-            "Optional."
-        ),
+        description=("The arguments of the Plugin's or the tool's call. Not with url. " "Optional."),
     )
     refreshMinutes: int = Field(
         default=DEFAULT_REFRESH_MINUTES,
         ge=MIN_REFRESH_MINUTES,
         le=MAX_REFRESH_MINUTES,
         description=(
-            f"{class_identifier}.refreshMinutes[int]: how often the Catalog is loaded again, {MIN_REFRESH_MINUTES} "
+            f"How often the Catalog is loaded again, {MIN_REFRESH_MINUTES} "
             f"to {MAX_REFRESH_MINUTES} minutes. Defaults to {DEFAULT_REFRESH_MINUTES}."
         ),
     )
@@ -394,7 +383,7 @@ class SAMCatalogSpecSource(AbstractSAMSpecBase):
 
 
 class SAMCatalogSpec(AbstractSAMOwnedSpecBase):
-    """Smarter API Catalog Manifest Catalog.spec."""
+    """The ``spec`` of a Catalog manifest: the currency, and the menu, or the source from which it is loaded."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -403,34 +392,27 @@ class SAMCatalogSpec(AbstractSAMOwnedSpecBase):
     currency: str = Field(
         default=DEFAULT_CURRENCY,
         pattern=r"^[A-Z]{3}$",
-        description=(
-            f"{class_identifier}.currency[str]: the ISO 4217 code of the prices' currency, e.g. EUR. "
-            f"Defaults to {DEFAULT_CURRENCY}."
-        ),
+        description=("The ISO 4217 code of the prices' currency, e.g. EUR. " f"Defaults to {DEFAULT_CURRENCY}."),
     )
     categories: list[SAMCatalogSpecCategory] = Field(
         default_factory=list,
         max_length=MAX_CATEGORIES,
-        description=f"{class_identifier}.categories[list]: the sections of the menu, in the order shown. Optional.",
+        description="The sections of the menu, in the order in which they are shown.",
     )
     modifierGroups: list[SAMCatalogSpecModifierGroup] = Field(
         default_factory=list,
         max_length=MAX_MODIFIER_GROUPS,
-        description=f"{class_identifier}.modifierGroups[list]: the choices that change items. Optional.",
+        description="The choices that change an item, such as Size or Toppings.",
     )
     items: list[SAMCatalogSpecItem] = Field(
         default_factory=list,
         max_length=MAX_ITEMS,
-        description=(
-            f"{class_identifier}.items[list]: what can be ordered, 1 to {MAX_ITEMS} items. Required, unless the "
-            "Catalog has a source."
-        ),
+        description=(f"What can be ordered, 1 to {MAX_ITEMS} items. Required, unless the " "Catalog has a source."),
     )
     source: Optional[SAMCatalogSpecSource] = Field(
         default=None,
         description=(
-            f"{class_identifier}.source[obj]: where Smarter loads the categories, modifier groups and items from, "
-            "instead of the manifest. Optional."
+            "Where Smarter loads the categories, modifier groups and items from, " "instead of the manifest. Optional."
         ),
     )
 

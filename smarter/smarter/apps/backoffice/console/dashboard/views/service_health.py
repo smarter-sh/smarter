@@ -1,25 +1,12 @@
 """
-API view for the Dashboard "Service Health" React component.
+The api of the dashboard's Service Health widget: whether the platform's services work, and which versions run.
 
-This module provides a lightweight JSON endpoint consumed by the Service Health
-React widget on the main dashboard page. It returns version and environment
-metadata for the running Smarter platform so that operators can quickly verify
-which versions of core dependencies are active, along with the results of live
-checks of the backing services: the database, the cache, the Celery task broker,
-and the Celery workers.
+:class:`ServiceHealthView` returns the version and the environment of the platform, and the results of four checks,
+:data:`HEALTH_CHECKS`: the database, the cache, the Celery task broker and the Celery workers. The checks run at most
+once a minute, whoever asks, unless the user presses the widget's refresh button.
 
-Classes:
-    ServiceHealthView: Authenticated POST endpoint that returns platform
-        version and environment metadata as a JSON response.
-
-Example:
-    Wire up the view in your URL configuration::
-
-        from smarter.apps.backoffice.console.dashboard.views.service_health import ServiceHealthView
-
-        urlpatterns = [
-            path("service-health/", ServiceHealthView.as_view(), name="service_health"),
-        ]
+A check that fails never fails the request: the service is reported as unhealthy. If the check raised an exception, it
+is logged.
 """
 
 from http import HTTPStatus
@@ -38,18 +25,33 @@ from smarter.lib import json, logging
 logger = logging.getSmarterLogger(__name__)
 
 CELERY_PING_TIMEOUT = 0.5  # seconds. the widget loads asynchronously, but should not hang.
+"""The seconds to wait for a Celery worker to answer.
+
+The widget loads by itself, so the wait doesn't delay the page.
+"""
+
 HEALTH_CHECKS_CACHE_TIMEOUT = 60  # seconds. one run of the checks serves every dashboard for a minute.
+"""The seconds for which the results are cached, so that one run of the checks serves every user's dashboard."""
 
 
 def check_database() -> bool:
-    """True if the database answers a trivial query."""
+    """
+    Return whether the database answers a trivial query.
+
+    :returns: True if it does.
+    :raises django.db.DatabaseError: If the database can't be reached.
+    """
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
         return cursor.fetchone() == (1,)
 
 
 def check_cache() -> bool:
-    """True if a value written to the cache can be read back."""
+    """
+    Return whether a value that is written to the cache can be read back.
+
+    :returns: True if it can.
+    """
     key = f"smarter_service_health_{uuid4().hex}"
     lazy_cache.set(key, "ok", timeout=10)
     try:
@@ -59,7 +61,11 @@ def check_cache() -> bool:
 
 
 def check_task_broker() -> bool:
-    """True if the Celery broker accepts a connection."""
+    """
+    Return True if the Celery broker accepts a connection.
+
+    :returns: Always True: a broker that can't be reached raises an exception, which :func:`run_health_checks` reports.
+    """
     # pylint: disable=C0415
     from smarter.lib.celery_conf import APP
 
@@ -69,7 +75,11 @@ def check_task_broker() -> bool:
 
 
 def check_workers() -> bool:
-    """True if at least one Celery worker answers a ping."""
+    """
+    Return whether at least one Celery worker answers a ping within :data:`CELERY_PING_TIMEOUT`.
+
+    :returns: True if one does.
+    """
     # pylint: disable=C0415
     from smarter.lib.celery_conf import APP
 
@@ -82,6 +92,7 @@ HEALTH_CHECKS: dict[str, Callable[[], bool]] = {
     "Task Broker": check_task_broker,
     "Workers": check_workers,
 }
+"""The checks, by the name that the widget shows."""
 
 
 CHECK_DID_NOT_PASS = "the check ran, and did not pass"
@@ -132,20 +143,22 @@ def public_health_checks(checks: list[dict[str, object]]) -> list[dict[str, obje
 
 @cache_results(timeout=HEALTH_CHECKS_CACHE_TIMEOUT)
 def cached_health_checks() -> list[dict[str, object]]:
-    """The results of :func:`run_health_checks`, cached for :data:`HEALTH_CHECKS_CACHE_TIMEOUT` seconds."""
+    """
+    Return the results of :func:`run_health_checks`, at most :data:`HEALTH_CHECKS_CACHE_TIMEOUT` seconds old.
+
+    :returns: One result per check, with its error, which only staff may see.
+    """
     return run_health_checks()
 
 
 def wants_refresh(request: HttpRequest) -> bool:
     """
-    True if the request asks for the checks to run again now, with ``{"refresh": true}`` as its body.
+    Return True if the request asks for the checks to run again now, with ``{"refresh": true}`` as its body.
 
     The dashboard's refresh button sends it. A missing or malformed body is not a refresh.
 
     :param request: The incoming HTTP POST request.
-    :type request: django.http.HttpRequest
     :returns: Whether the body's ``refresh`` is true.
-    :rtype: bool
     """
     try:
         body = json.loads(request.body or b"{}")
@@ -164,7 +177,6 @@ def current_health_checks() -> list[dict[str, object]]:
     reports the failure instead of the whole widget failing.
 
     :returns: The name of each check, and whether it passed.
-    :rtype: list[dict[str, object]]
     """
     try:
         return cached_health_checks()
@@ -218,7 +230,7 @@ class ServiceHealthView(SmarterAuthenticatedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns the class name in a formatted string along with the name of this view."""
+        """Return the view's class name, as log and error messages show it."""
         class_name = f"{__name__}.{ServiceHealthView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -227,12 +239,10 @@ class ServiceHealthView(SmarterAuthenticatedWebView):
         Handle POST requests to return platform health metadata.
 
         :param request: The incoming HTTP POST request from the client.
-        :type request: django.http.HttpRequest
         :param args: Additional positional arguments forwarded by the URL dispatcher.
         :param kwargs: Additional keyword arguments forwarded by the URL dispatcher.
         :returns: A JSON response containing platform version and environment metadata,
             and the results of the health checks.
-        :rtype: django.http.JsonResponse
         """
 
         if wants_refresh(request):
