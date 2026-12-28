@@ -252,7 +252,8 @@ class VectorsearchToolkit:
         except SmarterBudgetExceededError as e:
             return {ERROR_KEY: e.message}
         except (SmarterException, ValueError, TypeError) as e:
-            logger.warning("vectorsearch %s failed: %s", vectorsearch.name, e)
+            # only the error's type: its message may quote the provider, or the query that the user's words led to.
+            logger.warning("vectorsearch %s failed: %s", vectorsearch.name, type(e).__name__)
             return {ERROR_KEY: f"The search of {vectorsearch.name} failed: {e}"}
         logger.debug("vectorsearch %s found %s results", vectorsearch.name, len(response.results))
         return response.model_dump(mode="json")

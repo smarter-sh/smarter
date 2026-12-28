@@ -158,18 +158,11 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
     @property
     def vectorsearch(self) -> Optional[Vectorsearch]:
         """
-        The user's own Vectorsearch with the broker's name, which is created from the manifest if there is none.
+        The user's own Vectorsearch with the broker's name, or None if it does not exist.
 
-        It is read from the database once, and then kept. If it doesn't exist and the broker has a manifest, reading
-        this property **creates** it, with its Vectorstore, Secret and tags.
+        It is read from the database once, and then kept. Only :meth:`apply` creates a Vectorsearch.
 
-        .. note::
-
-            Creating a row belongs in :meth:`apply`, not in a property. This property should also give way to the parent
-            class's ``orm_instance``.
-
-        :returns: The Vectorsearch, or None if there is neither a row nor a manifest.
-        :raises SAMVectorsearchBrokerError: If the manifest names a Vectorstore or a Secret that the user may not use.
+        :returns: The Vectorsearch, or None.
         """
         if self._vectorsearch:
             return self._vectorsearch
@@ -192,35 +185,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         except Vectorsearch.DoesNotExist:
             self._vectorsearch = None
 
-        logger.debug(
-            "Vectorsearch instance not found for user_profile %s. Attempting to create a new instance.",
-            self.user_profile,
-        )
-        if self.manifest:
-            data = self.manifest_to_django_orm()
-            data["user_profile"] = self.user_profile
-            vectorstore_name = data.pop("vectorstore_name", None)
-            auth_secret_name = data.pop("auth_secret_name", None)
-            data["vectorstore"] = self.resolve_vectorstore(vectorstore_name)
-            data["auth_secret"] = self.resolve_auth_secret(auth_secret_name)
-            logger.debug("Creating new Vectorsearch with data: %s", data)
-            tags = data.pop("tags", [])
-            self._vectorsearch = Vectorsearch.objects.create(**data)
-            if self._vectorsearch and tags:
-                self._vectorsearch.tags.set(tags)
-            self._created = True
-            logger.warning(
-                "lazily created new Vectorsearch instance %s owned by %s. This logic should be handled in apply().",
-                self._vectorsearch,
-                self.user_profile,
-            )
-        else:
-            logger.warning(
-                "%s not found for user_profile %s",
-                self._vectorsearch,
-                self.user_profile,
-            )
-
+        logger.debug("%s %s not found for user_profile %s", self.kind, self.name, self.user_profile)
         return self._vectorsearch
 
     def resolve_vectorstore(self, vectorstore_name: str) -> VectorstoreMeta:
@@ -298,21 +263,20 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
             **config_dump,
         }
         logger.debug(
-            "converted manifest to Django ORM dict: %s",
-            retval,
+            "converted the manifest to the fields: %s",
+            ", ".join(retval),
         )
 
         return retval
 
-    @camel_case()
-    def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
+    def django_orm_to_manifest(self) -> Optional[SAMVectorsearch]:
         """
-        Convert the Vectorsearch to a manifest dict, including its status.
+        Convert the Vectorsearch to a manifest, including its status.
 
         The ``vectorstore`` and ``auth_secret`` foreign keys become the names ``vectorstoreName`` and
         ``authSecretName``. It is the inverse of :meth:`manifest_to_django_orm`.
 
-        :returns: The manifest, with camelCase keys, or None if the broker has no Vectorsearch.
+        :returns: The manifest, or None if the broker has no Vectorsearch.
         :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
         """
         if not self.account:
@@ -369,12 +333,22 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
             status=status,
         )
 
-        logger.debug(
-            "converted Vectorsearch %s to manifest dict: %s",
-            self.vectorsearch.name,
-            model.model_dump(),
-        )
-        return model.model_dump()
+        logger.debug("converted Vectorsearch %s to a manifest", self.vectorsearch.name)
+        return model
+
+    @camel_case()
+    def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
+        """
+        Convert the Vectorsearch to a manifest dict, including its status.
+
+        :returns: The manifest of :meth:`django_orm_to_manifest`, with camelCase keys, or None if the broker has no
+            Vectorsearch.
+        :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
+        """
+        manifest = self.django_orm_to_manifest()
+        if manifest is None:
+            return None
+        return manifest.model_dump()
 
     ###########################################################################
     # Smarter abstract property implementations
@@ -403,8 +377,8 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         """
         The manifest, which is built once, and then kept.
 
-        It is built from the manifest data that the client sent, as a Pydantic model. If there is none, it is converted
-        from the Vectorsearch that the broker already read, as a dict: see :meth:`django_orm_to_manifest_dict`.
+        It is built from the manifest data that the client sent. If there is none, it is converted from the
+        Vectorsearch that the broker already read: see :meth:`django_orm_to_manifest`.
 
         :returns: The manifest, or None if there is neither manifest data nor a Vectorsearch.
         :raises SAMVectorsearchBrokerError: If the manifest that was kept is not a :class:`SAMVectorsearch`.
@@ -422,7 +396,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
             self._manifest = SAMVectorsearch.model_validate(self.manifest_sections)
             return self._manifest
         if self._vectorsearch:
-            self._manifest = self.django_orm_to_manifest_dict()  # type: ignore
+            self._manifest = self.django_orm_to_manifest()
             if self._manifest:
                 logger.debug(
                     "initialized from manifest data for existing Vectorsearch %s with name %s",
@@ -594,9 +568,11 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         """
         Create or update the Vectorsearch from the manifest.
 
+        It is created or changed in one transaction, or not at all.
+
         The fields that a manifest may not set, such as ``id``, are left out. The names of the Vectorstore and the
         Secret are resolved to foreign keys, and the tags are set separately, because a ``TaggableManager`` manages
-        them. The Vectorsearch is validated before it is saved, and everything is saved in one transaction.
+        them. The Vectorsearch is validated before it is saved.
 
         :param request: The request.
         :param args: Not used.
@@ -608,8 +584,10 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         manifest = self._manifest_ready_to_apply(command)
-        if not isinstance(self.vectorsearch, Vectorsearch):
-            raise SAMVectorsearchBrokerError(f"Vectorsearch {self.name} not found", thing=self.kind, command=command)
+        vectorsearch = self.vectorsearch
+        is_new = vectorsearch is None
+        if vectorsearch is None:
+            vectorsearch = Vectorsearch(user_profile=self.user_profile)
         with transaction.atomic():
             readonly_fields = ["id", "created_at", "updated_at", "tags"]
             try:
@@ -620,26 +598,29 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
                 for field in readonly_fields:
                     data.pop(field, None)
                 for key, value in data.items():
-                    setattr(self.vectorsearch, key, value)
-                self.vectorsearch.vectorstore = self.resolve_vectorstore(vectorstore_name)
-                self.vectorsearch.auth_secret = self.resolve_auth_secret(auth_secret_name)
-                if self.vectorsearch.user_profile != self.user_profile:
+                    setattr(vectorsearch, key, value)
+                vectorsearch.vectorstore = self.resolve_vectorstore(vectorstore_name)
+                vectorsearch.auth_secret = self.resolve_auth_secret(auth_secret_name)
+                if vectorsearch.user_profile != self.user_profile:
                     raise SAMVectorsearchBrokerError(
                         f"User profile mismatch for {self.kind} {manifest.metadata.name}",
                         thing=self.kind,
                         command=command,
                     )
-                self.vectorsearch.full_clean()
-                self.vectorsearch.save()
-                self._set_vectorsearch_tags(self.vectorsearch, manifest, tags)
-                self.vectorsearch.refresh_from_db()
+                vectorsearch.full_clean()
+                vectorsearch.save()
+                self._vectorsearch = vectorsearch
+                self._set_vectorsearch_tags(vectorsearch, manifest, tags)
+                vectorsearch.refresh_from_db()
             except Exception as e:
+                if is_new:
+                    # the transaction is rolled back, so the new Vectorsearch's row doesn't exist.
+                    self._vectorsearch = None
                 logger.error(
-                    "failed to save %s %s owned by %s. Error: %s",
+                    "failed to save %s %s owned by %s",
                     self.kind,
                     manifest.metadata.name,
                     self.user_profile,
-                    e,
                     exc_info=True,
                 )
                 raise SAMVectorsearchBrokerError(
@@ -688,23 +669,20 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
                 logger.warning(
                     "vectorsearch.tags is a list instead of a TaggableManager for %s %s "
                     "owned by %s. This is unexpected and may indicate an issue with the Vectorsearch "
-                    "model definition or the database state. Tags=%s",
+                    "model definition or the database state.",
                     self.kind,
                     manifest.metadata.name,
                     self.user_profile,
-                    tags,
                 )
             else:
                 vectorsearch.tags.set(tags)
         # pylint: disable=broad-except
-        except Exception as e:
+        except Exception:
             logger.error(
-                "failed to set tags for %s %s owned by %s. Tags=%s. Error: %s",
+                "failed to set tags for %s %s owned by %s",
                 self.kind,
                 manifest.metadata.name,
                 self.user_profile,
-                tags,
-                e,
                 exc_info=True,
             )
 
@@ -799,20 +777,17 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
         """
-        Return no brokers, whether or not LLMClients use the Vectorsearch.
+        Return the brokers of the resources that depend on the Vectorsearch, which :meth:`delete` refuses to break.
 
-        :meth:`dependents` finds those LLMClients, but this method doesn't call it. The check in :meth:`delete` relies
-        on this method, so it doesn't refuse to delete a Vectorsearch that an LLMClient uses.
-
-        :returns: An empty list.
+        :returns: A broker for each of :meth:`dependents`.
         """
-        return []
+        return self.dependency_brokers_for(self.vectorsearch)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
         Delete the Vectorsearch, after clearing its caches.
 
-        LLMClients that list the Vectorsearch lose it: see :meth:`dependencies`.
+        A Vectorsearch that an LLMClient uses is not deleted.
 
         :param request: The request.
         :param args: Not used.
@@ -820,6 +795,7 @@ class SAMVectorsearchBroker(AbstractBroker[Vectorsearch, Vectorsearch]):
         :returns: An empty response.
         :raises SAMBrokerNotReadyError: If the broker has no name.
         :raises SAMBrokerNotFoundError: If the user has no such Vectorsearch.
+        :raises SAMBrokerDependenciesError: If LLMClients use the Vectorsearch.
         :raises SAMVectorsearchBrokerError: If the Vectorsearch cannot be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)

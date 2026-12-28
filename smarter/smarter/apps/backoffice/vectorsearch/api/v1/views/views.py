@@ -9,6 +9,7 @@ deletes one. The responses are the Pydantic models of :mod:`smarter.apps.backoff
 from http import HTTPStatus
 from typing import Optional
 
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import (
     HttpRequest,
@@ -24,6 +25,9 @@ from rest_framework.response import Response
 from smarter.apps.backoffice.vectorsearch.contract.models import (
     VectorsearchApiVectorsearch,
 )
+from smarter.apps.backoffice.vectorsearch.manifest.brokers.vectorsearch import (
+    SAMVectorsearchBroker,
+)
 from smarter.apps.backoffice.vectorsearch.models import (
     Vectorsearch,
 )
@@ -36,6 +40,7 @@ from smarter.apps.core.account.api.token_authentication_helpers import (
 )
 from smarter.apps.core.account.views.shortcuts import get_visible_or_404
 from smarter.apps.core.platform.api.contract import ContractListMixin
+from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
@@ -46,6 +51,26 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSEARCH_LOGGING])
+
+
+def set_fields(vectorsearch: Vectorsearch, data: dict) -> None:
+    """
+    Set a Vectorsearch's fields to the values in a request body.
+
+    Only the model's editable fields are set, by their name or, for a foreign key, by their column too, e.g.
+    ``vectorstore_id``. Any other key is ignored, including the primary key.
+
+    :param vectorsearch: The Vectorsearch, which is not saved.
+    :param data: The values, keyed by field name.
+    """
+    editable = set()
+    for field in Vectorsearch._meta.concrete_fields:
+        if field.editable and not field.primary_key:
+            editable.add(field.name)
+            editable.add(field.attname)
+    for key, value in data.items():
+        if key in editable:
+            setattr(vectorsearch, key, value)
 
 
 ###############################################################################
@@ -170,7 +195,10 @@ class VectorsearchView(ViewBase):
             data = request.data
             if not isinstance(data, dict):
                 raise TypeError(f"Expected a JSON dict in request body but received {type(data)}")
-            vectorsearch = Vectorsearch.objects.create(**data)
+            with transaction.atomic():
+                vectorsearch = Vectorsearch.objects.create(**data)
+                # an invalid Vectorsearch raises a ValidationError, which rolls back its creation.
+                vectorsearch.full_clean()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
             return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
@@ -187,8 +215,8 @@ class VectorsearchView(ViewBase):
         """
         Change the Vectorsearch's fields to those in the request body, then redirect to it.
 
-        Keys that are not attributes of the Vectorsearch are ignored. Only the database's own constraints are checked:
-        :meth:`~smarter.apps.backoffice.vectorsearch.models.Vectorsearch.clean` is not called.
+        Keys that are not editable fields are ignored: see :func:`set_fields`. The Vectorsearch is validated before it is
+        saved, as it is when a manifest is applied.
 
         :param request: The request, whose JSON body holds the new values.
         :param args: Not used.
@@ -213,9 +241,8 @@ class VectorsearchView(ViewBase):
                     },
                     status=HTTPStatus.BAD_REQUEST,
                 )
-            for key, value in request_data.items():
-                if hasattr(vectorsearch, key):
-                    setattr(vectorsearch, key, value)
+            set_fields(vectorsearch, request_data)
+            vectorsearch.full_clean()
             vectorsearch.save()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
@@ -232,7 +259,7 @@ class VectorsearchView(ViewBase):
 
     def delete(self, request: Request, *args, vectorsearch_id: Optional[int] = None, **kwargs):
         """
-        Delete the Vectorsearch, then redirect to the parent url.
+        Delete the Vectorsearch, unless an LLMClient uses it, then redirect to the parent url.
 
         :param request: The request.
         :param args: Not used.
@@ -250,6 +277,10 @@ class VectorsearchView(ViewBase):
 
         try:
             if vectorsearch:
+                if SAMVectorsearchBroker.has_dependents(vectorsearch):
+                    raise SmarterValueError(
+                        f"Vectorsearch {vectorsearch.name} is used by LLMClients. Remove it from their manifests first."
+                    )
                 vectorsearch.delete()
         except CLIENT_ERROR_TYPES as e:
             logger.warning("refused: %s", e)
