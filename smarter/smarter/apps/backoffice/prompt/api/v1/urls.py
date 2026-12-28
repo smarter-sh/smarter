@@ -4,7 +4,6 @@ Url patterns of version 1 of the prompt app's REST api, mounted at ``/api/v1/pro
 - ``history/prompt/`` and ``history/prompt/<id>/``: the chat sessions.
 - ``history/tool-calls/`` and ``history/tool-calls/<id>/``: the tool calls that LLMs made in them.
 - ``history/plugin-usage/`` and ``history/plugin-usage/<id>/``: the plugins that they used.
-- ``smarter/<provider_name>/``: reserved. Its view implements no method.
 
 The chats themselves use an LLMClient's own api, ``/api/v1/llm-clients/``. Passthrough access to a provider's api is a
 Proxy's: see :mod:`smarter.apps.backoffice.proxy`.
@@ -25,7 +24,6 @@ from .views.history import (
     PluginUsageHistoryListView,
     PluginUsageHistoryView,
 )
-from .views.smarter import SmarterChatApiViewSet
 
 app_name = namespace
 
@@ -66,9 +64,6 @@ class PromptAPINamespace:
     pluginusagehistory = "pluginusagehistory"
     """One use of a plugin, by its primary key."""
 
-    smarter = "smarter"
-    """The reserved endpoint of a provider, by its name."""
-
 
 urlpatterns = [
     path("history/prompt/", ChatHistoryListView.as_view(), name=PromptAPINamespace.chathistory_list),
@@ -93,5 +88,4 @@ urlpatterns = [
         PluginUsageHistoryView.as_view(),
         name=PromptAPINamespace.pluginusagehistory,
     ),
-    path("smarter/<str:provider_name>/", SmarterChatApiViewSet.as_view(), name=PromptAPINamespace.smarter),
 ]

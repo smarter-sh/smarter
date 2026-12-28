@@ -5,7 +5,6 @@ See :class:`smarter.lib.unittest.resource_api.ResourceApiTestMixin`.
 """
 
 from http import HTTPStatus
-from unittest.mock import patch
 
 from django.urls import NoReverseMatch, reverse
 
@@ -13,14 +12,7 @@ from smarter.apps.backoffice.api.v1.tests.base_class import ApiV1TestBase
 from smarter.apps.backoffice.orchestrator.api.v1.urls import (
     OrchestratorApiV1ReverseViews,
 )
-from smarter.apps.backoffice.orchestrator.api.v1.views.base import (
-    OrchestratorApiBaseViewSet,
-)
 from smarter.apps.backoffice.orchestrator.models import Orchestrator
-from smarter.lib.unittest.error_responses import (
-    UNEXPECTED_ERROR_TEXT,
-    UNKNOWN_ERROR_MESSAGE_PREFIX,
-)
 from smarter.lib.unittest.resource_api import ResourceApiTestMixin
 
 
@@ -34,7 +26,6 @@ class TestOrchestratorApi(ResourceApiTestMixin, ApiV1TestBase):
     list_view = OrchestratorApiV1ReverseViews.orchestrator_list_view
     view_by_hashed_id = OrchestratorApiV1ReverseViews.orchestrator_view_by_hashed_id
     view_by_id = OrchestratorApiV1ReverseViews.orchestrator_view_by_id
-    default_api_by_hashed_id = OrchestratorApiV1ReverseViews.default_orchestrator_api_view_by_hashed_id
     id_kwarg = "orchestrator_id"
     resource_name_prefix = "test_orchestrator_api"
 
@@ -71,25 +62,12 @@ class TestOrchestratorApi(ResourceApiTestMixin, ApiV1TestBase):
         super().test_delete()
 
     def test_default_api_get_and_options(self):
-        """Test that the default api refuses a GET and a POST, and says so in an OPTIONS response.
-
-        The Orchestrator default api is a scaffold with no POST handler yet, so its ``Allow``
-        header doesn't list POST. Once it has one, call
-        ``super().test_default_api_get_and_options()`` instead.
         """
-        url = self.url(self.default_api_by_hashed_id, hashed_id=self.resource.hashed_id)
-        self.assertEqual(self.api_client.get(url).status_code, HTTPStatus.METHOD_NOT_ALLOWED)
-        self.assertEqual(self.api_client.post(url, data={}, format="json").status_code, HTTPStatus.METHOD_NOT_ALLOWED)
-        response = self.api_client.options(url)
-        self.assertEqual(response.status_code, HTTPStatus.OK)
-        self.assertNotIn("POST", response["Allow"])
+        Test that an Orchestrator has no endpoint of its own, unlike an LLMClient.
 
-    def test_default_api_reports_an_unknown_error(self):
-        """Test that an error in the default api is a 500 with a fixed message, never the error's text."""
-        url = self.url(self.default_api_by_hashed_id, hashed_id=self.resource.hashed_id)
-        with patch.object(OrchestratorApiBaseViewSet, "dispatch", side_effect=RuntimeError(UNEXPECTED_ERROR_TEXT)):
-            response = self.api_client.get(url)
-        self.assertEqual(response.status_code, HTTPStatus.INTERNAL_SERVER_ERROR)
-        content = response.content.decode()
-        self.assertNotIn(UNEXPECTED_ERROR_TEXT, content)
-        self.assertIn(UNKNOWN_ERROR_MESSAGE_PREFIX, content)
+        A run is started at ``/api/v1/orchestrators/<id>/runs/``.
+        """
+        resource_url = self.url(self.view_by_hashed_id, hashed_id=self.resource.hashed_id)
+        url = f"{resource_url}orchestrator/"
+        self.assertEqual(self.api_client.get(url).status_code, HTTPStatus.NOT_FOUND)
+        self.assertEqual(self.api_client.post(url, data={}, format="json").status_code, HTTPStatus.NOT_FOUND)

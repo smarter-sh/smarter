@@ -32,7 +32,6 @@ from .signals import (
     orchestration_step_failed,
     orchestration_step_started,
     orchestration_step_succeeded,
-    orchestrator_called,
 )
 from .tasks.queue import queue_report_orchestration_run
 
@@ -47,20 +46,6 @@ def report(run: OrchestrationRun) -> None:
     """
     if run.prompt_id is not None:  # type: ignore[attr-defined]
         queue_report_orchestration_run(run.pk, run.status)
-
-
-@receiver(orchestrator_called, dispatch_uid="orchestrator_called")
-def orchestrator_called_receiver(sender, orchestrator: Orchestrator, **kwargs):
-    """
-    Log a request to an Orchestrator's api, at DEBUG.
-
-    The request's data is not logged: a run's objective is whatever the user wrote.
-
-    :param sender: The class that sent the signal, the Orchestrator api view.
-    :param orchestrator: The Orchestrator that was called.
-    :param kwargs: Other signal arguments: ``request``, ``data``, ``args`` and ``kwargs`` (unused).
-    """
-    logger.debug("called %s (id %s)", orchestrator, orchestrator.pk)
 
 
 @receiver(orchestration_run_queued, dispatch_uid="orchestration_run_queued")

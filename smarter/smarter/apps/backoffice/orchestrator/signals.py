@@ -1,7 +1,7 @@
 """
 Signals of the orchestrator app.
 
-They announce the requests to an Orchestrator's api, and each stage of a run. A run is queued by
+They announce each stage of a run. A run is queued by
 :func:`smarter.apps.backoffice.orchestrator.tasks.queue.queue_execute_orchestration_run`, and then executed in a Celery
 worker by :func:`smarter.apps.backoffice.orchestrator.runtime.execute_run`. With its signals, the platform can observe a
 run without polling its status, e.g. to notify the user who started it. The receivers in
@@ -19,23 +19,6 @@ them.
 """
 
 from django.dispatch import Signal
-
-orchestrator_called = Signal()
-"""
-Sent when a request to an Orchestrator is about to be handled, after it was authorized and charged.
-
-:param orchestrator: The :class:`~smarter.apps.backoffice.orchestrator.models.Orchestrator`.
-:param request: The HTTP request.
-:param data: The request's parsed body.
-:param args: The positional arguments of the view.
-:param kwargs: The keyword arguments of the view.
-
-.. code-block:: python
-
-    orchestrator_called.send(
-        sender=self.__class__, orchestrator=self.orchestrator, request=request, data=self.data, args=args, kwargs=kwargs
-    )
-"""
 
 orchestration_run_queued = Signal()
 """

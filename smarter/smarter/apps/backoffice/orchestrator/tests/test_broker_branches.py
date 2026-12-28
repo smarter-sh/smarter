@@ -1,5 +1,6 @@
 """Test SAMOrchestratorBroker's not-found, not-ready and failure branches."""
 
+import os
 from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.orchestrator.manifest.brokers.orchestrator import (
@@ -15,7 +16,9 @@ from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.broker import SAMBrokerNotReadyError
-from smarter.lib.unittest.broker_branches import BrokerBranchesTestMixin, api_test_data
+from smarter.lib.unittest.broker_branches import BrokerBranchesTestMixin
+
+HERE = os.path.abspath(os.path.dirname(__file__))
 
 
 class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
@@ -25,7 +28,7 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
     error_class = SAMOrchestratorBrokerError
     resource_property = "orchestrator"
     model = Orchestrator
-    manifest_path = api_test_data("backoffice/orchestrator", "orchestrator.yaml")
+    manifest_path = os.path.join(HERE, "data", "orchestrator.yaml")
 
     def test_sync_harnesses_needs_a_manifest(self):
         """Sync_harnesses isn't ready without a manifest."""
