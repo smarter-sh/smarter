@@ -104,6 +104,11 @@ Smarter Chat call. Workbench and platform api urls, and the cli, receive every f
 PUBLIC_META_DATA_FIELDS = ("ready", "is_valid", "is_deployed", "is_custom_domain", "is_authentication_required")
 """The ``meta_data`` fields of the public configuration."""
 
+API_KEY_REQUIRED_MESSAGE = (
+    "This LLMClient accepts only the API key that is attached to it, or its owner's login to the web console."
+)
+"""The error message for a request whose API key or login an LLMClient with an attached API key refuses."""
+
 VERBOSE_PARAMETER = "verbose"
 """
 The configuration api's query parameter that asks for its diagnostic parts: ``?verbose=true``.

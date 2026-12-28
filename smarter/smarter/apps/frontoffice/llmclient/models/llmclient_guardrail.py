@@ -3,13 +3,9 @@
 from django.db import models
 
 from smarter.apps.backoffice.guardrail.models import Guardrail
-from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .llmclient import LLMClient
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
 
 class LLMClientGuardrails(TimestampedModel):

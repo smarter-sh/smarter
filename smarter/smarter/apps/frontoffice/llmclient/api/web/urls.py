@@ -12,7 +12,6 @@ See :doc:`/smarter-framework/developer-reference/react-integration`.
 
 from django.urls import include, path
 
-from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.apps.frontoffice.llmclient.const import namespace
 from smarter.lib.reports.const import namespace as reports_namespace
 
@@ -20,18 +19,6 @@ from .experiments import urls as experiments_web_urls
 from .reports import urls as reports_web_urls
 
 app_name = namespace
-
-
-class LLMClientApiWebReverseNames:
-    """
-    The namespace of the app's urls in the web console's API.
-
-    The names of the reports' urls are in
-    :class:`~smarter.apps.frontoffice.llmclient.api.web.reports.urls.LLMClientReportsApiWebReverseNames` and
-    :class:`~smarter.apps.frontoffice.llmclient.api.web.experiments.urls.ExperimentReportApiWebReverseNames`.
-    """
-
-    namespace = f"{path_namespace}:{namespace}"
 
 
 urlpatterns = [

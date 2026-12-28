@@ -35,6 +35,7 @@ from smarter.apps.backoffice.prompt.contract.builders import (
     requested_contract,
 )
 from smarter.apps.backoffice.prompt.contract.const import (
+    API_KEY_REQUIRED_MESSAGE,
     CHAT_CONTRACT_V1,
     CHAT_CONTRACT_V2,
     VERBOSE_PARAMETER,
@@ -90,6 +91,7 @@ from smarter.apps.frontoffice.interview.steps import progress_of
 from smarter.apps.frontoffice.llmclient.end_users import EndUser, authenticate_end_user
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAPIKey,
     LLMClientExtensions,
     LLMClientHelper,
     LLMClientPlugin,
@@ -105,7 +107,7 @@ from smarter.common.const import (
     SmarterHttpMethods,
 )
 from smarter.common.helpers.url_helpers import clean_url
-from smarter.common.utils import is_authenticated_request, mask_identifier
+from smarter.common.utils import mask_identifier
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
@@ -176,8 +178,8 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     - ``plugins`` and ``extensions``: their counts, and, with ``?verbose=true``, a limited list of each.
     - ``sandbox_mode`` and ``debug_mode``: how the chat was opened.
 
-    An LLMClient that doesn't exist, or is hidden from the user, is a ``404``. One that requires authentication is a
-    ``403`` for an unauthenticated request.
+    An LLMClient that doesn't exist, or is hidden from the user, is a ``404``. One that has an API key
+    is a ``403`` for a request without that key, unless its owner is signed in to the web console.
     """
 
     authentication_classes = None
@@ -755,6 +757,8 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         if not is_platform_request and not llmclient.deployed:
             # a host that isn't a workbench or platform api url serves deployed LLMClients only.
             raise PromptChatApiNotFoundError("LLMClient not found.")
+        if not LLMClientAPIKey.accepts_request(llmclient, request):
+            raise PromptChatApiForbiddenError(API_KEY_REQUIRED_MESSAGE)
         end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
         return end_user
 
@@ -831,20 +835,6 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         # for the workbench's Console. dispatch() restores the log context after the request.
         if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
             session_key_context.set(valid_session_key(self.session.session_key))
-
-        # "is not None", not truthiness: LLMClientHelper is a SmarterRequestMixin, whose __bool__ is its
-        # readiness, so a helper that isn't ready would skip this check.
-        if (
-            self.llmclient_helper is not None
-            and self.llmclient_helper.is_authentication_required
-            and not is_authenticated_request(request)
-        ):
-            return self.error_response(
-                request,
-                PromptChatApiForbiddenError(
-                    "Authentication failed. This LLMClient requires a Smarter api key, or a logged-in user."
-                ),
-            )
 
         verbose_logger.debug(
             "llmclient=%s - llmclient_helper=%s",

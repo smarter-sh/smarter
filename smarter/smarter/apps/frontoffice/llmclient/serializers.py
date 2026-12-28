@@ -39,25 +39,9 @@ from .models import (
     LLMClientGuardrails,
     LLMClientMCPClients,
     LLMClientPlugin,
-    LLMClientRequests,
     LLMClientVectorsearches,
     get_cached_llmclient_tool_counts,
 )
-
-
-class LLMClientRequestsSerializer(serializers.ModelSerializer):
-    """Serializer of the requests that an LLMClient received, without the LLMClient and the session key."""
-
-    # pylint: disable=C0115
-    class Meta:
-        model = LLMClientRequests
-        fields = (
-            "id",
-            "created_at",
-            "updated_at",
-            "request",
-            "is_aggregation",
-        )
 
 
 class LLMClientConfigSerializer(serializers.ModelSerializer):
@@ -550,7 +534,6 @@ class LLMClientSerializer(MetaDataWithOwnershipModelSerializer):
 
 
 __all__ = [
-    "LLMClientRequestsSerializer",
     "LLMClientSerializer",
     "LLMClientConfigSerializer",
     "LLMClientAPIKeySerializer",

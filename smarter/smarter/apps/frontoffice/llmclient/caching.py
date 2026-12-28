@@ -3,22 +3,16 @@
 Cached queries of the LLMClients of a user profile: those that the user owns, those shared with them, and both.
 
 Each query has a function that returns its result, and one that clears it from the cache.
-:func:`invalidate_all_cached_llmclients_for_user_profile` clears all three. The web console's LLMClient list calls it
-after an LLMClient is cloned, renamed or deleted.
+:func:`invalidate_all_cached_llmclients_for_user_profile` clears all three, and the model's own cached list. The web
+console's LLMClient list calls it after an LLMClient is cloned, renamed or deleted.
 """
 
 from cache_results import cache_results
 from django.db import models
 
 from smarter.apps.core.account.models.user_profile import UserProfile
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .models import LLMClient
-
-logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING, SmarterWaffleSwitches.CACHE_LOGGING]
-)
 
 
 @cache_results()
@@ -128,9 +122,9 @@ def invalidate_cached_llmclients_available_to_user_profile(user_profile: UserPro
 
 def invalidate_all_cached_llmclients_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Clear the three cached queries of a user profile, after one of the user's LLMClients changed.
+    Clear every cached list of a user profile's LLMClients, after one of the user's LLMClients changed.
 
-    It doesn't clear the cached list of
+    These are the three cached queries of this module, and
     :meth:`LLMClient.get_cached_objects() <smarter.apps.frontoffice.llmclient.models.LLMClient.get_cached_objects>`.
 
     :param user_profile: The user's profile.
@@ -138,3 +132,4 @@ def invalidate_all_cached_llmclients_for_user_profile(user_profile: UserProfile)
     invalidate_cached_llmclients_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_llmclients_shared_with_user_profile(user_profile=user_profile)
     invalidate_cached_llmclients_available_to_user_profile(user_profile=user_profile)
+    LLMClient.get_cached_objects(user_profile=user_profile, invalidate=True)

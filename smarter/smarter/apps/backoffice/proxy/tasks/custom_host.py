@@ -21,7 +21,10 @@ from smarter.apps.backoffice.proxy.models import Proxy
 from smarter.apps.core.customdomain.cluster_issuer import cluster_issuer_name
 from smarter.apps.core.customdomain.models import CustomDomainDNS
 from smarter.apps.core.infrastructure.services import infrastructure, is_taskable
-from smarter.apps.frontoffice.llmclient.tasks.utils import apply_ingress_manifest
+from smarter.apps.frontoffice.llmclient.tasks.utils import (
+    apply_ingress_manifest,
+    delete_custom_host_resources,
+)
 from smarter.common.conf import smarter_settings
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -98,14 +101,4 @@ def delete_custom_host(hostname: str, zone_id: str) -> None:
     """
     if not is_taskable():
         return
-    if smarter_settings.app_llmclient_tasks_create_dns_record and zone_id:
-        if infrastructure.dns.delete_record(zone_id, hostname, "A"):
-            logger.info("deleted the A record of %s", hostname)
-        else:
-            logger.info("no A record for %s, so there is nothing to delete.", hostname)
-        CustomDomainDNS.delete_copy(zone_id, hostname, "A")
-    if smarter_settings.app_llmclient_tasks_create_ingress_manifest:
-        deleted = infrastructure.kubernetes.delete_ingress_resources(
-            hostname=hostname, namespace=smarter_settings.environment_namespace
-        )
-        logger.info("deleted the ingress, certificate and secret of %s: %s", hostname, deleted)
+    delete_custom_host_resources(hostname, zone_id)

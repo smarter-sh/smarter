@@ -40,15 +40,6 @@ class LLMClientUrls(LLMClientHosts):
         UNKNOWN = "unknown"
         """Not a host of the LLMClient."""
 
-    class Schemes:
-        """The schemes of an LLMClient's urls."""
-
-        HTTP = "http"
-        """The scheme in the local environment."""
-
-        HTTPS = "https"
-        """The scheme in every other environment."""
-
     @property
     def default_url(self) -> str:
         """
@@ -250,7 +241,7 @@ class LLMClientUrls(LLMClientHosts):
                 return mode
 
         logger.error(
-            "Invalid LLMClient url %s received for default_url: %s, sandbox_url: %s, custom_url: %a",
+            "Invalid LLMClient url %s received for default_url: %s, sandbox_url: %s, custom_url: %s",
             url,
             self.default_url,
             self.sandbox_url,

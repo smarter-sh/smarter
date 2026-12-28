@@ -8,8 +8,8 @@ it. The app's ``ready()`` imports the module, which connects them.
 **What it provides**
 
 - **Deployment**: :func:`handle_llmclient_deploy`, :func:`handle_llmclient_undeploy`, :func:`handle_llmclient_deployed`,
-  :func:`handle_custom_domain_verified` and :func:`llmclient_deleted` queue the Celery tasks that create and delete the
-  DNS records and ingresses.
+  :func:`handle_custom_domain_verified`, :func:`serve_llmclient_on_its_custom_host` and :func:`llmclient_deleted` queue
+  the Celery tasks that create and delete the DNS records and ingresses.
 - **Records of use**: :func:`handle_llmclient_called` queues the task that records a request to an LLMClient.
 - **Caches**: :func:`llmclient_saved`, :func:`llmclient_deleted`, :func:`llmclient_tools_changed` and
   :func:`handle_custom_domain_verification_status_changed` invalidate the cached host lookups, tool counts and list
@@ -29,7 +29,7 @@ it. The app's ``ready()`` imports the module, which connects them.
 # pylint: disable=W0613,C0115
 from typing import Optional
 
-from django.db.models.signals import post_delete, post_save, pre_delete
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
 from smarter.apps.backoffice.llmtool.models import PluginMeta
@@ -50,6 +50,7 @@ from smarter.lib.django.listview_cache import (
     invalidate_listview_cache,
 )
 from smarter.lib.django.waffle import SmarterWaffleSwitches
+from smarter.lib.typing import SmarterDictType
 
 from .const import LLMCLIENT_LISTVIEW_CACHE_KIND, LLMCLIENT_LISTVIEW_CACHE_MODELS
 from .models import (
@@ -63,7 +64,6 @@ from .models import (
     invalidate_cached_llmclient_by_hosts,
 )
 from .models.utils import invalidate_cached_llmclient_tool_counts
-from .serializers import LLMClientSerializer
 from .signals import (
     broker_ready,
     llmclient_called,
@@ -92,6 +92,7 @@ from .signals import (
     pre_verify_domain,
 )
 from .tasks.queue import (
+    queue_delete_custom_api,
     queue_delete_default_api,
     queue_deploy_custom_api,
     queue_deploy_default_api,
@@ -128,23 +129,25 @@ def handle_llmclient_deploy_failed(sender, **kwargs):
     """
     Log that an LLMClient could not be deployed, and why.
 
-    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains neither a name nor a
-    reason.
+    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains the LLMClient's name,
+    and says that its DNS verification failed.
 
     :param sender: The ``deploy_default_api`` task, or the LLMClient model.
     :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_deploy_failed`, of
         which ``name``, ``llmclient_id``, ``reason`` and ``task_id`` are logged.
     """
+    llmclient: Optional[LLMClient] = kwargs.get("llmclient")
     name = kwargs.get("name") or kwargs.get("llmclient_id")
-    logger.error("cannot deploy llmclient %s: %s. task_id: %s", name, kwargs.get("reason"), kwargs.get("task_id"))
+    if name is None and llmclient is not None:
+        name = llmclient.name
+    reason = kwargs.get("reason") or "its DNS verification failed"
+    logger.error("cannot deploy llmclient %s: %s. task_id: %s", name, reason, kwargs.get("task_id"))
 
 
 @receiver(post_save, sender=LLMClient)
 def llmclient_saved(sender, instance: LLMClient, created: bool, **kwargs):
     """
     Invalidate the LLMClient's cached host lookups, and log that it was created or updated.
-
-    At the DEBUG level, the serialized LLMClient is logged too.
 
     :param sender: The LLMClient model.
     :param instance: The LLMClient.
@@ -155,15 +158,90 @@ def llmclient_saved(sender, instance: LLMClient, created: bool, **kwargs):
     # its hosts may have changed, e.g. when it is renamed.
     invalidate_cached_llmclient_by_hosts(instance)
     logger.info("%s %s", "created" if created else "updated", instance.url)
-    # the serialized LLMClient, with its tools, costs several queries, so only when it will be logged.
-    if logger.isEnabledFor(logging.DEBUG):
-        logger.debug("%s", logging.SmarterFormattedText.json(LLMClientSerializer(instance).data))
+
+
+PREVIOUS_CUSTOM_HOST = "_smarter_previous_custom_host"
+"""The attribute in which :func:`remember_previous_custom_host` keeps an LLMClient's custom host before a save."""
+
+CUSTOM_HOST_FIELDS = frozenset({"name", "custom_domain", "custom_domain_id", "deployed"})
+"""The fields of an LLMClient that determine whether, and at which custom host, it is served."""
+
+
+def custom_host_and_zone(llmclient: LLMClient) -> Optional[tuple[str, str]]:
+    """
+    Return an LLMClient's custom host, and its custom domain's DNS zone.
+
+    :param llmclient: The LLMClient.
+    :returns: The host and the zone's id, or None if the LLMClient has no verified custom domain.
+    """
+    custom_host = llmclient.custom_host
+    if not custom_host:
+        return None
+    zone_id = llmclient.custom_domain.aws_hosted_zone_id or ""  # type: ignore[union-attr]
+    return custom_host, zone_id
+
+
+@receiver(pre_save, sender=LLMClient)
+def remember_previous_custom_host(sender, instance: LLMClient, update_fields=None, **kwargs):
+    """
+    Remember the custom host of an LLMClient, and whether it was deployed, before it is saved.
+
+    Nothing is remembered for a new LLMClient, or for a save of other fields only, neither of which can take away a
+    custom host.
+
+    :param sender: The LLMClient model.
+    :param instance: The LLMClient that is about to be saved.
+    :param update_fields: The names of the fields to save, or None if all are saved.
+    :param kwargs: Additional signal arguments, which are ignored.
+    """
+    setattr(instance, PREVIOUS_CUSTOM_HOST, None)
+    if instance.pk is None:
+        return
+    if update_fields is not None and CUSTOM_HOST_FIELDS.isdisjoint(update_fields):
+        return
+    saved = LLMClient.objects.filter(pk=instance.pk).select_related("custom_domain").first()
+    if saved is not None:
+        setattr(instance, PREVIOUS_CUSTOM_HOST, (custom_host_and_zone(saved), saved.deployed))
+
+
+@receiver(post_save, sender=LLMClient)
+def serve_llmclient_on_its_custom_host(sender, instance: LLMClient, **kwargs):
+    """
+    Serve a deployed LLMClient on its new custom host, and stop serving it on the one that it had.
+
+    The custom host changes when the LLMClient is renamed, or its custom domain is attached, replaced or detached. The
+    resources of the previous host are then deleted. An LLMClient that is undeployed loses only the DNS record, as its
+    default host does, so that it can be deployed again without a new certificate. An LLMClient that is being deployed
+    is served on its custom host by :func:`handle_llmclient_deployed`, once its default host is ready.
+
+    :param sender: The LLMClient model.
+    :param instance: The LLMClient that was saved.
+    :param kwargs: Additional signal arguments, which are ignored.
+    """
+    remembered = getattr(instance, PREVIOUS_CUSTOM_HOST, None)
+    if remembered is None:
+        return
+    setattr(instance, PREVIOUS_CUSTOM_HOST, None)
+    previous, was_deployed = remembered
+    current = custom_host_and_zone(instance)
+    if previous == current:
+        if current is not None and was_deployed and not instance.deployed:
+            custom_host, zone_id = current
+            logger.info("LLMClient %s was undeployed from %s", instance.name, custom_host)
+            queue_delete_custom_api(custom_host, zone_id, keep_ingress=True)
+        return
+    if previous is not None:
+        previous_host, previous_zone_id = previous
+        logger.info("LLMClient %s is no longer served on %s", instance.name, previous_host)
+        queue_delete_custom_api(previous_host, previous_zone_id)
+    if was_deployed:
+        queue_deploy_custom_api(instance)
 
 
 @receiver(pre_delete, sender=LLMClient)
 def llmclient_deleted(sender, instance: LLMClient, **kwargs):
     """
-    Invalidate the LLMClient's cached host lookups, and queue the deletion of its DNS record and ingress.
+    Invalidate the LLMClient's cached host lookups, and queue the deletion of its DNS records and ingresses.
 
     The signal is sent before the deletion, while the LLMClient's account and host can still be read. The task is queued
     when the transaction commits, so a deletion that is rolled back deletes no resources.
@@ -176,6 +254,10 @@ def llmclient_deleted(sender, instance: LLMClient, **kwargs):
     logger.info("%s", instance.url)
     invalidate_cached_llmclient_by_hosts(llmclient)
     queue_delete_default_api(llmclient)
+    custom = custom_host_and_zone(llmclient)
+    if custom is not None:
+        custom_host, zone_id = custom
+        queue_delete_custom_api(custom_host, zone_id)
 
 
 def llmclient_tools_changed(sender, instance, **kwargs):
@@ -344,9 +426,6 @@ def handle_llmclient_deployed(sender, **kwargs):
     """
     Log that an LLMClient was deployed, and queue its deployment on its custom host, if it has one.
 
-    A deployment sends the signal twice, once its certificate is issued and once it is complete, so the task can be
-    queued twice. It is idempotent.
-
     :param sender: The ``deploy_default_api`` task.
     :param kwargs: The signal's arguments: ``llmclient``, the deployed LLMClient, and ``task_id``.
     """
@@ -388,7 +467,7 @@ def handle_llmclient_dns_verification_initiated(sender, **kwargs):
     """
     Log the host of an LLMClient whose DNS verification has started.
 
-    :param sender: The ``verify_domain`` task, or the LLMClient model.
+    :param sender: The ``check_domain`` function, or the LLMClient model.
     :param kwargs: The signal's arguments, of which ``llmclient`` is used.
     """
 
@@ -396,20 +475,35 @@ def handle_llmclient_dns_verification_initiated(sender, **kwargs):
     logger.info("%s", llmclient.hostname if llmclient else "No llmclient instance provided")
 
 
+def _signal_domain_name(signal_arguments: SmarterDictType) -> Optional[str]:
+    """
+    Return the domain that a DNS signal is about.
+
+    :param signal_arguments: The signal's arguments, of which ``domain_name`` and ``llmclient`` are used.
+    :returns: The domain, or else the default host of the LLMClient. None if the signal has neither.
+    """
+    domain_name = signal_arguments.get("domain_name")
+    llmclient: Optional[LLMClient] = signal_arguments.get("llmclient")
+    if domain_name is None and llmclient is not None:
+        return llmclient.default_host
+    return domain_name
+
+
 @receiver(llmclient_dns_verified, dispatch_uid="llmclient_dns_verified")
 def handle_llmclient_dns_verified(sender, **kwargs):
     """
     Log that a domain resolves, and the values of its DNS record.
 
-    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains no domain.
+    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains its default
+    host.
 
-    :param sender: The ``verify_domain`` task, or the LLMClient model.
+    :param sender: The ``check_domain`` function, or the LLMClient model.
     :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_dns_verified`, of which
         ``domain_name``, ``record_type``, ``addresses`` and ``task_id`` are logged.
     """
     logger.info(
         "resolved domain %s to %s records %s task_id: %s",
-        kwargs.get("domain_name"),
+        _signal_domain_name(kwargs),
         kwargs.get("record_type"),
         kwargs.get("addresses"),
         kwargs.get("task_id"),
@@ -421,16 +515,17 @@ def handle_llmclient_dns_failed(sender, **kwargs):
     """
     Log that a domain could not be verified, and why.
 
-    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains no domain or reason.
+    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains its default
+    host.
 
-    :param sender: The ``verify_domain`` task, or the LLMClient model.
+    :param sender: The ``check_domain`` function, or the LLMClient model.
     :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_dns_failed`, of which
         ``domain_name``, ``reason`` and ``task_id`` are logged.
     """
     logger.warning(
         "unable to verify domain %s: %s. task_id: %s",
-        kwargs.get("domain_name"),
-        kwargs.get("reason"),
+        _signal_domain_name(kwargs),
+        kwargs.get("reason") or "its status was set to Failed",
         kwargs.get("task_id"),
     )
 
@@ -440,10 +535,9 @@ def handle_llmclient_called(sender, **kwargs):
     """
     Log a request to an LLMClient, and queue the task that records it.
 
-    The signal is sent before the view checks the request's HTTP method, so a request without a body, such as a ``GET``
-    to a route that only accepts ``POST``, is received here too. The view answers it with an error, and
-    :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_llmclient_request` queues nothing for it. A missing
-    LLMClient is a programming error, and is logged at ERROR.
+    The view sends the signal for a ``POST`` only.
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_llmclient_request` queues nothing for a request without
+    a body. A missing LLMClient is a programming error, and is logged at ERROR.
 
     :param sender: The view that received the request.
     :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_called`, of which
@@ -451,22 +545,11 @@ def handle_llmclient_called(sender, **kwargs):
     """
 
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
-    logger.info("%s", llmclient.hostname if llmclient else "No llmclient instance provided")
-
-    request_data = kwargs.get("data")
-    try:
-        if not llmclient:
-            logger.error("No llmclient instance provided.")
-        else:
-            queue_llmclient_request(llmclient, request_data)
-    except json.JSONDecodeError:
-        logger.warning(
-            "received an empty or invalid request body from %s",
-            llmclient.hostname if llmclient else "No llmclient instance provided",
-        )
-        request_data = {
-            "JSONDecodeError": "received an empty or invalid request body",
-        }
+    if not llmclient:
+        logger.error("No llmclient instance provided.")
+        return
+    logger.info("%s", llmclient.hostname)
+    queue_llmclient_request(llmclient, kwargs.get("data"))
 
 
 ###############################################################################
@@ -525,7 +608,7 @@ def handle_pre_verify_domain(sender, **kwargs):
     """
     Log that the verification of a domain has started.
 
-    :param sender: The ``verify_domain`` task.
+    :param sender: The ``check_domain`` function.
     :param kwargs: The signal's arguments: ``domain_name``, ``record_type`` and ``task_id``.
     """
     logger.info(
@@ -541,7 +624,7 @@ def handle_post_verify_domain(sender, **kwargs):
     """
     Log whether a domain was verified: at INFO if it was, and otherwise at ERROR.
 
-    :param sender: The ``verify_domain`` task.
+    :param sender: The ``check_domain`` function.
     :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.post_verify_domain`. The domain
         is considered verified unless ``verified`` is False.
     """

@@ -1,7 +1,5 @@
 """Constants of the llmclient app: its names, the repositories of example manifests, and its cache and task names."""
 
-import os
-
 from django.utils.translation import gettext_noop
 
 namespace = "llmclient"
@@ -9,9 +7,6 @@ namespace = "llmclient"
 
 presentation_app_name = gettext_noop("LLMClient")
 """The app's name in the Django admin, marked for translation."""
-
-HERE = os.path.abspath(os.path.dirname(__file__))
-"""The directory of the llmclient app."""
 
 EXAMPLE_MANIFESTS_REPOSITORY_URL = "https://github.com/smarter-sh/example-manifests"
 """
@@ -68,7 +63,9 @@ They are the LLMClient, the rows that the list includes with it, and the resourc
 
 TASK_NAME_PREFIX = "smarter.apps.llmclient.tasks"
 """
-The prefix of the names of the app's Celery tasks, e.g. ``smarter.apps.llmclient.tasks.verify_domain.verify_domain``.
+The prefix of the names of the app's Celery tasks, e.g.
+
+``smarter.apps.llmclient.tasks.deploy_default_api.deploy_default_api``.
 
 It is the path of the tasks' package before the app moved into ``smarter.apps.frontoffice``. The names are explicit and
 unchanged, because Celery Beat's schedule and the messages that wait in Redis refer to them.

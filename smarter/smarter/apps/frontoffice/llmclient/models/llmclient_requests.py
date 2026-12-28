@@ -2,13 +2,10 @@
 
 from django.db import models
 
-from smarter.lib import json, logging
+from smarter.lib import json
 from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .llmclient import LLMClient
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 
 class LLMClientRequests(TimestampedModel):

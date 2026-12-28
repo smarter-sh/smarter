@@ -47,30 +47,11 @@ from smarter.lib.django.http.client_errors import (
     REQUEST_DATA_ERROR_TYPES,
     client_error_message,
 )
+from smarter.lib.django.models import assign_editable_fields
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSEARCH_LOGGING])
-
-
-def set_fields(vectorsearch: Vectorsearch, data: dict) -> None:
-    """
-    Set a Vectorsearch's fields to the values in a request body.
-
-    Only the model's editable fields are set, by their name or, for a foreign key, by their column too, e.g.
-    ``vectorstore_id``. Any other key is ignored, including the primary key.
-
-    :param vectorsearch: The Vectorsearch, which is not saved.
-    :param data: The values, keyed by field name.
-    """
-    editable = set()
-    for field in Vectorsearch._meta.concrete_fields:
-        if field.editable and not field.primary_key:
-            editable.add(field.name)
-            editable.add(field.attname)
-    for key, value in data.items():
-        if key in editable:
-            setattr(vectorsearch, key, value)
 
 
 ###############################################################################
@@ -215,8 +196,8 @@ class VectorsearchView(ViewBase):
         """
         Change the Vectorsearch's fields to those in the request body, then redirect to it.
 
-        Keys that are not editable fields are ignored: see :func:`set_fields`. The Vectorsearch is validated before it is
-        saved, as it is when a manifest is applied.
+        Keys that are not editable fields are ignored: see :func:`~smarter.lib.django.models.assign_editable_fields`.
+        The Vectorsearch is validated before it is saved, as it is when a manifest is applied.
 
         :param request: The request, whose JSON body holds the new values.
         :param args: Not used.
@@ -241,7 +222,7 @@ class VectorsearchView(ViewBase):
                     },
                     status=HTTPStatus.BAD_REQUEST,
                 )
-            set_fields(vectorsearch, request_data)
+            assign_editable_fields(vectorsearch, request_data)
             vectorsearch.full_clean()
             vectorsearch.save()
         except REQUEST_DATA_ERROR_TYPES as e:

@@ -14,7 +14,6 @@ from smarter.apps.core.account.admin.site import (
     smarter_restricted_admin_site,
 )
 from smarter.apps.core.account.models import User, get_resolved_user
-from smarter.lib import logging
 
 from .models import (
     LLMClient,
@@ -26,8 +25,6 @@ from .models import (
     LLMClientRequests,
     LLMClientVectorsearches,
 )
-
-logger = logging.getSmarterLogger(__name__)
 
 
 class LLMClientAdmin(SmarterCustomerModelAdmin):

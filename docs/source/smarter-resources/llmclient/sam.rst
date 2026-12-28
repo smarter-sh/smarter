@@ -5,6 +5,5 @@ Smarter API Manifests (SAM)
    :maxdepth: 2
 
    sam/broker
-   sam/enum
    sam/models
    sam/example-manifest

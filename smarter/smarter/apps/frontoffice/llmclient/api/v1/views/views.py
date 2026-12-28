@@ -16,7 +16,7 @@ Their urls are in :mod:`smarter.apps.frontoffice.llmclient.api.v1.urls`.
 from http import HTTPStatus
 from typing import Optional
 
-from django.db.models import QuerySet
+from django.db import transaction
 from django.http import (
     HttpRequest,
     HttpResponseNotFound,
@@ -28,7 +28,6 @@ from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from smarter.apps.backoffice.llmtool.manifest.controller import SAMPluginControllerError
 from smarter.apps.core.account.api.token_authentication_helpers import (
     SmarterAdminAPIView,
     SmarterAdminListAPIView,
@@ -36,7 +35,6 @@ from smarter.apps.core.account.api.token_authentication_helpers import (
 from smarter.apps.core.account.views.shortcuts import get_visible_or_404
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.customdomain.serializers import CustomDomainSerializer
-from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.platform.api.contract import ContractListMixin
 from smarter.apps.frontoffice.llmclient.contract.models import (
     LLMClientApiCustomDomain,
@@ -44,6 +42,9 @@ from smarter.apps.frontoffice.llmclient.contract.models import (
     LLMClientApiKey,
     LLMClientApiLLMClient,
     LLMClientApiPlugin,
+)
+from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
+    SAMLLMClientBroker,
 )
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
@@ -57,13 +58,13 @@ from smarter.apps.frontoffice.llmclient.serializers import (
     LLMClientPluginSerializer,
     LLMClientSerializer,
 )
-from smarter.apps.frontoffice.llmclient.tasks.queue import queue_deploy_custom_api
-from smarter.lib import json, logging
+from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
     REQUEST_DATA_ERROR_TYPES,
     client_error_message,
 )
+from smarter.lib.django.models import assign_editable_fields
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
 
@@ -166,10 +167,8 @@ class LLMClientView(ViewBase):
                 self._account = self.llmclient.user_profile.account
                 self._user = self.llmclient.user_profile.user
                 logger.debug(
-                    "reinitializing user, account, and user_profile from llmclient.user_profile: %s",
-                    self.llmclient.user_profile,
+                    "the view now acts as user_profile %s, the LLMClient's owner", self.llmclient.user_profile.pk
                 )
-            logger.debug("%s %s", self.llmclient, self.user_profile)
 
     def get(self, request: Request, llmclient_id: Optional[int] = None):
         """
@@ -189,7 +188,9 @@ class LLMClientView(ViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Create an LLMClient from the request's data, and redirect to the request's url with the new id appended.
+        Create an LLMClient from the request's data, and redirect to its url.
+
+        The LLMClient is validated, as it is when a manifest is applied. An invalid one is not created.
 
         :param request: The request, whose data is a JSON object of field values.
         :param args: Unused.
@@ -200,7 +201,10 @@ class LLMClientView(ViewBase):
             data = request.data
             if not isinstance(data, dict):
                 raise TypeError(f"Expected a JSON dict in request body but received {type(data)}")
-            llmclient = LLMClient.objects.create(**data)
+            with transaction.atomic():
+                llmclient = LLMClient.objects.create(**data)
+                # an invalid LLMClient raises a ValidationError, which rolls back its creation.
+                llmclient.full_clean()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
             return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
@@ -211,21 +215,23 @@ class LLMClientView(ViewBase):
                 {"error": "An unknown error occurred while creating the LLMClient."},
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
-        return HttpResponseRedirect(request.path_info + str(llmclient.id) + "/")  # type: ignore[return-value]
+        # the request's url is that of another LLMClient, e.g. /api/v1/llm-clients/5/, so the new id replaces its id.
+        list_path = request.path_info.rstrip("/").rsplit("/", 1)[0]
+        return HttpResponseRedirect(f"{list_path}/{llmclient.pk}/")  # type: ignore[return-value]
 
     def patch(self, request: Request, *args, llmclient_id: Optional[int] = None, **kwargs):
         """
-        Set attributes of the LLMClient from the request's data, save it, and redirect to its url.
+        Set fields of the LLMClient from the request's data, save it, and redirect to its url.
 
-        A key that isn't an attribute of the LLMClient is ignored. Every other key is set, and the values are not
-        validated against the model's fields before the LLMClient is saved.
+        Keys that are not editable fields are ignored: see :func:`~smarter.lib.django.models.assign_editable_fields`.
+        The LLMClient is validated before it is saved, as it is when a manifest is applied.
 
-        :param request: The request, whose data is a JSON object of attribute values.
+        :param request: The request, whose data is a JSON object of field values.
         :param args: Unused.
         :param llmclient_id: The LLMClient's primary key. Unused, because :meth:`initial` has found the LLMClient.
         :param kwargs: Unused.
-        :returns: The redirect, ``400`` if the data isn't a JSON object or is refused by the save, ``404`` if there is
-            no LLMClient, or ``500`` for any other error.
+        :returns: The redirect, ``400`` if the data isn't a JSON object or is not valid, ``404`` if there is no
+            LLMClient, or ``500`` for any other error.
         """
         llmclient: Optional[LLMClient] = None
 
@@ -243,9 +249,8 @@ class LLMClientView(ViewBase):
                     },
                     status=HTTPStatus.BAD_REQUEST,
                 )
-            for key, value in request_data.items():
-                if hasattr(llmclient, key):
-                    setattr(llmclient, key, value)
+            assign_editable_fields(llmclient, request_data)
+            llmclient.full_clean()
             llmclient.save()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
@@ -277,11 +282,16 @@ class LLMClientView(ViewBase):
         else:
             llmclient = self.llmclient
 
+        if llmclient and SAMLLMClientBroker.has_dependents(llmclient):
+            return JsonResponse(
+                {"error": f"LLMClient {llmclient.name} can't be deleted, because other resources use it."},
+                status=HTTPStatus.BAD_REQUEST,
+            )
         try:
             if llmclient:
                 llmclient.delete()
         except CLIENT_ERROR_TYPES as e:
-            logger.warning("refused: %s", e)
+            logger.warning("refused: %s", type(e).__name__)
             message = client_error_message(e, "The resource could not be deleted.")
             return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
         # pylint: disable=broad-except
@@ -300,23 +310,6 @@ class LLMClientListView(ListViewBase):
     """Return the LLMClients that the user may read."""
 
     serializer_class = LLMClientSerializer
-    llmclients: Optional[QuerySet[LLMClient]]
-    """The LLMClients that the user may read, which :meth:`dispatch` sets after a successful response."""
-
-    def dispatch(self, request: HttpRequest, *args, **kwargs):
-        """
-        Dispatch the request and, if it succeeds, set :attr:`llmclients`.
-
-        :param request: The request.
-        :param args: The url's positional arguments.
-        :param kwargs: The url's keyword arguments.
-        :returns: The response.
-        """
-        response = super().dispatch(request, *args, **kwargs)
-        if response.status_code > 299:
-            return response
-        self.llmclients = LLMClient.objects.with_read_permission_for(user=request.user)  # type: ignore[assignment]
-        return response
 
     def get_queryset(self, *args, **kwargs):
         """
@@ -338,49 +331,15 @@ class LLMClientListView(ListViewBase):
         return LLMClientApiLLMClient.from_model(row, self.request.user).model_dump(mode="json")
 
 
-class LLMClientDeployView(ViewBase):
-    """Deploy an LLMClient of the user's account.
-
-    No url leads to this view.
-    """
-
-    serializer_class = LLMClientSerializer
-
-    def post(self, request: Request, llmclient_id: int):
-        """
-        Mark the LLMClient as deployed, and save it.
-
-        The save sends the ``llmclient_deploy`` signal, whose receiver starts the deployment.
-
-        :param request: The request.
-        :param llmclient_id: The LLMClient's primary key.
-        :returns: An empty JSON object, ``400`` if the save is refused, or ``500`` for any other error.
-        :raises Http404: If the account has no such LLMClient, or it is hidden from the user.
-        """
-        llmclient = get_visible_or_404(
-            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
-        )
-        try:
-            llmclient.deployed = True
-            llmclient.save()
-        except REQUEST_DATA_ERROR_TYPES as e:
-            message = client_error_message(e, "The request data is not valid.")
-            return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error("failed", exc_info=True)
-            return JsonResponse(
-                {"error": "An unknown error occurred while deploying the LLMClient."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-        return JsonResponse({}, status=HTTPStatus.OK)
-
-
 ###############################################################################
 # LLMClientPlugin views
 ###############################################################################
 class LLMClientPluginView(ViewBase):
-    """Read, add or remove a plugin of an LLMClient of the user's account."""
+    """
+    Read or remove a plugin of an LLMClient of the user's account.
+
+    The manifest adds plugins, in ``spec.plugins``.
+    """
 
     serializer_class = LLMClientPluginSerializer
 
@@ -402,70 +361,6 @@ class LLMClientPluginView(ViewBase):
             LLMClientApiPlugin.from_model(plugin, request.user).model_dump(mode="json"), status=HTTPStatus.OK
         )
 
-    def post(self, request: Request, llmclient_id: int):
-        """
-        Create a plugin from the manifest in the request, and add it to the LLMClient.
-
-        :param request: The request, whose data is passed to :meth:`LLMClientPlugin.load`.
-        :param llmclient_id: The LLMClient's primary key.
-        :returns: A redirect to the request's url with the new id appended, ``400`` if the manifest is invalid, or
-            ``500`` for any other error.
-        :raises Http404: If the account has no such LLMClient, or it is hidden from the user.
-        """
-        llmclient = get_visible_or_404(
-            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
-        )
-        try:
-            data = request.data
-            llmclient_plugin = LLMClientPlugin.load(llmclient, data)
-        except REQUEST_DATA_ERROR_TYPES + (SAMPluginControllerError,) as e:
-            message = client_error_message(e, "The request data is not valid.")
-            return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error("failed", exc_info=True)
-            return JsonResponse(
-                {"error": "An unknown error occurred while creating the LLMClientPlugin."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-        return HttpResponseRedirect(request.path_info + str(llmclient_plugin.id) + "/")  # type: ignore[return-value]
-
-    def patch(self, request: Request, llmclient_id: int, plugin_id: int):
-        """
-        Load the plugin manifest in the request's body, and add its plugin to the LLMClient.
-
-        :meth:`LLMClientPlugin.load` always creates a new row, so the row that ``plugin_id`` identifies is unchanged. If
-        the manifest's plugin already belongs to the LLMClient, the response is ``400``.
-
-        :param request: The request, whose body is the manifest as JSON.
-        :param llmclient_id: The LLMClient's primary key.
-        :param plugin_id: The primary key of an existing
-            :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientPlugin`.
-        :returns: A redirect to the request's url, ``400`` if the body or the manifest is invalid, or ``500`` for any
-            other error.
-        :raises Http404: If the account has no such LLMClient, or the LLMClient has no such plugin.
-        """
-        llmclient = get_visible_or_404(
-            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
-        )
-        llmclient_plugin = get_object_or_404(LLMClientPlugin, pk=plugin_id, llmclient=llmclient)
-        try:
-            data = json.loads(request.body.decode("utf-8"))
-            llmclient_plugin.load(llmclient, data)
-        except json.JSONDecodeError:
-            return JsonResponse({"error": "Invalid JSON data"}, status=HTTPStatus.BAD_REQUEST)
-        except REQUEST_DATA_ERROR_TYPES + (SAMPluginControllerError,) as e:
-            message = client_error_message(e, "The request data is not valid.")
-            return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error("failed", exc_info=True)
-            return JsonResponse(
-                {"error": "An unknown error occurred while updating the LLMClientPlugin."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-        return HttpResponseRedirect(request.path_info)
-
     def delete(self, request: Request, llmclient_id: int, plugin_id: int):
         """
         Remove a plugin from the LLMClient, and redirect to the list of its plugins.
@@ -485,7 +380,7 @@ class LLMClientPluginView(ViewBase):
         try:
             llmclient_plugin.delete()
         except CLIENT_ERROR_TYPES as e:
-            logger.warning("refused: %s", e)
+            logger.warning("refused: %s", type(e).__name__)
             message = client_error_message(e, "The resource could not be deleted.")
             return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
         # pylint: disable=broad-except
@@ -535,9 +430,9 @@ class LLMClientPluginListView(ListViewBase):
 
 class LLMClientAPIKeyView(ViewBase):
     """
-    Read, add or remove an API key of an LLMClient of the user's account.
+    Read or remove an API key of an LLMClient of the user's account.
 
-    An LLMClient that has an active API key refuses anonymous prompts.
+    The manifest attaches the key, in ``spec.apiKey``. An LLMClient that has an active API key refuses every other key.
     """
 
     serializer_class = LLMClientAPIKeySerializer
@@ -558,34 +453,6 @@ class LLMClientAPIKeyView(ViewBase):
         api_key = get_object_or_404(LLMClientAPIKey, pk=apikey_id, llmclient=llmclient)
         return Response(LLMClientApiKey.from_model(api_key).model_dump(mode="json"), status=HTTPStatus.OK)
 
-    def post(self, request: Request, llmclient_id: int, apikey_id: Optional[int] = None):
-        """
-        Add an API key to the LLMClient, and redirect to the request's url with the new row's id appended.
-
-        :param request: The request.
-        :param llmclient_id: The LLMClient's primary key.
-        :param apikey_id: The primary key of the :class:`~smarter.apps.core.drf.models.SmarterAuthToken`.
-        :returns: The redirect, ``400`` if the row is refused, or ``500`` for any other error.
-        :raises Http404: If the account has no such LLMClient, or the API key doesn't exist.
-        """
-        llmclient = get_visible_or_404(
-            LLMClient, self.request.user, pk=llmclient_id, user_profile__account=self.account
-        )
-        api_key = get_object_or_404(SmarterAuthToken, pk=apikey_id)
-        try:
-            llmclient_api_key = LLMClientAPIKey.objects.create(llmclient=llmclient, api_key=api_key)
-        except REQUEST_DATA_ERROR_TYPES as e:
-            message = client_error_message(e, "The request data is not valid.")
-            return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
-        # pylint: disable=broad-except
-        except Exception:
-            logger.error("failed", exc_info=True)
-            return JsonResponse(
-                {"error": "An unknown error occurred while creating the LLMClientAPIKey."},
-                status=HTTPStatus.INTERNAL_SERVER_ERROR,
-            )
-        return HttpResponseRedirect(request.path_info + str(llmclient_api_key.id) + "/")  # type: ignore[return-value]
-
     def delete(self, request: Request, llmclient_id: int, apikey_id: int):
         """
         Remove an API key from the LLMClient, and redirect to the list of its API keys.
@@ -604,8 +471,9 @@ class LLMClientAPIKeyView(ViewBase):
         llmclient_api_key = get_object_or_404(LLMClientAPIKey, pk=apikey_id, llmclient=llmclient)
         try:
             llmclient_api_key.delete()
+            LLMClientAPIKey.attachments_changed(llmclient)
         except CLIENT_ERROR_TYPES as e:
-            logger.warning("refused: %s", e)
+            logger.warning("refused: %s", type(e).__name__)
             message = client_error_message(e, "The resource could not be deleted.")
             return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
         # pylint: disable=broad-except
@@ -672,8 +540,8 @@ class LLMClientCustomDomainView(ViewBase):
         """
         Attach a custom domain to the LLMClient, in place of any other.
 
-        If the LLMClient is deployed and the domain is verified, the LLMClient is then deployed at its custom host too
-        (:func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_custom_api`).
+        If the LLMClient is deployed and the domain is verified, the save also queues its deployment on its custom host
+        (:func:`~smarter.apps.frontoffice.llmclient.receivers.serve_llmclient_on_its_custom_host`).
 
         :param request: The request.
         :param llmclient_id: The LLMClient's primary key.
@@ -696,13 +564,13 @@ class LLMClientCustomDomainView(ViewBase):
             )
         llmclient.custom_domain = custom_domain
         llmclient.save(update_fields=["custom_domain"])
-        # a deployed llmclient is served on its custom host once its custom domain is verified.
-        queue_deploy_custom_api(llmclient)
         return HttpResponseRedirect(request.path_info)
 
     def delete(self, request: Request, llmclient_id: int, customdomain_id: int):
         """
         Detach the custom domain from the LLMClient, and redirect to the list of its custom domains.
+
+        The LLMClient is no longer served on its custom host, whose DNS record and ingress are deleted.
 
         The domain itself is kept. ``LLMClient.custom_domain`` is ``on_delete=CASCADE``, so deleting the domain would
         delete the LLMClient too.
@@ -777,7 +645,7 @@ class LLMClientExtensionsView(ViewBase):
 
     def delete(self, request: Request, llmclient_id: int, extension_id: int):
         """
-        Remove an Extension from the LLMClient, and redirect to the LLMClient's url.
+        Remove an Extension from the LLMClient, and redirect to the list of its Extensions.
 
         The Extension itself is kept.
 
@@ -795,7 +663,7 @@ class LLMClientExtensionsView(ViewBase):
         try:
             link.delete()
         except CLIENT_ERROR_TYPES as e:
-            logger.warning("refused: %s", e)
+            logger.warning("refused: %s", type(e).__name__)
             message = client_error_message(e, "The resource could not be deleted.")
             return JsonResponse({"error": message}, status=HTTPStatus.BAD_REQUEST)
         # pylint: disable=broad-except
@@ -805,7 +673,8 @@ class LLMClientExtensionsView(ViewBase):
                 {"error": "An unknown error occurred while deleting the LLMClientExtensions."},
                 status=HTTPStatus.INTERNAL_SERVER_ERROR,
             )
-        return HttpResponseRedirect(request.path_info.rsplit("/", 2)[0])
+        # these urls have no trailing slash, so the list url is the parent path.
+        return HttpResponseRedirect(request.path_info.rsplit("/", 1)[0])
 
 
 class LLMClientExtensionsListView(ListViewBase):

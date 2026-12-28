@@ -117,8 +117,15 @@ LLMClient's manifest and applying the manifest:
   spec:
     apiKey: my_site_chat
 
-An LLMClient with an active api key attached requires one of its keys in every request, as
-``Authorization: Token <api key>``. Smarter Chat sends its ``apiKey`` prop, or the embed script's
+An LLMClient with an active api key attached requires that key in every request, as
+``Authorization: Token <api key>``. It refuses every other key, including its owner's, so ``smarter prompt``
+and the SDKs must use the attached key too. In the web console, its owner can still chat with it in the
+workbench, and nobody else can.
+
+A manifest that leaves out ``apiKey`` keeps the attached key. ``apiKey: null`` detaches it, after which a
+deployed LLMClient answers anyone.
+
+Smarter Chat sends its ``apiKey`` prop, or the embed script's
 ``data-api-key``, that way. The Smarter API will validate the API key on each request,
 which includes business rule enforcement like rate limiting, access control, and basic declarative referential integrity such as ensuring the API key belongs
 to the same Account as the resource being accessed.

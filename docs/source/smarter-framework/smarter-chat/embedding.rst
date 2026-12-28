@@ -56,8 +56,8 @@ allow an origin for every LLMClient, in ``CORS_ALLOWED_ORIGINS`` or ``CORS_ALLOW
 
 **3. The browser can authenticate, if the LLMClient requires it.** An LLMClient requires
 authentication when it has at least one active :doc:`api key <../../smarter-platform/system-administration/accounts-and-access/api-keys>`
-attached. Then pass a Smarter api key to the component as ``apiKey``, which it sends as
-``Authorization: Token <apiKey>``. A deployed LLMClient without api keys is public: anyone who can
+attached. Then pass that key to the component as ``apiKey``, which it sends as
+``Authorization: Token <apiKey>``. The LLMClient refuses every other key, including its owner's. A deployed LLMClient without api keys is public: anyone who can
 reach its host can chat with it, without an ``apiKey``, and every prompt is charged to the
 LLMClient's owner. Give a public LLMClient a :doc:`budget <../../smarter-resources/smarter-budget>`
 if that matters to you.
@@ -634,7 +634,8 @@ Open the browser's developer tools, and look at the console and the network tab.
      - The LLMClient was deployed before its Ingress stopped using Traefik's CORS middleware, which
        answers preflight requests itself. Deploy it again.
    * - "Forbidden. Please provide a valid API key.", or an http 401 or 403
-     - The LLMClient has an api key, and ``apiKey`` is missing, wrong, expired or revoked.
+     - The LLMClient has an api key, and ``apiKey`` is missing, wrong, expired or revoked, or is a key that isn't attached to
+       the LLMClient.
    * - "Please sign in to chat."
      - The LLMClient's ``authentication.mode`` is ``required``, and ``getUserToken`` is missing, or
        returned ``null``. See `Signed-in Users`_.

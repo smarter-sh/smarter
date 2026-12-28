@@ -35,10 +35,11 @@ class Command(SmarterCommand):
         Print the hosts of the account's LLMClients.
 
         If both an account number and a company name are given, the account number is used. If there is no such account,
-        an error is logged, and nothing is printed.
+        the command fails.
 
         :param args: Positional arguments, which are ignored.
         :param options: The parsed options: ``account_number`` and ``company_name``.
+        :raises SystemExit: With status 1, if there is no such account.
         :raises SmarterValueError: If neither an account number nor a company name is given.
         """
 
@@ -52,14 +53,14 @@ class Command(SmarterCommand):
         if options["account_number"]:
             try:
                 account = Account.get_cached_object(account_number=account_number)
-            except Account.DoesNotExist:
-                self.handle_completed_failure(msg=f"Account {account_number} not found.")
+            except Account.DoesNotExist as e:
+                self.handle_completed_failure(e, msg=f"Account {account_number} not found.")
                 return
         elif options["company_name"]:
             try:
                 account = Account.get_cached_object(company_name=company_name)
-            except Account.DoesNotExist:
-                self.handle_completed_failure(msg=f"Account {company_name} not found.")
+            except Account.DoesNotExist as e:
+                self.handle_completed_failure(e, msg=f"Account {company_name} not found.")
                 return
         else:
             raise SmarterValueError("You must provide either an account number or a company name.")

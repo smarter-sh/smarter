@@ -7,7 +7,7 @@ See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 import secrets
 import time
 from http import HTTPStatus
-from unittest.mock import MagicMock, PropertyMock, call, patch
+from unittest.mock import MagicMock, call, patch
 from urllib.parse import urlparse
 
 import jwt
@@ -1066,13 +1066,21 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         self.assertEqual(error.errorClass, "PromptChatApiNotFoundError")
 
     def test_llmclient_with_an_api_key_requires_authentication(self):
-        with patch.object(LLMClientHelper, "is_authentication_required", new_callable=PropertyMock, return_value=True):
-            response = self.post()
+        """An LLMClient with an API key refuses anonymous clients and other users, and accepts its owner's login."""
+        api_key, _ = SmarterAuthToken.objects.create(
+            user_profile=self.user_profile,
+            user=self.admin_user,
+            name=f"test_public_config_{self.hash_suffix}",
+            description="test",
+        )  # type: ignore[misc]
+        self.addCleanup(SmarterAuthToken.objects.filter(pk=api_key.pk).delete)
+        LLMClientAPIKey.attach(self.llmclient, api_key)
+        for user in (None, self.non_admin_user):
+            response = self.post(user=user)
             self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN, response.content[:500])
             error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
             self.assertEqual(error.errorClass, "PromptChatApiForbiddenError")
-            # an api key's user may use it.
-            self.assertEqual(self.post(user=self.non_admin_user).status_code, HTTPStatus.OK)
+        self.assertEqual(self.post(user=self.admin_user).status_code, HTTPStatus.OK)
 
     def test_anonymous_client_of_a_workbench_url_is_not_found(self):
         """Test that a url with an id, which requires a user who may read the LLMClient, is a 404 to anonymous clients."""

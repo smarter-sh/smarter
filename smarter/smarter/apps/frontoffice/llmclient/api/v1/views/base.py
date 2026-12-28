@@ -34,7 +34,10 @@ from smarter.apps.backoffice.prompt.contract.builders import (
     requested_contract,
     without_diagnostics,
 )
-from smarter.apps.backoffice.prompt.contract.const import CHAT_CONTRACT_V2
+from smarter.apps.backoffice.prompt.contract.const import (
+    API_KEY_REQUIRED_MESSAGE,
+    CHAT_CONTRACT_V2,
+)
 from smarter.apps.backoffice.prompt.models import PromptHelper
 from smarter.apps.backoffice.prompt.progress import (
     prompt_event_stream_response,
@@ -62,6 +65,7 @@ from smarter.apps.frontoffice.llmclient.end_users import (
 from smarter.apps.frontoffice.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAPIKey,
     LLMClientHelper,
     LLMClientPlugin,
 )
@@ -69,7 +73,7 @@ from smarter.apps.frontoffice.llmclient.prompting import prompt_context
 from smarter.apps.frontoffice.llmclient.signals import llmclient_called
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
-from smarter.common.utils import is_authenticated_request
+from smarter.common.utils import is_authenticated_request, mask_url_query
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
@@ -99,10 +103,12 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
 
     **How a prompt is handled**
 
-    1. :meth:`dispatch` finds the LLMClient (:attr:`llmclient_helper`), and answers ``404`` if there is none.
-    2. :meth:`authorize` checks that the client may prompt it, and identifies the application's signed-in user, if any.
-    3. :attr:`chat_helper` opens the chat session, and the ``llmclient_called`` signal records the request.
-    4. The superclass applies the rate limit, and calls :meth:`post`, which runs the prompt.
+    1. :meth:`dispatch` applies the rate limit, before any other work.
+    2. It finds the LLMClient (:attr:`llmclient_helper`), and answers ``404`` if there is none.
+    3. :meth:`authorize` checks that the client may prompt it, and identifies the application's signed-in user, if any.
+    4. For a ``POST``, :attr:`chat_helper` opens the chat session, and the ``llmclient_called`` signal records the
+       request.
+    5. The superclass calls :meth:`post`, which runs the prompt.
 
     **Who the prompt runs as**
 
@@ -214,7 +220,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 link_visitor(self.request, self._chat_helper.prompt)
         else:
             raise SmarterLLMClientException(
-                f"PromptHelper not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
+                f"PromptHelper not found. name={self.name}, llmclient_id={self.llmclient_id}"
             )
 
         return self._chat_helper
@@ -249,7 +255,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # smarter.apps.frontoffice.llmclient.models.LLMClient.DoesNotExist: LLMClient matching query does not exist.
         except LLMClient.DoesNotExist as e:
             raise LLMClient.DoesNotExist(
-                f"LLMClient not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
+                f"LLMClient not found. name={self.name}, llmclient_id={self.llmclient_id}"
             ) from e
 
         self._llmclient_id = self._llmclient_helper.llmclient_id
@@ -298,12 +304,10 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         """
         Return whether the request was sent to the platform's own host, rather than to an LLMClient's.
 
-        :returns: True if the request's host is contained in ``smarter_settings.environment_platform_domain``.
+        :returns: True if the request's host is ``smarter_settings.environment_platform_domain``.
         """
         host = self.smarter_request.get_host() if self.smarter_request else ""
-        if host in smarter_settings.environment_platform_domain:
-            return True
-        return False
+        return host == smarter_settings.environment_platform_domain
 
     def is_workbench_request(self, request: HttpRequest, prompting_user) -> bool:
         """
@@ -357,26 +361,6 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             return None
         return user_profile
 
-    def helper_logger(self, message: str):
-        """
-        Log a message at DEBUG.
-
-        :param message: The message.
-        """
-        logger.debug("%s", message)
-
-    def setup(self, request: HttpRequest, *args, **kwargs):
-        """
-        Prepare the view for a request, with the superclass's ``setup()``.
-
-        The helpers are created later, when :meth:`dispatch` first reads them.
-
-        :param request: The request.
-        :param args: The url's positional arguments.
-        :param kwargs: The url's keyword arguments.
-        """
-        super().setup(request, *args, **kwargs)
-
     def authorize(
         self, request: HttpRequest, llmclient: LLMClient, llmclient_helper: LLMClientHelper, is_platform_url: bool
     ) -> None:
@@ -385,6 +369,8 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
 
         - An anonymous client may prompt only a deployed LLMClient, and only if it has no active API key.
         - An LLMClient that is hidden from the user is reported as not found, so that its existence isn't disclosed.
+        - An LLMClient with an active API key accepts only that key, and its owner's own login. See
+          :meth:`~smarter.apps.frontoffice.llmclient.models.LLMClientAPIKey.accepts_request`.
         - The LLMClient's authentication mode determines whether the application that embeds the chat must identify its
           user. See :func:`~smarter.apps.frontoffice.llmclient.end_users.authenticate_end_user`.
 
@@ -403,67 +389,58 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             # anonymous clients may prompt deployed LLMClients only. Their prompts run, and are
             # charged, as the LLMClient's owner. See dispatch()'s first lines.
             raise PromptChatApiNotFoundError("LLMClient not found.")
-        if llmclient_helper.is_authentication_required and not is_authenticated:
-            raise PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
         if llmclient.is_hidden_from(get_resolved_user(request.user)):
             # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
             raise PromptChatApiNotFoundError("LLMClient not found.")
+        if llmclient_helper.is_authentication_required and not is_authenticated:
+            raise PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
+        if not LLMClientAPIKey.accepts_request(llmclient, request):
+            raise PromptChatApiForbiddenError(API_KEY_REQUIRED_MESSAGE)
         is_platform_request = is_platform_url and is_authenticated
         self.end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
 
-    def dispatch(self, request: HttpRequest, *args, name: Optional[str] = None, **kwargs):
+    def _find_llmclient(self, name: Optional[str]) -> bool:
         """
-        Find the LLMClient, authorize the client, open the chat session, and pass the request to its handler.
+        Find the LLMClient of the request, and act as its owner.
 
-        The view's user profile, account and user become those of the LLMClient's owner. The ``llmclient_called`` signal
-        is sent before the superclass checks the rate limit and the request's method, so it is also sent for a ``GET``.
-
-        :param request: The request.
-        :param args: The url's positional arguments.
         :param name: The LLMClient's name, if the url contains it. It is used only if the LLMClient isn't found by id or
             host.
-        :param kwargs: The url's keyword arguments, e.g. ``llmclient_id``.
-        :returns: The handler's response, or a JSON error response if the LLMClient isn't found or ready, or the client
-            may not prompt it.
-        :raises SmarterLLMClientException: If the LLMClient was found, but its helper is missing.
+        :returns: False if there is no such LLMClient.
         """
-        self._llmclient_id = kwargs.get("llmclient_id")
-        # a url with an id is the platform's own api. A deployed LLMClient's host finds it by its host name.
-        is_platform_url = bool(self._llmclient_id) or self.include_diagnostics
-        if self._llmclient_id:
-            kwargs.pop("llmclient_id")
-        if self.llmclient and self.llmclient.user_profile:
-            if self._user_profile != self.llmclient.user_profile:
-                self._user_profile = self.llmclient.user_profile
-                self._account = self.llmclient.user_profile.account
-                self._user = self.llmclient.user_profile.user
+        try:
+            llmclient = self.llmclient
+        except LLMClient.DoesNotExist:
+            # the client's error, e.g. a chat that is still configured for a deleted LLMClient.
+            logger.info("LLMClient %s does not exist.", self.llmclient_id)
+            return False
+        if llmclient and llmclient.user_profile:
+            if self._user_profile != llmclient.user_profile:
+                self._user_profile = llmclient.user_profile
+                self._account = llmclient.user_profile.account
+                self._user = llmclient.user_profile.user
         else:
             self._name = self._name or name
-        if not self.llmclient:
-            logger.warning(
-                "Could not initialize LLMClientHelper url: %s, name: %s, user: %s, account: %s, id: %s",
-                self.url,
-                self.name,
-                self.user,
-                self.account,
-                self.llmclient_id,
-            )
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
+        if self.llmclient:
+            return True
+        logger.warning(
+            "Could not initialize LLMClientHelper url: %s, name: %s, user_profile_id: %s, id: %s",
+            mask_url_query(self.url),
+            self.name,
+            self.user_profile.pk if self.user_profile else None,
+            self.llmclient_id,
+        )
+        return False
 
-        if self.llmclient_helper is None:
-            raise SmarterLLMClientException(
-                f"LLMClientHelper not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
-            )
-        if not self.llmclient_helper.ready:
-            return self.error_response(request, PromptChatApiNotReadyError("Could not initialize LLMClient object."))
-        try:
-            self.authorize(request, self.llmclient, self.llmclient_helper, is_platform_url=is_platform_url)
-        except PromptChatApiError as e:
-            return self.error_response(request, e)
+    def _prepare_prompt(self, request: HttpRequest, *args, **kwargs) -> None:
+        """
+        Load the LLMClient's plugins, open the chat session, and send the ``llmclient_called`` signal.
 
+        :param request: The request.
+        :param args: The url's positional arguments, for the signal.
+        :param kwargs: The url's keyword arguments, for the signal.
+        """
         self.plugins = LLMClientPlugin().plugins(llmclient=self.llmclient)
-
-        if self.llmclient_helper.is_llmclient and self.chat_helper is not None:
+        if self.llmclient_helper.is_llmclient and self.chat_helper is not None:  # type: ignore[union-attr]
             llmclient_called.send(
                 sender=self.__class__,
                 llmclient=self.llmclient,
@@ -472,6 +449,49 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 args=args,
                 kwargs=kwargs,
             )
+
+    def dispatch(self, request: HttpRequest, *args, name: Optional[str] = None, **kwargs):
+        """
+        Find the LLMClient, authorize the client, open the chat session, and pass the request to its handler.
+
+        The rate limit is checked first, so that a throttled request neither opens a chat session nor is recorded. The
+        view's user profile, account and user become those of the LLMClient's owner. Only a ``POST`` opens a session,
+        loads the plugins and sends the ``llmclient_called`` signal.
+
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param name: The LLMClient's name, if the url contains it. It is used only if the LLMClient isn't found by id or
+            host.
+        :param kwargs: The url's keyword arguments, e.g. ``llmclient_id``.
+        :returns: The handler's response, a ``429`` response if the request exceeds its rate limit, or a JSON error
+            response if the LLMClient isn't found or ready, or the client may not prompt it.
+        :raises SmarterLLMClientException: If the LLMClient was found, but its helper is missing.
+        """
+        # super().dispatch() doesn't count the request again.
+        throttled = self.throttle(request)
+        if throttled is not None:
+            return throttled
+        # DefaultLLMClientApiView has already read the id of a url that it handles.
+        self._llmclient_id = kwargs.pop("llmclient_id", None) or self._llmclient_id
+        # a url with an id is the platform's own api. A deployed LLMClient's host finds it by its host name.
+        is_platform_url = bool(self._llmclient_id) or self.include_diagnostics
+        if not self._find_llmclient(name) or self.llmclient is None:
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
+
+        if self.llmclient_helper is None:
+            raise SmarterLLMClientException(
+                f"LLMClientHelper not found. name={self.name}, llmclient_id={self.llmclient_id}"
+            )
+        if not self.llmclient_helper.ready:
+            return self.error_response(request, PromptChatApiNotReadyError("Could not initialize LLMClient object."))
+        try:
+            self.authorize(request, self.llmclient, self.llmclient_helper, is_platform_url=is_platform_url)
+        except PromptChatApiError as e:
+            return self.error_response(request, e)
+
+        logger.info("%s", self.llmclient)
+        if request.method == SmarterHttpMethods.POST:
+            self._prepare_prompt(request, *args, **kwargs)
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -538,7 +558,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         prompt = self.chat_helper.prompt
         if not prompt:
             raise SmarterLLMClientException(
-                f"Prompt not found. This is a bug. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
+                f"Prompt not found. This is a bug. name={self.name}, llmclient_id={self.llmclient_id}"
             )
         # the provider of the session's settings: the LLMClient's, or that of the variant of its A/B test that
         # answers the session. See smarter.apps.backoffice.prompt.experiments.
@@ -562,7 +582,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # likewise, AccountMixin.user can accept AnonymousUser, but providers expect a real User
         if not isinstance(self.user, User):
             raise SmarterLLMClientException(
-                f"User is not a valid User instance. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}, user_type={type(self.user)}"
+                f"User is not a valid User instance. name={self.name}, llmclient_id={self.llmclient_id}, user_type={type(self.user)}"
             )
         user_profile = self.user_profile
         if not isinstance(user_profile, UserProfile):

@@ -141,7 +141,7 @@ up to the service's own count, so the overall budget is the same. ``verify_custo
 again every 30 minutes: it now creates, or finds, a pending certificate's validation records on every
 check, with one look, rather than only on the run that requested the certificate, whose wait could run
 out and leave the certificate without them. ``deploy_default_api`` passes ``max_attempts=1`` to
-``kubernetes.verify_ingress_resources()``, and so complies, as do ``verify_domain``, the LLMHost compute's
+``kubernetes.verify_ingress_resources()``, and so complies, as do ``continue_default_api_deployment``, the LLMHost compute's
 reconciliation and the vectorstore's deployment.
 
 One wait is left. ``dns.create_domain_a_record()``, which ``deploy_default_api``, ``deploy_custom_api`` and

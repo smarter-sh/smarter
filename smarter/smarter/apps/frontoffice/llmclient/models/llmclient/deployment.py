@@ -131,10 +131,6 @@ class LLMClientDeployment(LLMClientUrls):
             )
             return False
 
-        if not self.deployed:
-            logger.debug("LLMClient %s is not ready. It is not deployed.", self.rfc1034_compliant_name)
-            return False
-
         return True
 
     def _send_dns_signals(self, previous_status: Optional[str]) -> None:

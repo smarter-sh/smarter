@@ -1,17 +1,20 @@
 """
-The Kubernetes ingress of an LLMClient's host, which the deployment tasks apply.
+The DNS records and Kubernetes ingresses of LLMClients' hosts, which the deployment tasks create and delete.
 
 An ingress routes the requests for a host to the platform's api, and makes cert-manager issue the host's TLS
 certificate. :func:`apply_ingress_manifest` creates it from a template. It is used to deploy an LLMClient on its default
 host and on its custom host, to deploy a Proxy on its custom host
 (:mod:`smarter.apps.backoffice.proxy.tasks.custom_host`), and to update existing ingresses
 (:mod:`smarter.apps.frontoffice.llmclient.tasks.retarget_ingresses`).
+
+:func:`delete_custom_host_resources` deletes what serves a custom host, of an LLMClient or a Proxy.
 """
 
 import os
 from string import Template
 from typing import Optional
 
+from smarter.apps.core.customdomain.models import CustomDomainDNS
 from smarter.apps.core.infrastructure.services import infrastructure
 from smarter.apps.core.infrastructure.services.kubernetes import (
     traefik_router_middlewares,
@@ -72,3 +75,27 @@ def apply_ingress_manifest(domain: str, cluster_issuer: Optional[str] = None) ->
     with open(INGRESS_TEMPLATE_PATH, encoding="utf-8") as ingress_template:
         manifest = Template(ingress_template.read()).substitute(ingress_values)
     infrastructure.kubernetes.apply_manifest(manifest)
+
+
+def delete_custom_host_resources(hostname: str, zone_id: str, keep_ingress: bool = False) -> None:
+    """
+    Delete the A record of a custom host, and its ingress, certificate and secret.
+
+    A record or resource that is already gone is not an error.
+
+    :param hostname: The custom host, e.g. ``support.llmclients.example.com``.
+    :param zone_id: The id of the custom domain's DNS zone, or an empty string if it has none.
+    :param keep_ingress: Whether to delete only the A record, so that the host can be served again without a new
+        certificate.
+    """
+    if smarter_settings.app_llmclient_tasks_create_dns_record and zone_id:
+        if infrastructure.dns.delete_record(zone_id, hostname, "A"):
+            logger.info("deleted the A record of %s", hostname)
+        else:
+            logger.info("no A record for %s, so there is nothing to delete.", hostname)
+        CustomDomainDNS.delete_copy(zone_id, hostname, "A")
+    if smarter_settings.app_llmclient_tasks_create_ingress_manifest and not keep_ingress:
+        deleted = infrastructure.kubernetes.delete_ingress_resources(
+            hostname=hostname, namespace=smarter_settings.environment_namespace
+        )
+        logger.info("deleted the ingress, certificate and secret of %s: %s", hostname, deleted)

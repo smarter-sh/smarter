@@ -14,14 +14,8 @@ from smarter.apps.frontoffice.llmclient.signals import (
 )
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SMARTER_CHAT_SESSION_KEY_NAME
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 from smarter.workers.celery import app
-
-logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
-)
 
 
 @app.task(

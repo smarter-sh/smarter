@@ -10,7 +10,7 @@ from django.core.management import CommandError
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiMessage
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.account.models import Account, UserProfile
-from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientAPIKey
 from smarter.apps.frontoffice.llmclient.prompting import (
     SmarterLLMClientPromptError,
     prompt_llmclient,
@@ -72,34 +72,31 @@ class Command(SmarterCommand):
         """
         Verify the LLMClients that belong to the account's admin user.
 
-        If the account does not exist or has no admin user, an error is logged, and no prompt is sent.
+        No prompt is sent if the account does not exist or has no admin user.
 
         :param args: Positional arguments, which are ignored.
         :param options: The parsed options, of which ``account_number`` is used.
-        :raises SystemExit: With status 1, if an LLMClient does not work.
+        :raises SystemExit: With status 1, if there is no such account, it has no admin user, or an LLMClient does not
+            work.
         """
         self.handle_begin()
 
         account_number = options.get("account_number")
         if not account_number:
-            logger.error("account number is required.")
-            self.handle_completed_failure(msg="account number is required.")
+            self.handle_completed_failure(CommandError("account number is required."))
             return
         try:
             account = Account.get_cached_object(invalidate=False, account_number=account_number)
         except Account.DoesNotExist:
             account = None
         if not account:
-            logger.error(
-                "Account with account number %s does not exist.",
-                account_number,
-            )
-            self.handle_completed_failure(msg=f"Account with account number {account_number} does not exist.")
+            error = CommandError(f"Account with account number {account_number} does not exist.")
+            self.handle_completed_failure(error)
             return
         admin_user = get_cached_admin_user_for_account(account=account)
         if not admin_user:
-            logger.error("No admin user found for account %s.", account_number)
-            self.handle_completed_failure(msg=f"No admin user found for account {account_number}.")
+            error = CommandError(f"No admin user found for account {account_number}.")
+            self.handle_completed_failure(error)
             return
 
         try:
@@ -132,6 +129,8 @@ class Command(SmarterCommand):
         :func:`~smarter.apps.frontoffice.llmclient.prompting.chat_api.prompt_llmclient`. The LLMClient works if the LLM
         calls at least one tool, every tool call returns data, and the LLM answers.
 
+        An LLMClient that has an API key of its own refuses the command's. It is skipped, with a warning.
+
         :param name: The LLMClient's name.
         :param user_profile: The owner of the LLMClient.
         :param token_key: An API key of the owner.
@@ -142,6 +141,12 @@ class Command(SmarterCommand):
             llmclient = LLMClient.objects.get(name=name, user_profile=user_profile)
         except LLMClient.DoesNotExist as e:
             raise CommandError(f"LLMClient {name} does not exist.") from e
+
+        if LLMClientAPIKey.has_active_api_key(llmclient, invalidate=True):
+            warning = f"LLMClient {name} was not verified: it accepts only the API key that is attached to it."
+            logger.warning("%s", warning)
+            self.stdout.write(self.style.WARNING(warning))
+            return
 
         try:
             result = prompt_llmclient(llmclient, token_key, VERIFICATION_PROMPT)

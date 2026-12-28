@@ -10,13 +10,9 @@ The LLMClientMCPClients model, which links an LLMClient to its MCPClients.
 from django.db import models
 
 from smarter.apps.backoffice.mcpclient.models import MCPClient
-from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .llmclient import LLMClient
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MCPCLIENT_LOGGING])
 
 
 class LLMClientMCPClients(TimestampedModel):

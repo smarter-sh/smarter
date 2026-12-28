@@ -6,7 +6,12 @@ from cache_results import cache_results
 from django.db import models
 from django.utils import timezone
 
+from smarter.apps.core.account.models import User, get_resolved_user
 from smarter.apps.core.drf.models import SmarterAuthToken
+from smarter.apps.core.platform.api.token_authentication import (
+    RequestType,
+    authenticated_api_key,
+)
 from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -18,7 +23,10 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class LLMClientAPIKey(TimestampedModel):
     """
-    An API key that is attached to an LLMClient, whose callers must then authenticate.
+    An API key that is attached to an LLMClient, whose callers must then authenticate with it.
+
+    An LLMClient to which an active API key is attached accepts only that key, and its owner's own login to the web
+    console. It refuses every other key, including the owner's others. See :meth:`accepts_request`.
 
     .. important::
 
@@ -66,6 +74,37 @@ class LLMClientAPIKey(TimestampedModel):
         if llmclient:
             return _has_active_api_key(llmclient_id=llmclient.id, class_name=LLMClientAPIKey.__name__)  # type: ignore[return-value]
         return False
+
+    @classmethod
+    def accepts_request(cls, llmclient: LLMClient, request: RequestType) -> bool:
+        """
+        Return whether the credentials of a request give access to an LLMClient, as far as its API keys are concerned.
+
+        An LLMClient without an active API key accepts every request. One with an active key accepts:
+
+        - a request that is authenticated with an attached key;
+        - a request that is authenticated by a session, such as the web console's, if its user is the LLMClient's owner.
+
+        A key identifies its user too, but the user's other keys are refused, so that a key that is published in a web
+        page gives access to its own LLMClient only.
+
+        **Side effects:** one or two database queries. The result isn't cached, because this is a security check.
+
+        :param llmclient: The LLMClient.
+        :param request: The request, a Django request or Django REST Framework's.
+        :returns: True if the LLMClient accepts the request.
+        """
+        attachments = cls.objects.filter(llmclient=llmclient, api_key__is_active=True)
+        attached_keys = set(attachments.values_list("api_key_id", flat=True))
+        if not attached_keys:
+            return True
+        api_key = authenticated_api_key(request)
+        if api_key is not None:
+            return api_key.pk in attached_keys
+        user = get_resolved_user(request.user) if request.user else None  # type: ignore[union-attr]
+        if not isinstance(user, User):
+            return False
+        return user.pk == llmclient.user_profile.user_id  # type: ignore[attr-defined]
 
     # pylint: disable=W0221
     @classmethod
@@ -127,7 +166,7 @@ class LLMClientAPIKey(TimestampedModel):
         """
         cls.objects.filter(llmclient=llmclient).exclude(api_key=api_key).delete()
         attachment, created = cls.objects.get_or_create(llmclient=llmclient, api_key=api_key)
-        cls._attachments_changed(llmclient)
+        cls.attachments_changed(llmclient)
         logger.debug(
             "%s api key %s to llmclient %s",
             "attached" if created else "kept",
@@ -145,7 +184,7 @@ class LLMClientAPIKey(TimestampedModel):
         :returns: The number of API keys that were detached.
         """
         count, _ = cls.objects.filter(llmclient=llmclient).delete()
-        cls._attachments_changed(llmclient)
+        cls.attachments_changed(llmclient)
         logger.debug(
             "detached %s api keys from llmclient %s",
             count,
@@ -154,7 +193,7 @@ class LLMClientAPIKey(TimestampedModel):
         return count
 
     @classmethod
-    def _attachments_changed(cls, llmclient: LLMClient) -> None:
+    def attachments_changed(cls, llmclient: LLMClient) -> None:
         """
         Clear the caches that depend on an LLMClient's API keys, and update its ``updated_at``.
 

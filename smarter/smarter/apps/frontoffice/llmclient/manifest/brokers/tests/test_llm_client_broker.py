@@ -12,6 +12,7 @@ from smarter.apps.backoffice.llmtool.models import PluginMeta
 from smarter.apps.core.account.caching import get_cached_smarter_admin_user_profile
 from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
+from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.manifest.tests.test_broker_base import TestSAMBrokerBaseClass
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
@@ -449,6 +450,71 @@ class TestSmarterLLMClientBroker(TestSAMBrokerBaseClass, TestLLMClientQueuedTask
         """A new LLMClient whose manifest names an API Key that doesn't exist isn't created."""
         broker = self.broker_of_a_new_llmclient("missing_api_key", apiKey="no_such_api_key")
         self.assert_failed_apply_leaves_no_llmclient(broker, "API Key no_such_api_key not found")
+
+    def reapply(self, broker: SAMLLMClientBroker, **spec) -> SAMLLMClientBroker:
+        """Apply a broker's manifest again with a new broker, with spec changed.
+
+        None as ``apiKey`` stays null.
+        """
+        manifest = copy.deepcopy(required(broker.manifest_data, "manifest_data"))
+        manifest["spec"].update(spec)
+        again = SAMLLMClientBroker(self.request, manifest=parse_manifest(manifest))
+        again.apply(self.request, **self.kwargs)
+        return again
+
+    def test_apply_with_a_null_api_key_detaches_it(self):
+        """A manifest that says apiKey: null detaches the API key, and one that omits it keeps it."""
+        broker = self.broker_of_a_new_llmclient("null_api_key", apiKey=self.token_record.name)
+        broker.apply(self.request, **self.kwargs)
+        attached = LLMClientAPIKey.objects.filter(llmclient=required(broker.llmclient, "broker.llmclient"))
+        self.assertEqual(attached.get().api_key, self.token_record)
+
+        manifest = copy.deepcopy(required(broker.manifest_data, "manifest_data"))
+        manifest["spec"].pop("apiKey")
+        SAMLLMClientBroker(self.request, manifest=parse_manifest(manifest)).apply(self.request, **self.kwargs)
+        self.assertTrue(attached.exists())
+
+        self.reapply(broker, apiKey=None)
+        self.assertFalse(attached.exists())
+
+    def test_apply_links_the_plugin_that_the_name_now_means(self):
+        """When the user creates a Plugin with the name of a shared one, the next apply links the user's own."""
+        name = f"relinked_plugin_{self.hash_suffix}"
+        self.plugin(get_cached_smarter_admin_user_profile(), name)
+        broker = self.broker_of_a_new_llmclient("relinked_plugin", plugins=[name])
+        broker.apply(self.request, **self.kwargs)
+        own_plugin = self.plugin(self.user_profile, name)
+        again = self.reapply(broker)
+        self.assertEqual(self.attached_plugins(again), [own_plugin])
+
+    def test_an_unchanged_apply_keeps_the_links(self):
+        """The link to a Plugin, even one that the manifest names in camelCase, isn't deleted and created again."""
+        self.plugin(self.user_profile, f"kept_plugin_{self.hash_suffix}")
+        broker = self.broker_of_a_new_llmclient("kept_plugin", plugins=[f"keptPlugin_{self.hash_suffix}"])
+        broker.apply(self.request, **self.kwargs)
+        links = LLMClientPlugin.objects.filter(llmclient=required(broker.llmclient, "broker.llmclient"))
+        link_id = links.get().pk
+        self.reapply(broker)
+        self.assertEqual(links.get().pk, link_id)
+
+    def test_describe_of_an_llmclient_with_a_custom_domain(self):
+        """An LLMClient that has a custom domain can be described, more than once."""
+        domain = CustomDomain.objects.create(
+            user_profile=self.user_profile,
+            aws_hosted_zone_id="ZDESCRIBE",
+            domain_name=f"describe-{self.hash_suffix}.example.com".lower(),
+        )
+        self.addCleanup(CustomDomain.objects.filter(pk=domain.pk).delete)
+        broker = self.broker_of_a_new_llmclient("custom_domain")
+        broker.apply(self.request, **self.kwargs)
+        llmclient = required(broker.llmclient, "broker.llmclient")
+        LLMClient.objects.filter(pk=llmclient.pk).update(custom_domain=domain)
+        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).update, custom_domain=None)
+        reader = SAMLLMClientBroker(self.request, name=llmclient.name)
+        for _ in range(2):
+            response = reader.describe(self.request, name=llmclient.name)
+            self.assertEqual(response.status_code, 200, response.content[:300])
+            self.assertIsInstance(reader.manifest, SAMLLMClient)
 
     def test_failed_apply_of_an_existing_llmclient_keeps_it_unchanged(self):
         """A failed apply of an existing LLMClient rolls back its changed fields, and keeps the LLMClient."""

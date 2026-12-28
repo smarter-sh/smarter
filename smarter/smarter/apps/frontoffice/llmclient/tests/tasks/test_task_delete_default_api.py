@@ -109,6 +109,7 @@ class TestLLMClientDeletedReceiver(TestLLMClientQueuedTasksMixin):
         llmclient.default_host = urlparse(API_URL).netloc
         llmclient.default_url = "http://example.3141-5926-5359.api.localhost:9357/"
         llmclient.user_profile.account.account_number = ACCOUNT_NUMBER
+        llmclient.custom_host = None
         with patch.object(queue.transaction, "on_commit", side_effect=lambda func: func()) as on_commit:
             receivers.llmclient_deleted(sender=None, instance=llmclient)
         on_commit.assert_called_once()
@@ -116,3 +117,5 @@ class TestLLMClientDeletedReceiver(TestLLMClientQueuedTasksMixin):
         self.llmclient_tasks["delete_default_api"].delay.assert_called_once_with(
             name="example", account_number=ACCOUNT_NUMBER, api_url=api_url
         )
+        # without a custom domain, there is no other host to clean up.
+        self.llmclient_tasks["delete_custom_api"].delay.assert_not_called()

@@ -1,5 +1,7 @@
 """The ``add_api_key`` command, which makes an LLMClient require an API key."""
 
+from django.core.management.base import CommandError
+
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientAPIKey
@@ -12,7 +14,8 @@ class Command(SmarterCommand):
     Assign an existing API key to an LLMClient.
 
     An LLMClient with at least one active API key only accepts authenticated requests. The key is identified by its
-    public ``key_id``, and the LLMClient by its account number and name. Assigning the same key again changes nothing.
+    public ``key_id``, and must belong to the same account as the LLMClient. The LLMClient is identified by its account
+    number and name. Assigning the same key again changes nothing.
 
     .. code-block:: console
 
@@ -42,6 +45,7 @@ class Command(SmarterCommand):
         :raises SmarterAuthToken.DoesNotExist: If there is no such API key.
         :raises Account.DoesNotExist: If there is no such account.
         :raises LLMClient.DoesNotExist: If the account has no LLMClient with this name.
+        :raises SystemExit: With status 1, if the API key belongs to another account.
         """
         self.handle_begin()
 
@@ -52,7 +56,12 @@ class Command(SmarterCommand):
         api_key = SmarterAuthToken.objects.get(key_id=key_id)
         account = Account.objects.get(account_number=account_number)
         llmclient = LLMClient.objects.get(user_profile__account=account, name=name)
+        if api_key.user_profile.account != account:
+            error = CommandError(f"API key {key_id} does not belong to account {account_number}.")
+            self.handle_completed_failure(error)
+            return
         llmclient_api_key, created = LLMClientAPIKey.objects.get_or_create(llmclient=llmclient, api_key=api_key)
+        LLMClientAPIKey.attachments_changed(llmclient)
         msg = f"API key {key_id} '{llmclient_api_key.api_key.description}'"
         if created:
             self.handle_completed_success(msg + f" has been added to llmclient {name}")

@@ -16,15 +16,9 @@ from smarter.apps.frontoffice.llmclient.signals import (
     pre_undeploy_default_api,
 )
 from smarter.common.conf import smarter_settings
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 from .destroy_domain_a_record import destroy_domain_A_record
-
-logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
-)
 
 
 @app.task(
@@ -89,5 +83,6 @@ def undeploy_default_api(llmclient_id: int):
         )
 
         llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.NOT_VERIFIED
-        llmclient.save(asynchronous=True)
+        # only this field, so that a change that was saved since the row was read is kept.
+        llmclient.save(asynchronous=True, update_fields=["dns_verification_status", "updated_at"])
     post_undeploy_default_api.send(sender=undeploy_default_api, llmclient_id=llmclient_id, task_id=task_id)

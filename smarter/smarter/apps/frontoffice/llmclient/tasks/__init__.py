@@ -9,9 +9,9 @@ its own.
   :mod:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api` and
   :mod:`~smarter.apps.frontoffice.llmclient.tasks.delete_default_api` create and delete what serves an LLMClient at
   ``<llmclient>.<account number>.<api domain>``.
-- **Custom host**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api` serves it on a custom domain too.
-- **DNS records**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.verify_domain`,
-  :mod:`~smarter.apps.frontoffice.llmclient.tasks.destroy_domain_a_record` and
+- **Custom host**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api` serves it on a custom domain too,
+  and :mod:`~smarter.apps.frontoffice.llmclient.tasks.delete_custom_api` stops serving it there.
+- **DNS records**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.destroy_domain_a_record` and
   :mod:`~smarter.apps.frontoffice.llmclient.tasks.delete_orphan_dns_records`.
 - **Use**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.create_llmclient_request` records the requests to LLMClients.
 - **Queueing**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.queue`.
@@ -29,22 +29,22 @@ Celery's ``autodiscover_tasks`` imports the package, which imports the module of
 from . import delete_orphan_dns_records  # noqa: F401
 from .queue import (
     queue_continue_default_api_deployment,
+    queue_delete_custom_api,
     queue_delete_default_api,
     queue_deploy_custom_api,
     queue_deploy_default_api,
     queue_destroy_domain_A_record,
     queue_llmclient_request,
     queue_undeploy_default_api,
-    queue_verify_domain,
 )
 
 __all__ = [
     "queue_continue_default_api_deployment",
+    "queue_delete_custom_api",
     "queue_delete_default_api",
     "queue_deploy_custom_api",
     "queue_deploy_default_api",
     "queue_destroy_domain_A_record",
     "queue_llmclient_request",
     "queue_undeploy_default_api",
-    "queue_verify_domain",
 ]

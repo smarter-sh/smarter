@@ -29,12 +29,12 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .create_llmclient_request import create_llmclient_request
+from .delete_custom_api import delete_custom_api
 from .delete_default_api import delete_default_api
 from .deploy_custom_api import deploy_custom_api
 from .deploy_default_api import continue_default_api_deployment, deploy_default_api
 from .destroy_domain_a_record import destroy_domain_A_record
 from .undeploy_default_api import undeploy_default_api
-from .verify_domain import verify_domain
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
@@ -131,7 +131,7 @@ def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     An LLMClient has a :attr:`~smarter.apps.frontoffice.llmclient.models.LLMClient.custom_host` when its custom domain
     is verified. Nothing is queued without one, or if the LLMClient is not deployed. Any of the three can happen last,
     so the function is called after each of them: by the receiver of ``llmclient_deployed``, by the receiver of
-    ``custom_domain_verified``, and by the REST api's view that assigns a custom domain to an LLMClient. The task is
+    ``custom_domain_verified``, and by the receiver of a save that changes the custom host. The task is
     :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api.deploy_custom_api`.
 
     :param llmclient: The LLMClient.
@@ -149,42 +149,19 @@ def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     return True
 
 
-def queue_verify_domain(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    domain_name: str,
-    record_type: str,
-    llmclient_id: Optional[int],
-    activate_llmclient: bool,
-    hosted_zone_id: Optional[str],
-    task_id: Optional[str],
-    attempt: int,
-    countdown: float,
-) -> None:
+def queue_delete_custom_api(hostname: str, zone_id: str, keep_ingress: bool = False) -> None:
     """
-    Queue a check of a domain's DNS record.
+    Queue the task that stops serving an LLMClient on a custom host.
 
-    :func:`~smarter.apps.frontoffice.llmclient.tasks.verify_domain.verify_domain`, the task that it queues, calls it to
-    check again later.
+    The receivers of the LLMClient's ``post_save`` and ``pre_delete`` signals call it. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.delete_custom_api.delete_custom_api`.
 
-    :param domain_name: The domain.
-    :param record_type: The type of the DNS record, e.g. ``A``.
-    :param llmclient_id: The id of the LLMClient that the domain serves, if any.
-    :param activate_llmclient: Whether to set ``LLMClient.deployed`` once the domain is verified.
-    :param hosted_zone_id: The id of the DNS zone that contains the record, or None for that of the environment's api
-        domain.
-    :param task_id: The id of the first check's task, for the log and the signals.
-    :param attempt: How many checks were already made.
-    :param countdown: The number of seconds to wait before the check.
+    :param hostname: The custom host that the LLMClient no longer has, e.g. ``support.llmclients.example.com``.
+    :param zone_id: The id of the custom domain's DNS zone, or an empty string if it has none.
+    :param keep_ingress: Whether to delete only the A record, and keep the ingress and its certificate.
     """
-    kwargs = {
-        "domain_name": domain_name,
-        "record_type": record_type,
-        "llmclient_id": llmclient_id,
-        "activate_llmclient": activate_llmclient,
-        "hosted_zone_id": hosted_zone_id,
-        "task_id": task_id,
-        "attempt": attempt,
-    }
-    transaction.on_commit(lambda: verify_domain.apply_async(kwargs=kwargs, countdown=countdown))
+    kwargs = {"hostname": hostname, "zone_id": zone_id, "keep_ingress": keep_ingress}
+    transaction.on_commit(lambda: delete_custom_api.delay(**kwargs))
 
 
 def queue_destroy_domain_A_record(hostname: str) -> None:  # pylint: disable=invalid-name
@@ -223,11 +200,11 @@ def queue_llmclient_request(llmclient: LLMClient, request_data: Optional[Smarter
 
 __all__ = [
     "queue_continue_default_api_deployment",
+    "queue_delete_custom_api",
     "queue_delete_default_api",
     "queue_deploy_custom_api",
     "queue_deploy_default_api",
     "queue_destroy_domain_A_record",
     "queue_llmclient_request",
     "queue_undeploy_default_api",
-    "queue_verify_domain",
 ]

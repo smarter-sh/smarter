@@ -2,6 +2,8 @@
 
 from typing import Optional
 
+from django.core.management.base import CommandError
+
 from smarter.apps.core.account.models import Account
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.tasks.queue import queue_undeploy_default_api
@@ -43,14 +45,14 @@ class Command(SmarterCommand):
 
         :param account_number: The ``--account_number`` option, which takes precedence, or None.
         :param company_name: The ``--company_name`` option, or None.
-        :returns: The account, or None if neither option is given, or if no account has this number.
-        :raises SystemExit: With status 1, if no account has this company name.
+        :returns: The account.
+        :raises SystemExit: With status 1, if neither option is given, or there is no such account.
         """
         if account_number:
             try:
                 account = Account.objects.get(account_number=account_number)
-            except Account.DoesNotExist:
-                print(f"Account {account_number} not found.")
+            except Account.DoesNotExist as e:
+                self.handle_completed_failure(e, msg=f"Account {account_number} not found.")
                 return None
         elif company_name:
             try:
@@ -59,7 +61,8 @@ class Command(SmarterCommand):
                 self.handle_completed_failure(e, msg=f"Account {company_name} not found.")
                 return None
         else:
-            self.handle_completed_failure(msg="You must provide either an account number or a company name.")
+            error = CommandError("You must provide either an account number or a company name.")
+            self.handle_completed_failure(error)
             return None
         return account
 
@@ -72,7 +75,7 @@ class Command(SmarterCommand):
 
         :param args: Positional arguments, which are ignored.
         :param options: The parsed options: ``account_number``, ``company_name``, ``name`` and ``foreground``.
-        :raises SystemExit: With status 1, if there is no such company name or LLMClient.
+        :raises SystemExit: With status 1, if there is no such account or LLMClient, or it is not deployed.
         """
 
         self.handle_begin()
@@ -98,7 +101,8 @@ class Command(SmarterCommand):
             not llmclient.deployed
             and llmclient.dns_verification_status == llmclient.DnsVerificationStatusChoices.NOT_VERIFIED
         ):
-            self.handle_completed_failure(msg=f"{llmclient.hostname} is not currently deployed.")
+            error = CommandError(f"{llmclient.hostname} is not currently deployed.")
+            self.handle_completed_failure(error)
             return
 
         # undeploy_default_api does nothing to an llmclient that is deployed, which it takes to have

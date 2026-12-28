@@ -63,13 +63,13 @@ class LLMClientCaching(MetaDataWithOwnershipModel):
         :raises LLMClient.DoesNotExist: If there is no such LLMClient.
         """
         logger.debug(
-            "called %s with pk=%s, name=%s, user=%s, user_profile=%s, account=%s, invalidate=%s",
+            "called %s with pk=%s, name=%s, user_id=%s, user_profile_id=%s, account_id=%s, invalidate=%s",
             cls.__name__,
             pk,
             name,
-            user,
-            user_profile,
-            account,
+            getattr(user, "pk", None),
+            getattr(user_profile, "pk", None),
+            getattr(account, "pk", None),
             invalidate,
         )
 

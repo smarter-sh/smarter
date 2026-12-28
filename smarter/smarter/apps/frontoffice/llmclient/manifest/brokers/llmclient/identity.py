@@ -249,16 +249,16 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
 
         A deployed LLMClient without an active API key accepts requests that are not authenticated.
 
+        A manifest names one API key, but ``manage.py add_api_key`` and the REST API can attach several. An active key
+        then takes precedence, and the one that was attached first.
+
         :returns: The :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientAPIKey`, or None if the LLMClient has
             no API key.
-        :raises LLMClientAPIKey.MultipleObjectsReturned: If the LLMClient has several API keys.
         """
         if self._llmclient_api_key:
             return self._llmclient_api_key
-        try:
-            self._llmclient_api_key = LLMClientAPIKey.objects.get(llmclient=self.llmclient)
-        except LLMClientAPIKey.DoesNotExist:
-            return None
+        attachments = LLMClientAPIKey.objects.filter(llmclient=self.llmclient)
+        self._llmclient_api_key = attachments.order_by("-api_key__is_active", "pk").first()
         return self._llmclient_api_key
 
     @property

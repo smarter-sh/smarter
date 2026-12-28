@@ -1,8 +1,11 @@
 # pylint: disable=W0718
 """The third part of the LLMClient broker: resolving the resources that a manifest names, and linking them."""
 
-from typing import Optional
+from collections.abc import Callable
+from typing import Optional, TypeVar
 
+from django.db import models
+from smarter_types import SAMKinds
 from taggit.managers import TaggableManager, _TaggableManager
 
 from smarter.apps.backoffice.guardrail.models import Guardrail
@@ -44,6 +47,9 @@ logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING, SmarterWaffleSwitches.MANIFEST_LOGGING]
 )
 
+ResourceType = TypeVar("ResourceType", bound=models.Model)
+"""The model of a resource that an LLMClient can be linked to, e.g. Guardrail."""
+
 
 class LLMClientBrokerRelations(LLMClientBrokerConversion):
     """
@@ -56,9 +62,9 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
     name. The search is :func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name_or_none`. An Extension has
     no owner: it is found by its slug, and must be available to the account.
 
-    An ``_apply_*`` method, or :meth:`apply_vectorsearches`, makes the LLMClient's links to one kind of resource match
-    the manifest. It creates the missing links, deletes those that the manifest no longer lists, and returns whether it
-    changed any. If one did, :meth:`touch_when_relations_changed` updates the LLMClient's ``updated_at``.
+    An ``_apply_*`` method makes the LLMClient's links to one kind of resource match the manifest. It creates the
+    missing links, deletes those that the manifest no longer lists, and returns whether it changed any. If one did,
+    :meth:`touch_when_relations_changed` updates the LLMClient's ``updated_at``.
 
     :meth:`~LLMClientBrokerCommands.apply` calls them inside its transaction, after it has saved the LLMClient's own
     row.
@@ -162,31 +168,29 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         try:
             if not isinstance(llmclient.tags, (TaggableManager, _TaggableManager)):
                 logger.warning(
-                    "llmclient.tags is a list instead of a TaggableManager for %s %s owned by %s. This is unexpected and may indicate an issue with the LLMClient model definition or the database state. Tags=%s",
+                    "llmclient.tags is a list instead of a TaggableManager for %s %s. This is unexpected and may indicate an issue with the LLMClient model definition or the database state.",
                     self.kind,
                     manifest.metadata.name,
-                    self.user_profile,
-                    tags,
                 )
             elif self.tags_changed(llmclient, tags):
                 llmclient.tags.set(tags)
         # pylint: disable=broad-except
         except Exception as e:
             logger.error(
-                "failed to set tags for %s %s owned by %s. Tags=%s. Error: %s",
+                "failed to set %s tags for %s %s: %s",
+                len(tags),
                 self.kind,
                 manifest.metadata.name,
-                self.user_profile,
-                tags,
-                e,
-                exc_info=True,
+                type(e).__name__,
             )
 
     def _apply_api_key(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
         """
         Attach the API key that ``spec.apiKey`` names, and detach every other.
 
-        A manifest without ``apiKey`` changes nothing, so it does not remove the API key of an LLMClient that has one.
+        A manifest that sets ``apiKey`` to null detaches every API key, after which the LLMClient is public if it is
+        deployed. A manifest that omits ``apiKey`` changes nothing, so that a protected LLMClient doesn't become public
+        by accident, e.g. if its API key was attached in the web console.
 
         :param manifest: The manifest to apply.
         :param llmclient: The LLMClient, which must already be saved.
@@ -195,9 +199,14 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         :raises SAMLLMClientBrokerError: If the broker has no user.
         :raises SAMBrokerNotFoundError: If the user has no API key with this name.
         """
+        attached_keys = set(LLMClientAPIKey.objects.filter(llmclient=llmclient).values_list("api_key_id", flat=True))
         api_key_name = manifest.spec.apiKey
         if not api_key_name:
-            return False
+            is_omitted = "apiKey" not in manifest.spec.model_fields_set
+            if is_omitted or not attached_keys:
+                return False
+            LLMClientAPIKey.detach(llmclient)
+            return True
         if not isinstance(self.user, User):
             raise SAMLLMClientBrokerError(
                 f"User not set for broker. Cannot attach API Key {api_key_name}",
@@ -210,21 +219,77 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
             # the client's error, answered with a 404: not an error of the platform's.
             logger.warning("did not find an API Key named %s", api_key_name)
             raise SAMBrokerNotFoundError(f"API Key {api_key_name} not found", thing=self.kind, command=command) from e
+        if attached_keys == {api_key.pk}:
+            return False
+        LLMClientAPIKey.attach(llmclient, api_key)
+        return True
+
+    def _apply_links(
+        self, link_model: type[models.Model], field_name: str, llmclient: LLMClient, resources: list[ResourceType]
+    ) -> bool:
+        """
+        Make an LLMClient's links to one kind of resource match a list of resources.
+
+        The links are compared by the resource that they refer to, not by its name. If a name now resolves to another
+        resource, e.g. because the user created a Guardrail with the name of a built-in one, the link to the previous
+        resource is deleted.
+
+        Links are deleted one by one, because the receivers of ``post_delete`` invalidate the LLMClient's caches.
+
+        :param link_model: The model of the links, e.g. ``LLMClientGuardrails``.
+        :param field_name: The name of its foreign key to the resource, e.g. ``guardrail``.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param resources: The resources that the manifest lists.
+        :returns: True if a link was created or deleted.
+        """
         changed = False
-        for key in LLMClientAPIKey.objects.filter(llmclient=llmclient):
-            if key.api_key != api_key:
-                key.delete()
+        listed_ids = {resource.pk for resource in resources}
+        links = link_model._default_manager.filter(llmclient=llmclient)
+        for link in links:
+            resource_id = getattr(link, f"{field_name}_id")
+            if resource_id not in listed_ids:
+                link.delete()
                 changed = True
-                logger.debug("Detached SmarterAuthToken %s from LLMClient %s", key.api_key.name, llmclient.name)  # type: ignore[union-attr]
-        _, created = LLMClientAPIKey.objects.get_or_create(llmclient=llmclient, api_key=api_key)
-        if created:
-            changed = True
-            logger.debug(
-                "SmarterAuthToken %s attached to LLMClient %s",
-                api_key_name,
-                llmclient.name,
+                logger.debug("detached %s %s from LLMClient %s", field_name, resource_id, llmclient.name)
+        for resource in resources:
+            _, created = link_model._default_manager.get_or_create(
+                llmclient=llmclient, **{field_name: resource}  # type: ignore[arg-type]
             )
+            if created:
+                changed = True
+                logger.debug("attached %s %s to LLMClient %s", field_name, resource.pk, llmclient.name)
         return changed
+
+    def _resolve_all(
+        self,
+        kind: str,
+        names: Optional[list[str]],
+        resolve: Callable[[str], Optional[ResourceType]],
+        command: SmarterJournalCliCommands,
+    ) -> list[ResourceType]:
+        """
+        Resolve the names that a list in the manifest's ``spec`` contains.
+
+        :param kind: The kind of the resources, for the error message.
+        :param names: The names, or None if the manifest has no such list.
+        :param resolve: The method that converts a name to a row, e.g. :meth:`resolve_guardrail`.
+        :param command: The command, for the error message.
+        :returns: The resources, in the order of the manifest.
+        :raises SAMBrokerNotFoundError: If the user may use no resource with one of the names.
+        """
+        resources = []
+        for name in names or []:
+            resource = resolve(name)
+            if resource is None:
+                # the client's error, answered with a 404: not an error of the platform's.
+                logger.warning("did not find the %s %s", kind, name)
+                raise SAMBrokerNotFoundError(
+                    f"{kind} {name} not found, or not shared with {self.user_profile}",
+                    thing=self.kind,
+                    command=command,
+                )
+            resources.append(resource)
+        return resources
 
     def _apply_plugins(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
         """
@@ -238,39 +303,9 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         :returns: True if a Plugin was attached or detached.
         :raises SAMBrokerNotFoundError: If the user may use no Plugin with a listed name.
         """
-        changed = False
-        plugin_names = manifest.spec.plugins
-        for plugin in LLMClientPlugin.objects.filter(llmclient=llmclient):
-            if not plugin_names or plugin.plugin_meta.name not in plugin_names:
-                plugin.delete()
-                changed = True
-                logger.debug(
-                    "Detached Plugin %s from LLMClient %s",
-                    plugin.plugin_meta.name,
-                    llmclient.name,
-                )
-        if not plugin_names:
-            return changed
-        for plugin_name in plugin_names:
-            plugin_name = str(self.to_snake_case(plugin_name))
-            plugin_meta = self.resolve_plugin(plugin_name)
-            if plugin_meta is None:
-                # the client's error, answered with a 404: not an error of the platform's.
-                logger.warning("did not find a Plugin named %s", plugin_name)
-                raise SAMBrokerNotFoundError(
-                    f"Plugin {plugin_name} not found, or not shared with {self.user_profile}",
-                    thing=self.kind,
-                    command=command,
-                )
-            _, created = LLMClientPlugin.objects.get_or_create(llmclient=llmclient, plugin_meta=plugin_meta)
-            if created:
-                changed = True
-                logger.debug(
-                    "attached Plugin %s to LLMClient %s",
-                    plugin_meta.name,
-                    llmclient.name,
-                )
-        return changed
+        plugin_names = [str(self.to_snake_case(name)) for name in manifest.spec.plugins or []]
+        plugins = self._resolve_all("Plugin", plugin_names, self.resolve_plugin, command)
+        return self._apply_links(LLMClientPlugin, "plugin_meta", llmclient, plugins)
 
     def _apply_extensions(
         self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
@@ -284,34 +319,17 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         :returns: True if an Extension was attached or detached.
         :raises SAMBrokerNotFoundError: If a listed Extension is not installed, or not available to the account.
         """
-        changed = False
-        extension_slugs = manifest.spec.extensions or []
-        for extension_link in LLMClientExtensions.objects.filter(llmclient=llmclient).select_related("extension"):
-            if extension_link.extension.slug not in extension_slugs:
-                extension_link.delete()
-                changed = True
-                logger.debug(
-                    "detached Extension %s from LLMClient %s",
-                    extension_link.extension.slug,
-                    llmclient.name,
-                )
-        for extension_slug in extension_slugs:
-            extension = self.resolve_extension(extension_slug)
+        extensions = []
+        for slug in manifest.spec.extensions or []:
+            extension = self.resolve_extension(slug)
             if extension is None:
                 raise SAMBrokerNotFoundError(
-                    f"Extension {extension_slug} is not installed, or not available to {self.user_profile}",
+                    f"Extension {slug} is not installed, or not available to {self.user_profile}",
                     thing=self.kind,
                     command=command,
                 )
-            _, created = LLMClientExtensions.objects.get_or_create(llmclient=llmclient, extension=extension)
-            if created:
-                changed = True
-                logger.debug(
-                    "attached Extension %s to LLMClient %s",
-                    extension.slug,
-                    llmclient.name,
-                )
-        return changed
+            extensions.append(extension)
+        return self._apply_links(LLMClientExtensions, "extension", llmclient, extensions)
 
     def _apply_guardrails(
         self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
@@ -325,34 +343,10 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         :returns: True if a Guardrail was attached or detached.
         :raises SAMBrokerNotFoundError: If the user may use no Guardrail with a listed name.
         """
-        changed = False
-        guardrail_names = manifest.spec.guardrails or []
-        for guardrail_link in LLMClientGuardrails.objects.filter(llmclient=llmclient).select_related("guardrail"):
-            if guardrail_link.guardrail.name not in guardrail_names:
-                guardrail_link.delete()
-                changed = True
-                logger.debug(
-                    "detached Guardrail %s from LLMClient %s",
-                    guardrail_link.guardrail.name,
-                    llmclient.name,
-                )
-        for guardrail_name in guardrail_names:
-            guardrail = self.resolve_guardrail(guardrail_name)
-            if guardrail is None:
-                raise SAMBrokerNotFoundError(
-                    f"Guardrail {guardrail_name} not found, or not shared with {self.user_profile}",
-                    thing=self.kind,
-                    command=command,
-                )
-            _, created = LLMClientGuardrails.objects.get_or_create(llmclient=llmclient, guardrail=guardrail)
-            if created:
-                changed = True
-                logger.debug(
-                    "attached Guardrail %s to LLMClient %s",
-                    guardrail.name,
-                    llmclient.name,
-                )
-        return changed
+        guardrails = self._resolve_all(
+            SAMKinds.GUARDRAIL.value, manifest.spec.guardrails, self.resolve_guardrail, command
+        )
+        return self._apply_links(LLMClientGuardrails, "guardrail", llmclient, guardrails)
 
     def _apply_mcpclients(
         self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
@@ -366,70 +360,27 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         :returns: True if an MCPClient was attached or detached.
         :raises SAMBrokerNotFoundError: If the user may use no MCPClient with a listed name.
         """
-        changed = False
-        mcpclient_names = manifest.spec.mcpClients or []
-        for mcpclient_link in LLMClientMCPClients.objects.filter(llmclient=llmclient).select_related("mcpclient"):
-            if mcpclient_link.mcpclient.name not in mcpclient_names:
-                mcpclient_link.delete()
-                changed = True
-                logger.debug(
-                    "detached MCPClient %s from LLMClient %s",
-                    mcpclient_link.mcpclient.name,
-                    llmclient.name,
-                )
-        for mcpclient_name in mcpclient_names:
-            mcpclient = self.resolve_mcpclient(mcpclient_name)
-            if mcpclient is None:
-                raise SAMBrokerNotFoundError(
-                    f"MCPClient {mcpclient_name} not found, or not shared with {self.user_profile}",
-                    thing=self.kind,
-                    command=command,
-                )
-            _, created = LLMClientMCPClients.objects.get_or_create(llmclient=llmclient, mcpclient=mcpclient)
-            if created:
-                changed = True
-                logger.debug(
-                    "attached MCPClient %s to LLMClient %s",
-                    mcpclient.name,
-                    llmclient.name,
-                )
-        return changed
+        mcpclients = self._resolve_all(
+            SAMKinds.MCP_CLIENT.value, manifest.spec.mcpClients, self.resolve_mcpclient, command
+        )
+        return self._apply_links(LLMClientMCPClients, "mcpclient", llmclient, mcpclients)
 
-    def apply_vectorsearches(self, command: SmarterJournalCliCommands) -> bool:
+    def _apply_vectorsearches(
+        self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
+    ) -> bool:
         """
         Attach the Vectorsearches that ``spec.vectorsearches`` lists, and detach the others.
 
-        It uses the broker's own manifest and LLMClient.
-
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
         :param command: The command, for the error messages.
         :returns: True if a Vectorsearch was attached or detached.
         :raises SAMBrokerNotFoundError: If the user may use no Vectorsearch with a listed name.
         """
-        changed = False
-        vectorsearch_names = []
-        if self.manifest and self.manifest.spec:
-            vectorsearch_names = self.manifest.spec.vectorsearches or []
-        links = LLMClientVectorsearches.objects.filter(llmclient=self.llmclient).select_related("vectorsearch")
-        for link in links:
-            if link.vectorsearch.name not in vectorsearch_names:
-                link.delete()
-                changed = True
-                logger.debug("detached Vectorsearch %s from LLMClient %s", link.vectorsearch.name, self.name)
-        for vectorsearch_name in vectorsearch_names:
-            vectorsearch = self.resolve_vectorsearch(vectorsearch_name)
-            if vectorsearch is None:
-                raise SAMBrokerNotFoundError(
-                    f"Vectorsearch {vectorsearch_name} not found, or not shared with {self.user_profile}",
-                    thing=self.kind,
-                    command=command,
-                )
-            _, created = LLMClientVectorsearches.objects.get_or_create(
-                llmclient=self.llmclient, vectorsearch=vectorsearch
-            )
-            if created:
-                changed = True
-                logger.debug("attached Vectorsearch %s to LLMClient %s", vectorsearch.name, self.name)
-        return changed
+        vectorsearches = self._resolve_all(
+            SAMKinds.VECTORSEARCH.value, manifest.spec.vectorsearches, self.resolve_vectorsearch, command
+        )
+        return self._apply_links(LLMClientVectorsearches, "vectorsearch", llmclient, vectorsearches)
 
     def _apply_agents(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
         """

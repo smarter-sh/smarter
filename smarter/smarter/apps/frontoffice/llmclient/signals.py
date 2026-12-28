@@ -113,9 +113,9 @@ llmclient_deployed = Signal()
 """
 Sent when an LLMClient is served on its default host.
 
-:func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.continue_default_api_deployment` sends it when the
-TLS certificate is issued, and again when the deployment is complete, so a receiver must be idempotent. The receiver
-queues the deployment on the LLMClient's custom host, if it has one.
+:func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.continue_default_api_deployment` sends it once,
+when the certificate is issued and the host resolves. A deployment that Celery retries can send it again, so a receiver
+must be idempotent. The receiver queues the deployment on the LLMClient's custom host, if it has one.
 
 **Arguments**
 
@@ -258,8 +258,8 @@ Sent after the last check of a domain's DNS record, whether or not the domain wa
 
 - ``domain_name`` (str): the domain.
 - ``record_type`` (str): the type of the DNS record, e.g. ``A``.
-- ``verified`` (bool): False if the domain could not be verified. The ``verify_domain`` task omits it on success.
-- ``attempts`` (int): how many checks were made, if the ``verify_domain`` task gave up.
+- ``verified`` (bool): whether the domain was verified.
+- ``attempts`` (int): how many checks were made, if the deployment gave up.
 - ``task_id`` (str): the id of the Celery task.
 """
 

@@ -57,7 +57,6 @@ from .verify_domain import (
     VERIFY_DOMAIN_MAX_ATTEMPTS,
     DomainCheck,
     check_domain,
-    verify_domain,
 )
 
 logger = logging.getSmarterLogger(
@@ -188,6 +187,38 @@ def deploy_default_api(llmclient_id: int, with_domain_verification: bool = True)
     continue_default_api_deployment(llmclient_id, with_domain_verification, task_id=task_id, stage=STAGE_DOMAIN)
 
 
+def _save_status(llmclient: LLMClient, field_name: str) -> None:
+    """
+    Save one status field of an LLMClient, and no other.
+
+    A deployment takes minutes to hours, and its owner can change or undeploy the LLMClient in the meantime. Saving
+    every field would overwrite those changes with the values that the task read before them.
+
+    :param llmclient: The LLMClient.
+    :param field_name: The name of the field, e.g. ``tls_certificate_issuance_status``.
+    """
+    llmclient.save(asynchronous=True, update_fields=[field_name, "updated_at"])
+
+
+def _set_verified(llmclient: LLMClient) -> bool:
+    """
+    Set the DNS verification status of an LLMClient to ``Verified``, unless it was undeployed in the meantime.
+
+    The row is locked, so that an ``undeploy_default_api`` task that runs at the same time resets the status after it
+    is saved here, rather than before.
+
+    :param llmclient: The LLMClient, whose status is updated too.
+    :returns: False if the LLMClient is no longer deployed, or no longer exists.
+    """
+    with transaction.atomic():
+        current = LLMClient.objects.select_for_update().filter(pk=llmclient.pk).first()
+        if current is None or not current.deployed:
+            return False
+        llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.VERIFIED
+        _save_status(llmclient, "dns_verification_status")
+    return True
+
+
 def _create_a_record(llmclient: LLMClient, domain_name: str, task_id: Optional[str]) -> None:
     """
     Create the A record of an LLMClient's default host, if it does not exist, and log which was the case.
@@ -245,7 +276,7 @@ def _apply_ingress_and_continue(
             str(e),
         )
         llmclient.tls_certificate_issuance_status = llmclient.TlsCertificateIssuanceStatusChoices.FAILED
-        llmclient.save(asynchronous=True)
+        _save_status(llmclient, "tls_certificate_issuance_status")
         llmclient_deploy_failed.send(
             sender=deploy_default_api,
             llmclient_id=llmclient_id,
@@ -265,7 +296,7 @@ def _apply_ingress_and_continue(
     if llmclient.tls_certificate_issuance_status != llmclient.TlsCertificateIssuanceStatusChoices.ISSUED:
         # move ourselves back to the first step in the process.
         llmclient.tls_certificate_issuance_status = llmclient.TlsCertificateIssuanceStatusChoices.REQUESTED
-        llmclient.save(asynchronous=True)
+        _save_status(llmclient, "tls_certificate_issuance_status")
         # the certificate takes minutes to be issued. Rather than wait for it, which would block
         # this worker, continue_default_api_deployment verifies the ingress resources later.
         logger.info(
@@ -417,8 +448,16 @@ def continue_default_api_deployment(
         if not domain_verified:
             return
 
-    llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.VERIFIED
-    llmclient.save(asynchronous=True)
+    if not _set_verified(llmclient):
+        outcome = f"{llmclient.name} was undeployed during this deployment. Nothing to do"
+        post_deploy_default_api.send(
+            sender=deploy_default_api,
+            llmclient_id=llmclient_id,
+            with_domain_verification=with_domain_verification,
+            outcome=outcome,
+            task_id=task_id,
+        )
+        return
     llmclient_deployed.send(sender=deploy_default_api, llmclient=llmclient, task_id=task_id)
 
     # send an email to the account owner to notify them that the llmclient has been deployed
@@ -467,7 +506,7 @@ def _check_certificate(
     Check once whether the ingress of an LLMClient's default host exists, and whether its certificate is issued.
 
     This is the ``certificate`` stage of :func:`continue_default_api_deployment`. When the certificate is issued, it
-    saves the status, and sends ``post_deploy_default_api`` and ``llmclient_deployed``. After the last attempt, it saves
+    saves the status, and sends ``post_deploy_default_api``. After the last attempt, it saves
     the status ``Failed``, and the deployment fails.
 
     :param llmclient: The LLMClient.
@@ -498,12 +537,12 @@ def _check_certificate(
         reason = f"its {not_ready} for {domain_name} were not ready after {CERTIFICATE_MAX_ATTEMPTS} checks"
         logger.error("llmclient %s (%s): %s. task_id: %s", llmclient.name, llmclient_id, reason, task_id)
         llmclient.tls_certificate_issuance_status = llmclient.TlsCertificateIssuanceStatusChoices.FAILED
-        llmclient.save(asynchronous=True)
+        _save_status(llmclient, "tls_certificate_issuance_status")
         _deployment_failed(llmclient_id, with_domain_verification, task_id, reason=reason, name=llmclient.name)
         return False
 
     llmclient.tls_certificate_issuance_status = llmclient.TlsCertificateIssuanceStatusChoices.ISSUED
-    llmclient.save(asynchronous=True)
+    _save_status(llmclient, "tls_certificate_issuance_status")
     post_deploy_default_api.send(
         sender=deploy_default_api,
         llmclient_id=llmclient_id,
@@ -511,7 +550,6 @@ def _check_certificate(
         outcome=f"all resources of {llmclient.name} were created at domain {domain_name}",
         task_id=task_id,
     )
-    llmclient_deployed.send(sender=deploy_default_api, llmclient=llmclient, task_id=task_id)
     return True
 
 
@@ -542,10 +580,10 @@ def _check_domain(
     """
     if attempt == 0:
         llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.VERIFYING
-        llmclient.save(asynchronous=True)
-        pre_verify_domain.send(sender=verify_domain, domain_name=domain_name, record_type="A", task_id=task_id)
+        _save_status(llmclient, "dns_verification_status")
+        pre_verify_domain.send(sender=check_domain, domain_name=domain_name, record_type="A", task_id=task_id)
         llmclient_dns_verification_initiated.send(
-            sender=verify_domain, llmclient=llmclient, domain_name=domain_name, record_type="A", task_id=task_id
+            sender=check_domain, llmclient=llmclient, domain_name=domain_name, record_type="A", task_id=task_id
         )
     result = check_domain(
         infrastructure.dns.resolve_domain(domain_name), record_type="A", task_id=task_id, llmclient=llmclient
@@ -555,7 +593,7 @@ def _check_domain(
         return False
     if result != DomainCheck.VERIFIED:
         llmclient_dns_failed.send(
-            sender=verify_domain,
+            sender=check_domain,
             llmclient=llmclient,
             domain_name=domain_name,
             record_type="A",
@@ -563,10 +601,10 @@ def _check_domain(
             task_id=task_id,
         )
         post_verify_domain.send(
-            sender=verify_domain, domain_name=domain_name, record_type="A", verified=False, task_id=task_id
+            sender=check_domain, domain_name=domain_name, record_type="A", verified=False, task_id=task_id
         )
         llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.FAILED
-        llmclient.save(asynchronous=True)
+        _save_status(llmclient, "dns_verification_status")
         _deployment_failed(
             llmclient_id,
             with_domain_verification,
@@ -576,6 +614,6 @@ def _check_domain(
         )
         return False
     post_verify_domain.send(
-        sender=verify_domain, domain_name=domain_name, record_type="A", verified=True, task_id=task_id
+        sender=check_domain, domain_name=domain_name, record_type="A", verified=True, task_id=task_id
     )
     return True

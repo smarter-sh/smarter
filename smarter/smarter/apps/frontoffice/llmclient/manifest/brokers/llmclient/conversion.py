@@ -108,8 +108,8 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     ``*_to_django_orm`` method that validates what Pydantic can't, e.g. that a Provider lists the model that the
     manifest names.
 
-    :meth:`django_orm_to_manifest_dict` converts the LLMClient, and the links to the resources that it uses, back to the
-    manifest that ``describe`` returns.
+    :meth:`django_orm_to_manifest` converts the LLMClient, and the links to the resources that it uses, back to a
+    manifest, and :meth:`django_orm_to_manifest_dict` to the dict that ``describe`` returns.
 
     :attr:`manifest` is the manifest that the client sent, or else that of the LLMClient in the database, and
     :attr:`ready` tells whether the broker can process commands.
@@ -172,10 +172,8 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             "compaction": self.compaction_to_django_orm(),
             "agents_max_per_conversation": self.agents_max_per_conversation(),
         }
-        logger.debug(
-            "converted manifest to Django ORM dict: %s",
-            retval,
-        )
+        # a manifest can contain personal data, e.g. in its system prompt, so only its name is logged.
+        logger.debug("converted the manifest of %s to Django ORM fields", self.manifest.metadata.name)
 
         return retval
 
@@ -495,15 +493,20 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
         :param provider_name: The name of the Provider, or None for the platform's default.
         :param model: The name of the model.
-        :raises SAMLLMClientBrokerError: If no active Provider of that name lists the model.
+        :raises SAMLLMClientBrokerError: If the active Provider of that name that the owner may read doesn't list the
+            model, or there is no such Provider.
         """
-        # imported here, because the provider app's models import the llmclient app's.
+        # imported here, because the provider app's modules import the llmclient app's.
         # pylint: disable=import-outside-toplevel
+        from smarter.apps.backoffice.provider.manifest.brokers.provider import (
+            SAMProviderBroker,
+        )
         from smarter.apps.backoffice.provider.models import ProviderModel
 
+        providers = SAMProviderBroker.providers_named(provider_name, self.user_profile)
         if provider_name is None:
             provider_name = smarter_settings.llm_default_provider
-        models = ProviderModel.objects.filter(provider__name=provider_name, provider__is_active=True, name=model)
+        models = ProviderModel.objects.filter(provider__in=providers, name=model)
         if not models.exists():
             raise SAMLLMClientBrokerError(
                 f"spec.config.compaction.model: Provider {provider_name} doesn't list the model {model}. The "
@@ -579,17 +582,29 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
                 unknown.append(username)
         return unknown
 
-    # the return value is a Pydantic model_dump(), whose keys are already camelCase. It is
-    # not passed through @camel_case(), which would also convert the names in lists, e.g.
-    # spec.plugins and spec.mcpClients.
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
+        """
+        Convert the LLMClient, and the links to the resources that it uses, to a manifest's dict.
+
+        The keys of the manifest's models are camelCase already. The dict isn't converted with ``to_camel_case()``,
+        which would also convert the names in lists, such as ``spec.plugins``.
+
+        :returns: The dump of :meth:`django_orm_to_manifest`, or None if there is no LLMClient.
+        """
+        manifest = self.django_orm_to_manifest()
+        if manifest is None:
+            return None
+        return manifest.model_dump()
+
+    def django_orm_to_manifest(self) -> Optional[SAMLLMClient]:
         """
         Convert the LLMClient, and the links to the resources that it uses, to a manifest.
 
         The names of the linked resources become the lists in ``spec``, and the ``status`` contains the LLMClient's
-        owner, hosts and URLs.
+        owner, hosts and URLs. ``subdomain`` and ``customDomain`` are left out of ``spec.config.prompt``, because
+        ``apply`` refuses a manifest that sets them. The ``customUrl`` of the ``status`` contains the custom domain.
 
-        :returns: The manifest as a dict, or None if there is no LLMClient.
+        :returns: The manifest, or None if there is no LLMClient.
         :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
         :raises SAMLLMClientBrokerError: If the LLMClient cannot be converted to a dict.
         :raises pydantic.ValidationError: If the stored settings are not valid for the manifest's models.
@@ -620,6 +635,9 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         llmclient_dict.pop("description")
         llmclient_dict.pop("version")
         llmclient_dict.pop("sharing")
+        # foreign keys, whose values are primary keys. Neither can be set by apply.
+        llmclient_dict.pop("subdomain", None)
+        llmclient_dict.pop("customDomain", None)
         # spec.config.agents, which agents_to_manifest() builds with the LLMClient's links to its agents.
         llmclient_dict.pop("agentsMaxPerConversation", None)
 
@@ -710,12 +728,9 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
             status=status,
         )
 
-        logger.debug(
-            "converted LLMClient %s to manifest dict: %s",
-            self.llmclient.name,
-            model.model_dump(),
-        )
-        return model.model_dump()
+        # a manifest can contain personal data, e.g. in its system prompt, so only its name is logged.
+        logger.debug("converted LLMClient %s to a manifest", self.llmclient.name)
+        return model
 
     @property
     def manifest(self) -> Optional[SAMLLMClient]:
@@ -725,7 +740,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         It is built from the manifest data that the client sent, and validated as a client's manifest, so that its image
         URLs, for example, must respond (:func:`~smarter.apps.core.manifest.models.client_manifest_validation`). If
         there are no manifest data, it is converted from the LLMClient that the broker already read, with
-        :meth:`django_orm_to_manifest_dict`, which returns a dict rather than a :class:`SAMLLMClient`.
+        :meth:`django_orm_to_manifest`.
 
         :returns: The manifest, or None if there are neither manifest data nor an LLMClient.
         :raises SAMLLMClientBrokerError: If the manifest that was kept is not a :class:`SAMLLMClient`.
@@ -746,7 +761,7 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
                 self._manifest = SAMLLMClient.model_validate(self.manifest_sections)
             return self._manifest
         if self._llmclient:
-            self._manifest = self.django_orm_to_manifest_dict()  # type: ignore
+            self._manifest = self.django_orm_to_manifest()
             if self._manifest:
                 logger.debug(
                     "initialized from manifest data for existing LLMClient %s with name %s",

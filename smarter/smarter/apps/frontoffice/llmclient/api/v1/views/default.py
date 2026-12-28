@@ -1,8 +1,6 @@
 # pylint: disable=W0611
 """The view of the prompt API that the urls of an LLMClient use, on the platform's API and on its own hosts."""
 
-import traceback
-
 from smarter.apps.backoffice.prompt.contract.builders import PromptChatApiInternalError
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib import logging
@@ -51,15 +49,12 @@ class DefaultLLMClientApiView(LLMClientApiBaseViewSet):
         else:
             self._llmclient_id = kwargs.pop("llmclient_id", None)
         self._name = kwargs.pop("name", None)
-        user_profile_id = self.user_profile.pk if self.user_profile else None
-        logger.info("%s for user profile %s", self.llmclient, user_profile_id)
-
         try:
             retval = super().dispatch(request, *args, **kwargs)
         # pylint: disable=broad-except
-        except Exception as e:
+        except Exception:
             # logged, never returned: the client receives the error envelope, without a stack trace.
-            logger.error("DefaultLLMClientApiView.dispatch: %s, %s", e, traceback.format_exc())
+            logger.error("failed", exc_info=True)
             retval = self.error_response(
                 request, PromptChatApiInternalError("An error occurred while processing your request.")
             )

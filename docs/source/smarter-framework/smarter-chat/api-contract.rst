@@ -302,12 +302,16 @@ Authentication
      - ``Authorization: Token <apiKey>``, which
        :py:class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` authenticates for
        api urls: those under ``/api/``, or on the api subdomain, which includes every deployed
-       LLMClient's host.
+       LLMClient's host. An LLMClient with an active api key accepts only a key that is attached to it.
    * - An anonymous page
      - Allowed for a deployed LLMClient without an active api key
        (``LLMClient.is_authentication_required``). Its prompts run, and are charged, as the
        LLMClient's owner. An LLMClient with an api key answers an anonymous request with 403, an
        undeployed one with 404.
+
+An LLMClient with an active api key also answers every web console login but its owner's with 403. The rule
+covers the configuration, prompt, feedback, transcription and attachment apis
+(``LLMClientAPIKey.accepts_request()``).
 
 The table is about who may call the LLMClient. An LLMClient whose manifest has
 ``spec.config.authentication`` also recognizes who is chatting, a user of the application that embeds the
@@ -810,7 +814,7 @@ It never includes a stack trace: errors are logged with theirs, and the response
        or on its own host), or the chat session can't be found.
    * - ``PromptChatApiForbiddenError``
      - 403
-     - The LLMClient has an active api key, and the request isn't authenticated.
+     - The LLMClient has an active api key, and the request has neither that key nor its owner's login.
    * - ``PromptChatApiNotReadyError``
      - 400
      - The LLMClient can't be initialized.

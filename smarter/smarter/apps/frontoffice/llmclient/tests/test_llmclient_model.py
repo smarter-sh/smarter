@@ -135,37 +135,34 @@ class TestLLMClientModel(TestAccountMixin):
         self.assertEqual(self.llmclient.mode("https://unrelated.example.com/"), LLMClient.Modes.UNKNOWN)
         self.assertEqual(self.llmclient.mode(""), LLMClient.Modes.UNKNOWN)
 
-    def test_ready_needs_deployment(self):
-        """Outside the sandbox, a verified and certified LLMClient is ready only once deployed."""
+    def test_ready_in_the_sandbox(self):
+        """An LLMClient that isn't deployed answers in its sandbox, so it is ready without a domain or certificate."""
         llmclient = self.llmclient
-        llmclient.dns_verification_status = LLMClient.DnsVerificationStatusChoices.VERIFIED
-        llmclient.tls_certificate_issuance_status = LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED
-        with patch.object(LLMClient, "mode", return_value=LLMClient.Modes.DEFAULT):
-            llmclient.deployed = False
-            self.assertFalse(llmclient.ready)
-            llmclient.deployed = True
-            self.assertTrue(llmclient.ready)
+        llmclient.deployed = False
+        llmclient.dns_verification_status = LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED
+        llmclient.tls_certificate_issuance_status = LLMClient.TlsCertificateIssuanceStatusChoices.NO_CERTIFICATE
+        self.assertEqual(llmclient.mode(llmclient.url), LLMClient.Modes.SANDBOX)
+        self.assertTrue(llmclient.ready)
 
-    def test_ready_logs_no_warning(self):
-        """Reading ready on an LLMClient that isn't deployed yet is not a problem: it logs nothing at WARNING (#1197)."""
+    def test_ready_once_deployed(self):
+        """A deployed LLMClient is ready once its domain is verified and its certificate issued.
+
+        Until then, it logs nothing at WARNING (#1197).
+        """
+        dns_statuses = LLMClient.DnsVerificationStatusChoices
+        tls_statuses = LLMClient.TlsCertificateIssuanceStatusChoices
         llmclient = self.llmclient
-        with patch.object(LLMClient, "mode", return_value=LLMClient.Modes.DEFAULT):
-            for dns, tls in (
-                (
-                    LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED,
-                    LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED,
-                ),
-                (
-                    LLMClient.DnsVerificationStatusChoices.VERIFIED,
-                    LLMClient.TlsCertificateIssuanceStatusChoices.NO_CERTIFICATE,
-                ),
-                (LLMClient.DnsVerificationStatusChoices.VERIFIED, LLMClient.TlsCertificateIssuanceStatusChoices.ISSUED),
-            ):
+        llmclient.deployed = True
+        for dns, tls, expected in (
+            (dns_statuses.NOT_VERIFIED, tls_statuses.ISSUED, False),
+            (dns_statuses.VERIFIED, tls_statuses.NO_CERTIFICATE, False),
+            (dns_statuses.VERIFIED, tls_statuses.ISSUED, True),
+        ):
+            with self.subTest(dns=dns, tls=tls):
                 llmclient.dns_verification_status = dns
                 llmclient.tls_certificate_issuance_status = tls
-                llmclient.deployed = False
                 with self.assertNoLogs("smarter.apps.frontoffice.llmclient.models.llmclient", level="WARNING"):
-                    self.assertFalse(llmclient.ready)
+                    self.assertEqual(llmclient.ready, expected)
 
     def test_urls_on_a_deployed_llmclient_host(self):
         """The console urls build while a deployed LLMClient's urlconf is active, e.g. for its endpoints page."""

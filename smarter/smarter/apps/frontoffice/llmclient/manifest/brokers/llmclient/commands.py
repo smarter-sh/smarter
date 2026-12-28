@@ -316,7 +316,7 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
             extensions_changed = self._apply_extensions(manifest, llmclient, command)
             guardrails_changed = self._apply_guardrails(manifest, llmclient, command)
             mcpclients_changed = self._apply_mcpclients(manifest, llmclient, command)
-            vectorsearches_changed = self.apply_vectorsearches(command)
+            vectorsearches_changed = self._apply_vectorsearches(manifest, llmclient, command)
             agents_changed = self._apply_agents(manifest, llmclient, command)
             relations_changed = False
             for step_changed in (
@@ -333,9 +333,9 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
             self.touch_when_relations_changed(relations_changed=relations_changed, llmclient_saved=llmclient_saved)
 
-            # done! return the response. Django will take care of committing the transaction
-            self.cache_invalidations()
-            return self.json_response_ok(command=command, data=self.command_result())
+            # after the commit, because a request that reads the LLMClient before it would cache the old values again.
+            transaction.on_commit(self.cache_invalidations)
+        return self.json_response_ok(command=command, data=self.command_result())
 
     def _manifest_ready_to_apply(self, command: SmarterJournalCliCommands) -> SAMLLMClient:
         """
@@ -433,12 +433,10 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
             llmclient.refresh_from_db()
         except Exception as e:
             logger.error(
-                "failed to save %s %s owned by %s. Error: %s",
+                "failed to save %s %s: %s",
                 self.kind,
                 manifest.metadata.name,
-                self.user_profile,
-                e,
-                exc_info=True,
+                type(e).__name__,
             )
             raise SAMLLMClientBrokerError(
                 f"Failed to apply {self.kind} {manifest.metadata.name}", thing=self.kind, command=command

@@ -13,14 +13,13 @@ from smarter.apps.core.account.models import Account
 from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.common.conf import smarter_settings
 from smarter.common.exceptions import SmarterValueError
+from smarter.common.utils import mask_url_query
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .llmclient import LLMClient
 from .llmclient_api_key import LLMClientAPIKey
-from .llmclient_plugin import LLMClientPlugin
-from .llmclient_requests import LLMClientRequests
 
 llmclient_helper_logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_HELPER_LOGGING]
@@ -55,7 +54,6 @@ class LLMClientHelper(SmarterRequestMixin):
     __slots__ = (
         "_llmclient",
         "_llmclient_custom_domain",
-        "_llmclient_requests",
         "_llmclient_id",
         "_name",
         "_is_llmclienthelper_ready",
@@ -69,9 +67,9 @@ class LLMClientHelper(SmarterRequestMixin):
 
         :param request: The request, or None, e.g. outside a request.
         :param args: Passed to the base class.
-        :param kwargs: The values that the caller already knows: ``llmclient``, ``llmclient_id``, ``name``,
-            ``llmclient_custom_domain`` and ``llmclient_requests``. All of them, along with any others, e.g.
-            ``user_profile``, are passed to the base class.
+        :param kwargs: The values that the caller already knows: ``llmclient``, ``llmclient_id``, ``name``
+            and ``llmclient_custom_domain``. All of them, along with any others, e.g. ``user_profile``, are passed to
+            the base class.
         :raises LLMClient.DoesNotExist: If the request or ``llmclient_id`` contains the id of an LLMClient that doesn't
             exist.
         """
@@ -82,7 +80,6 @@ class LLMClientHelper(SmarterRequestMixin):
         self._name: Optional[str] = kwargs.get("name")
 
         self._llmclient_custom_domain: Optional[CustomDomain] = kwargs.get("llmclient_custom_domain")
-        self._llmclient_requests: Optional[LLMClientRequests] = kwargs.get("llmclient_requests")
 
         # initializations that depend on the superclass
         super().__init__(request, *args, **kwargs)
@@ -114,7 +111,7 @@ class LLMClientHelper(SmarterRequestMixin):
             if not isinstance(self._llmclient, LLMClient):
                 llmclient_helper_logger.warning(
                     "did not find a LLMClient for url=%s, name=%s, llmclient_id=%s, user_profile=%s",
-                    self.url,
+                    mask_url_query(self.url),
                     self.name,
                     self.llmclient_id,
                     self.user_profile,
@@ -205,7 +202,6 @@ class LLMClientHelper(SmarterRequestMixin):
         :raises SmarterValueError: If the LLMClient belongs to another account.
         :raises LLMClient.DoesNotExist: If there is no LLMClient with the id.
         """
-        self._llmclient_id = llmclient_id
         llmclient = LLMClient.get_cached_object(pk=llmclient_id)
         if llmclient and llmclient.user_profile.cached_account != self.account:
             raise SmarterValueError(
@@ -353,7 +349,7 @@ class LLMClientHelper(SmarterRequestMixin):
                 "llmclient_id": self.llmclient_id,
                 "llmclient_name": self.llmclient_name,
                 "llmclient_custom_domain": (
-                    CustomDomainSerializer(self.llmclient_custom_domain) if self.llmclient_custom_domain else None
+                    CustomDomainSerializer(self.llmclient_custom_domain).data if self.llmclient_custom_domain else None
                 ),
                 "environment_api_domain": smarter_settings.environment_api_domain,
                 "is_custom_domain": self.is_custom_domain,
@@ -455,7 +451,7 @@ class LLMClientHelper(SmarterRequestMixin):
         """
         Set the LLMClient, along with the id and the name.
 
-        :param llmclient: The LLMClient. None clears only the id and the name.
+        :param llmclient: The LLMClient, or None to clear all three.
         :raises SmarterValueError: If the value is of another type.
         """
         if isinstance(llmclient, LLMClient):
@@ -464,8 +460,10 @@ class LLMClientHelper(SmarterRequestMixin):
             self._name = self._llmclient.name
             self._is_llmclienthelper_ready = True
         elif llmclient is None:
+            self._llmclient = None
             self._llmclient_id = None
             self._name = None
+            self._is_llmclienthelper_ready = False
         else:
             raise SmarterValueError(
                 f"{self.formatted_class_name}.llmclient().setter expected a LLMClient instance or None, got {type(llmclient)}"
@@ -487,29 +485,6 @@ class LLMClientHelper(SmarterRequestMixin):
             return Provider.get_cached_object(name=self.llmclient.provider, account=self.account)  # type: ignore[return-value]
         except Provider.DoesNotExist:
             return None
-
-    @property
-    def llmclient_plugins_list(self) -> list[LLMClientPlugin]:
-        """
-        The LLMClient's links to its plugins.
-
-        :returns: The links. The list is empty if there is no LLMClient.
-        """
-        if not self.llmclient:
-            return []
-        return list(LLMClientPlugin.get_cached_objects(llmclient=self.llmclient))
-
-    @cached_property
-    def llmclient_plugins_list_str(self) -> str:
-        """
-        The names and owners of the LLMClient's plugins, separated by commas.
-
-        :returns: The text, e.g. ``weather (pk=42 ****Corp-j****@example.com)``.
-        """
-        plugins = self.llmclient_plugins_list
-        return ", ".join(
-            str(plugin.plugin_meta.name) + " (" + str(plugin.plugin_meta.user_profile) + ")" for plugin in plugins
-        )
 
     @property
     def is_custom_domain(self) -> bool:

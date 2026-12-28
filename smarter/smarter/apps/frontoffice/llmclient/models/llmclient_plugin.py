@@ -1,6 +1,6 @@
 """The LLMClientPlugin model, which links an LLMClient to its plugins."""
 
-from typing import List, Optional, Type, overload
+from typing import List, Optional
 
 from cache_results import cache_results
 from django.db import models
@@ -15,8 +15,6 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.typing import SmarterDictType
 
 from .llmclient import LLMClient
 
@@ -115,41 +113,6 @@ class LLMClientPlugin(TimestampedModel):
         this_plugin = plugin_controller.plugin
         return this_plugin
 
-    @overload
-    @classmethod
-    def load(cls: Type["LLMClientPlugin"], llmclient: LLMClient, data) -> "LLMClientPlugin": ...
-
-    @overload
-    @classmethod
-    def load(cls: Type["LLMClientPlugin"], llmclient: None, data) -> None: ...
-
-    @classmethod
-    def load(cls: Type["LLMClientPlugin"], llmclient: Optional[LLMClient], data) -> Optional["LLMClientPlugin"]:
-        """
-        Create a plugin from a manifest, and link it to an LLMClient.
-
-        The plugin belongs to the administrator of the LLMClient's account.
-
-        :param llmclient: The LLMClient, or None.
-        :param data: The plugin's manifest, in YAML or JSON.
-        :returns: The new link, or None if there is no LLMClient.
-        :raises SmarterValueError: If the account has no administrator, or the plugin can't be loaded.
-        """
-        if not llmclient:
-            return None
-        admin_user = UserProfile.admin_for_account(llmclient.user_profile.cached_account)
-        if admin_user is None:
-            raise SmarterValueError("LLMClientPlugin.plugin() failed to find admin user for llmclient account")
-        user_profile = UserProfile.get_cached_object(invalidate=False, user=admin_user)
-        manifest = parse_manifest(data)
-        # PluginController converts the manifest dict to the model of its kind, e.g. SAMStaticPlugin,
-        # which the plugin classes require, rather than the SAMPluginCommon base model.
-        plugin_controller = PluginController(user_profile=user_profile, manifest=manifest)
-        plugin = plugin_controller.plugin
-        if not plugin or plugin.plugin_meta is None:
-            raise SmarterValueError("LLMClientPlugin.load() failed to load plugin from data file")
-        return cls.objects.create(llmclient=llmclient, plugin_meta=plugin.plugin_meta)
-
     @classmethod
     def plugins(cls, llmclient: Optional[LLMClient]) -> List[PluginBase]:
         """
@@ -247,19 +210,6 @@ class LLMClientPlugin(TimestampedModel):
             return _get_plugins_for_llmclient_id(llmclient_id=llmclient.id, class_name=cls.__name__)  # type: ignore[return-value]
 
         return super().get_cached_objects(invalidate=invalidate)  # type: ignore[return-value]
-
-    @classmethod
-    def plugins_json(cls, llmclient: LLMClient) -> List[Optional[SmarterDictType]]:
-        """
-        Return the plugins of an LLMClient as dictionaries that can be serialized to JSON.
-
-        :param llmclient: The LLMClient.
-        :returns: The ``to_json()`` of each plugin that :meth:`plugins` returns.
-        """
-        retval = []
-        for plugin in cls.plugins(llmclient):
-            retval.append(plugin.to_json())
-        return retval
 
 
 __all__ = [

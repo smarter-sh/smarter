@@ -252,29 +252,18 @@ class SmarterSecurityMiddleware(DjangoSecurityMiddleware, SmarterHelperMixin):
         """
         Return whether a host is one of local development, e.g. ``localhost:9357`` or ``example.api.localhost``.
 
-        Only the last label of the host, without the port, is compared with those of ``SmarterValidator.LOCAL_HOSTS``.
-        This also matches any IP address that ends in ``.1``, as ``127.0.0.1`` does.
+        The host is compared, without its port, with those of ``SmarterValidator.LOCAL_HOSTS``.
 
         :param host: The request's host, with or without a port.
-        :returns: True if the last label matches, or if the host is in ``SmarterValidator.LOCAL_HOSTS``.
+        :returns: True if the host is one of ``SmarterValidator.LOCAL_HOSTS``, or a subdomain of one.
         """
-        host_no_port = host.split(":")[0]
-        base_host = host_no_port.split(".")[-1]
-        if base_host in [h.rsplit(".", maxsplit=1)[-1] for h in SmarterValidator.LOCAL_HOSTS]:
-            logger.debug(
-                "%s base host matched in SmarterValidator.LOCAL_HOSTS: %s",
-                host,
-                SmarterValidator.LOCAL_HOSTS,
-            )
-            return True
-
-        if host in SmarterValidator.LOCAL_HOSTS:
-            logger.debug(
-                "%s found in SmarterValidator.LOCAL_HOSTS: %s",
-                host,
-                SmarterValidator.LOCAL_HOSTS,
-            )
-            return True
+        hostname = host.split(":")[0].lower()
+        for local_host in SmarterValidator.LOCAL_HOSTS:
+            local_hostname = local_host.split(":")[0]
+            is_subdomain = hostname.endswith(f".{local_hostname}")
+            if hostname == local_hostname or is_subdomain:
+                logger.debug("%s is a local host: it matches %s", host, local_host)
+                return True
         return False
 
     def _is_allowed_host(self, host: str) -> bool:

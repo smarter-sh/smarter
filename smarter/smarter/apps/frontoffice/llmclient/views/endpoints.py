@@ -50,6 +50,7 @@ from smarter.apps.frontoffice.llmclient.templatetags.react_llmclient_deployment 
     DEPLOYMENT_ROOT_ID,
 )
 from smarter.common.conf import smarter_settings
+from smarter.common.utils import mask_url_query
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.http.shortcuts import SmarterHttpResponseNotFound
@@ -341,7 +342,7 @@ def deployment_page(llmclient: LLMClient) -> LLMClientDeploymentPage:
         manifest = cached_manifest_yaml(llmclient.pk, llmclient.updated_at.isoformat())
     # the page, without the manifest, rather than an error. pylint: disable=W0718
     except Exception as e:
-        logger.warning("could not build the manifest of %s: %s", llmclient, e)
+        logger.warning("could not build the manifest of LLMClient %s: %s", llmclient.pk, type(e).__name__)
     return LLMClientDeploymentPage(
         mode="workbench",
         llmclient=DeploymentLLMClient(
@@ -429,7 +430,7 @@ class LLMClientEndpointsView(SmarterWebHtmlView):
         if llmclient is None or not llmclient.deployed:
             logger.debug(
                 "no deployed LLMClient serves %s",
-                request.build_absolute_uri(),
+                mask_url_query(request.build_absolute_uri()),
             )
             return SmarterHttpResponseNotFound(request=request, error_message="LLMClient not found.")
 

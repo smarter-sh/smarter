@@ -3,13 +3,9 @@
 from django.db import models
 
 from smarter.apps.backoffice.llmtool.models import Extension
-from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .llmclient import LLMClient
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 
 class LLMClientExtensions(TimestampedModel):

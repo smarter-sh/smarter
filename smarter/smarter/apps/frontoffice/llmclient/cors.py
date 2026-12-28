@@ -13,8 +13,8 @@ It considers only requests to these paths:
 
 - On a deployed LLMClient's own host: :data:`~smarter.apps.frontoffice.llmclient.models.utils.LLMCLIENT_HOST_PATHS`,
   e.g. ``/config/`` and ``/prompt/``.
-- On the platform's API: ``/api/v1/llm-clients/<hashed_id or id>/``, followed by ``config/``, ``prompt/``, ``feedback/``
-  or ``prompt/config/``.
+- On the platform's API: ``/api/v1/llm-clients/<hashed_id or id>/``, followed by ``config/``, ``prompt/``,
+  ``feedback/``, ``transcription/``, ``attachments/`` or ``prompt/config/``.
 """
 
 import re
@@ -36,9 +36,10 @@ logger = logging.getSmarterLogger(
 )
 
 API_PATH_PATTERN = re.compile(
-    r"^/api/v1/llm-clients/(?P<identifier>[\w-]+)/(?:config/|prompt/|feedback/|prompt/config/)$"
+    r"^/api/v1/llm-clients/(?P<identifier>[\w-]+)/"
+    r"(?:config/|prompt/|feedback/|transcription/|attachments/|prompt/config/)$"
 )
-"""The paths of an LLMClient's configuration, prompt and feedback APIs on the platform's API."""
+"""The paths of the APIs that Smarter Chat calls, on the platform's API."""
 
 
 def _host(request: HttpRequest) -> str:
