@@ -1,22 +1,19 @@
-"""Signals for vectorsearch app.
+"""
+Signals of the vectorsearch app.
 
-These signals are used to notify various events in the vectorsearch lifecycle,
-such as deployment, DNS verification, and API management.
+:data:`vectorsearch_called` announces each run of a Vectorsearch, from the REST api or an LLM's tool call. The receiver
+in :mod:`smarter.apps.backoffice.vectorsearch.receivers` logs it.
 """
 
 from django.dispatch import Signal
 
 vectorsearch_called = Signal()
 """
-Signal triggered when a vectorsearch is called.
+Sent when a Vectorsearch is about to search, after its budgets allowed the run.
 
-Arguments:
-    vectorsearch (Vectorsearch): The vectorsearch instance.
-    request (HttpRequest): The HTTP request object.
-    args: Positional arguments.
-    kwargs: Keyword arguments.
+:param vectorsearch: The :class:`~smarter.apps.backoffice.vectorsearch.models.Vectorsearch`.
 
-Example::
+.. code-block:: python
 
-    vectorsearch_called.send(sender=self.__class__, vectorsearch=self.vectorsearch, request=request, args=args, kwargs=kwargs)
+    vectorsearch_called.send(sender=run_vectorsearch, vectorsearch=vectorsearch)
 """

@@ -1,4 +1,4 @@
-"""All models for the Vectorsearch API app."""
+"""The Vectorsearch model, a saved search of a Vectorstore, and the search types that it can use."""
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,22 +18,23 @@ class VectorsearchSearchType(models.TextChoices):
     """How a Vectorsearch chooses the passages that it returns."""
 
     SIMILARITY = "similarity", "Similarity"
+    """The ``k`` passages that are most similar to the query."""
+
     SIMILARITY_SCORE_THRESHOLD = "similarity_score_threshold", "Similarity w/ Score Threshold"
+    """The most similar passages, of those whose relevance score reaches ``score_threshold``."""
+
     MMR = "mmr", "Maximal Marginal Relevance"
+    """The passages chosen by maximal marginal relevance, which weighs their relevance against their diversity."""
 
 
 class Vectorsearch(MetaDataWithOwnershipModel):
     """
-    Implements the Vectorsearch API model.
+    A saved search of one Vectorstore: how many passages it returns, how it chooses them, and which it considers.
 
-    A Vectorsearch is a named, ownable configuration describing how to
-    execute a semantic search against a single VectorstoreMeta. It does not
-    itself hold embeddings/documents -- it references a VectorstoreMeta for
-    that -- and it does not generate text. Combine a Vectorsearch with a
-    Smarter LLMClient to build a RAG pipeline: an LLMClient that lists it in
-    its manifest's ``spec.vectorsearches`` offers it to the LLM as a search
-    tool, which the LLM calls with a query of its own, and answers from the
-    top-k passages that it returns. See :mod:`smarter.apps.backoffice.vectorsearch.toolkit`.
+    It holds no documents or embeddings, which are the Vectorstore's, and generates no text. An LLMClient that lists it
+    in its manifest's ``spec.vectorsearches`` offers it to the LLM as a search tool. The LLM calls the tool with a query
+    of its own, and answers from the passages that the search returns, i.e. with retrieval-augmented generation (RAG).
+    See :mod:`smarter.apps.backoffice.vectorsearch.toolkit`.
     """
 
     vectorstore = models.ForeignKey(
@@ -106,11 +107,12 @@ class Vectorsearch(MetaDataWithOwnershipModel):
         """
         Validate the search parameters against ``search_type``.
 
-        ``k`` must be positive. ``score_threshold`` is required for, and only valid with,
-        ``similarity_score_threshold``. ``fetch_k`` and ``lambda_mult`` are only valid with ``mmr``,
-        where ``fetch_k`` must be at least ``k`` and ``lambda_mult`` between 0.0 and 1.0.
+        - ``k`` must be positive.
+        - ``score_threshold`` is required for, and only valid with, ``similarity_score_threshold``.
+        - ``fetch_k`` and ``lambda_mult`` are only valid with ``mmr``. ``fetch_k`` must be at least ``k``, and
+          ``lambda_mult`` between 0.0 and 1.0.
 
-        :raises ValidationError: when a parameter does not suit the search type.
+        :raises ValidationError: If a parameter does not suit the search type.
         """
         super().clean()
 
@@ -139,6 +141,7 @@ class Vectorsearch(MetaDataWithOwnershipModel):
                 raise ValidationError({"lambda_mult": "lambda_mult is only valid when search_type is mmr."})
 
     def __str__(self) -> str:
+        """Return the names of the Vectorsearch and its Vectorstore, and the search type, for logs and the admin."""
         return f"{self.name} -> {self.vectorstore} ({self.search_type})"
 
 

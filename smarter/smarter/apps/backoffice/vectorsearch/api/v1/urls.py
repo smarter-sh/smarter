@@ -1,4 +1,12 @@
-"""URL configuration for vectorsearch app."""
+"""
+Url patterns of the Vectorsearches' REST api, mounted at ``/api/v1/vectorsearches/``.
+
+- ``/``: the list of Vectorsearches.
+- ``/<id>/``: one Vectorsearch.
+- ``/<id>/vectorsearch/``: the endpoint that runs a Vectorsearch.
+
+``<id>`` is the Vectorsearch's hashed id, or its primary key, which older clients use.
+"""
 
 from django.urls import path
 
@@ -13,55 +21,47 @@ from .views.views import (
 
 app_name = namespace
 BY_ID = "by_id"
+"""The end of the names of the urls that have a Vectorsearch's primary key."""
+
 BY_HASHED_ID = "by_hashed_id"
+"""The end of the names of the urls that have a Vectorsearch's hashed id."""
 
 
 class VectorsearchApiV1ReverseViews:
     """
-    Reverse views for the Vectorsearch CLI commands.
+    The url names of the Vectorsearches' REST api.
 
-    Provides named references for reversing CLI-related API endpoints.
+    Each name is that of its view class in snake case, with :data:`BY_ID` or :data:`BY_HASHED_ID` for a view that has a
+    url of each form. The one exception is :attr:`default_vectorsearch_api_view_by_id`, whose name has no such end.
 
-    This class is used for reverse URL resolution in Django, where each attribute
-    corresponds to a CLI command endpoint. The names are derived from the actual
-    API view class names, ensuring consistency and reducing the risk of typos
-    when using Django's URL reversing features.
-
-    All CLI commands available in the Smarter platform are included as attributes
-    of this class. This centralizes the reverse URL names for all CLI endpoints,
-    making it easier to maintain and reference them throughout the codebase.
-
-    Usage
-    -----
-    Use these attributes with Django's ``reverse()`` function or in templates
-    to generate URLs for CLI API endpoints based on the view class names.
-
-    Example
-    -------
     .. code-block:: python
 
-        from smarter.lib.django.shortcuts import reverse
-        url = reverse(ApiV1CliReverseViews.deploy, kwargs={'kind': 'Plugin'})
+        from django.urls import reverse
 
-        str(ApiV1CliReverseViews.deploy)
-        returns 'api_v1_cli_deploy_api_view'
+        names = VectorsearchApiV1ReverseViews
+        url = reverse(
+            f"{names.namespace}:{names.vectorsearch_view_by_hashed_id}",
+            kwargs={"hashed_id": vectorsearch.hashed_id},
+        )
     """
 
     namespace = f"api:{namespace}:vectorsearch"
+    """The full namespace of the urls."""
 
-    # reverse() by hashed_id
-    # --------------------------------------------------------------------------
     vectorsearch_view_by_hashed_id = to_snake_case(VectorsearchView.__name__) + BY_HASHED_ID
+    """One Vectorsearch, by its hashed id."""
+
     default_vectorsearch_api_view_by_hashed_id = to_snake_case(DefaultVectorsearchApiView.__name__) + BY_HASHED_ID
+    """The endpoint that runs a Vectorsearch, by its hashed id."""
 
-    # legacy reverse() references by vectorsearch_id
-    # --------------------------------------------------------------------------
     default_vectorsearch_api_view_by_id = to_snake_case(DefaultVectorsearchApiView.__name__)
+    """The endpoint that runs a Vectorsearch, by its primary key."""
 
-    # currently no reverse() references to these named views.
-    # --------------------------------------------------------------------------
     vectorsearch_list_view = to_snake_case(VectorsearchListView.__name__)
+    """The list of Vectorsearches."""
+
     vectorsearch_view_by_id = to_snake_case(VectorsearchView.__name__) + BY_ID
+    """One Vectorsearch, by its primary key."""
 
 
 urlpatterns = [

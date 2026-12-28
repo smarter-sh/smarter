@@ -1,4 +1,17 @@
-"""The ``spec`` section of a Vectorsearch manifest."""
+"""
+The ``spec`` section of a Vectorsearch manifest.
+
+The spec names the Vectorstore to search, and says which of its passages a search returns, for example:
+
+.. code-block:: yaml
+
+    spec:
+      config:
+        vectorstoreName: company_handbook
+        searchType: mmr
+        k: 4
+        fetchK: 20
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -6,8 +19,6 @@ from typing import ClassVar, Optional
 from pydantic import Field, field_validator, model_validator
 
 from smarter.apps.backoffice.vectorsearch.models import VectorsearchSearchType
-
-# from smarter.common.conf import smarter_settings
 from smarter.apps.core.manifest.models import (
     AbstractSAMOwnedSpecBase,
     AbstractSAMSpecBase,
@@ -19,6 +30,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMVectorsearchSpecConfig(AbstractSAMSpecBase):
