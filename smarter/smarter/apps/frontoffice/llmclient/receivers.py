@@ -1,4 +1,30 @@
-"""Django Signal Receivers for llmclient."""
+"""
+The signal receivers of the llmclient app: what else must happen when an LLMClient is saved, deployed or called.
+
+An LLMClient can be changed in the web console, with a manifest, by ``manage.py`` or in the Django admin. The receivers
+are connected to signals, so that its DNS records, its ingress and the caches follow every change, whichever code made
+it. The app's ``ready()`` imports the module, which connects them.
+
+**What it provides**
+
+- **Deployment**: :func:`handle_llmclient_deploy`, :func:`handle_llmclient_undeploy`, :func:`handle_llmclient_deployed`,
+  :func:`handle_custom_domain_verified` and :func:`llmclient_deleted` queue the Celery tasks that create and delete the
+  DNS records and ingresses.
+- **Records of use**: :func:`handle_llmclient_called` queues the task that records a request to an LLMClient.
+- **Caches**: :func:`llmclient_saved`, :func:`llmclient_deleted`, :func:`llmclient_tools_changed` and
+  :func:`handle_custom_domain_verification_status_changed` invalidate the cached host lookups, tool counts and list
+  pages. The calls of ``connect_listview_cache()`` at the end of the module do the same for the lists of LLMClients, API
+  keys and custom domains.
+- **The log**: the other receivers log the progress and the result of the tasks in
+  :mod:`smarter.apps.frontoffice.llmclient.tasks`.
+
+**Rules**
+
+- A receiver queues a task with a function of :mod:`smarter.apps.frontoffice.llmclient.tasks.queue`, which waits for the
+  current transaction to commit.
+- A request contains the user's prompt, and a session key gives access to a session. The receivers log neither: only the
+  number of messages, and a masked key.
+"""
 
 # pylint: disable=W0613,C0115
 from typing import Optional
@@ -78,6 +104,7 @@ logger = logging.getSmarterLogger(
 )
 
 module_prefix = __name__
+"""The module's dotted name, with which some receivers begin their ``dispatch_uid`` to make it unique."""
 
 
 @receiver(plugin_deleting, dispatch_uid=module_prefix + ".plugin_deleting")
@@ -85,10 +112,10 @@ def handle_plugin_deleting(sender, plugin, plugin_meta: PluginMeta, **kwargs):
     """
     Log that a plugin is being deleted.
 
-    :param sender: The signal's sender.
-    :param plugin: The plugin being deleted.
+    :param sender: The plugin's class.
+    :param plugin: The plugin.
     :param plugin_meta: The plugin's metadata, whose name is logged.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info(
         "%s is being deleted. Pruning its usage records.",
@@ -101,9 +128,12 @@ def handle_llmclient_deploy_failed(sender, **kwargs):
     """
     Log that an LLMClient could not be deployed, and why.
 
-    :param sender: The signal's sender, the ``deploy_default_api`` task.
-    :param kwargs: The signal's arguments: ``llmclient_id``, ``name`` (when the LLMClient was found),
-        ``reason`` and ``task_id``.
+    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains neither a name nor a
+    reason.
+
+    :param sender: The ``deploy_default_api`` task, or the LLMClient model.
+    :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_deploy_failed`, of
+        which ``name``, ``llmclient_id``, ``reason`` and ``task_id`` are logged.
     """
     name = kwargs.get("name") or kwargs.get("llmclient_id")
     logger.error("cannot deploy llmclient %s: %s. task_id: %s", name, kwargs.get("reason"), kwargs.get("task_id"))
@@ -112,14 +142,14 @@ def handle_llmclient_deploy_failed(sender, **kwargs):
 @receiver(post_save, sender=LLMClient)
 def llmclient_saved(sender, instance: LLMClient, created: bool, **kwargs):
     """
-    Invalidate the LLMClient's cached host lookups, and log its creation or update.
+    Invalidate the LLMClient's cached host lookups, and log that it was created or updated.
 
-    At DEBUG level, also logs the serialized LLMClient.
+    At the DEBUG level, the serialized LLMClient is logged too.
 
-    :param sender: The model class, ``LLMClient``.
-    :param instance: The saved LLMClient.
-    :param created: True if the LLMClient was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The LLMClient model.
+    :param instance: The LLMClient.
+    :param created: True if the LLMClient is new.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
 
     # its hosts may have changed, e.g. when it is renamed.
@@ -133,14 +163,14 @@ def llmclient_saved(sender, instance: LLMClient, created: bool, **kwargs):
 @receiver(pre_delete, sender=LLMClient)
 def llmclient_deleted(sender, instance: LLMClient, **kwargs):
     """
-    Invalidate the LLMClient's cached host lookups, and queue the deletion of its default API.
+    Invalidate the LLMClient's cached host lookups, and queue the deletion of its DNS record and ingress.
 
-    The ``delete_default_api`` Celery task is queued when the transaction commits, so a rolled-back
-    deletion deletes no resources.
+    The signal is sent before the deletion, while the LLMClient's account and host can still be read. The task is queued
+    when the transaction commits, so a deletion that is rolled back deletes no resources.
 
-    :param sender: The model class, ``LLMClient``.
-    :param instance: The LLMClient being deleted.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The LLMClient model.
+    :param instance: The LLMClient that is about to be deleted.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     llmclient: LLMClient = instance
     logger.info("%s", instance.url)
@@ -150,9 +180,15 @@ def llmclient_deleted(sender, instance: LLMClient, **kwargs):
 
 def llmclient_tools_changed(sender, instance, **kwargs):
     """
-    Invalidate an LLMClient's cached tool counts when one of its plugins, extensions or MCPClients is added or removed.
+    Invalidate an LLMClient's cached tool counts when a tool is added to it or removed from it.
 
-    See :func:`smarter.apps.frontoffice.llmclient.models.utils.get_cached_llmclient_tool_counts`.
+    The module connects it to the ``post_save`` and ``post_delete`` signals of the models that link an LLMClient to a
+    plugin, an Extension, an MCPClient or a Vectorsearch. See
+    :func:`smarter.apps.frontoffice.llmclient.models.utils.get_cached_llmclient_tool_counts`.
+
+    :param sender: The model of the link.
+    :param instance: The link, whose ``llmclient_id`` identifies the LLMClient.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     invalidate_cached_llmclient_tool_counts(getattr(instance, "llmclient_id", None))
 
@@ -169,11 +205,11 @@ for _tool_link in (LLMClientPlugin, LLMClientExtensions, LLMClientMCPClients, LL
 @receiver(pre_delete, sender=LLMClientPlugin)
 def llmclient_plugin_deleted(sender, instance: LLMClientPlugin, **kwargs):
     """
-    Log the deletion of an LLMClientPlugin.
+    Log that a plugin is about to be removed from an LLMClient.
 
-    :param sender: The model class, ``LLMClientPlugin``.
-    :param instance: The LLMClientPlugin being deleted.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The LLMClientPlugin model.
+    :param instance: The link between the LLMClient and the plugin.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.info("deleting plugin %s for llmclient %s", instance.plugin_meta, instance.llmclient)
 
@@ -181,12 +217,14 @@ def llmclient_plugin_deleted(sender, instance: LLMClientPlugin, **kwargs):
 @receiver(post_save, sender=LLMClientAPIKey)
 def llmclient_api_key_saved(sender, instance: LLMClientAPIKey, created: bool, **kwargs):
     """
-    Log the creation or update of an LLMClientAPIKey, with its API key.
+    Log that an API key was assigned to an LLMClient, or that the assignment was updated.
 
-    :param sender: The model class, ``LLMClientAPIKey``.
-    :param instance: The saved LLMClientAPIKey.
-    :param created: True if the row was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
+    The log shows the key's string form, in which the username and the digest are masked.
+
+    :param sender: The LLMClientAPIKey model.
+    :param instance: The link between the LLMClient and the API key.
+    :param created: True if the link is new.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     if created:
         logger.info("created %s", instance.api_key)
@@ -197,12 +235,12 @@ def llmclient_api_key_saved(sender, instance: LLMClientAPIKey, created: bool, **
 @receiver(post_save, sender=LLMClientPlugin)
 def llmclient_plugin_saved(sender, instance: LLMClientPlugin, created: bool, **kwargs):
     """
-    Log the creation or update of an LLMClientPlugin, with its plugin's name.
+    Log the name of a plugin that was added to an LLMClient, or whose link was updated.
 
-    :param sender: The model class, ``LLMClientPlugin``.
-    :param instance: The saved LLMClientPlugin.
-    :param created: True if the row was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The LLMClientPlugin model.
+    :param instance: The link between the LLMClient and the plugin.
+    :param created: True if the link is new.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     if created:
         logger.info("created %s", instance.plugin_meta.name)
@@ -213,12 +251,12 @@ def llmclient_plugin_saved(sender, instance: LLMClientPlugin, created: bool, **k
 @receiver(post_save, sender=LLMClientExtensions)
 def llmclient_extensions_saved(sender, instance: LLMClientExtensions, created: bool, **kwargs):
     """
-    Log the creation or update of an LLMClientExtensions, with its extension's slug.
+    Log the slug of an Extension that was added to an LLMClient, or whose link was updated.
 
-    :param sender: The model class, ``LLMClientExtensions``.
-    :param instance: The saved LLMClientExtensions.
-    :param created: True if the row was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The LLMClientExtensions model.
+    :param instance: The link between the LLMClient and the Extension.
+    :param created: True if the link is new.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     if created:
         logger.info("created %s", instance.extension.slug)
@@ -229,12 +267,12 @@ def llmclient_extensions_saved(sender, instance: LLMClientExtensions, created: b
 @receiver(post_save, sender=LLMClientRequests)
 def llmclient_requests_saved(sender, instance: LLMClientRequests, created: bool, **kwargs):
     """
-    Log the creation or update of an LLMClientRequests, with its masked session key.
+    Log that a request to an LLMClient was recorded, with its masked session key.
 
-    :param sender: The model class, ``LLMClientRequests``.
-    :param instance: The saved LLMClientRequests.
-    :param created: True if the row was created, False if it was updated.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The LLMClientRequests model.
+    :param instance: The record of the request.
+    :param created: True if the record is new.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     if created:
         logger.info("created session %s", mask_identifier(instance.session_key))
@@ -249,7 +287,12 @@ def llmclient_requests_saved(sender, instance: LLMClientRequests, created: bool,
 
 @receiver(llmclient_deploy_status_changed, dispatch_uid="llmclient_deploy_status_changed")
 def handle_llmclient_deploy_status_changed(sender, **kwargs):
-    """Handle llmclient_deploy_status_changed signal."""
+    """
+    Log an LLMClient's URL and its new DNS verification status.
+
+    :param sender: The LLMClient model.
+    :param kwargs: The signal's arguments, of which ``llmclient`` is used.
+    """
 
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
     logger.info(
@@ -262,11 +305,13 @@ def handle_llmclient_deploy_status_changed(sender, **kwargs):
 @receiver(llmclient_undeploy, dispatch_uid="llmclient_undeploy")
 def handle_llmclient_undeploy(sender, llmclient: Optional[LLMClient] = None, **kwargs):
     """
-    Queue the ``undeploy_default_api`` Celery task for the LLMClient, with :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_undeploy_default_api`.
+    Queue the task that removes an LLMClient from its default host.
 
-    :param sender: The signal's sender.
-    :param llmclient: The LLMClient to undeploy. If None, only a log message is written.
-    :param kwargs: Other signal arguments (unused).
+    See :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_undeploy_default_api`.
+
+    :param sender: The LLMClient model.
+    :param llmclient: The LLMClient to undeploy. If it is None, a warning is logged, and nothing is queued.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     if not llmclient:
         logger.warning("no llmclient instance provided. Nothing to undeploy.")
@@ -278,10 +323,13 @@ def handle_llmclient_undeploy(sender, llmclient: Optional[LLMClient] = None, **k
 @receiver(llmclient_deploy, dispatch_uid="llmclient_deploy")
 def handle_llmclient_deploy(sender, **kwargs):
     """
-    Queue the ``deploy_default_api`` Celery task for the LLMClient, with :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_default_api`.
+    Queue the task that deploys an LLMClient on its default host.
 
-    :param sender: The signal's sender.
-    :param kwargs: The signal's arguments: ``llmclient``, the LLMClient to deploy.
+    If the signal has no LLMClient, a warning is logged, and nothing is queued. See
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_default_api`.
+
+    :param sender: The LLMClient model.
+    :param kwargs: The signal's arguments, of which ``llmclient`` is used.
     """
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
     if not llmclient:
@@ -294,9 +342,12 @@ def handle_llmclient_deploy(sender, **kwargs):
 @receiver(llmclient_deployed, dispatch_uid="llmclient_deployed")
 def handle_llmclient_deployed(sender, **kwargs):
     """
-    Log that an LLMClient was deployed, and deploy it on its custom host too, if it has one.
+    Log that an LLMClient was deployed, and queue its deployment on its custom host, if it has one.
 
-    :param sender: The signal's sender, the ``deploy_default_api`` task.
+    A deployment sends the signal twice, once its certificate is issued and once it is complete, so the task can be
+    queued twice. It is idempotent.
+
+    :param sender: The ``deploy_default_api`` task.
     :param kwargs: The signal's arguments: ``llmclient``, the deployed LLMClient, and ``task_id``.
     """
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
@@ -317,7 +368,12 @@ def handle_llmclient_deployed(sender, **kwargs):
 
 @receiver(llmclient_dns_verification_status_changed, dispatch_uid="llmclient_dns_verification_status_changed")
 def handle_llmclient_dns_verification_status_changed(sender, **kwargs):
-    """Handle llmclient_dns_verification_status_changed signal."""
+    """
+    Log an LLMClient's host and its new DNS verification status.
+
+    :param sender: The LLMClient model.
+    :param kwargs: The signal's arguments, of which ``llmclient`` is used.
+    """
 
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
     logger.info(
@@ -329,7 +385,12 @@ def handle_llmclient_dns_verification_status_changed(sender, **kwargs):
 
 @receiver(llmclient_dns_verification_initiated, dispatch_uid="llmclient_dns_verification_initiated")
 def handle_llmclient_dns_verification_initiated(sender, **kwargs):
-    """Handle llmclient_dns_verification_initiated signal."""
+    """
+    Log the host of an LLMClient whose DNS verification has started.
+
+    :param sender: The ``verify_domain`` task, or the LLMClient model.
+    :param kwargs: The signal's arguments, of which ``llmclient`` is used.
+    """
 
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
     logger.info("%s", llmclient.hostname if llmclient else "No llmclient instance provided")
@@ -338,10 +399,13 @@ def handle_llmclient_dns_verification_initiated(sender, **kwargs):
 @receiver(llmclient_dns_verified, dispatch_uid="llmclient_dns_verified")
 def handle_llmclient_dns_verified(sender, **kwargs):
     """
-    Log that a domain resolved to the records it should.
+    Log that a domain resolves, and the values of its DNS record.
 
-    :param sender: The signal's sender, the ``verify_domain`` task.
-    :param kwargs: The signal's arguments: ``domain_name``, ``record_type``, ``addresses`` and ``task_id``.
+    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains no domain.
+
+    :param sender: The ``verify_domain`` task, or the LLMClient model.
+    :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_dns_verified`, of which
+        ``domain_name``, ``record_type``, ``addresses`` and ``task_id`` are logged.
     """
     logger.info(
         "resolved domain %s to %s records %s task_id: %s",
@@ -357,8 +421,11 @@ def handle_llmclient_dns_failed(sender, **kwargs):
     """
     Log that a domain could not be verified, and why.
 
-    :param sender: The signal's sender, e.g. the ``verify_domain`` task.
-    :param kwargs: The signal's arguments: ``domain_name``, ``reason`` and ``task_id``.
+    ``LLMClient.save()`` also sends the signal, with ``llmclient`` only. The message then contains no domain or reason.
+
+    :param sender: The ``verify_domain`` task, or the LLMClient model.
+    :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_dns_failed`, of which
+        ``domain_name``, ``reason`` and ``task_id`` are logged.
     """
     logger.warning(
         "unable to verify domain %s: %s. task_id: %s",
@@ -371,16 +438,16 @@ def handle_llmclient_dns_failed(sender, **kwargs):
 @receiver(llmclient_called, dispatch_uid="llmclient_called")
 def handle_llmclient_called(sender, **kwargs):
     """
-    Log a call to an LLMClient, and queue the ``create_llmclient_request`` Celery task that records it.
+    Log a request to an LLMClient, and queue the task that records it.
 
-    The signal is sent before the view checks the request's method, so a request without a body,
-    e.g. a ``GET`` to a route that only accepts ``POST``, arrives here too. That is the client's
-    mistake, which the view answers itself (e.g. with a 405): it is logged at DEBUG, and not
-    recorded. A missing LLMClient is a programming error, and is logged at ERROR.
+    The signal is sent before the view checks the request's HTTP method, so a request without a body, such as a ``GET``
+    to a route that only accepts ``POST``, is received here too. The view answers it with an error, and
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_llmclient_request` queues nothing for it. A missing
+    LLMClient is a programming error, and is logged at ERROR.
 
-    :param sender: The signal's sender.
-    :param kwargs: The signal's arguments: ``llmclient``, the LLMClient that was called, and
-        ``data``, the request's body. The others are unused.
+    :param sender: The view that received the request.
+    :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.llmclient_called`, of which
+        ``llmclient`` and ``data``, the request's body, are used.
     """
 
     llmclient: Optional[LLMClient] = kwargs.get("llmclient")
@@ -410,12 +477,12 @@ def handle_llmclient_called(sender, **kwargs):
 @receiver(pre_create_llmclient_request, dispatch_uid="pre_create_llmclient_request")
 def handle_pre_create_llmclient_request(sender, **kwargs):
     """
-    Log the size of a chat request that is about to be recorded.
+    Log, at DEBUG, that a request to an LLMClient is about to be recorded.
 
-    The request holds the user's prompt, which is personal data, so only its number of messages
-    and its masked session key are logged.
+    The request contains the user's prompt, which is personal data, so only the number of messages and the masked
+    session key are logged.
 
-    :param sender: The signal's sender, the ``create_llmclient_request`` task.
+    :param sender: The ``create_llmclient_request`` task.
     :param kwargs: The signal's arguments: ``llmclient_id``, ``request_data`` and ``task_id``.
     """
     request_data = kwargs.get("request_data")
@@ -436,7 +503,12 @@ def handle_pre_create_llmclient_request(sender, **kwargs):
 
 @receiver(post_create_llmclient_request, dispatch_uid="post_create_llmclient_request")
 def handle_post_create_llmclient_request(sender, **kwargs):
-    """Handle post_create_llmclient_request signal."""
+    """
+    Log, at DEBUG, that a request to an LLMClient was recorded, with its masked session key.
+
+    :param sender: The ``create_llmclient_request`` task.
+    :param kwargs: The signal's arguments, of which ``llmclient_id`` and ``request_data`` are used.
+    """
     llmclient_id = kwargs.get("llmclient_id")
     request_data = kwargs.get("request_data")
     request_data = json.loads(request_data) if isinstance(request_data, str) else request_data
@@ -450,7 +522,12 @@ def handle_post_create_llmclient_request(sender, **kwargs):
 
 @receiver(pre_verify_domain, dispatch_uid="pre_verify_domain")
 def handle_pre_verify_domain(sender, **kwargs):
-    """Log that a domain's verification started."""
+    """
+    Log that the verification of a domain has started.
+
+    :param sender: The ``verify_domain`` task.
+    :param kwargs: The signal's arguments: ``domain_name``, ``record_type`` and ``task_id``.
+    """
     logger.info(
         "verifying domain %s, %s record, task_id: %s",
         kwargs.get("domain_name"),
@@ -462,11 +539,11 @@ def handle_pre_verify_domain(sender, **kwargs):
 @receiver(post_verify_domain, dispatch_uid="post_verify_domain")
 def handle_post_verify_domain(sender, **kwargs):
     """
-    Log whether a domain was verified.
+    Log whether a domain was verified: at INFO if it was, and otherwise at ERROR.
 
-    :param sender: The signal's sender, the ``verify_domain`` task.
-    :param kwargs: The signal's arguments: ``domain_name``, ``record_type``, ``verified``, ``attempts``
-        (when it gave up) and ``task_id``.
+    :param sender: The ``verify_domain`` task.
+    :param kwargs: The arguments of :data:`~smarter.apps.frontoffice.llmclient.signals.post_verify_domain`. The domain
+        is considered verified unless ``verified`` is False.
     """
     domain_name = kwargs.get("domain_name")
     task_id = kwargs.get("task_id")
@@ -483,7 +560,12 @@ def handle_post_verify_domain(sender, **kwargs):
 
 @receiver(pre_destroy_domain_A_record, dispatch_uid="pre_destroy_domain_A_record")
 def handle_pre_destroy_domain_A_record(sender, **kwargs):
-    """Handle pre_destroy_domain_A_record signal."""
+    """
+    Log that the A record of a host is about to be deleted.
+
+    :param sender: The ``destroy_domain_A_record`` task.
+    :param kwargs: The signal's arguments: ``hostname``, ``api_host_domain`` and ``task_id``.
+    """
     hostname = kwargs.get("hostname")
     api_host_domain = kwargs.get("api_host_domain")
     task_id = kwargs.get("task_id")
@@ -492,7 +574,12 @@ def handle_pre_destroy_domain_A_record(sender, **kwargs):
 
 @receiver(post_destroy_domain_A_record, dispatch_uid="post_destroy_domain_A_record")
 def handle_post_destroy_domain_A_record(sender, **kwargs):
-    """Handle post_destroy_domain_A_record signal."""
+    """
+    Log that the deletion of a host's A record has ended.
+
+    :param sender: The ``destroy_domain_A_record`` task.
+    :param kwargs: The signal's arguments: ``hostname``, ``api_host_domain`` and ``task_id``.
+    """
     hostname = kwargs.get("hostname")
     api_host_domain = kwargs.get("api_host_domain")
     task_id = kwargs.get("task_id")
@@ -501,7 +588,12 @@ def handle_post_destroy_domain_A_record(sender, **kwargs):
 
 @receiver(pre_deploy_default_api, dispatch_uid="pre_deploy_default_api")
 def handle_pre_deploy_default_api(sender, **kwargs):
-    """Log that an LLMClient's deployment started."""
+    """
+    Log that the deployment of an LLMClient on its default host has started.
+
+    :param sender: The ``deploy_default_api`` task.
+    :param kwargs: The signal's arguments: ``llmclient_id``, ``with_domain_verification`` and ``task_id``.
+    """
     logger.info(
         "deploying llmclient %s, with domain verification: %s task_id: %s",
         kwargs.get("llmclient_id"),
@@ -513,11 +605,13 @@ def handle_pre_deploy_default_api(sender, **kwargs):
 @receiver(post_deploy_default_api, dispatch_uid="post_deploy_default_api")
 def handle_post_deploy_default_api(sender, **kwargs):
     """
-    Log the outcome of an LLMClient's deployment task.
+    Log the outcome of an LLMClient's deployment on its default host.
 
-    :param sender: The signal's sender, the ``deploy_default_api`` task.
-    :param kwargs: The signal's arguments: ``llmclient_id``, ``with_domain_verification``, ``outcome``
-        and ``task_id``.
+    A failed deployment usually sends no ``outcome``. The message then only says that the task finished, and
+    :func:`handle_llmclient_deploy_failed` logs the reason.
+
+    :param sender: The ``deploy_default_api`` task.
+    :param kwargs: The signal's arguments, of which ``llmclient_id``, ``outcome`` and ``task_id`` are logged.
     """
     logger.info(
         "llmclient %s: %s. task_id: %s",
@@ -529,18 +623,23 @@ def handle_post_deploy_default_api(sender, **kwargs):
 
 @receiver(pre_undeploy_default_api, dispatch_uid="pre_undeploy_default_api")
 def handle_pre_undeploy_default_api(sender, **kwargs):
-    """Log that an LLMClient's undeployment started."""
+    """
+    Log that the removal of an LLMClient from its default host has started.
+
+    :param sender: The ``undeploy_default_api`` task.
+    :param kwargs: The signal's arguments: ``llmclient_id`` and ``task_id``.
+    """
     logger.info("undeploying llmclient %s task_id: %s", kwargs.get("llmclient_id"), kwargs.get("task_id"))
 
 
 @receiver(post_undeploy_default_api, dispatch_uid="post_undeploy_default_api")
 def handle_post_undeploy_default_api(sender, **kwargs):
     """
-    Log the outcome of an LLMClient's undeployment task.
+    Log the outcome of the removal of an LLMClient from its default host, at ERROR if it failed.
 
-    :param sender: The signal's sender, the ``undeploy_default_api`` task.
-    :param kwargs: The signal's arguments: ``llmclient_id``, ``success`` (False when it failed),
-        ``outcome`` and ``task_id``.
+    :param sender: The ``undeploy_default_api`` task.
+    :param kwargs: The signal's arguments: ``llmclient_id``, ``success``, which is False on failure, ``outcome`` and
+        ``task_id``.
     """
     llmclient_id = kwargs.get("llmclient_id")
     outcome = kwargs.get("outcome", "undeployed")
@@ -553,7 +652,12 @@ def handle_post_undeploy_default_api(sender, **kwargs):
 
 @receiver(pre_delete_default_api, dispatch_uid="pre_delete_default_api")
 def handle_pre_delete_default_api(sender, **kwargs):
-    """Log that an LLMClient's default api is about to be deleted."""
+    """
+    Log that the DNS record and the ingress of a deleted LLMClient are about to be deleted.
+
+    :param sender: The ``delete_default_api`` task.
+    :param kwargs: The signal's arguments: ``url``, ``name``, ``account_number`` and ``task_id``.
+    """
     logger.info(
         "deleting the default api %s of llmclient %s, account %s task_id: %s",
         kwargs.get("url"),
@@ -565,7 +669,12 @@ def handle_pre_delete_default_api(sender, **kwargs):
 
 @receiver(post_delete_default_api, dispatch_uid="post_delete_default_api")
 def handle_post_delete_default_api(sender, **kwargs):
-    """Handle post_delete_default_api signal."""
+    """
+    Log that the task that deletes the DNS record and the ingress of an LLMClient has ended.
+
+    :param sender: The ``delete_default_api`` task.
+    :param kwargs: The signal's arguments: ``url``, ``name``, ``account_number`` and ``task_id``.
+    """
     url = kwargs.get("url")
     account_number = kwargs.get("account_number")
     name = kwargs.get("name")
@@ -575,7 +684,12 @@ def handle_post_delete_default_api(sender, **kwargs):
 
 @receiver(pre_deploy_custom_api, dispatch_uid="pre_deploy_custom_api")
 def handle_pre_deploy_custom_api(sender, **kwargs):
-    """Log that an LLMClient is about to be deployed on its custom host."""
+    """
+    Log that the deployment of an LLMClient on its custom host has started.
+
+    :param sender: The ``deploy_custom_api`` task.
+    :param kwargs: The signal's arguments: ``llmclient_id``, ``name``, ``custom_host`` and ``task_id``.
+    """
     logger.info(
         "deploying llmclient %s on %s task_id: %s",
         kwargs.get("name") or kwargs.get("llmclient_id"),
@@ -586,7 +700,12 @@ def handle_pre_deploy_custom_api(sender, **kwargs):
 
 @receiver(post_deploy_custom_api, dispatch_uid="post_deploy_custom_api")
 def handle_post_deploy_custom_api(sender, **kwargs):
-    """Handle post_deploy_custom_api signal."""
+    """
+    Log that an LLMClient was deployed on its custom host.
+
+    :param sender: The ``deploy_custom_api`` task.
+    :param kwargs: The signal's arguments: ``llmclient_id`` and ``task_id``.
+    """
     llmclient_id = kwargs.get("llmclient_id")
     task_id = kwargs.get("task_id")
     logger.info("llmclient_id: %s, task_id: %s", llmclient_id, task_id)
@@ -595,15 +714,15 @@ def handle_post_deploy_custom_api(sender, **kwargs):
 @receiver(custom_domain_verified, dispatch_uid=module_prefix + ".custom_domain_verified")
 def handle_custom_domain_verified(sender, custom_domain_id: int, **kwargs):
     """
-    Serve the LLMClient that uses a custom domain on its custom host, now that the domain is verified.
+    Deploy the LLMClient that uses a custom domain on its custom host, once the domain is verified.
 
-    ``LLMClient.custom_domain`` is one-to-one, so a domain belongs to at most one LLMClient.
-    :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_custom_api` decides whether it is served on the
-    domain: only if it is deployed.
+    ``LLMClient.custom_domain`` is a one-to-one relation, so a domain belongs to at most one LLMClient.
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_custom_api` queues nothing for an LLMClient that
+    is not deployed.
 
-    :param sender: The signal's sender, the ``verify_custom_domain`` task.
+    :param sender: The ``verify_custom_domain`` task.
     :param custom_domain_id: The id of the verified CustomDomain.
-    :param kwargs: Other signal arguments (unused).
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     llmclient = LLMClient.objects.filter(custom_domain_id=custom_domain_id).first()
     if llmclient is None:
@@ -619,10 +738,10 @@ def handle_custom_domain_verified(sender, custom_domain_id: int, **kwargs):
 )
 def handle_custom_domain_verification_status_changed(sender, **kwargs):
     """
-    Invalidate the LLMClient list's cached pages, which show each LLMClient's custom domain and its status.
+    Invalidate the cached pages of the LLMClient list, which show the status of each LLMClient's custom domain.
 
-    :param sender: The model class, ``CustomDomain``.
-    :param kwargs: The signal's arguments, ``custom_domain_id`` and ``verification_status`` (unused).
+    :param sender: The CustomDomain model.
+    :param kwargs: The signal's arguments, which are ignored.
     """
     invalidate_listview_cache(LLMCLIENT_LISTVIEW_CACHE_KIND)
 
@@ -630,11 +749,11 @@ def handle_custom_domain_verification_status_changed(sender, **kwargs):
 @receiver(broker_ready, dispatch_uid="broker_ready")
 def handle_broker_ready(sender, broker: AbstractBroker, **kwargs):
     """
-    Log, at DEBUG level, that a manifest broker is ready.
+    Log, at DEBUG, that an LLMClient manifest broker is ready to process commands.
 
-    :param sender: The signal's sender.
-    :param broker: The broker that is ready.
-    :param kwargs: Other signal arguments (unused).
+    :param sender: The broker's class.
+    :param broker: The broker.
+    :param kwargs: Additional signal arguments, which are ignored.
     """
     logger.debug(
         "%s %s for %s is ready.",

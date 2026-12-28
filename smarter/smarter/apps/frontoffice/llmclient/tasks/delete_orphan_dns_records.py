@@ -1,43 +1,26 @@
 """
-Celery task that deletes the orphaned DNS records of deleted LLMClients.
+A daily task that deletes the DNS records of LLMClients that no longer exist.
 
-Deploying an LLMClient creates an A record for its default host, e.g.
-``example.3141-5926-5359.api.example.com``, in the zone of the environment's API domain.
-Deleting the LLMClient should delete the record, but a record outlives its LLMClient when the
-deletion's task fails or never runs. This task, which Celery Beat runs daily, finds those orphans
-and deletes them.
+Deploying an LLMClient creates an A record for its default host, e.g. ``example.3141-5926-5359.api.example.com``, in the
+DNS zone of the environment's api domain. Deleting the LLMClient deletes the record, unless that task fails or never
+runs. :func:`delete_orphan_dns_records` finds and deletes the records that remain. Celery Beat runs it
+(:mod:`smarter.workers.celerybeat`), and ``manage.py delete_orphan_dns_records --dry-run`` lists the records without
+deleting them.
 
-Main Tasks
-----------
-
-- delete_orphan_dns_records(dry_run): Delete the A records of hosts that no LLMClient or LLMHost uses.
-
-Safety
-------
+**Safeguards**
 
 The task deletes real DNS records, so it is conservative:
 
-- It runs only in the AWS environments, e.g. ``alpha`` and ``prod``. Elsewhere, the API domain
-  is a proxy domain that every developer's local environment shares, and a local database does
-  not know the others' LLMClients.
-- It looks only in the zone of this environment's API domain, and only at A records whose name
-  is exactly ``<label>.<account number>.<API domain>``: the shape of an LLMClient's default host.
-  Another environment's hosts, e.g. ``example.3141-5926-5359.alpha.api.example.com`` in the zone
-  of ``api.example.com``, have more labels, and are never touched.
-- A host that any LLMClient or LLMHost uses is live, whether or not it is deployed. LLMHost
-  Ingresses have hosts of the same shape, in the same zone.
-- It deletes nothing if the database has no LLMClients, or if a live host cannot be computed,
-  because every record would then look orphaned.
+- It runs only in the AWS environments, e.g. ``alpha`` and ``prod``. Local environments share one api domain, and the
+  database of one developer does not contain the LLMClients of the others.
+- It considers only A records whose name is exactly ``<label>.<account number>.<api domain>``, the form of an
+  LLMClient's default host. The hosts of another environment, e.g. ``example.3141-5926-5359.alpha.api.example.com`` in
+  the zone of ``api.example.com``, have more labels and do not match.
+- A host that an LLMClient or an LLMHost uses is kept, whether or not it is deployed. The ingresses of LLMHosts have
+  hosts of the same form, in the same zone.
+- It deletes nothing if the database has no LLMClients, or if the host of a resource cannot be determined, because
+  records that are in use would then appear to be orphaned.
 - It deletes at most :data:`MAX_DELETIONS_PER_RUN` records per run.
-
-Usage
------
-
-Celery Beat runs it (``smarter.workers.celerybeat``). Call it directly to run it synchronously:
-
-    delete_orphan_dns_records(dry_run=True)
-
-``python manage.py delete_orphan_dns_records --dry-run`` lists the orphans without deleting them.
 """
 
 import re
@@ -61,46 +44,50 @@ logger = logging.getSmarterLogger(
 )
 
 MAX_DELETIONS_PER_RUN = 50
-"""The most records that one run deletes.
+"""The maximum number of records that one run deletes.
 
-The rest are deleted by the next runs.
+The next runs delete the rest.
 """
 
 HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-"""An RFC 1034 label, e.g. an LLMClient's ``rfc1034_compliant_name``.
+"""A regular expression for one label of a host name, as RFC 1034 defines it.
 
-A wildcard, ``*``, is not one.
+The wildcard ``*`` does not match.
 """
 
 ACCOUNT_NUMBER = r"\d{4}-\d{4}-\d{4}"
-"""An account number, e.g. ``3141-5926-5359``."""
+"""A regular expression for an account number, e.g. ``3141-5926-5359``."""
 
 
 class OrphanDNSRecordsError(Exception):
-    """The live hosts could not be determined, so no record can be judged orphaned."""
+    """The hosts that are in use could not be determined, so no record can be considered orphaned."""
 
 
 def api_domain() -> str:
-    """The domain whose zone holds the LLMClients' default hosts, e.g. ``api.example.com``."""
+    """
+    Return the domain whose DNS zone contains the default hosts of LLMClients.
+
+    :returns: The environment's api domain, normalized, e.g. ``api.example.com``.
+    """
     return normalize_name(smarter_settings.environment_api_domain)
 
 
 def host_pattern(domain: str) -> re.Pattern:
     """
-    The shape of an LLMClient's default host in a domain: ``<label>.<account number>.<domain>``.
+    Return the pattern of the default hosts in a domain: ``<label>.<account number>.<domain>``.
 
-    :param domain: The environment's API domain, e.g. ``api.example.com``.
-    :returns: A pattern that matches a whole record name.
+    :param domain: The environment's api domain, e.g. ``api.example.com``.
+    :returns: A pattern that matches the complete name of a record.
     """
     return re.compile(rf"^{HOST_LABEL}\.{ACCOUNT_NUMBER}\.{re.escape(domain)}$")
 
 
 def live_hosts() -> set[str]:
     """
-    Return the hosts that existing LLMClients and LLMHosts use, deployed or not.
+    Return the default hosts of all LLMClients and LLMHosts, whether or not they are deployed.
 
     :returns: The hosts, normalized, e.g. ``example.3141-5926-5359.api.example.com``.
-    :raises OrphanDNSRecordsError: If there are no LLMClients, or a host cannot be computed.
+    :raises OrphanDNSRecordsError: If there are no LLMClients, or the host of a resource cannot be determined.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.llmhost.models import LLMHost
@@ -127,13 +114,14 @@ def live_hosts() -> set[str]:
 )
 def delete_orphan_dns_records(dry_run: bool = False) -> list[str]:
     """
-    Delete the A records, in the zone of the environment's API domain, of hosts that no LLMClient or LLMHost uses.
+    Delete the A records of default hosts that no LLMClient or LLMHost uses.
 
-    A Celery task, which Celery Beat runs daily, and which can also be called directly, to run
-    synchronously. See the module's documentation for its safety rules.
+    This is a Celery task. ``manage.py delete_orphan_dns_records`` calls it directly, to run it synchronously. The
+    module's documentation lists its safeguards. It does nothing outside the AWS environments, or if the DNS service or
+    the zone is not available.
 
-    :param dry_run: Find the orphans, and log them, but delete nothing.
-    :returns: The names of the orphaned records that were deleted, or that would be deleted by a dry run.
+    :param dry_run: Whether only to find and log the records, without deleting them.
+    :returns: The names of the records that were deleted, or that would be deleted if it is a dry run.
     """
     if smarter_settings.environment not in SmarterEnvironments.aws_environments:
         logger.info("skipped: the %s environment shares its DNS zone.", smarter_settings.environment)
@@ -165,13 +153,13 @@ def delete_orphan_dns_records(dry_run: bool = False) -> list[str]:
 
 def _orphaned_records(dns: DNSService, zone_id: str, domain: str, live: set[str]) -> list[str]:
     """
-    Return the names of the zone's A records of resource hosts that no LLMClient or LLMHost uses.
+    Return the names of a zone's A records that have the form of a default host, and that nothing uses.
 
-    :param dns: The cloud provider's DNS.
-    :param zone_id: The id of the zone of the environment's API domain.
-    :param domain: The environment's API domain.
-    :param live: The hosts that LLMClients and LLMHosts use. See :func:`live_hosts`.
-    :returns: At most :data:`MAX_DELETIONS_PER_RUN` names, sorted.
+    :param dns: The DNS service of the cloud provider.
+    :param zone_id: The id of the zone of the environment's api domain.
+    :param domain: The environment's api domain.
+    :param live: The hosts that are in use, from :func:`live_hosts`.
+    :returns: The names, sorted, at most :data:`MAX_DELETIONS_PER_RUN`.
     """
     pattern = host_pattern(domain)
     orphans = sorted(
@@ -192,11 +180,11 @@ def _orphaned_records(dns: DNSService, zone_id: str, domain: str, live: set[str]
 
 def _delete_records(dns: DNSService, zone_id: str, orphans: list[str]) -> list[str]:
     """
-    Delete the zone's A records with these names.
+    Delete A records from a zone.
 
-    A failure is logged, and the others are still deleted.
+    If one cannot be deleted, the error is logged, and the others are still deleted.
 
-    :param dns: The cloud provider's DNS.
+    :param dns: The DNS service of the cloud provider.
     :param zone_id: The id of the zone.
     :param orphans: The names of the records.
     :returns: The names of the records that were deleted.

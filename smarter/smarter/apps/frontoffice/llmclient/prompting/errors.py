@@ -1,10 +1,10 @@
-"""The error of a prompt that the platform's own code sent."""
+"""The exception for a failed prompt that the platform's own code sent."""
 
 from smarter.apps.frontoffice.llmclient.exceptions import SmarterLLMClientException
 
 
 class SmarterLLMClientPromptError(SmarterLLMClientException):
-    """A prompt to an LLMClient failed, or its response wasn't a valid prompt response."""
+    """A prompt that the platform sent to an LLMClient failed, or its response was invalid."""
 
 
 __all__ = ["SmarterLLMClientPromptError"]

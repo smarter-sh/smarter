@@ -1,4 +1,4 @@
-"""This module is used to deploy a customer API."""
+"""The ``undeploy_llmclient`` command, which removes an LLMClient from its default host."""
 
 from typing import Optional
 
@@ -14,32 +14,24 @@ from smarter.lib.django.management.base import SmarterCommand
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Undeploy a customer-facing llmclient API for a Smarter account.
+    Mark an LLMClient as not deployed, and delete the DNS record of its default host.
 
-    This management command allows administrators to remove a deployed llmclient from a specific account,
-    identified either by account number or company name. The undeployment process deletes the DNS A record
-    associated with the llmclient, effectively disabling its public endpoint at
-    ``[subdomain].[account-number].api.example.com/llm-client/``.
+    The LLMClient is identified by its name and its account, and the account by its number or its company name. The
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api.undeploy_default_api` task deletes the A
+    record. It is queued, or runs in the command's own process with ``--foreground``. The LLMClient itself remains, and
+    can be deployed again with ``manage.py deploy_llmclient``.
 
-    **Usage:**
-      - Specify the account using either ``--account_number`` or ``--company_name``.
-      - Provide the llmclient's name (subdomain) via ``--name``.
-      - Optionally use ``--foreground`` to run the undeployment synchronously.
+    .. code-block:: console
 
-    **Command Workflow:**
-      - Retrieve the account by account number or company name.
-      - Locate the llmclient by name within the account.
-      - Verify that the llmclient is currently deployed and DNS is verified.
-      - Mark the llmclient as not deployed, then initiate undeployment, either synchronously or as
-        a background Celery task.
-      - Output progress and completion messages.
-
-    This command is useful for decommissioning llmclients, managing DNS records, and ensuring that
-    endpoints are properly removed when llmclients are no longer needed or require redeployment.
+        python manage.py undeploy_llmclient --account_number 3141-5926-5359 --name example
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--account_number``, ``--company_name``, ``--name`` and ``--foreground`` options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--account_number", type=str, help="The Smarter account number to which the user belongs")
         parser.add_argument("--company_name", type=str, help="The company name to which the user belongs")
         parser.add_argument("--name", type=str, help="The name/subdomain of the LLMClient")
@@ -47,12 +39,12 @@ class Command(SmarterCommand):
 
     def _get_account(self, account_number: Optional[str], company_name: Optional[str]) -> Optional[Account]:
         """
-        Return the account that the command's options name, by account number, else by company name.
+        Return the account that the options identify, and report the failure if there is none.
 
-        :param account_number: The ``--account_number`` option, or None.
+        :param account_number: The ``--account_number`` option, which takes precedence, or None.
         :param company_name: The ``--company_name`` option, or None.
-        :returns: The account, or None if neither option is given, or there is no such account.
-            The failure has been reported then.
+        :returns: The account, or None if neither option is given, or if no account has this number.
+        :raises SystemExit: With status 1, if no account has this company name.
         """
         if account_number:
             try:
@@ -72,7 +64,16 @@ class Command(SmarterCommand):
         return account
 
     def handle(self, *args, **options):
-        """Undeploy a customer API."""
+        """
+        Save the LLMClient as not deployed, and queue or run the task that deletes its A record.
+
+        An LLMClient that is neither deployed nor has a DNS verification status to reset is reported as a failure, and
+        is not changed.
+
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options: ``account_number``, ``company_name``, ``name`` and ``foreground``.
+        :raises SystemExit: With status 1, if there is no such company name or LLMClient.
+        """
 
         self.handle_begin()
 

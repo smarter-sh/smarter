@@ -1,26 +1,28 @@
 """
-The report of an LLMClient's A/B test: how each variant compares with the control, and the CSV behind it.
+The report on an LLMClient's A/B test: how each variant compares with the control, and the data behind it as CSV.
 
-The web console's A/B test report api, :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views`, answers from these
-functions. :mod:`smarter.apps.backoffice.prompt.experiments` describes the experiments themselves.
+An author runs an experiment to learn whether a change to the prompt settings makes the answers better. The report says
+whether the difference between a variant and the control is statistically significant. The web console's api,
+:mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views`, calls :func:`build_report` and
+:func:`experiment_csv`. :mod:`smarter.apps.backoffice.prompt.experiments` describes the experiments themselves.
 
-**Split tests** are judged by the votes on the answers in each variant's sessions
-(:class:`~smarter.apps.backoffice.prompt.models.Feedback`): likes, dislikes, and votes of no opinion, each of which weighs as much
-as the others. A variant's votes are compared with the control's by a Mann-Whitney U test, which ranks a dislike below
-no opinion, and no opinion below a like, once each has at least :data:`MINIMUM_VOTES` votes. The row's ``score``, the
-likes less the dislikes over all the votes, says which way a difference goes.
+**Split tests** compare the votes on the answers in each variant's sessions
+(:class:`~smarter.apps.backoffice.prompt.models.Feedback`): likes, dislikes and votes of no opinion. A Mann-Whitney U
+test compares the votes of a variant with those of the control, once each has at least :data:`MINIMUM_VOTES`. It ranks a
+dislike below no opinion, and no opinion below a like. The ``score`` of a row, which is the likes minus the dislikes,
+divided by all votes, shows the direction of a difference.
 
-**Side-by-side tests** are judged by the person's picks between the control's answer and a variant's
-(:class:`~smarter.apps.backoffice.prompt.models.ContentChoice`). A pick of one answer alone prefers it; both, neither and no
-opinion are ties, which count as half a pick for each answer, and a pair that waits counts for nothing. The picks are
-compared by a sign test with ties, once there are at least :data:`MINIMUM_DECISIVE_PICKS` of them, ties included.
+**Side-by-side tests** compare what people chose when they saw the control's answer next to a variant's
+(:class:`~smarter.apps.backoffice.prompt.models.ContentChoice`). A choice of one answer alone is a preference. Both,
+neither and no opinion are ties, and a pair without a choice is not counted. A sign test with ties compares the choices,
+once there are at least :data:`MINIMUM_DECISIVE_PICKS`, ties included.
 
-A difference is significant below :data:`~smarter.lib.significance.SIGNIFICANCE_LEVEL`. The winner is the variant that
-did significantly better than the control, the most significant one if several did. Smarter never promotes it: the
-report shows the change to the manifest that would.
+**The winner** is the variant that did better than the control with a p-value below
+:data:`~smarter.lib.significance.SIGNIFICANCE_LEVEL`. If several did, it is the one with the lowest p-value. Smarter
+never applies the winner's settings by itself: the report shows the change to the manifest that would.
 
-**Who sees the report.** Anyone who may read the LLMClient, as for its usage reports. The report holds counts, and the
-CSV the ids of sessions and pairs, never what anyone wrote.
+**Access.** Whoever may read the LLMClient may see the report. It contains counts, and the CSV contains the ids of
+sessions and pairs. Neither contains what anyone wrote.
 """
 
 import csv
@@ -62,18 +64,31 @@ from smarter.lib.significance import (
 from .usage import LLMCLIENT_REPORTS
 
 MINIMUM_VOTES = 100
-"""The fewest votes, of any kind, that the control and a variant each need in a split test before they are compared."""
+"""The number of votes that the control and a variant must each have in a split test before they are compared."""
 
 MINIMUM_DECISIVE_PICKS = 30
-"""The fewest answered pairs, ties included, that a variant needs in a side-by-side test before it is compared."""
+"""The number of answered pairs, ties included, that a variant needs in a side-by-side test before it is compared."""
 
 PICK_VARIANT = "variant"
+"""The person preferred the variant's answer.
+
+The ``PICK_`` constants are the values of the CSV's ``pick`` column.
+"""
+
 PICK_CONTROL = "control"
+"""The person preferred the control's answer."""
+
 PICK_BOTH = "both"
+"""The person chose both answers, which counts as a tie."""
+
 PICK_NEITHER = "neither"
+"""The person chose neither answer, which counts as a tie."""
+
 PICK_NO_OPINION = "no_opinion"
+"""The person had no opinion, which counts as a tie."""
+
 PICK_WAITING = "waiting"
-"""The picks of a side-by-side pair, as the CSV names them."""
+"""The person has not chosen yet, so the pair is not part of the comparison."""
 
 
 ###############################################################################
@@ -81,11 +96,11 @@ PICK_WAITING = "waiting"
 ###############################################################################
 def report_llmclient(user_profile: UserProfile, llmclient_id: int) -> Optional[LLMClient]:
     """
-    Return an LLMClient that a user may report on: one that they may read, as for its usage reports.
+    Return an LLMClient if a user may see its reports, which is the case if they may read the LLMClient.
 
     :param user_profile: The user's profile.
     :param llmclient_id: The LLMClient's id.
-    :returns: The LLMClient, or None if there is none, or the user may not read it.
+    :returns: The LLMClient, or None if it does not exist or the user may not read it.
     """
     readable = LLMCLIENT_REPORTS.readable(user_profile)
     llmclient: Optional[LLMClient] = readable.filter(pk=llmclient_id).first()
@@ -94,7 +109,7 @@ def report_llmclient(user_profile: UserProfile, llmclient_id: int) -> Optional[L
 
 def experiment_names(llmclient: LLMClient) -> list[str]:
     """
-    Return the names of an LLMClient's experiments: its current one first, then the others that have data, by name.
+    Return the names of an LLMClient's experiments: the current one first, then the past ones that have data, by name.
 
     :param llmclient: The LLMClient.
     :returns: The names.
@@ -114,12 +129,12 @@ def experiment_names(llmclient: LLMClient) -> list[str]:
 
 def in_days(rows: QuerySet, start: Optional[date], end: Optional[date]) -> QuerySet:
     """
-    Return the rows that were created in a range of days.
+    Restrict rows to those that were created in a range of days, in the current time zone.
 
-    :param rows: The rows, of a model with ``created_at``.
-    :param start: The first day, or None for no limit.
-    :param end: The last day, or None for no limit.
-    :returns: The rows created on or after the first day, and before the end of the last.
+    :param rows: The rows of a model that has a ``created_at`` field.
+    :param start: The first day, or None for no lower limit.
+    :param end: The last day, which is included, or None for no upper limit.
+    :returns: The rows created in the range.
     """
     current_timezone = timezone.get_current_timezone()
     if start is not None:
@@ -134,12 +149,12 @@ def in_days(rows: QuerySet, start: Optional[date], end: Optional[date]) -> Query
 
 def assignments_of(llmclient: LLMClient, name: str, query: ExperimentReportQuery) -> QuerySet:
     """
-    Return the sessions of a split test, in the query's range of days.
+    Return the sessions that took part in a split test, with the variant of each, in the query's range of days.
 
     :param llmclient: The LLMClient.
     :param name: The experiment's name.
-    :param query: The query.
-    :returns: The sessions' assignments, oldest first.
+    :param query: The query, whose range of days is used.
+    :returns: The :class:`~smarter.apps.backoffice.prompt.models.ExperimentAssignment` rows, oldest first.
     """
     rows = ExperimentAssignment.objects.filter(prompt__llmclient=llmclient, experiment=name)
     rows = in_days(rows, query.start, query.end)
@@ -148,12 +163,12 @@ def assignments_of(llmclient: LLMClient, name: str, query: ExperimentReportQuery
 
 def pairs_of(llmclient: LLMClient, name: str, query: ExperimentReportQuery) -> QuerySet:
     """
-    Return the pairs of a side-by-side test, in the query's range of days.
+    Return the pairs of answers that a side-by-side test showed, in the query's range of days.
 
     :param llmclient: The LLMClient.
     :param name: The experiment's name.
-    :param query: The query.
-    :returns: The pairs, with their picks, oldest first.
+    :param query: The query, whose range of days is used.
+    :returns: The :class:`~smarter.apps.backoffice.prompt.models.ContentChoice` rows, oldest first, with their picks.
     """
     rows = ContentChoice.objects.filter(prompt__llmclient=llmclient, experiment=name).select_related("answer")
     rows = in_days(rows, query.start, query.end)
@@ -164,13 +179,14 @@ def mode_of(
     llmclient: LLMClient, name: str, settings: Optional[SAMLLMClientSpecConfigExperiment]
 ) -> ExperimentReportMode:
     """
-    Return an experiment's mode: the manifest's, or, for an experiment that the LLMClient no longer runs, the mode.
+    Return whether an experiment is a split test or a side-by-side test.
 
-    that its data shows.
+    The manifest determines the mode of the current experiment. The mode of a past one is inferred from its data: only a
+    side-by-side test has pairs of answers.
 
     :param llmclient: The LLMClient.
     :param name: The experiment's name.
-    :param settings: The experiment's settings, if it is the LLMClient's current one.
+    :param settings: The experiment's settings, or None if it is not the LLMClient's current one.
     :returns: ``split`` or ``sideBySide``.
     """
     if settings is not None:
@@ -187,10 +203,10 @@ def mode_of(
 ###############################################################################
 def votes_by_session(prompt_ids: list[int]) -> dict[int, Counter]:
     """
-    Return the votes on each session's answers: its likes, dislikes and votes of no opinion.
+    Count the votes on the answers in each session, by kind of vote.
 
-    :param prompt_ids: The sessions' ids.
-    :returns: Each session's counts, by vote, by the session's id.
+    :param prompt_ids: The ids of the sessions.
+    :returns: The counts of each session, keyed by its id. A session without votes is absent.
     """
     counts: dict[int, Counter] = {}
     rows = Feedback.objects.filter(prompt_id__in=prompt_ids).values("prompt_id", "vote").annotate(total=Count("id"))
@@ -202,10 +218,10 @@ def votes_by_session(prompt_ids: list[int]) -> dict[int, Counter]:
 
 def votes_of(row: ExperimentVariantRow) -> int:
     """
-    Return a split test's row's votes, of every kind.
+    Return the total number of votes of a variant in a split test: likes, dislikes and votes of no opinion.
 
-    :param row: The row.
-    :returns: Its likes, dislikes and votes of no opinion.
+    :param row: The variant's row.
+    :returns: The number of votes.
     """
     votes = row.likes + row.dislikes + row.neutrals
     return votes
@@ -213,10 +229,12 @@ def votes_of(row: ExperimentVariantRow) -> int:
 
 def split_verdict(control: ExperimentVariantRow, row: ExperimentVariantRow) -> None:
     """
-    Compare a split test's variant with the control by their votes, and set the variant's p-value and verdict.
+    Compare a variant of a split test with the control, and set the ``p_value`` and ``verdict`` of its row.
+
+    If either has fewer than :data:`MINIMUM_VOTES` votes, the verdict is ``too_few``, and there is no p-value.
 
     :param control: The control's row.
-    :param row: The variant's row, which is changed.
+    :param row: The variant's row, which is modified.
     """
     if votes_of(control) < MINIMUM_VOTES or votes_of(row) < MINIMUM_VOTES:
         row.verdict = "too_few"
@@ -237,13 +255,13 @@ def split_rows(
     llmclient: LLMClient, name: str, settings: Optional[SAMLLMClientSpecConfigExperiment], query: ExperimentReportQuery
 ) -> list[ExperimentVariantRow]:
     """
-    Return each variant's figures in a split test, the control's first.
+    Return the results of a split test: one row for the control, followed by one for each variant.
 
     :param llmclient: The LLMClient.
     :param name: The experiment's name.
-    :param settings: The experiment's settings, if it is the LLMClient's current one.
-    :param query: The query.
-    :returns: The rows.
+    :param settings: The experiment's settings, or None if it is not the LLMClient's current one.
+    :param query: The query, whose range of days is used.
+    :returns: The rows, with their counts, rates and verdicts.
     """
     rows = variant_rows(settings)
     assignments = list(assignments_of(llmclient, name, query).values_list("prompt_id", "variant"))
@@ -272,11 +290,11 @@ def split_rows(
 ###############################################################################
 def pick_of(choice: ContentChoice) -> tuple[str, str, int]:
     """
-    Return the variant of a side-by-side pair, what the person picked, and where the variant's answer was shown.
+    Return the variant of a pair of answers, what the person chose, and the position of the variant's answer.
 
     :param choice: The pair, with its pick.
-    :returns: The variant's name, the pick (see :data:`PICK_VARIANT` and its siblings), and the variant's answer's
-        number, 1 or 2.
+    :returns: Three values: the variant's name, one of the ``PICK_`` constants, and the position at which the variant's
+        answer was shown, 1 or 2. The position is 0 if neither answer is a variant's.
     """
     variant = CONTROL_VARIANT
     position = 0
@@ -302,12 +320,12 @@ def pick_of(choice: ContentChoice) -> tuple[str, str, int]:
 
 def side_by_side_verdict(row: ExperimentVariantRow) -> None:
     """
-    Compare a side-by-side test's variant with the control by its picks, and set its p-value and verdict.
+    Compare a variant of a side-by-side test with the control, and set the ``p_value`` and ``verdict`` of its row.
 
-    Both, neither and no opinion are ties: they weigh as much as a pick of one answer, and make a difference harder to
-    call.
+    Both, neither and no opinion are ties. They count towards the minimum of :data:`MINIMUM_DECISIVE_PICKS`, below which
+    the verdict is ``too_few``, and they make a significant difference less likely.
 
-    :param row: The variant's row, which is changed.
+    :param row: The variant's row, which is modified.
     """
     ties = row.both + row.neither + row.no_opinion
     answered = row.preferred + row.control_preferred + ties
@@ -327,15 +345,16 @@ def side_by_side_rows(
     llmclient: LLMClient, name: str, settings: Optional[SAMLLMClientSpecConfigExperiment], query: ExperimentReportQuery
 ) -> list[ExperimentVariantRow]:
     """
-    Return each variant's figures in a side-by-side test, the control's first.
+    Return the results of a side-by-side test: one row for the control, followed by one for each variant.
 
-    The control's row adds up every pair: its ``preferred`` is the pairs whose pick was the control's answer alone.
+    The control's row contains the totals of all pairs. Its ``preferred`` is the number of pairs in which the person
+    chose the control's answer alone.
 
     :param llmclient: The LLMClient.
     :param name: The experiment's name.
-    :param settings: The experiment's settings, if it is the LLMClient's current one.
-    :param query: The query.
-    :returns: The rows.
+    :param settings: The experiment's settings, or None if it is not the LLMClient's current one.
+    :param query: The query, whose range of days is used.
+    :returns: The rows, with their counts and verdicts.
     """
     rows = variant_rows(settings)
     control = rows[CONTROL_VARIANT]
@@ -372,11 +391,11 @@ def side_by_side_rows(
 ###############################################################################
 def variant_rows(settings: Optional[SAMLLMClientSpecConfigExperiment]) -> dict[str, ExperimentVariantRow]:
     """
-    Return an empty row for the control and for each of the experiment's variants, in the manifest's order.
+    Return a row without counts for the control and for each variant, in the order of the manifest.
 
-    :param settings: The experiment's settings, or None for an experiment that the LLMClient no longer runs, whose
-        variants are those that its data names.
-    :returns: The rows, by variant.
+    :param settings: The experiment's settings, or None for a past experiment. Its variants are not known in advance, so
+        only the control has a row, and :func:`row_named` adds the others as they occur in the data.
+    :returns: The rows, keyed by variant.
     """
     control_weight = None
     if settings is not None and settings.mode == SPLIT:
@@ -393,11 +412,11 @@ def variant_rows(settings: Optional[SAMLLMClientSpecConfigExperiment]) -> dict[s
 
 def row_named(rows: dict[str, ExperimentVariantRow], variant: str) -> ExperimentVariantRow:
     """
-    Return a variant's row, adding one for a variant that the experiment no longer has.
+    Return the row of a variant, and add one for a variant that the experiment's settings no longer contain.
 
-    :param rows: The rows, by variant.
+    :param rows: The rows, keyed by variant, which may be modified.
     :param variant: The variant's name.
-    :returns: Its row.
+    :returns: The variant's row.
     """
     row = rows.get(variant)
     if row is None:
@@ -408,10 +427,12 @@ def row_named(rows: dict[str, ExperimentVariantRow], variant: str) -> Experiment
 
 def winner_of(rows: list[ExperimentVariantRow]) -> Optional[ExperimentVariantRow]:
     """
-    Return the variant that did significantly better than the control, the most significant if several did.
+    Return the variant that did significantly better than the control.
 
-    :param rows: The rows.
-    :returns: The winner's row, or None.
+    If several did, it is the one with the lowest p-value.
+
+    :param rows: The rows of the experiment.
+    :returns: The winner's row, or None if no variant did significantly better.
     """
     winner: Optional[ExperimentVariantRow] = None
     for row in rows:
@@ -424,11 +445,11 @@ def winner_of(rows: list[ExperimentVariantRow]) -> Optional[ExperimentVariantRow
 
 def promotion_of(winner: Optional[ExperimentVariantRow]) -> Optional[str]:
     """
-    Return the manifest's settings that would make a winner's changes the LLMClient's own.
+    Return the manifest settings that would make the winner's changes permanent.
 
-    :param winner: The winner's row.
-    :returns: The YAML of ``spec.config.prompt`` with the winner's changes, or None without a winner, or for a winner
-        whose changes are no longer known.
+    :param winner: The winner's row, or None.
+    :returns: YAML with the changes under ``spec.config.prompt``, or None if there is no winner, or if its changes are
+        not known, as for a past experiment.
     """
     if winner is None or not winner.changes:
         return None
@@ -439,13 +460,12 @@ def promotion_of(winner: Optional[ExperimentVariantRow]) -> Optional[str]:
 
 def chosen_experiment(query: ExperimentReportQuery, names: list[str]) -> Optional[str]:
     """
-    Return the experiment that the query asks about: the one it names, or else the LLMClient's current one, or else the.
+    Return the name of the experiment to report on.
 
-    first of the others by name.
-
-    :param query: The query.
-    :param names: The LLMClient's experiments, from :func:`experiment_names`.
-    :returns: The experiment's name, or None for an LLMClient that never ran one.
+    :param query: The query, which may name an experiment.
+    :param names: The names of the LLMClient's experiments, from :func:`experiment_names`.
+    :returns: The query's experiment, or else the first of the names, which is the current experiment if there is one.
+        None if the LLMClient has never had an experiment.
     """
     if query.experiment:
         return query.experiment
@@ -456,11 +476,11 @@ def chosen_experiment(query: ExperimentReportQuery, names: list[str]) -> Optiona
 
 def build_report(llmclient: LLMClient, query: ExperimentReportQuery) -> ExperimentReport:
     """
-    Return the report of one of an LLMClient's experiments.
+    Build the report of one of an LLMClient's experiments.
 
     :param llmclient: The LLMClient.
-    :param query: The query: the experiment, and the range of days.
-    :returns: The report.
+    :param query: The query: the experiment and the range of days.
+    :returns: The report. It contains no variants if the LLMClient has never had an experiment.
     """
     names = experiment_names(llmclient)
     name = chosen_experiment(query, names)
@@ -497,16 +517,18 @@ def build_report(llmclient: LLMClient, query: ExperimentReportQuery) -> Experime
 ###############################################################################
 def experiment_csv(llmclient: LLMClient, query: ExperimentReportQuery) -> str:
     """
-    Return the CSV of an experiment, oldest first: a row per session of a split test, or per pair of a side by side.
+    Return the data of an experiment as CSV: one row for each session of a split test, or for each pair of answers.
 
-    A split test's columns are ``created``, ``session``, ``variant``, ``likes``, ``dislikes`` and ``neutrals`` (votes of
-    no opinion). A side-by-side test's are ``created``, ``session``, ``pair``, ``variant``, ``variant_shown`` (1 or 2,
-    where its answer was) and ``pick`` (variant, control, both, neither, no_opinion or waiting). No answer, and nothing
-    that anyone wrote, is in it.
+    The rows are sorted from oldest to newest. They contain no answers, and nothing that a person wrote.
+
+    - **A split test** has the columns ``created``, ``session``, ``variant``, ``likes``, ``dislikes`` and ``neutrals``,
+      the votes of no opinion.
+    - **A side-by-side test** has the columns ``created``, ``session``, ``pair``, ``variant``, ``variant_shown``, the
+      position of the variant's answer, and ``pick``, one of the ``PICK_`` constants.
 
     :param llmclient: The LLMClient.
-    :param query: The query: the experiment, and the range of days.
-    :returns: The CSV, with a header row. Just the header for an LLMClient that never ran an experiment.
+    :param query: The query: the experiment and the range of days.
+    :returns: The CSV, with a header row. It contains only the header if the LLMClient has never had an experiment.
     """
     names = experiment_names(llmclient)
     name = chosen_experiment(query, names)
@@ -542,12 +564,12 @@ def experiment_csv(llmclient: LLMClient, query: ExperimentReportQuery) -> str:
 
 def csv_filename(llmclient: LLMClient, experiment: Optional[str], today: Optional[date] = None) -> str:
     """
-    Return the name of an experiment's CSV file.
+    Return the file name of an experiment's CSV, e.g. ``stackademy-brevity-2026-12-20.csv``.
 
-    :param llmclient: The LLMClient.
-    :param experiment: The experiment's name, or None.
-    :param today: The day to name, or None for today.
-    :returns: e.g. ``stackademy-brevity-2026-12-20.csv``.
+    :param llmclient: The LLMClient, whose name is the first part.
+    :param experiment: The experiment's name, or None, for which ``experiment`` is used.
+    :param today: The date to use. The default is the current date.
+    :returns: The file name.
     """
     day = today or timezone.localdate()
     name = experiment or "experiment"

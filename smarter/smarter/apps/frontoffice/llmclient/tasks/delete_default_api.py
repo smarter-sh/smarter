@@ -1,42 +1,10 @@
 """
-Celery tasks for deleting llmclient API resources.
+The task that deletes the DNS record and the Kubernetes ingress of a deleted LLMClient.
 
-This module defines Celery tasks for deleting the DNS and Kubernetes resources associated with an llmclient's default API, including its DNS A record and ingress resources.
-
-Main Tasks
-----------
-
-- delete_default_api(api_url, account_number, name):
-    Deletes the default domain's DNS A record and Kubernetes ingress resources (ingress, certificate, secret) for an llmclient API.
-
-Signals
--------
-
-- pre_delete_default_api: Sent before API resource deletion begins.
-- post_delete_default_api: Sent after API resource deletion is completed.
-
-Configuration
--------------
-
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`.
-
-Logging
--------
-
-Task execution and resource deletion are logged using the smarter logging library, with waffle switches for task and llmclient logging.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.frontoffice.llmclient.tasks.queue.queue_delete_default_api`, never with ``.delay()`` (issue #1098):
-
-    queue_delete_default_api(llmclient)
-
-Raises
-------
-
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+Deleting an LLMClient removes its row from the database, but not the resources that serve its default host. The app's
+``pre_delete`` receiver queues :func:`delete_default_api` for them, with
+:func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_delete_default_api`. The task gets the LLMClient's name,
+account number and URL as arguments, because neither the LLMClient nor its account need exist when it runs.
 """
 
 from typing import Optional
@@ -64,10 +32,10 @@ logger = logging.getSmarterLogger(
 
 def _account_number_from_hostname(hostname: str) -> Optional[str]:
     """
-    Return the account number of an llmclient's default api hostname.
+    Return the account number in a default host, e.g. ``example.3141-5926-5359.alpha.api.example.com``.
 
-    The hostname is "{llmclient name}.{account number}.{environment api domain}",
-    e.g. example.3141-5926-5359.alpha.api.example.com
+    :param hostname: The host, ``<llmclient>.<account number>.<api domain>``.
+    :returns: The account number, or None if the second label is not an account number.
     """
     labels = hostname.split(".")
     if len(labels) < 3 or not SmarterValidator.is_valid_account_number(labels[1]):
@@ -76,7 +44,13 @@ def _account_number_from_hostname(hostname: str) -> Optional[str]:
 
 
 def _is_default_api_hostname(hostname: str, account_number: Optional[str]) -> bool:
-    """Return True if the hostname is the default api hostname of an llmclient of the account."""
+    """
+    Return whether a host has the form of a default host of an account's LLMClient.
+
+    :param hostname: The host.
+    :param account_number: The number of the account, or None if it is unknown.
+    :returns: True if the second label of the host is the account number.
+    """
     return bool(account_number) and _account_number_from_hostname(hostname) == account_number
 
 
@@ -94,49 +68,17 @@ def delete_default_api(
     account_id: Optional[int] = None,
 ):
     """
-    Delete the DNS and Kubernetes resources of a customer API.
+    Delete the A record, ingress, TLS certificate and secret of an LLMClient's default host.
 
-    Deletes the Kubernetes ingress, certificate, and secret associated with the
-    llmclient's named API url, which is of the form "https://{llmclient_name}.{account_number}.api_host_domain/".
-    Also deletes the default domain's DNS A record for the llmclient.
-    Example api_url: https://stackademy-api.3141-5926-5359.alpha.api.ubc.smarter.sh/
+    If the URL is not that of a default host of the account, the task logs an error and deletes nothing, so that it
+    cannot delete the resources of another host. Resources that could not be deleted are logged, and are not retried. An
+    exception makes Celery retry the task.
 
-    This Celery task performs the following steps:
-    1. Sends a pre-delete signal for the API resources.
-    2. Logs the deletion request.
-    3. Extracts the domain name from the provided api_url.
-    4. Deletes the default domain's DNS A record for the llmclient.
-    5. Deletes Kubernetes ingress resources: ingress, certificate, and secret.
-    6. Logs the result of the deletion operations.
-    7. Sends a post-delete signal for the API resources.
-
-    Parameters
-    ----------
-    name : str
-        The llmclient's name.
-    api_url : str
-        The llmclient's default api url, e.g. https://example.3141-5926-5359.alpha.api.example.com/
-    account_number : str, optional
-        The account number of the llmclient's account. The task is queued when the llmclient
-        is deleted, which may be because its account is being deleted, so the account may no
-        longer exist when the task runs. The caller passes the account number, which the task
-        uses instead of looking the account up.
-    account_id : int, optional
-        Deprecated: the id of the llmclient's account, which tasks queued by earlier versions pass.
-        The account number is looked up from it if the account still exists, and is otherwise
-        taken from the api url's hostname.
-
-    Signals
-    -------
-    pre_delete_default_api : django.dispatch.Signal
-        Sent before the deletion of API resources begins.
-    post_delete_default_api : django.dispatch.Signal
-        Sent after the deletion of API resources is completed.
-
-    Raises
-    ------
-    Exception
-        Any exception raised during the deletion process will trigger a retry according to Celery settings.
+    :param name: The LLMClient's name, for the log and the signals.
+    :param api_url: The URL of the default host, e.g. ``https://example.3141-5926-5359.alpha.api.example.com/``.
+    :param account_number: The number of the account that owned the LLMClient. If it is missing, it is read from the
+        account of ``account_id``, or else from the host.
+    :param account_id: Deprecated: the id of the account, which tasks that were queued by earlier versions pass.
     """
 
     if not is_taskable():

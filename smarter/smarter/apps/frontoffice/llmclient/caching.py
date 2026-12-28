@@ -1,32 +1,10 @@
 # pylint: disable=W0613,W0212
 """
-Cache management utilities for LLMClient objects.
+Cached queries of the LLMClients of a user profile: those that the user owns, those shared with them, and both.
 
-This module provides functions for efficient type-annotated retrieval and
-caching of LLMClient querysets. It includes utilities to:
-
-- Retrieve and cache LLMClients owned by a user profile
-- Retrieve and cache LLMClients shared with a user profile
-- Retrieve and cache LLMClients available to a user profile (owned or shared)
-- Invalidate caches for owned, shared, and available LLMClients
-- Invalidate all LLMClient-related caches for a user profile
-
-Functions:
-
-    - get_cached_llmclients_owned_by_user_profile(user_profile)
-    - invalidate_cached_llmclients_owned_by_user_profile(user_profile)
-    - get_cached_llmclients_shared_with_user_profile(user_profile)
-    - invalidate_cached_llmclients_shared_with_user_profile(user_profile)
-    - get_cached_llmclients_available_to_user_profile(user_profile)
-    - invalidate_cached_llmclients_available_to_user_profile(user_profile)
-    - invalidate_all_cached_llmclients_for_user_profile(user_profile)
-
-Dependencies:
-
-    - Django ORM
-    - cache_results.cache_results
-    - smarter.apps.core.account.models.user_profile.UserProfile
-    - smarter.apps.frontoffice.llmclient.models.LLMClient
+Each query has a function that returns its result, and one that clears it from the cache.
+:func:`invalidate_all_cached_llmclients_for_user_profile` clears all three. The web console's LLMClient list calls it
+after an LLMClient is cloned, renamed or deleted.
 """
 
 from cache_results import cache_results
@@ -45,6 +23,14 @@ logger = logging.getSmarterLogger(
 
 @cache_results()
 def _get_cached_llmclients_owned_by_user_profile(user_profile_id: int) -> models.QuerySet[LLMClient]:
+    """
+    Query the LLMClients that a user owns.
+
+    The result is cached.
+
+    :param user_profile_id: The id of the user's profile, which is the cache key.
+    :returns: The LLMClients.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = LLMClient.objects.owned_by(user_profile.user)  # type: ignore
     return retval
@@ -52,28 +38,10 @@ def _get_cached_llmclients_owned_by_user_profile(user_profile_id: int) -> models
 
 def get_cached_llmclients_owned_by_user_profile(user_profile: UserProfile) -> models.QuerySet[LLMClient]:
     """
-    Retrieve the LLMClients owned by the given UserProfile, using caching to optimize performance.
+    Return the LLMClients that a user owns, from the cache if available.
 
-    This function returns a queryset of LLMClient objects that are owned by the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose owned LLMClients should be retrieved.
-    :type user_profile: UserProfile
-
-    :returns: A Django queryset containing the LLMClient objects owned by the user.
-    :rtype: QuerySet[LLMClient]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> llmclients = get_cached_llmclients_owned_by_user_profile(user_profile)
-        >>> for bot in llmclients:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_llmclients_owned_by_user_profile` - Invalidate the cache for owned LLMClients of a user profile.
+    :param user_profile: The user's profile. The LLMClients of the user's other profiles are included.
+    :returns: The LLMClients.
     """
 
     return _get_cached_llmclients_owned_by_user_profile(user_profile.id)  # type: ignore
@@ -81,17 +49,23 @@ def get_cached_llmclients_owned_by_user_profile(user_profile: UserProfile) -> mo
 
 def invalidate_cached_llmclients_owned_by_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of LLMClients owned by the given UserProfile.
+    Clear the cached result of :func:`get_cached_llmclients_owned_by_user_profile`.
 
-    The next call to :func:`get_cached_llmclients_owned_by_user_profile` queries the database again.
-
-    :param user_profile: The user profile whose cache entry should be invalidated.
+    :param user_profile: The user's profile.
     """
     _get_cached_llmclients_owned_by_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_llmclients_shared_with_user_profile(user_profile_id: int) -> models.QuerySet[LLMClient]:
+    """
+    Query the LLMClients that a user may read, but doesn't own.
+
+    The result is cached.
+
+    :param user_profile_id: The id of the user's profile, which is the cache key.
+    :returns: The LLMClients.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = LLMClient.objects.shared_with(user_profile.user)  # type: ignore
     return retval
@@ -99,27 +73,10 @@ def _get_cached_llmclients_shared_with_user_profile(user_profile_id: int) -> mod
 
 def get_cached_llmclients_shared_with_user_profile(user_profile: UserProfile) -> models.QuerySet[LLMClient]:
     """
-    Retrieve the LLMClients shared with the given UserProfile, using caching to optimize performance.
+    Return the LLMClients that a user may read, but doesn't own, from the cache if available.
 
-    This function returns a queryset of LLMClient objects that are shared with the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose shared LLMClients should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the LLMClient objects shared with the user.
-    :rtype: QuerySet[LLMClient]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> shared_llmclients = get_cached_llmclients_shared_with_user_profile(user_profile)
-        >>> for bot in shared_llmclients:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_llmclients_shared_with_user_profile` - Invalidate the cache for shared LLMClients of a user profile.
+    :param user_profile: The user's profile.
+    :returns: The LLMClients.
     """
 
     return _get_cached_llmclients_shared_with_user_profile(user_profile.id)  # type: ignore
@@ -127,17 +84,23 @@ def get_cached_llmclients_shared_with_user_profile(user_profile: UserProfile) ->
 
 def invalidate_cached_llmclients_shared_with_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of LLMClients shared with the given UserProfile.
+    Clear the cached result of :func:`get_cached_llmclients_shared_with_user_profile`.
 
-    The next call to :func:`get_cached_llmclients_shared_with_user_profile` queries the database again.
-
-    :param user_profile: The user profile whose cache entry should be invalidated.
+    :param user_profile: The user's profile.
     """
     _get_cached_llmclients_shared_with_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_llmclients_available_to_user_profile(user_profile_id) -> models.QuerySet[LLMClient]:
+    """
+    Query the LLMClients that a user may read.
+
+    The result is cached.
+
+    :param user_profile_id: The id of the user's profile, which is the cache key.
+    :returns: The LLMClients.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = LLMClient.objects.with_read_permission_for(user_profile.user)  # type: ignore
     return retval
@@ -145,28 +108,10 @@ def _get_cached_llmclients_available_to_user_profile(user_profile_id) -> models.
 
 def get_cached_llmclients_available_to_user_profile(user_profile: UserProfile) -> models.QuerySet[LLMClient]:
     """
-    Retrieve the LLMClients available to the given UserProfile, using caching to optimize performance.
+    Return the LLMClients that a user may read, their own included, from the cache if available.
 
-    This function returns a queryset of LLMClient objects that are available to the specified user profile,
-    which may include both owned and shared LLMClients. The results are cached to reduce database queries
-    and improve performance. If the cache is invalidated, the queryset is fetched from the database again
-    and re-cached.
-
-    :param user_profile: The user profile whose available LLMClients should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the LLMClient objects available to the user.
-    :rtype: QuerySet[LLMClient]
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> available_llmclients = get_cached_llmclients_available_to_user_profile(user_profile)
-        >>> for bot in available_llmclients:
-        ...     print(bot.name)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_llmclients_available_to_user_profile` - Invalidate the cache for available LLMClients of a user profile.
+    :param user_profile: The user's profile.
+    :returns: The LLMClients.
     """
 
     return _get_cached_llmclients_available_to_user_profile(user_profile.id)  # type: ignore
@@ -174,38 +119,21 @@ def get_cached_llmclients_available_to_user_profile(user_profile: UserProfile) -
 
 def invalidate_cached_llmclients_available_to_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate the cached queryset of LLMClients available to the given UserProfile.
+    Clear the cached result of :func:`get_cached_llmclients_available_to_user_profile`.
 
-    The next call to :func:`get_cached_llmclients_available_to_user_profile` queries the database again.
-
-    :param user_profile: The user profile whose cache entry should be invalidated.
+    :param user_profile: The user's profile.
     """
     _get_cached_llmclients_available_to_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 def invalidate_all_cached_llmclients_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate all cached LLMClient querysets related to the given UserProfile.
+    Clear the three cached queries of a user profile, after one of the user's LLMClients changed.
 
-    This function invalidates the caches for all LLMClient querysets that are related to the specified user profile,
-    including owned, shared, and available LLMClients. This is useful when a change occurs that may
-    affect any of these querysets, ensuring that subsequent calls will fetch fresh data from the database.
+    It doesn't clear the cached list of
+    :meth:`LLMClient.get_cached_objects() <smarter.apps.frontoffice.llmclient.models.LLMClient.get_cached_objects>`.
 
-    :param user_profile: The user profile for which to invalidate cached LLMClient querysets.
-    :type user_profile: UserProfile
-    :returns: None
-    :rtype: None
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> invalidate_all_cached_llmclients_for_user_profile(user_profile)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_llmclients_owned_by_user_profile` - Invalidate the cache for owned LLMClients of a user profile.
-        - :func:`invalidate_cached_llmclients_shared_with_user_profile` - Invalidate the cache for shared LLMClients of a user profile.
-        - :func:`invalidate_cached_llmclients_available_to_user_profile` - Invalidate the cache for available LLMClients of a user profile.
+    :param user_profile: The user's profile.
     """
     invalidate_cached_llmclients_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_llmclients_shared_with_user_profile(user_profile=user_profile)

@@ -1,4 +1,4 @@
-"""LLMClientAPIKey model for managing API keys associated with LLMClient instances in the Smarter platform."""
+"""The LLMClientAPIKey model, which attaches an API key to an LLMClient."""
 
 from typing import Optional
 
@@ -18,71 +18,41 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class LLMClientAPIKey(TimestampedModel):
     """
-    Represents the mapping of API keys to LLMClient instances within the Smarter platform.
+    An API key that is attached to an LLMClient, whose callers must then authenticate.
 
     .. important::
 
-        If present, the LLMClient associated with this record will require Api Key authentication
-        for all API requests. Otherwise, the LLMClient will allow anonymous unauthenticated access.
+        A deployed LLMClient without an active API key is public: it answers anonymous requests.
 
-        See :class:`smarter.apps.core.platform.api.token_authentication.SmarterTokenAuthentication` .
-
-    This model establishes a relationship between a LLMClient and its associated API keys,
-    enabling secure authentication and authorization for API access. Each entry in this
-    model links a specific LLMClient to a unique API key, allowing fine-grained control
-    over which keys can interact with which llmclient instances.
-
-    The LLMClientAPIKey model is essential for managing access to llmclient APIs, supporting
-    use cases such as per-bot API key rotation, revocation, and auditing. By associating
-    API keys with individual llmclients, the platform can enforce security policies and
-    monitor usage at the llmclient level.
-
-    Typical usage involves creating a LLMClientAPIKey instance whenever a new API key is
-    provisioned for an llmclient, and querying this model to validate incoming requests
-    against active keys.
-
-    **Model Relationships**
-
-    - Each LLMClientAPIKey is linked to one :class:`LLMClient` instance.
-    - Each LLMClientAPIKey references one :class:`SmarterAuthToken` representing the API key.
-
-    **Example**
+    The key is a :class:`~smarter.apps.core.drf.models.SmarterAuthToken`, which its owner activates and deactivates. An
+    inactive key has no effect. The manifest names the key in ``spec.apiKey``.
 
     .. code-block:: python
 
-        # Assign an API key to an llmclient
-        api_key = SmarterAuthToken.objects.create(...)
-        llmclient_api_key = LLMClientAPIKey.objects.create(llmclient=my_llmclient, api_key=api_key)
-
-        # Query API keys for an llmclient
-        keys = LLMClientAPIKey.objects.filter(llmclient=my_llmclient)
-
-    **Notes**
-
-    - API key activation and deactivation are managed via the SmarterAuthToken model.
-    - This model supports auditing and access control for llmclient API endpoints.
-    - Intended for internal use within the Smarter platform to secure llmclient APIs.
+        LLMClientAPIKey.attach(llmclient, api_key)
+        LLMClientAPIKey.has_active_api_key(llmclient)  # True
+        LLMClientAPIKey.detach(llmclient)
     """
 
     class Meta:
         verbose_name_plural = "LLMClient API Keys"
 
-    #: The LLMClient instance associated with this API key.
+    #: The LLMClient that the API key protects.
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE)
 
-    #: The API key (SmarterAuthToken) associated with the LLMClient.
+    #: The API key.
     api_key = models.ForeignKey(SmarterAuthToken, on_delete=models.CASCADE)
 
     @classmethod
     def has_active_api_key(cls, llmclient: LLMClient, invalidate: Optional[bool] = False) -> bool:
         """
-        Return True if the llmclient has at least one active API key.
+        Return whether an active API key is attached to an LLMClient.
 
-        The result is cached per LLMClient, for ``cache_expiration``.
+        The result is cached for ``cache_expiration`` seconds.
 
-        :param llmclient: The LLMClient to check. If falsy, returns False.
-        :param invalidate: If True, discard the cached result and query the database again.
-        :returns: True if an active ``SmarterAuthToken`` is linked to the LLMClient, otherwise False.
+        :param llmclient: The LLMClient, or None.
+        :param invalidate: Whether to clear the cached result first.
+        :returns: True if there is an active key, False if there is none, or no LLMClient.
         """
 
         @cache_results(cls.cache_expiration)
@@ -103,23 +73,17 @@ class LLMClientAPIKey(TimestampedModel):
         cls, invalidate: Optional[bool] = False, llmclient: Optional[LLMClient] = None, **kwargs
     ) -> models.QuerySet["LLMClientAPIKey"]:
         """
-        Retrieve a list of LLMClientAPIKey instances associated with a LLMClient using caching.
-
-        Example usage:
+        Return the API keys that are attached to an LLMClient, from the cache if available.
 
         .. code-block:: python
 
-            # Retrieve API keys for an llmclient with caching
-            api_keys = LLMClientAPIKey.get_cached_objects(my_llmclient, invalidate=True)
+            attachments = LLMClientAPIKey.get_cached_objects(llmclient=llmclient, invalidate=True)
 
-        :param invalidate: Whether to invalidate the cache for this retrieval.
-        :type invalidate: bool, optional
-        :param llmclient: The LLMClient instance for which to retrieve API keys.
-        :type llmclient: LLMClient, optional
-        :param kwargs: Unused. Accepted for the signature of the base class.
-
-        :returns: A queryset of LLMClientAPIKey instances associated with the LLMClient.
-        :rtype: models.QuerySet["LLMClientAPIKey"]
+        :param invalidate: Whether to clear the cached list first.
+        :param llmclient: The LLMClient. Without it, the rows of every LLMClient are returned.
+        :param kwargs: Unused. Accepted for compatibility with the base class.
+        :returns: The attachments, with their LLMClients, keys and owners loaded. The queryset is empty if none of the
+            LLMClient's keys is active.
         """
 
         @cache_results(cls.cache_expiration)
@@ -152,18 +116,14 @@ class LLMClientAPIKey(TimestampedModel):
     @classmethod
     def attach(cls, llmclient: LLMClient, api_key: SmarterAuthToken) -> "LLMClientAPIKey":
         """
-        Attach an api key to an llmclient, in place of any other, as applying ``spec.apiKey`` does.
+        Attach an API key to an LLMClient, and detach any other, as applying ``spec.apiKey`` does.
 
-        An llmclient has one api key: the others are detached. The llmclient's cached api keys are
-        invalidated, so that it requires the key at once, and its ``updated_at`` is touched, so that its
-        cached manifest, whose ``spec.apiKey`` names the key, is rebuilt.
+        The LLMClient's cached API keys are cleared, so that it requires authentication immediately. Its ``updated_at``
+        is updated, so that its cached manifest, which names the key, is rebuilt.
 
-        :param llmclient: The llmclient.
-        :type llmclient: LLMClient
-        :param api_key: The api key, of the llmclient's account.
-        :type api_key: SmarterAuthToken
-        :returns: The attachment.
-        :rtype: LLMClientAPIKey
+        :param llmclient: The LLMClient.
+        :param api_key: The API key, which must belong to the LLMClient's account. The method doesn't check this.
+        :returns: The new or existing attachment.
         """
         cls.objects.filter(llmclient=llmclient).exclude(api_key=api_key).delete()
         attachment, created = cls.objects.get_or_create(llmclient=llmclient, api_key=api_key)
@@ -179,12 +139,10 @@ class LLMClientAPIKey(TimestampedModel):
     @classmethod
     def detach(cls, llmclient: LLMClient) -> int:
         """
-        Detach every api key from an llmclient, which is then public once it is deployed.
+        Detach every API key from an LLMClient, which is then public if it is deployed.
 
-        :param llmclient: The llmclient.
-        :type llmclient: LLMClient
-        :returns: The number of api keys detached.
-        :rtype: int
+        :param llmclient: The LLMClient.
+        :returns: The number of API keys that were detached.
         """
         count, _ = cls.objects.filter(llmclient=llmclient).delete()
         cls._attachments_changed(llmclient)
@@ -197,7 +155,11 @@ class LLMClientAPIKey(TimestampedModel):
 
     @classmethod
     def _attachments_changed(cls, llmclient: LLMClient) -> None:
-        """Invalidate the caches that depend on an llmclient's api keys, and touch its ``updated_at``."""
+        """
+        Clear the caches that depend on an LLMClient's API keys, and update its ``updated_at``.
+
+        :param llmclient: The LLMClient whose keys changed.
+        """
         cls.get_cached_objects(invalidate=True, llmclient=llmclient)
         LLMClient.objects.filter(pk=llmclient.pk).update(updated_at=timezone.now())
         LLMClient.get_cached_object(pk=llmclient.pk, invalidate=True)

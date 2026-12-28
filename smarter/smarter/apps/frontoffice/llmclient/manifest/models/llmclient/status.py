@@ -1,4 +1,8 @@
-"""The read-only ``status`` section of an LLMClient manifest."""
+"""
+The read-only ``status`` section of an LLMClient manifest: its owner, deployment, hosts and URLs.
+
+``describe`` returns it, and ``apply`` ignores it.
+"""
 
 import os
 from typing import ClassVar, Optional
@@ -13,6 +17,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMLLMClientStatus(AbstractSAMStatusBase):

@@ -1,11 +1,10 @@
 """
-LLMClientMCPClients model.
+The LLMClientMCPClients model, which links an LLMClient to its MCPClients.
 
 .. note::
 
-    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+    **Experimental.** The MCPClient was designed and coded by Claude Code (Anthropic's Claude Opus 5.5), with Lawrence
+    McDaniel as co-author. It is experimental, and will be documented.
 """
 
 from django.db import models
@@ -22,18 +21,15 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class LLMClientMCPClients(TimestampedModel):
     """
-    The MCPClients whose MCP servers' tools a LLMClient offers the LLM.
+    A link from an LLMClient to an MCPClient, whose MCP server's tools it offers the LLM.
 
-    Each record links an LLMClient to an :class:`~smarter.apps.backoffice.mcpclient.models.MCPClient`,
-    as listed in the LLMClient manifest's ``spec.mcpClients``. On each prompt, the tools of
-    the linked, active MCPClients are offered to the LLM, in order of their priority.
-
-    **Usage Example**
+    The links are the entries of the manifest's ``spec.mcpClients``. Each prompt includes the tools of the active ones,
+    in order of priority.
 
     .. code-block:: python
 
-        LLMClientMCPClients.objects.create(llmclient=my_llmclient, mcpclient=my_mcpclient)
-        mcpclients = LLMClientMCPClients.mcpclients_for(my_llmclient)
+        LLMClientMCPClients.objects.create(llmclient=llmclient, mcpclient=mcpclient)
+        mcpclients = LLMClientMCPClients.mcpclients_for(llmclient)
     """
 
     # pylint: disable=C0115
@@ -43,7 +39,10 @@ class LLMClientMCPClients(TimestampedModel):
             models.UniqueConstraint(fields=["llmclient", "mcpclient"], name="llmclient_llmclientmcpclients_unique"),
         ]
 
+    #: The LLMClient that offers the tools.
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE)
+
+    #: The MCPClient that provides the tools.
     mcpclient = models.ForeignKey(
         MCPClient,
         on_delete=models.CASCADE,
@@ -54,11 +53,10 @@ class LLMClientMCPClients(TimestampedModel):
     @classmethod
     def mcpclients_for(cls, llmclient: LLMClient) -> list[MCPClient]:
         """
-        Return the active MCPClients of a LLMClient, in order of priority and then name.
+        Return the active MCPClients of an LLMClient, in order of priority, then name.
 
         :param llmclient: The LLMClient.
-        :returns: The LLMClient's active MCPClients.
-        :rtype: list[MCPClient]
+        :returns: The MCPClients, with their credentials and owners loaded.
         """
         return [
             link.mcpclient

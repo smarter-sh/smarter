@@ -1,4 +1,13 @@
-"""All models for the LLMClient app."""
+"""
+The models of the llmclient app, and the cached lookup of the LLMClient that serves a request.
+
+- :class:`LLMClient` is the resource itself.
+- :class:`LLMClientPlugin`, :class:`LLMClientExtensions`, :class:`LLMClientMCPClients`, :class:`LLMClientVectorsearches`
+  and :class:`LLMClientAgent` link it to its tools, :class:`LLMClientGuardrails` to its guardrails, and
+  :class:`LLMClientAPIKey` to its API key.
+- :class:`LLMClientRequests` records the requests to its prompt API.
+- :class:`LLMClientHelper`, which isn't a model, resolves a request to an LLMClient.
+"""
 
 from .llmclient import LLMClient, validate_provider
 from .llmclient_agent import LLMClientAgent

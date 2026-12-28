@@ -1,52 +1,16 @@
 """
-Celery tasks for verifying llmclient domain DNS records.
+The verification of a domain's DNS record: the record exists, and the domain resolves.
 
-This module defines Celery tasks for verifying that Internet domain names resolve to DNS records of the expected type, e.g. A,
-including signal handling, llmclient deployment status updates, and retry logic.
+A new DNS record can take hours to propagate. :func:`check_domain` therefore checks a domain once, and returns whether
+another check can help. Its callers queue the next check for later, so that no Celery worker is occupied while a record
+propagates:
 
-Main Tasks
-----------
+- :mod:`smarter.apps.frontoffice.llmclient.tasks.deploy_default_api` verifies the default host of an LLMClient.
+- :func:`verify_domain` is a task that verifies any domain. Queue it with
+  :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_verify_domain`, not with ``.delay()``.
 
-- verify_domain(domain_name, record_type="A", llmclient_id=None, activate_llmclient=False, hosted_zone_id=None, task_id=None, attempt=0):
-    Attempts to verify that a domain name resolves to the expected DNS records, updating llmclient deployment status and sending verification signals.
-
-A newly created DNS record can take hours to propagate. The task checks once, and if the domain
-does not resolve yet, it schedules itself to check again in VERIFY_DOMAIN_INTERVAL seconds, up to
-VERIFY_DOMAIN_MAX_ATTEMPTS times, rather than sleeping, so that it never blocks a Celery worker while
-it waits. :func:`check_domain` is the single check, which deploy_default_api also uses.
-
-Signals
--------
-
-- pre_verify_domain: Sent before domain verification begins.
-- post_verify_domain: Sent after domain verification is completed.
-- llmclient_dns_verification_initiated: Sent when DNS verification is initiated.
-- llmclient_dns_failed: Sent when DNS verification fails.
-- llmclient_dns_verified: Sent when DNS verification succeeds.
-
-Configuration
--------------
-
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`. The task runs in
-the infrastructure queue, smarter_settings.app_infrastructure_tasks_celery_task_queue.
-
-Logging
--------
-
-Task execution, verification attempts, and results are logged using the smarter logging library, with waffle switches for task and llmclient logging.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.frontoffice.llmclient.tasks.queue.queue_verify_domain`, never with ``.delay()`` (issue #1098):
-
-    queue_verify_domain(domain_name, record_type, llmclient_id, activate_llmclient, hosted_zone_id, task_id, attempt, countdown)
-
-Raises
-------
-
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+Both check a domain every :data:`VERIFY_DOMAIN_INTERVAL` seconds, up to :data:`VERIFY_DOMAIN_MAX_ATTEMPTS` times, which
+is four hours.
 """
 
 from enum import Enum
@@ -73,25 +37,24 @@ logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
 )
 
-# a check every 5 minutes, for up to 4 hours.
 VERIFY_DOMAIN_INTERVAL = 300
+"""The number of seconds between two checks of a domain."""
+
 VERIFY_DOMAIN_MAX_ATTEMPTS = 48
+"""How many times a domain is checked before its verification fails."""
 
 
 class DomainCheck(str, Enum):
-    """The result of one check of a domain."""
+    """The result of one check of a domain, which :func:`check_domain` returns."""
 
     VERIFIED = "verified"
-    """The domain's DNS record exists, and the domain resolves."""
+    """The DNS record exists, and the domain resolves."""
 
     MISSING = "missing"
-    """The domain's DNS record does not exist, so checking again cannot help."""
+    """The DNS record, or its zone, does not exist, so another check cannot help."""
 
     PENDING = "pending"
-    """The DNS record exists, but the domain does not resolve yet.
-
-    Check again later.
-    """
+    """The DNS record exists, but the domain does not resolve yet, so it is worth checking again later."""
 
 
 def check_domain(
@@ -102,16 +65,18 @@ def check_domain(
     llmclient: Optional[LLMClient] = None,
 ) -> DomainCheck:
     """
-    Check once that a domain's DNS record exists, and that the domain resolves.
+    Check once whether a domain's DNS record exists, and whether the domain resolves.
 
-    It sends llmclient_dns_verified when the domain resolves, and llmclient_dns_failed when it does
-    not resolve yet. It does not wait: the caller checks again later.
+    If the domain resolves, the function sends ``llmclient_dns_verified``. If the record exists but the domain does not
+    resolve yet, or the query times out, it sends ``llmclient_dns_failed``.
 
-    :param domain_name: The domain name, which infrastructure.dns.resolve_domain() has resolved.
-    :param record_type: The DNS record type, e.g. A.
-    :param hosted_zone_id: The DNS zone of the record, by default that of the environment's api domain.
-    :param task_id: The Celery task id, for logging and signals.
-    :param llmclient: The LLMClient that the domain serves, if any, which is sent with the signals.
+    :param domain_name: The domain, as it exists in DNS (``infrastructure.dns.resolve_domain()``).
+    :param record_type: The type of the DNS record, e.g. ``A``.
+    :param hosted_zone_id: The id of the DNS zone that contains the record. The default is the zone of the environment's
+        api domain.
+    :param task_id: The id of the Celery task, for the log and the signals.
+    :param llmclient: The LLMClient that the domain serves, if any, for the signals.
+    :returns: The result, which tells the caller whether to check again.
     """
     if not hosted_zone_id:
         zone = infrastructure.dns.get_zone(smarter_settings.environment_api_domain)
@@ -178,52 +143,22 @@ def verify_domain(
     attempt: int = 0,
 ) -> Optional[bool]:
     """
-    Verify that an Internet domain name resolves, e.g. to its A records.
+    Verify that a domain resolves, and optionally mark its LLMClient as deployed.
 
-    This Celery task checks that a domain name resolves to DNS records of the expected type,
-    sending verification signals and updating llmclient deployment status as appropriate. If the domain
-    does not resolve yet, it schedules itself to check again in VERIFY_DOMAIN_INTERVAL seconds, up to
-    VERIFY_DOMAIN_MAX_ATTEMPTS times, rather than sleeping.
+    Each run makes one check. If the domain does not resolve yet, the task queues itself to run again in
+    :data:`VERIFY_DOMAIN_INTERVAL` seconds, up to :data:`VERIFY_DOMAIN_MAX_ATTEMPTS` times. If the DNS record is
+    missing, or the last attempt fails, the DNS verification status of the LLMClient is set to ``Failed``.
 
-    Parameters
-    ----------
-    domain_name : str
-        The domain name to verify.
-    record_type : str, optional
-        The DNS record type to verify (default is "A").
-    llmclient_id : int, optional
-        The id of the LLMClient associated with the domain, if any.
-    activate_llmclient : bool, optional
-        Whether to activate the llmclient upon successful verification. Default is False.
-    hosted_zone_id : str, optional
-        The id of the DNS zone to use for DNS lookups.
-    task_id : str, optional
-        The Celery task ID for logging and signal purposes.
-    attempt : int, optional
-        The number of checks already made. The task passes it when it schedules itself again.
-
-    Returns
-    -------
-    bool or None
-        True if the domain is verified, False if it cannot be, and None if it will be checked again.
-
-    Signals
-    -------
-    pre_verify_domain : django.dispatch.Signal
-        Sent before domain verification begins.
-    post_verify_domain : django.dispatch.Signal
-        Sent after domain verification is completed.
-    llmclient_dns_verification_initiated : django.dispatch.Signal
-        Sent when DNS verification is initiated.
-    llmclient_dns_failed : django.dispatch.Signal
-        Sent when DNS verification fails.
-    llmclient_dns_verified : django.dispatch.Signal
-        Sent when DNS verification succeeds.
-
-    Raises
-    ------
-    Exception
-        Any exception raised during the verification process will trigger a retry according to Celery settings.
+    :param domain_name: The domain.
+    :param record_type: The type of the DNS record.
+    :param llmclient_id: The id of the LLMClient that the domain serves, if any.
+    :param activate_llmclient: Whether to set ``LLMClient.deployed`` once the domain is verified.
+    :param hosted_zone_id: The id of the DNS zone that contains the record. The default is the zone of the environment's
+        api domain.
+    :param task_id: The id of the first run's Celery task, for the log and the signals. The default is this run's.
+    :param attempt: How many checks were already made.
+    :returns: True if the domain is verified, None if another check was queued, and False if the verification failed or
+        the DNS service is not ready.
     """
     from . import queue  # pylint: disable=import-outside-toplevel
 

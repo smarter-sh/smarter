@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""The resources that an LLMClient uses: the LLMClient broker finds each by name, and applies it to the LLMClient's rows."""
+"""The third part of the LLMClient broker: resolving the resources that a manifest names, and linking them."""
 
 from typing import Optional
 
@@ -47,43 +47,33 @@ logger = logging.getSmarterLogger(
 
 class LLMClientBrokerRelations(LLMClientBrokerConversion):
     """
-    The third part of :class:`SAMLLMClientBroker`: the other resources that an LLMClient uses.
+    The links between an LLMClient and the resources that its manifest names.
 
-    A manifest names the plugins, extensions, guardrails, MCP clients and vectorsearches that an LLMClient
-    uses, and the api key that protects it. Each ``resolve_*`` method is a name resolver (:doc:`ADR-043
-    </adr/043-name-resolution>`): it turns one of those names into a row, the way Python turns a name into a value with
-    its LEGB rule. It searches the LLMClient owner's scopes, nearest first: their own resources, their account's,
-    those of the accounts that share with it, and last the Smarter account's, and returns the first of that name.
-    So a guardrail of the owner's own named ``pii_redaction`` hides the built-in one, as a local variable named
-    ``len`` hides the built-in function. The four resolvers of shared kinds call
-    :func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name_or_none`, which does the search. An
-    extension is the exception: it has no owner, and is found by its slug among the extensions installed on the
-    platform, then checked against the owner's account.
+    A ``resolve_*`` method converts a name to a row, as :doc:`ADR-043 </adr/043-name-resolution>` specifies. It searches
+    the scopes of the broker's user profile, which owns the LLMClient, and returns the row of the nearest one: the
+    user's own resources, then those of their account, then those of the accounts that share with it, and last those of
+    the Smarter account. A Guardrail of the user's own therefore takes precedence over a built-in Guardrail of the same
+    name. The search is :func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name_or_none`. An Extension has
+    no owner: it is found by its slug, and must be available to the account.
 
-    Each ``_apply_*`` method then makes the LLMClient's links to that kind of resource match the manifest: it
-    links the ones that the manifest lists, through the LLMClient's join rows (``LLMClientPlugin``,
-    ``LLMClientExtensions``, ``LLMClientGuardrails``, ``LLMClientMCPClients``, ``LLMClientVectorsearches``),
-    and removes the links that the manifest no longer lists. Each returns whether it changed anything, and
-    :meth:`touch_when_relations_changed` moves the LLMClient's ``updated_at`` when one did, so that a change
-    to what an LLMClient uses shows as a change to the LLMClient. :meth:`_set_llmclient_tags` sets the
-    LLMClient's tags to the manifest's.
+    An ``_apply_*`` method, or :meth:`apply_vectorsearches`, makes the LLMClient's links to one kind of resource match
+    the manifest. It creates the missing links, deletes those that the manifest no longer lists, and returns whether it
+    changed any. If one did, :meth:`touch_when_relations_changed` updates the LLMClient's ``updated_at``.
 
-    :meth:`~LLMClientBrokerCommands.apply` calls them inside its transaction, after it has saved the
-    LLMClient's own row.
+    :meth:`~LLMClientBrokerCommands.apply` calls them inside its transaction, after it has saved the LLMClient's own
+    row.
 
     It extends :class:`LLMClientBrokerConversion`, and :class:`LLMClientBrokerDependencies` extends it.
     """
 
     def resolve_extension(self, slug: str) -> Optional[Extension]:
         """
-        Return the installed Extension with the slug ``slug``, if this broker's user's account may use it.
+        Return the installed Extension with a slug, if it is available to the user's account.
 
-        An extension that is disabled may still be listed: its tools are offered once an
-        administrator enables it.
+        An Extension that is disabled is also returned. Its tools are offered once an administrator enables it.
 
-        :param slug: The Extension's slug.
-        :returns: The Extension, or ``None`` if it is not installed or not available to the user's account.
-        :rtype: Optional[Extension]
+        :param slug: The slug of the Extension.
+        :returns: The Extension, or None if it is not installed, or not available to the account.
         """
         extension = Extension.objects.filter(slug=slug, installed_version__isnull=False).first()
         if extension is None:
@@ -93,16 +83,13 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def resolve_plugin(self, name: str) -> Optional[PluginMeta]:
         """
-        Return the Plugin named ``name`` that this broker's user may use, the nearest.
+        Return the Plugin with a name, from the nearest scope that has one.
 
-        A name resolver (:doc:`ADR-043 </adr/043-name-resolution>`): the nearest Plugin of that name in the LLMClient owner's
-        scopes. Their own, else their account's, else that of the nearest account that shares with theirs, else the
-        Smarter account's, e.g. Stackademy's, which every student may attach to an LLMClient of their own. The scopes
-        are the owner's, so an LLMClient's plugins don't depend on who applies its manifest.
+        Students can therefore attach the Plugins of the Smarter account, such as Stackademy's, to their own LLMClients.
+        See the class for the order of the scopes.
 
         :param name: The name of the Plugin.
-        :returns: The Plugin, or ``None`` if the user has none by that name.
-        :rtype: Optional[PluginMeta]
+        :returns: The Plugin, or None if the user may use none with this name.
         """
         if not self.user_profile:
             return None
@@ -113,16 +100,13 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def resolve_guardrail(self, name: str) -> Optional[Guardrail]:
         """
-        Return the Guardrail named ``name`` that this broker's user may use, the nearest.
+        Return the Guardrail with a name, from the nearest scope that has one.
 
-        A name resolver (:doc:`ADR-043 </adr/043-name-resolution>`): the nearest Guardrail of that name in the LLMClient owner's
-        scopes. Their own, else their account's, else that of the nearest account that shares with theirs, e.g. an
-        organization's IT department, else the Smarter account's built-in guardrails. The scopes are the owner's, so
-        an LLMClient's guardrails don't depend on who applies its manifest.
+        The built-in Guardrails belong to the Smarter account, which is the last scope, so an organization can replace
+        one with its own of the same name. See the class for the order of the scopes.
 
         :param name: The name of the Guardrail.
-        :returns: The Guardrail, or ``None`` if the user has none by that name.
-        :rtype: Optional[Guardrail]
+        :returns: The Guardrail, or None if the user may use none with this name.
         """
         if not self.user_profile:
             return None
@@ -133,15 +117,12 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def resolve_mcpclient(self, name: str) -> Optional[MCPClient]:
         """
-        Return the MCPClient named ``name`` that this broker's user may use, the nearest.
+        Return the MCPClient with a name, from the nearest scope that has one.
 
-        A name resolver (:doc:`ADR-043 </adr/043-name-resolution>`): the nearest MCPClient of that name in the LLMClient owner's
-        scopes. Their own, else their account's, else that of the nearest account that shares with theirs, else the
-        Smarter account's.
+        See the class for the order of the scopes.
 
         :param name: The name of the MCPClient.
-        :returns: The MCPClient, or ``None`` if the user has none by that name.
-        :rtype: Optional[MCPClient]
+        :returns: The MCPClient, or None if the user may use none with this name.
         """
         if not self.user_profile:
             return None
@@ -152,15 +133,12 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def resolve_vectorsearch(self, name: str) -> Optional[Vectorsearch]:
         """
-        Return the Vectorsearch named ``name`` that this broker's user may use, the nearest.
+        Return the Vectorsearch with a name, from the nearest scope that has one.
 
-        A name resolver (:doc:`ADR-043 </adr/043-name-resolution>`): the nearest Vectorsearch of that name in the LLMClient owner's
-        scopes. Their own, else their account's, else that of the nearest account that shares with theirs, else the
-        Smarter account's.
+        See the class for the order of the scopes.
 
         :param name: The name of the Vectorsearch.
-        :returns: The Vectorsearch, or ``None`` if the user has none by that name.
-        :rtype: Optional[Vectorsearch]
+        :returns: The Vectorsearch, or None if the user may use none with this name.
         """
         if not self.user_profile:
             return None
@@ -171,16 +149,16 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def _set_llmclient_tags(self, manifest: SAMLLMClient, llmclient: LLMClient, tags: list[str]) -> None:
         """
-        Set the llmclient's tags to the manifest's, when they differ.
+        Set the LLMClient's tags to those of the manifest, if they differ.
 
-        A failure is logged, not raised.
+        An error is logged rather than raised, so the LLMClient is applied without its tags.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient, already saved.
-        :param tags: The manifest's tags.
+        :param manifest: The manifest to apply, for the log messages.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param tags: The tags of the manifest.
         """
-        # Fix note: occasionally seeing AttributeError: \'list\' object has no attribute \'set\ in the logs,
-        # which is why this is wrapped in a try/except block.
+        # tags is occasionally a list, which has no set() method, instead of a TaggableManager,
+        # so its type is checked, and any other failure is logged.
         try:
             if not isinstance(llmclient.tags, (TaggableManager, _TaggableManager)):
                 logger.warning(
@@ -206,16 +184,16 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def _apply_api_key(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
         """
-        Attach the api key that the manifest's ``spec.apiKey`` names, and detach any other.
+        Attach the API key that ``spec.apiKey`` names, and detach every other.
 
-        Nothing changes when the manifest names no api key.
+        A manifest without ``apiKey`` changes nothing, so it does not remove the API key of an LLMClient that has one.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient that :py:meth:`apply` saved.
-        :param command: The journal command, for errors.
-        :returns: True if an api key was attached or detached.
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param command: The command, for the error messages.
+        :returns: True if an API key was attached or detached.
         :raises SAMLLMClientBrokerError: If the broker has no user.
-        :raises SAMBrokerNotFoundError: If the user has no api key with that name.
+        :raises SAMBrokerNotFoundError: If the user has no API key with this name.
         """
         api_key_name = manifest.spec.apiKey
         if not api_key_name:
@@ -250,13 +228,15 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def _apply_plugins(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
         """
-        Attach the plugins that the manifest's ``spec.plugins`` lists, and detach the others.
+        Attach the Plugins that ``spec.plugins`` lists, and detach the others.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient that :py:meth:`apply` saved.
-        :param command: The journal command, for errors.
-        :returns: True if a plugin was attached or detached.
-        :raises SAMBrokerNotFoundError: If a listed plugin doesn't exist, or isn't shared with the user.
+        A name in the manifest is converted to snake_case before it is resolved.
+
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param command: The command, for the error messages.
+        :returns: True if a Plugin was attached or detached.
+        :raises SAMBrokerNotFoundError: If the user may use no Plugin with a listed name.
         """
         changed = False
         plugin_names = manifest.spec.plugins
@@ -296,13 +276,13 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
     ) -> bool:
         """
-        Attach the extensions that the manifest's ``spec.extensions`` lists, and detach the others.
+        Attach the Extensions that ``spec.extensions`` lists, and detach the others.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient that :py:meth:`apply` saved.
-        :param command: The journal command, for errors.
-        :returns: True if an extension was attached or detached.
-        :raises SAMBrokerNotFoundError: If a listed extension isn't installed, or isn't available to the user.
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param command: The command, for the error messages.
+        :returns: True if an Extension was attached or detached.
+        :raises SAMBrokerNotFoundError: If a listed Extension is not installed, or not available to the account.
         """
         changed = False
         extension_slugs = manifest.spec.extensions or []
@@ -337,13 +317,13 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
     ) -> bool:
         """
-        Attach the guardrails that the manifest's ``spec.guardrails`` lists, and detach the others.
+        Attach the Guardrails that ``spec.guardrails`` lists, and detach the others.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient that :py:meth:`apply` saved.
-        :param command: The journal command, for errors.
-        :returns: True if a guardrail was attached or detached.
-        :raises SAMBrokerNotFoundError: If a listed guardrail doesn't exist, or isn't shared with the user.
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param command: The command, for the error messages.
+        :returns: True if a Guardrail was attached or detached.
+        :raises SAMBrokerNotFoundError: If the user may use no Guardrail with a listed name.
         """
         changed = False
         guardrail_names = manifest.spec.guardrails or []
@@ -378,13 +358,13 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
         self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands
     ) -> bool:
         """
-        Attach the MCP clients that the manifest's ``spec.mcpClients`` lists, and detach the others.
+        Attach the MCPClients that ``spec.mcpClients`` lists, and detach the others.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient that :py:meth:`apply` saved.
-        :param command: The journal command, for errors.
-        :returns: True if an MCP client was attached or detached.
-        :raises SAMBrokerNotFoundError: If a listed MCP client doesn't exist, or isn't shared with the user.
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param command: The command, for the error messages.
+        :returns: True if an MCPClient was attached or detached.
+        :raises SAMBrokerNotFoundError: If the user may use no MCPClient with a listed name.
         """
         changed = False
         mcpclient_names = manifest.spec.mcpClients or []
@@ -417,11 +397,13 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def apply_vectorsearches(self, command: SmarterJournalCliCommands) -> bool:
         """
-        Link the LLMClient to the Vectorsearches that its manifest's ``spec.vectorsearches`` lists, and only those.
+        Attach the Vectorsearches that ``spec.vectorsearches`` lists, and detach the others.
 
-        :param command: The journal command, for errors.
-        :returns: True if a Vectorsearch was linked or unlinked.
-        :raises SAMBrokerNotFoundError: If a listed Vectorsearch doesn't exist, or isn't shared with the user.
+        It uses the broker's own manifest and LLMClient.
+
+        :param command: The command, for the error messages.
+        :returns: True if a Vectorsearch was attached or detached.
+        :raises SAMBrokerNotFoundError: If the user may use no Vectorsearch with a listed name.
         """
         changed = False
         vectorsearch_names = []
@@ -451,16 +433,17 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def _apply_agents(self, manifest: SAMLLMClient, llmclient: LLMClient, command: SmarterJournalCliCommands) -> bool:
         """
-        Link the LLMClients that the manifest's ``spec.config.agents`` lists, and only those.
+        Link the LLMClients that ``spec.config.agents`` lists, and unlink the others.
 
-        Each is found by :func:`~smarter.apps.frontoffice.llmclient.lookup.find_llmclient`, as an Orchestrator's
-        harness is: in another account only if the LLMClient's owner may read it. An LLMClient may not list itself.
+        Each is found with :func:`~smarter.apps.frontoffice.llmclient.lookup.find_llmclient`. One that belongs to
+        another account must be readable by the owner of this LLMClient.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param llmclient: The llmclient that :py:meth:`apply` saved.
-        :param command: The journal command, for errors.
-        :returns: True if an agent was linked, unlinked, or given another description.
-        :raises SAMBrokerNotFoundError: If a listed LLMClient doesn't exist, or the owner may not read it.
+        :param manifest: The manifest to apply.
+        :param llmclient: The LLMClient, which must already be saved.
+        :param command: The command, for the error messages.
+        :returns: True if an agent was linked or unlinked, or its description changed.
+        :raises SAMBrokerNotFoundError: If a listed LLMClient doesn't exist, or the owner may not read it. The message
+            is the same in both cases, so that it doesn't disclose a name in another account.
         :raises SAMLLMClientBrokerError: If the LLMClient lists itself.
         """
         agents = manifest.spec.config.agents
@@ -505,15 +488,14 @@ class LLMClientBrokerRelations(LLMClientBrokerConversion):
 
     def touch_when_relations_changed(self, relations_changed: bool, llmclient_saved: bool) -> None:
         """
-        Move the llmclient's ``updated_at`` when apply changed what it uses, but not the llmclient itself.
+        Update the LLMClient's ``updated_at`` if only its links changed.
 
-        An llmclient's cached answers to first messages are keyed by its ``updated_at`` (see
-        :mod:`smarter.apps.backoffice.harness.prompt_cache`), so attaching or
-        detaching a plugin, guardrail, extension, MCP client or api key must move it too. Otherwise the
-        llmclient answers as it did before, until the cached answers expire.
+        The cached responses to first messages are keyed by ``updated_at``
+        (:mod:`smarter.apps.backoffice.harness.prompt_cache`). If it did not change when, for example, a Plugin is
+        attached, the LLMClient would respond as before until they expire.
 
-        :param relations_changed: Whether apply attached or detached any resource that the llmclient uses.
-        :param llmclient_saved: Whether apply saved the llmclient's own row, which moved ``updated_at`` already.
+        :param relations_changed: Whether ``apply`` attached or detached any resource.
+        :param llmclient_saved: Whether ``apply`` saved the LLMClient's own row, which updated ``updated_at`` already.
         """
         if not relations_changed:
             return

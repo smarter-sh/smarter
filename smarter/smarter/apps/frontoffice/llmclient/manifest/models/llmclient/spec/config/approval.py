@@ -1,13 +1,13 @@
 """
 The ``spec.config.approval`` section of an LLMClient manifest.
 
-Tool calls that a person other than the one in the chat must approve before they run, e.g. a refund, or an email to a
-customer, and who those people are. When the LLM calls such a tool, the prompt waits, with the call unanswered, until an
-approver allows or denies it in the web console, or the request expires. Smarter then runs the call, or tells the LLM
-that it was denied, and finishes the prompt, whose answer the person in the chat sees when it arrives.
+It specifies the tool calls that someone other than the person in the chat must approve before they run, e.g. a refund
+or an email to a customer, and who the approvers are. When the LLM calls such a tool, the prompt is suspended until an
+approver allows or denies the call in the web console, or the request expires. Smarter then runs the call, or tells the
+LLM that it was denied, and completes the prompt.
 
-The resource that offers a tool may also require approval of its calls, e.g. an MCPClient's ``requireApproval``. These
-settings add tools to those, never remove one, and say who approves all of them. See
+The resource that offers a tool can also require approval, e.g. with the ``requireApproval`` of an MCPClient. This
+section adds tools to those, but can't remove any, and determines the approvers of all of them. See
 :mod:`smarter.apps.backoffice.llmtool.approvals`.
 """
 
@@ -23,12 +23,13 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 DEFAULT_EXPIRES_AFTER_HOURS = 24
-"""How long a request for approval waits for an approver, unless the manifest says otherwise."""
+"""The default number of hours after which a request for approval expires."""
 
 MAXIMUM_EXPIRES_AFTER_HOURS = 720
-"""The longest that a manifest may let a request wait: 30 days."""
+"""The largest value that a manifest may set as ``expiresAfterHours``: 30 days."""
 
 
 class SAMLLMClientSpecConfigApproval(AbstractSAMSpecBase):
@@ -81,9 +82,9 @@ class SAMLLMClientSpecConfigApproval(AbstractSAMSpecBase):
         """
         Reject an empty pattern or username.
 
-        :param value: The list.
+        :param value: The patterns of ``tools``, or the usernames of ``approvers``.
         :returns: The list, unchanged.
-        :raises ValueError: If an item is empty, or only spaces.
+        :raises ValueError: If an item is empty, or contains only whitespace.
         """
         for item in value:
             if not item.strip():

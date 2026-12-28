@@ -1,5 +1,13 @@
 # pylint: disable=W0212
-"""Admin configuration for the llmclient app."""
+"""
+The Django admin of the LLMClient app's models.
+
+A staff user sees the LLMClients that they have ownership permission for, and the requests, API keys, plugins,
+Extensions, MCPClients, Vectorsearches and agents of those LLMClients. A superuser sees all of them. The related models
+have no owner of their own, so each admin filters its rows by the LLMClient that they belong to.
+
+See :class:`~smarter.apps.core.account.admin.site.SmarterCustomerModelAdmin` for the permissions.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
@@ -23,13 +31,7 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class LLMClientAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClient model admin.
-
-    This is a primary
-    Smarter resource, that descends directly from MetaDataWithOwnershipModel.
-    Visibility of LLMClients is determined by ownership and role.
-    """
+    """The admin of the LLMClients, with their url, mode, and the status of their deployment."""
 
     model = LLMClient
     search_fields = ("name", "description", "provider", "default_model", "user_profile__user__username")
@@ -54,28 +56,29 @@ class LLMClientAdmin(SmarterCustomerModelAdmin):
 
     def ready(self, obj: LLMClient) -> bool:
         """
-        Show whether the LLMClient is ready to serve prompts.
+        Return whether the LLMClient can answer prompts, for the list's ``ready`` column.
 
-        :param obj: The LLMClient in the changelist row.
-        :returns: The LLMClient's ``ready`` property.
+        :param obj: The LLMClient of the row.
+        :returns: True for an LLMClient in sandbox mode, or one that is deployed, with verified DNS and an issued
+            certificate.
         """
         return obj.ready
 
     def mode(self, obj: LLMClient) -> str:
         """
-        Show the mode the LLMClient runs in at its own url.
+        Return the mode in which the LLMClient runs at its current url, for the list's ``mode`` column.
 
-        :param obj: The LLMClient in the changelist row.
-        :returns: The mode that ``LLMClient.mode()`` returns for the LLMClient's ``url``.
+        :param obj: The LLMClient of the row.
+        :returns: ``sandbox``, ``custom``, ``default`` or ``unknown``.
         """
         return obj.mode(obj.url)
 
     def get_queryset(self, request):
         """
-        Return the LLMClients the requesting user has ownership permission for.
+        Return the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted LLMClients, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClients. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -85,12 +88,7 @@ class LLMClientAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientRequestsAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClientRequests model admin.
-
-    Descends from LLMClient, so visibility is
-    determined by the parent LLMClient ownership and role.
-    """
+    """The admin of the requests that the LLMClients received, by date."""
 
     model = LLMClientRequests
     search_fields = ("llmclient__name", "session_key")
@@ -105,10 +103,10 @@ class LLMClientRequestsAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the requests to the LLMClients that the requesting user has ownership permission for.
+        Return the requests to the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted requests, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The requests. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -118,7 +116,7 @@ class LLMClientRequestsAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientAPIKeyAdmin(SmarterCustomerModelAdmin):
-    """LLMClientAPIKey model admin."""
+    """The admin of the API keys that are attached to LLMClients."""
 
     model = LLMClientAPIKey
     search_fields = ("llmclient__name", "api_key__name")
@@ -131,10 +129,10 @@ class LLMClientAPIKeyAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the api keys of the LLMClients that the requesting user has ownership permission for.
+        Return the API keys of the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClientAPIKey rows. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -144,12 +142,7 @@ class LLMClientAPIKeyAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientPluginAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClientPlugin model admin.
-
-    Descends from LLMClient, so visibility is
-    determined by the parent LLMClient and role.
-    """
+    """The admin of the plugins that are attached to LLMClients."""
 
     model = LLMClientPlugin
     search_fields = ("llmclient__name", "plugin_meta__name")
@@ -162,10 +155,10 @@ class LLMClientPluginAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the LLMClient plugins whose LLMClient the requesting user has ownership permission for.
+        Return the plugins of the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClientPlugin rows. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -176,11 +169,7 @@ class LLMClientPluginAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientExtensionsAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClientExtensions model admin.
-
-    Visibility is determined by ownership of the parent LLMClient, and role.
-    """
+    """The admin of the Extensions that are attached to LLMClients."""
 
     model = LLMClientExtensions
     search_fields = ("llmclient__name", "extension__slug", "extension__display_name")
@@ -193,10 +182,10 @@ class LLMClientExtensionsAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the LLMClient extensions whose LLMClient the requesting user has ownership permission for.
+        Return the Extensions of the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClientExtensions rows. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -206,11 +195,7 @@ class LLMClientExtensionsAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientMCPClientsAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClientMCPClients model admin.
-
-    Visibility is determined by ownership of the parent LLMClient, and role.
-    """
+    """The admin of the MCPClients that are attached to LLMClients."""
 
     model = LLMClientMCPClients
     search_fields = ("llmclient__name", "mcpclient__name")
@@ -223,10 +208,10 @@ class LLMClientMCPClientsAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the LLMClient MCP clients whose LLMClient the requesting user has ownership permission for.
+        Return the MCPClients of the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClientMCPClients rows. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -236,11 +221,7 @@ class LLMClientMCPClientsAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientVectorsearchesAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClientVectorsearches model admin.
-
-    Visibility is determined by ownership of the parent LLMClient, and role.
-    """
+    """The admin of the Vectorsearches that are attached to LLMClients."""
 
     model = LLMClientVectorsearches
     search_fields = ("llmclient__name", "vectorsearch__name")
@@ -253,10 +234,10 @@ class LLMClientVectorsearchesAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the LLMClient Vectorsearches whose LLMClient the requesting user has ownership permission for.
+        Return the Vectorsearches of the LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClientVectorsearches rows. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -266,11 +247,7 @@ class LLMClientVectorsearchesAdmin(SmarterCustomerModelAdmin):
 
 
 class LLMClientAgentAdmin(SmarterCustomerModelAdmin):
-    """
-    LLMClientAgent model admin.
-
-    Visibility is determined by ownership of the LLMClient that asks, and role.
-    """
+    """The admin of the agents of LLMClients: the other LLMClients that an LLMClient can call as tools."""
 
     model = LLMClientAgent
     search_fields = ("llmclient__name", "agent__name")
@@ -283,10 +260,10 @@ class LLMClientAgentAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the LLMClient agents whose asking LLMClient the requesting user has ownership permission for.
+        Return the agents of the calling LLMClients that the user has ownership permission for.
 
         :param request: The admin request.
-        :returns: The permitted rows, or an empty queryset if the user does not resolve to a ``User``.
+        :returns: The LLMClientAgent rows. The queryset is empty if the request has no signed-in user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)

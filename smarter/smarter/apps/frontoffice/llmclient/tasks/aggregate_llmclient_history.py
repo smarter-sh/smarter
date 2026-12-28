@@ -1,4 +1,7 @@
-"""Celery tasks for llmclient app."""
+"""A placeholder for the aggregation of the history of LLMClients.
+
+Nothing calls it.
+"""
 
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -9,7 +12,10 @@ logger = logging.getSmarterLogger(
 
 
 def aggregate_llmclient_history():
-    """Summarize detail llmclient history into aggregate records."""
+    """Log a message.
+
+    The aggregation of LLMClient requests into summary records is not implemented.
+    """
 
     # TODO: implement me.
     logger.info("Aggregating llmclient history.")

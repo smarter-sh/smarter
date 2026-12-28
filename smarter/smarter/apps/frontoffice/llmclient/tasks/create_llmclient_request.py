@@ -1,44 +1,9 @@
 """
-Celery tasks for the llmclient app.
+The task that records the requests to LLMClients.
 
-This module defines Celery tasks related to llmclient request handling, including the creation of llmclient request records.
-
-Main Tasks
-----------
-
-- create_llmclient_request(llmclient_id, request_data):
-    Creates a LLMClientRequests record for a given llmclient and request data. Handles pre- and post-create signals, logging, and error retries.
-
-Signals
--------
-
-- pre_create_llmclient_request: Sent before a LLMClientRequests record is created.
-- post_create_llmclient_request: Sent after a LLMClientRequests record is created.
-
-Configuration
--------------
-
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`.
-
-Logging
--------
-
-Task execution and request data are logged using the smarter logging library, with waffle switches for task and llmclient logging.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.frontoffice.llmclient.tasks.queue.queue_llmclient_request`, never with ``.delay()`` (issue #1098):
-
-    queue_llmclient_request(llmclient, request_data)
-
-Raises
-------
-
-LLMClient.DoesNotExist
-    If the LLMClient with the given ID does not exist.
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+A worker writes the record, so that the user of a chat does not wait for the database. The receiver of
+``llmclient_called`` queues the task, with
+:func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_llmclient_request`.
 """
 
 from smarter.apps.frontoffice.llmclient.const import TASK_NAME_PREFIX
@@ -68,36 +33,14 @@ logger = logging.getSmarterLogger(
 )
 def create_llmclient_request(llmclient_id: int, request_data: SmarterDictType):
     """
-    Create a LLMClient request record in the database as a Celery task.
+    Save a request to an LLMClient, and its session key, as an ``LLMClientRequests`` record.
 
-    This task performs the following steps:
-    1. Sends a pre-create signal for the llmclient request.
-    2. Logs the incoming request data.
-    3. Retrieves the LLMClient instance by ID.
-    4. Extracts the session key from the request data.
-    5. Creates a LLMClientRequests record with the llmclient, request data, and session key.
-    6. Sends a post-create signal for the llmclient request.
+    An exception makes Celery retry the task, including ``LLMClient.DoesNotExist`` for an LLMClient that was deleted
+    after the request.
 
-    Parameters
-    ----------
-    llmclient_id : int
-        The primary key of the LLMClient instance for which the request is being created.
-    request_data : dict
-        The data associated with the llmclient request. Should include all relevant request fields.
-
-    Signals
-    -------
-    pre_create_llmclient_request : django.dispatch.Signal
-        Sent before the LLMClientRequests record is created.
-    post_create_llmclient_request : django.dispatch.Signal
-        Sent after the LLMClientRequests record is created.
-
-    Raises
-    ------
-    LLMClient.DoesNotExist
-        If the LLMClient with the given ID does not exist.
-    Exception
-        Any exception raised during the creation process will trigger a retry according to Celery settings.
+    :param llmclient_id: The LLMClient's id.
+    :param request_data: The request's body.
+    :raises LLMClient.DoesNotExist: If the LLMClient does not exist.
     """
 
     task_id = create_llmclient_request.request.id

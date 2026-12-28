@@ -1,4 +1,4 @@
-"""LLMClientHelper model."""
+"""The LLMClientHelper, which resolves a request to the LLMClient that it is for."""
 
 from functools import cached_property
 from typing import Optional
@@ -29,69 +29,27 @@ llmclient_helper_logger = logging.getSmarterLogger(
 
 class LLMClientHelper(SmarterRequestMixin):
     """
-    Provides a mapping between URLs and their corresponding LLMClient models, abstracting URL parsing logic for reuse across the codebase.
+    Resolves a request's URL to an LLMClient, and provides the LLMClient's properties to the views that serve it.
 
-    This helper class is designed to centralize and standardize the logic
-    required to resolve a LLMClient instance from a given URL or request context.
-    It is intended for use in various locations, including within this module,
-    Django middleware, and view logic.
+    The prompt API's base view and Smarter Chat's configuration view create one for each request. Code that needs only
+    the LLMClient calls :func:`~smarter.apps.frontoffice.llmclient.models.get_cached_llmclient_by_request`, which caches
+    the result.
 
-    The class also implements caching of LLMClient objects for specific URLs,
-    reducing redundant parsing and database queries for repeated requests.
+    The URL identifies the LLMClient in one of these ways, which
+    :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` recognizes:
 
-    **Supported URL Patterns**
+    - By host, for a deployed LLMClient: ``https://example-username.3141-5926-5359.alpha.api.example.com/config/``. The
+      first label is the LLMClient's :attr:`~LLMClient.rfc1034_compliant_name`, here that of ``example``, owned by
+      ``username``.
+    - By id: ``https://alpha.platform.example.com/api/v1/llm-clients/<id or hashed_id>/prompt/``, or
+      ``https://alpha.platform.example.com/workbench/llm-clients/<hashed_id>/prompt/``.
+    - By name, among the user's own: ``https://alpha.platform.example.com/api/v1/cli/prompt/example/``.
 
-    The following are examples of valid URLs that this helper can process:
-
-    - **Authentication Optional URLs:**
-        - ``https://example-username.3141-5926-5359.alpha.api.example.com/``
-        - ``https://example-username.3141-5926-5359.alpha.api.example.com/config/``
-
-    - **Authenticated URLs:**
-        - ``https://alpha.api.example-username.com/smarter/example/``
-        - ``https://example-username.smarter.sh/llm-client/``
-        - ``https://alpha.api.example-username.com/workbench/1/``
-        - ``https://alpha.api.example-username.com/workbench/example/``
-
-    - **Legacy (pre v0.12) URLs:**
-        - ``https://alpha.api.example-username.com/llm-clients/1/``
-        - ``https://alpha.api.example-username.com/llm-clients/example/``
-
-    where for ``example-username``,  ``example`` is the LLMClient name,
-    ``username`` is the Account Username, and ``3141-5926-5359`` is the
-    Account Number.
-
-    **Features**
-
-    - Abstracts and encapsulates URL parsing and LLMClient resolution logic.
-    - Provides a consistent interface for retrieving LLMClient instances from URLs.
-    - Caches LLMClient objects to avoid redundant lookups.
-    - Supports both authenticated and unauthenticated URL patterns.
-    - Handles legacy URL formats for backward compatibility.
-
-    **Usage**
-
-    This class is typically instantiated with a Django ``HttpRequest`` object.
-    It can then be used to access the resolved LLMClient instance and related
-    metadata, such as the associated account, llmclient ID, and custom domain.
-
-    Example::
+    .. code-block:: python
 
         helper = LLMClientHelper(request)
-        llmclient = helper.llmclient
-        if helper.is_valid:
-            # Proceed with llmclient logic
-
-    :param request: The Django HttpRequest object containing the URL and user context.
-    :type request: django.http.HttpRequest
-    :param args: Additional positional arguments.
-    :param kwargs: Additional keyword arguments, such as 'llmclient', 'llmclient_custom_domain', etc.
-
-    :raises SmarterConfigurationError: If the helper cannot resolve a valid LLMClient instance.
-
-    .. note::
-        This class is intended for internal use within the Smarter platform and
-        should not be used directly in user-facing code without proper validation.
+        if helper.ready:
+            print(helper.llmclient.url)
     """
 
     __slots__ = (
@@ -105,12 +63,17 @@ class LLMClientHelper(SmarterRequestMixin):
 
     def __init__(self, request: Optional[HttpRequest], *args, **kwargs):
         """
-        Initializes the LLMClientHelper instance.
+        Resolve the request to an LLMClient.
 
-        :param request: The Django HttpRequest object, or None, e.g. outside a request.
-        :type request: Optional[django.http.HttpRequest]
-        :param args: Additional positional arguments.
-        :param kwargs: Additional keyword arguments.
+        A request that isn't for an LLMClient, or for which none is found, isn't an error: :attr:`ready` is False.
+
+        :param request: The request, or None, e.g. outside a request.
+        :param args: Passed to the base class.
+        :param kwargs: The values that the caller already knows: ``llmclient``, ``llmclient_id``, ``name``,
+            ``llmclient_custom_domain`` and ``llmclient_requests``. All of them, along with any others, e.g.
+            ``user_profile``, are passed to the base class.
+        :raises LLMClient.DoesNotExist: If the request or ``llmclient_id`` contains the id of an LLMClient that doesn't
+            exist.
         """
         self._is_llmclienthelper_ready: bool = False
 
@@ -169,27 +132,16 @@ class LLMClientHelper(SmarterRequestMixin):
             )
 
     def __str__(self) -> str:
+        """Return the LLMClient's string form, or ``undefined`` if there is no LLMClient."""
         return str(self.llmclient) if self._llmclient else "undefined"
 
     @cached_property
     def formatted_class_name(self) -> str:
         """
-        Get the formatted class name for this instance of LLMClientHelper.
+        The module, class and identity of the instance, in color, for error messages.
 
-        :returns: The formatted class name as a string, including the parent class name.
-        :rtype: str
-
-        This property returns a string representation of the class name,
-        formatted to include the parent class's formatted name and the
-        ``LLMClientHelper`` class. This is useful for logging and debugging
-        purposes, as it provides a clear and consistent identifier for
-        instances of this helper class.
-
-        Example
-        -------
-        >>> helper = LLMClientHelper(request)
-        >>> helper.formatted_class_name
-        'smarter.apps.frontoffice.llmclient.models.LLMClientHelper()'
+        :returns: The text, e.g. ``smarter.apps.frontoffice.llmclient.models.llmclient_helper.LLMClientHelper()[4401]``,
+            enclosed in ANSI escape sequences.
         """
         class_name = f"{__name__}.{LLMClientHelper.__name__}()[{id(self)}]"
         return self.formatted_text(class_name)
@@ -197,16 +149,12 @@ class LLMClientHelper(SmarterRequestMixin):
     @cached_property
     def account(self) -> Optional[Account]:
         """
-        Return the associated :class:`Account` for this LLMClientHelper instance, optionally overriding the default account based on the account number parsed from the URL, if available.
+        The account that the URL's account number identifies, or else the account of the request's user.
 
-        If the URL contains an account number (for example,
-        ``http://education.3141-5926-5359.api.localhost:9357/config/``),
-        this method will attempt to retrieve and return the corresponding
-        cached Account object. If no account number is found in the URL,
-        the default account from the superclass is returned.
+        A deployed LLMClient's host contains the account number, e.g. ``example.3141-5926-5359.api.localhost:9357``.
 
-        :returns: The resolved :class:`Account` instance, or ``None`` if not found.
-        :rtype: Optional[Account]
+        :returns: The account, or None if neither is known.
+        :raises Account.DoesNotExist: If there is no account with the URL's account number.
         """
         account_number = account_number_from_url(url=self.url)
         if account_number:
@@ -218,17 +166,12 @@ class LLMClientHelper(SmarterRequestMixin):
     @property
     def llmclient_id(self) -> Optional[int]:
         """
-        Returns the :attr:`LLMClient.id` for this LLMClientHelper instance.
+        The LLMClient's id.
 
-        This property attempts to resolve the LLMClient's unique integer ID using several strategies:
+        It is the first of these that is available: the id that is already known, that of the LLMClient, the id in the
+        URL, or that of the user's LLMClient named :attr:`llmclient_name`.
 
-        1. If an llmclient ID was provided at initialization, it is returned immediately.
-        2. If a LLMClient object is already cached, its ID is returned.
-        3. If the parent :class:`SmarterRequestMixin` provides an llmclient ID (e.g., parsed from the URL), it is used.
-        4. If both an llmclient name and account are available, attempts to resolve and cache the LLMClient object and its ID.
-
-        :returns: The resolved LLMClient ID, or ``None`` if not found.
-        :rtype: Optional[int]
+        :returns: The id, or None if there is no LLMClient.
         """
         # check for a value passed in
         if self._llmclient_id:
@@ -256,10 +199,11 @@ class LLMClientHelper(SmarterRequestMixin):
     @llmclient_id.setter
     def llmclient_id(self, llmclient_id: int):
         """
-        Set the LLMClient id, checking that the LLMClient belongs to the helper's account.
+        Load the LLMClient with an id, which must belong to :attr:`account`.
 
-        :param llmclient_id: The id of the LLMClient.
-        :raises SmarterValueError: if the LLMClient's account is not ``self.account``.
+        :param llmclient_id: The LLMClient's id.
+        :raises SmarterValueError: If the LLMClient belongs to another account.
+        :raises LLMClient.DoesNotExist: If there is no LLMClient with the id.
         """
         self._llmclient_id = llmclient_id
         llmclient = LLMClient.get_cached_object(pk=llmclient_id)
@@ -271,15 +215,14 @@ class LLMClientHelper(SmarterRequestMixin):
 
     def llmclient_from_host_label(self) -> Optional[LLMClient]:
         """
-        Returns the LLMClient of the url's account whose rfc1034 compliant name is the url's first label.
+        Return the LLMClient that the first label of the URL's host identifies, among those of the URL's account.
 
-        A named url's first label is the LLMClient's :attr:`LLMClient.rfc1034_compliant_name`, e.g.
-        ``stackademy-sql`` for the account admin's ``stackademy_sql``, or ``example-username`` for
-        ``example`` owned by ``username``. The label can't be parsed back into a name and a username,
-        because both can contain hyphens, so it is matched against the account's LLMClients instead.
+        The label is an LLMClient's :attr:`~LLMClient.rfc1034_compliant_name`, e.g. ``stackademy-sql`` for the account
+        administrator's ``stackademy_sql``, or ``example-username`` for the ``example`` of ``username``. It can't be
+        separated into a name and a username, because both can contain hyphens, so it is compared with that of each
+        LLMClient of the account.
 
-        :returns: The LLMClient, or ``None`` if the url is not a named url or no LLMClient matches.
-        :rtype: Optional[LLMClient]
+        :returns: The LLMClient, or None if the URL has no account number, or no LLMClient matches.
         """
         netloc = self.parsed_url.netloc if self.parsed_url is not None else ""
         label = netloc.split(".")[0].lower() if netloc else ""
@@ -295,23 +238,16 @@ class LLMClientHelper(SmarterRequestMixin):
 
     @property
     def llmclient_name(self) -> Optional[str]:
-        """Returns the LLMClient.name for the LLMClientHelper."""
+        """The LLMClient's name: an alias of :attr:`name`."""
         return self.name
 
     @property
     def name(self) -> Optional[str]:
         """
-        Returns the name of the llmclient.
+        The LLMClient's name.
 
-        This property attempts to resolve the llmclient's name using several strategies, in order of precedence:
-
-        1. ``self._name``: The name assigned during initialization, if available.
-        2. ``self.llmclient.name``: The name attribute of the resolved LLMClient instance, if present.
-        3. ``self.subdomain``: If the URL is a named llmclient URL (i.e., ``is_llmclient_named_url`` is True), the subdomain is used as the name.
-        4. Path slug: If the URL is a sandbox llmclient URL (i.e., ``is_llmclient_sandbox_url`` is True), the path slug is used as the name.
-
-        :returns: The resolved llmclient name, or ``None`` if not found.
-        :rtype: Optional[str]
+        :returns: The name of the LLMClient, or else the name that was passed to the constructor or found in the URL, or
+            None. A name from the URL is cut at its first hyphen.
         """
         if self._llmclient:
             self._name = self._llmclient.name
@@ -321,19 +257,11 @@ class LLMClientHelper(SmarterRequestMixin):
     @property
     def rfc1034_compliant_name(self) -> Optional[str]:
         """
-        Returns a URL-friendly name for the llmclient.
+        The LLMClient's name as a DNS label, e.g. ``example-llmclient-1`` for ``Example_LLMClient_1``.
 
-        This is a convenience property that returns a RFC 1034 compliant name for the llmclient.
+        See :attr:`LLMClient.rfc1034_compliant_name`.
 
-        Examples
-        --------
-        .. code-block:: python
-
-            self.name  # 'Example LLMClient 1'
-            self.rfc1034_compliant_name  # 'example-llmclient-1'
-
-        :returns: The RFC 1034 compliant name for the llmclient, or ``None`` if not available.
-        :rtype: Optional[str]
+        :returns: The label, or None if there is no LLMClient.
         """
         if self._llmclient:
             return self._llmclient.rfc1034_compliant_name
@@ -342,13 +270,11 @@ class LLMClientHelper(SmarterRequestMixin):
     @cached_property
     def is_helper_ready(self) -> bool:
         """
-        Returns ``True`` if the LLMClientHelper is ready to be used.
+        Whether the helper has found an LLMClient.
 
-        This is a convenience property that checks if the LLMClientHelper
-        is initialized and has a valid :class:`LLMClient` instance.
+        If it hasn't, and the request is for an LLMClient, a missing user, account or name is logged as a warning.
 
-        :returns: ``True`` if the helper is initialized and has a valid LLMClient, otherwise ``False``.
-        :rtype: bool
+        :returns: True if there is an LLMClient.
         """
         if self._is_llmclienthelper_ready:
             return self._is_llmclienthelper_ready
@@ -380,9 +306,9 @@ class LLMClientHelper(SmarterRequestMixin):
     @property
     def llmclienthelper_ready_state(self) -> str:
         """
-        Returns a formatted string indicating whether the LLMClientHelper is ready.
+        The state of the helper for log messages.
 
-        :return: A string indicating whether the LLMClientHelper is ready or not.
+        :returns: ``Ready`` in green if :attr:`is_helper_ready` is True, or ``Not Ready`` in red.
         """
         return (
             logging.SmarterFormattedText.text("Ready", logging.SmarterFormattedText.BRIGHT_GREEN)
@@ -393,13 +319,12 @@ class LLMClientHelper(SmarterRequestMixin):
     @property
     def ready(self) -> bool:
         """
-        Returns ``True`` if the LLMClientHelper and its LLMClient are ready to be used.
+        Whether the helper has an LLMClient and a user profile.
 
-        This property checks both the readiness of the LLMClientHelper itself and the readiness
-        of the underlying LLMClient instance.
+        It doesn't take :attr:`LLMClient.ready`, the state of the LLMClient's deployment, into account.
 
-        :returns: ``True`` if both the helper and LLMClient are ready, otherwise ``False``.
-        :rtype: bool
+        :returns: True if :attr:`is_helper_ready` is True, and either the base class is ready or there is a user
+            profile.
         """
         # there is a scenario where the SmarterRequestMixin is not ready but the LLMClientHelper is.
         if super().ready:
@@ -408,13 +333,13 @@ class LLMClientHelper(SmarterRequestMixin):
 
     def to_json(self) -> SmarterDictType:
         """
-        Serialize the LLMClientHelper to a dictionary.
+        Return the helper's properties as a dictionary, for diagnostics.
 
-        This method returns a dictionary representation of the LLMClientHelper instance,
-        including key metadata and related objects such as the llmclient, account, and custom domain.
+        The configuration API returns it as its metadata if the request asks for verbose output.
 
-        :returns: A dictionary containing the serialized state of the LLMClientHelper.
-        :rtype: SmarterDictType
+        :returns: The properties by name, along with those that
+            :class:`~smarter.apps.core.account.mixins.request.SmarterRequestMixin` returns, whose values take precedence
+            for the names that both have.
         """
         # pylint: disable=C0415
         from smarter.apps.core.customdomain.serializers import CustomDomainSerializer
@@ -445,27 +370,18 @@ class LLMClientHelper(SmarterRequestMixin):
     @cached_property
     def api_host(self) -> Optional[str]:
         """
-        Returns the API host for a LLMClient API URL.
+        The host of the API that the request was sent to.
 
-        This property extracts and returns the API host component from the llmclient URL,
-        supporting named, sandbox, and custom domain URLs.
+        Examples:
 
-        Examples
-        --------
-        Named URL:
-            - ``https://hr.3141-5926-5359.alpha.api.example.com/llm-client/``
-              returns ``'alpha.api.example.com'``
+        - ``https://hr.3141-5926-5359.alpha.api.example.com/config/``: ``hr.3141-5926-5359.alpha.api.example.com``
+        - ``http://localhost:9357/api/v1/llm-clients/1/prompt/``: ``localhost:9357``
+        - ``https://hr.example.com/config/``, in the LLMClient's custom domain: ``hr.example.com``
+        - ``http://localhost:9357/workbench/llm-clients/<hashed_id>/prompt/``: the platform's API domain,
+          ``api.localhost:9357``
 
-        Sandbox URL:
-            - ``http://api.localhost:9357/api/v1/llm-clients/1/prompt/``
-              returns ``'api.localhost:9357'``
-
-        Custom domain URL:
-            - ``https://hr.smarter.sh/llm-client/``
-              returns ``'hr.smarter.sh'``
-
-        :returns: The API host as a string, or ``None`` if not found.
-        :rtype: Optional[str]
+        :returns: The URL's host if the URL is that of an API, or the LLMClient has a custom domain. Otherwise, the
+            platform's API domain. None if there is no request, or it can't be for an LLMClient.
         """
         if not self.smarter_request:
             return None
@@ -480,16 +396,15 @@ class LLMClientHelper(SmarterRequestMixin):
 
     @property
     def is_deployed(self) -> bool:
-        """True if the helper has an LLMClient and it is deployed."""
+        """Whether there is an LLMClient, and it is deployed."""
         return self.llmclient.deployed if self.llmclient else False  # type: ignore[return-value]
 
     @cached_property
     def is_authentication_required(self) -> bool:
         """
-        Determines if authentication is required to access the LLMClient.
+        Whether the caller must be authenticated.
 
-        :returns: ``True`` if authentication is required, otherwise ``False``.
-        :rtype: bool
+        :returns: True for a sandbox URL, and for an LLMClient to which an active API key is attached.
         """
         if self.is_llmclient_sandbox_url:
             return True
@@ -504,15 +419,12 @@ class LLMClientHelper(SmarterRequestMixin):
     @property
     def llmclient(self) -> Optional[LLMClient]:
         """
-        Returns a lazy instance of the LLMClient.
+        The LLMClient.
 
-        Examples
-        --------
-        - https://hr.3141-5926-5359.alpha.api.example.com/llm-client/
-          returns LLMClient(name='hr', account=Account(...))
+        If it isn't known yet, it is looked up by id, or else by :attr:`name` among the LLMClients of the user profile.
 
-        :returns: The LLMClient instance, or ``None`` if not found.
-        :rtype: Optional[LLMClient]
+        :returns: The LLMClient, or None if there is no id, and none has the name, which is logged as an error.
+        :raises LLMClient.DoesNotExist: If there is no LLMClient with the id.
         """
         if self._llmclient:
             return self._llmclient
@@ -540,7 +452,12 @@ class LLMClientHelper(SmarterRequestMixin):
 
     @llmclient.setter
     def llmclient(self, llmclient: Optional[LLMClient]):
-        """Sets the LLMClient instance for this LLMClientHelper."""
+        """
+        Set the LLMClient, along with the id and the name.
+
+        :param llmclient: The LLMClient. None clears only the id and the name.
+        :raises SmarterValueError: If the value is of another type.
+        """
         if isinstance(llmclient, LLMClient):
             self._llmclient = llmclient
             self._llmclient_id = self._llmclient.id  # type: ignore[assignment]
@@ -559,10 +476,9 @@ class LLMClientHelper(SmarterRequestMixin):
     @cached_property
     def provider(self) -> Optional[Provider]:
         """
-        Returns the Provider associated with the LLMClient.
+        The LLMClient's Provider.
 
-        :returns: The Provider instance, or ``None`` if not found.
-        :rtype: Optional[Provider]
+        :returns: The Provider, or None if there is no LLMClient, or no Provider of that name.
         """
         if not self.llmclient:
             return None
@@ -575,10 +491,9 @@ class LLMClientHelper(SmarterRequestMixin):
     @property
     def llmclient_plugins_list(self) -> list[LLMClientPlugin]:
         """
-        Returns a list of LLMClientPlugin instances associated with the LLMClient.
+        The LLMClient's links to its plugins.
 
-        :returns: A list of LLMClientPlugin instances.
-        :rtype: list[LLMClientPlugin]
+        :returns: The links. The list is empty if there is no LLMClient.
         """
         if not self.llmclient:
             return []
@@ -587,10 +502,9 @@ class LLMClientHelper(SmarterRequestMixin):
     @cached_property
     def llmclient_plugins_list_str(self) -> str:
         """
-        Returns a comma-separated string of LLMClientPlugin names associated with the LLMClient.
+        The names and owners of the LLMClient's plugins, separated by commas.
 
-        :returns: A comma-separated string of LLMClientPlugin names.
-        :rtype: str
+        :returns: The text, e.g. ``weather (pk=42 ****Corp-j****@example.com)``.
         """
         plugins = self.llmclient_plugins_list
         return ", ".join(
@@ -599,26 +513,15 @@ class LLMClientHelper(SmarterRequestMixin):
 
     @property
     def is_custom_domain(self) -> bool:
-        """
-        Returns ``True`` if the LLMClient is using a custom domain.
-
-        :returns: ``True`` if a custom domain is configured, otherwise ``False``.
-        :rtype: bool
-        """
+        """Whether the LLMClient has a custom domain, regardless of the host of the request."""
         return self.llmclient_custom_domain is not None
 
     @property
     def llmclient_custom_domain(self) -> Optional[CustomDomain]:
         """
-        Returns a lazy instance of the CustomDomain.
+        The LLMClient's custom domain.
 
-        Examples
-        --------
-        - ``https://hr.smarter.sh/llm-client/``
-          returns ``CustomDomain(domain_name='smarter.sh')``
-
-        :returns: The CustomDomain instance, or ``None`` if not found.
-        :rtype: Optional[CustomDomain]
+        :returns: The custom domain that was passed to the constructor, or else that of the LLMClient, or None.
         """
         if self._llmclient_custom_domain:
             return self._llmclient_custom_domain

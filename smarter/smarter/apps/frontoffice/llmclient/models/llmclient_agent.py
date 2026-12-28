@@ -1,4 +1,4 @@
-"""LLMClientAgent model: the other LLMClients that an LLMClient's LLM may ask a question."""
+"""The LLMClientAgent model, which links an LLMClient to the other LLMClients that its LLM may ask a question."""
 
 from django.db import models
 
@@ -9,14 +9,11 @@ from .llmclient import LLMClient
 
 class LLMClientAgent(TimestampedModel):
     """
-    One of the LLMClients that an LLMClient's LLM may ask a question, as a tool, during a chat.
+    A link from an LLMClient to an agent: another LLMClient that its LLM may ask a question, as a tool.
 
-    Each record links the LLMClient that asks to the LLMClient that it may ask, its agent, as the manifest's
-    ``spec.config.agents.llmClients`` lists it. The agent is a foreign key, so an LLMClient that another one asks
-    can't be deleted until the other no longer lists it, and its rename shows in the other's manifest. See
-    :mod:`smarter.apps.backoffice.llmtool.agents`.
-
-    **Usage Example**
+    The links are the entries of the manifest's ``spec.config.agents.llmClients``. The agent is a foreign key, so that
+    the manifest shows its current name after it is renamed. The LLMClient's broker reports the LLMClients that list an
+    agent as its dependents. See :mod:`smarter.apps.backoffice.llmtool.agents`.
 
     .. code-block:: python
 
@@ -31,10 +28,10 @@ class LLMClientAgent(TimestampedModel):
             models.UniqueConstraint(fields=["llmclient", "agent"], name="llmclient_llmclientagent_unique"),
         ]
 
-    #: The LLMClient whose LLM asks.
+    #: The LLMClient whose LLM asks the questions.
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE, related_name="agent_links")
 
-    #: The LLMClient that it may ask.
+    #: The LLMClient that answers them.
     agent = models.ForeignKey(
         LLMClient,
         on_delete=models.CASCADE,
@@ -42,20 +39,21 @@ class LLMClientAgent(TimestampedModel):
         help_text="The LLMClient that the LLM may ask.",
     )
 
-    #: What the LLM reads about the agent, or empty for the agent's own description.
+    #: The description of the agent that the LLM reads. If it is empty, the LLM reads the agent's own description.
     #: Example: "Knows which courses have seats left."
     description = models.TextField(default="", blank=True)
 
     def __str__(self) -> str:
+        """Return the ids of the LLMClient and its agent, e.g. ``12 -> 34``."""
         return f"{self.llmclient_id} -> {self.agent_id}"  # type: ignore[attr-defined]
 
     @classmethod
     def links_of(cls, llmclient: LLMClient) -> list["LLMClientAgent"]:
         """
-        Return the links of an LLMClient to the LLMClients that it may ask, by the agents' names.
+        Return an LLMClient's links to its agents, in order of the agents' names.
 
-        :param llmclient: The LLMClient that asks.
-        :returns: Its links, with each agent and its owner loaded.
+        :param llmclient: The LLMClient whose LLM asks the questions.
+        :returns: The links, with each agent and its owner loaded.
         """
         queryset = cls.objects.filter(llmclient=llmclient).select_related(
             "agent", "agent__user_profile", "agent__user_profile__account", "agent__user_profile__user"

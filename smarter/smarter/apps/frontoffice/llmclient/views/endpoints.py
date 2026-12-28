@@ -1,24 +1,20 @@
 """
-The page that a browser sees at a deployed LLMClient's endpoints.
+The page that a browser displays at the endpoints of a deployed LLMClient.
 
-A deployed LLMClient's endpoints, ``/config/`` and ``/prompt/``, are api endpoints that answer only POST.
-A browser that opens one of them, or the LLMClient's default url, instead receives a page about the
-LLMClient and The Smarter Project: what its url is and how it works, the curl commands that call the
-endpoints, the ways to put its chat on a web site, the LLMClient's manifest, without the personal
-information in it, and how to build one. The page is served only while the
-``llmclient_enable_endpoints_page`` waffle switch is active.
+The endpoints of a deployed LLMClient, such as ``/config/`` and ``/prompt/``, are APIs that only accept ``POST``. A
+person who opens one of them in a browser would receive an error. :func:`browser_friendly` wraps the API views, so that
+a browser instead receives a page that explains the LLMClient: its url, the curl commands that call it, the ways to add
+its chat to a web site, and its manifest. The page is served only while the ``llmclient_enable_endpoints_page`` waffle
+switch is active.
 
-The Prompt Engineer's Workbench shows the same content, whatever the switch, in the "Deployment" tab of
-its Console: see
-:class:`smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`. Both
-render the ``@smarter/llmclient-deployment`` React package's page, this one as its app, the workbench
-as its component, and both build its data with :func:`deployment_page`, whose contract is
-:mod:`smarter.apps.frontoffice.llmclient.views.deployment_contract`.
+The "Deployment" tab of the Prompt Engineer's Workbench displays the same content, regardless of the switch:
+:class:`smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView`. Both use
+:func:`deployment_page` to build the data, whose contract is
+:mod:`smarter.apps.frontoffice.llmclient.views.deployment_contract`, and the ``@smarter/llmclient-deployment`` React
+package to display it.
 
-.. seealso::
-
-    - :mod:`smarter.urls.llmclients`
-    - :mod:`smarter.urls.console`, which serves LLMClients on their custom domains
+:mod:`smarter.urls.llmclients` serves the page at the default hosts of the LLMClients, and :mod:`smarter.urls.console`
+at their custom domains.
 """
 
 from functools import wraps
@@ -72,22 +68,22 @@ from .deployment_contract import (
 logger = logging.getSmarterLogger(__name__, any_switches=[waffle.SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 EXAMPLE_PROMPT = "hello world"
-"""The prompt that the page's example ``/prompt/`` command sends, for an LLMClient without example prompts."""
+"""The prompt in the page's example ``/prompt/`` command, for an LLMClient that has no example prompts."""
 
 SESSION_KEY_PLACEHOLDER = "<SESSION-KEY>"
-"""The placeholder of a chat session's key in the page's commands, which the config api's response replaces."""
+"""The placeholder in the page's commands for the key of a chat session, which the configuration API returns."""
 
 EXAMPLE_RESPONSE_CONTENT = (
     "## The LLM's answer\n\nIn **Markdown**: headings, lists, `code`, tables and [links](https://smarter.sh)."
 )
-"""The assistant message's content in the page's example ``/prompt/`` response."""
+"""The content of the assistant's message in the page's example ``/prompt/`` response."""
 
 EMBED_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/@smarter.sh/ui-chat@1/dist/embed.js"
 """
-Smarter Chat's embed script, on jsDelivr, which the page's html snippet loads.
+The url of Smarter Chat's embed script on jsDelivr, which the page's HTML snippet loads.
 
-``@1`` follows the latest 1.x release of ``@smarter.sh/ui-chat``, which smarter-sh/smarter-console publishes
-with its own version. The 0.x versions were this platform's; ``@0`` stays on the last of them.
+``@1`` selects the latest 1.x release of ``@smarter.sh/ui-chat``, which smarter-sh/smarter-console publishes with its
+own version. The 0.x releases were published from this repository.
 """
 
 ALLOWED_ORIGINS_YAML = """spec:
@@ -95,7 +91,7 @@ ALLOWED_ORIGINS_YAML = """spec:
     prompt:
       allowedOrigins:
         - https://www.example.com"""
-"""The part of an LLMClient's manifest that allows a web site's origin to call it."""
+"""The part of an LLMClient's manifest that allows the pages of another web site to call it."""
 
 DRUPAL_INSTALL_COMMANDS = """composer config repositories.smarter-drupal vcs https://github.com/smarter-sh/smarter-drupal
 composer require smarter-sh/smarter-drupal
@@ -107,36 +103,30 @@ NPM_INSTALL_COMMAND = "npm install @smarter.sh/ui-chat"
 
 API_KEY_YAML = """spec:
   apiKey: <API-KEY-NAME>"""
-"""The part of an LLMClient's manifest that attaches an api key to it, by the key's name."""
+"""The part of an LLMClient's manifest that attaches an API key to it, by the key's name."""
 
 SWITCH_COMMAND = "python manage.py waffle_switch llmclient_enable_endpoints_page off"
-"""The command that turns off the page at deployed LLMClients' urls, which the page shows administrators."""
+"""The command that turns off the page at the urls of deployed LLMClients, which the page shows to administrators."""
 
 LOGO_PATH = "images/logo/smarter-crop.png"
-"""The Smarter Project's logo, on its cdn."""
+"""The path of the logo of The Smarter Project on the platform's CDN."""
 
 BROWSER_METHODS = ("GET", "HEAD")
-"""The methods that :func:`browser_friendly` sends to :class:`LLMClientEndpointsView`."""
+"""The HTTP methods for which :func:`browser_friendly` returns the page."""
 
 MANIFEST_PII_EXCLUDE = {"status": {"username"}}
-"""
-The fields that :func:`manifest_yaml` leaves out of the page's manifest: the personal information in it.
-
-``status.username`` is the owner's username.
-"""
+"""The fields that :func:`manifest_yaml` omits because they contain personal information: the owner's username."""
 
 MANIFEST_CACHE_TIMEOUT = 600
-"""How long, in seconds, :func:`cached_manifest_yaml` keeps a manifest."""
+"""The time in seconds for which :func:`cached_manifest_yaml` caches a manifest."""
 
 
 def example_prompt(llmclient: LLMClient) -> str:
     """
-    The prompt that the page's example ``/prompt/`` command sends: the LLMClient's first example prompt.
+    Return the prompt for the page's example ``/prompt/`` command.
 
     :param llmclient: The LLMClient.
-    :type llmclient: smarter.apps.frontoffice.llmclient.models.LLMClient
-    :returns: Its first non-empty example prompt, or :data:`EXAMPLE_PROMPT` if it has none.
-    :rtype: str
+    :returns: The first example prompt of the LLMClient that isn't empty, or :data:`EXAMPLE_PROMPT` if it has none.
     """
     for prompt in llmclient.app_example_prompts or []:
         if isinstance(prompt, str) and prompt.strip():
@@ -146,16 +136,12 @@ def example_prompt(llmclient: LLMClient) -> str:
 
 def curl_command(url: str, body: str = "", authenticated: bool = False) -> str:
     """
-    A curl command that POSTs to a deployed LLMClient's endpoint, one option per line.
+    Return a curl command that sends a ``POST`` request to an endpoint of a deployed LLMClient, one option per line.
 
-    :param url: The endpoint's url.
-    :type url: str
-    :param body: The JSON request body, or empty for none. It is quoted for a POSIX shell.
-    :type body: str
-    :param authenticated: True to send an api key, which an LLMClient with api keys requires.
-    :type authenticated: bool
+    :param url: The url of the endpoint.
+    :param body: The JSON body, or an empty string for none. It is quoted for a POSIX shell.
+    :param authenticated: Whether to include the header for an API key, which an LLMClient that has API keys requires.
     :returns: The command.
-    :rtype: str
     """
     lines = [f"curl -X POST {url}", '-H "Content-Type: application/json"']
     if authenticated:
@@ -168,12 +154,11 @@ def curl_command(url: str, body: str = "", authenticated: bool = False) -> str:
 
 def example_response() -> str:
     """
-    An example of the ``/prompt/`` endpoint's response, abbreviated to the assistant's Markdown message.
+    Return an example of the ``/prompt/`` endpoint's response, abbreviated to its status and the assistant's message.
 
-    It is built from the chat api contract's model, so that it can't drift from the real response.
+    It is built with the models of the chat API's contract, so that it always matches the actual response.
 
     :returns: The response, as indented JSON.
-    :rtype: str
     """
     response = PromptChatApiPromptResponse(
         api="smarter.sh/v1",
@@ -189,14 +174,12 @@ def example_response() -> str:
 
 def embed_html(url: str, authenticated: bool = False) -> str:
     """
-    The html that adds the LLMClient's chat to any web page: Smarter Chat's embed script, as a launcher.
+    Return the HTML that adds the LLMClient's chat to any web page, with Smarter Chat's embed script.
 
-    :param url: The LLMClient's url.
-    :type url: str
-    :param authenticated: True to pass an api key, which an LLMClient with api keys requires.
-    :type authenticated: bool
-    :returns: The html.
-    :rtype: str
+    :param url: The LLMClient's url, without a trailing slash.
+    :param authenticated: Whether to include the attribute for an API key, which an LLMClient that has API keys
+        requires.
+    :returns: The ``<script>`` element.
     """
     lines = [f'<script src="{EMBED_SCRIPT_URL}"', f'  data-chatbot="{url}/"']
     if authenticated:
@@ -206,14 +189,11 @@ def embed_html(url: str, authenticated: bool = False) -> str:
 
 def react_snippet(url: str, authenticated: bool = False) -> str:
     """
-    A React component that displays the LLMClient's chat, with Smarter Chat's npm package.
+    Return the source code of a React component that displays the LLMClient's chat, with Smarter Chat's npm package.
 
-    :param url: The LLMClient's url.
-    :type url: str
-    :param authenticated: True to pass an api key, which an LLMClient with api keys requires.
-    :type authenticated: bool
-    :returns: The component's TypeScript.
-    :rtype: str
+    :param url: The LLMClient's url, without a trailing slash.
+    :param authenticated: Whether to include the property for an API key, which an LLMClient that has API keys requires.
+    :returns: The TypeScript source code.
     """
     api_key = "\n        apiKey={import.meta.env.VITE_SMARTER_API_KEY}" if authenticated else ""
     return (
@@ -236,13 +216,11 @@ def react_snippet(url: str, authenticated: bool = False) -> str:
 
 def llmclient_manifest(llmclient: LLMClient) -> SAMLLMClient:
     """
-    The LLMClient's manifest, as ``smarter describe llmclient`` returns it, from its broker.
+    Return the manifest of an LLMClient, as its broker builds it for ``smarter describe llmclient``.
 
     :param llmclient: The LLMClient.
-    :type llmclient: smarter.apps.frontoffice.llmclient.models.LLMClient
     :returns: The manifest.
-    :rtype: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model.SAMLLMClient
-    :raises SAMLLMClientBrokerError: If the broker can't build it.
+    :raises SAMLLMClientBrokerError: If the broker returns no manifest.
     """
     # pylint: disable=C0415
     from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
@@ -262,6 +240,13 @@ class _ManifestDumper(yaml.SafeDumper):
 
 
 def _represent_str(dumper: yaml.SafeDumper, value: str) -> yaml.ScalarNode:
+    """
+    Represent a string as YAML, as a literal block if it has more than one line.
+
+    :param dumper: The dumper.
+    :param value: The string.
+    :returns: The YAML node.
+    """
     style = "|" if "\n" in value else None
     return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
 
@@ -271,12 +256,10 @@ _ManifestDumper.add_representer(str, _represent_str)
 
 def manifest_yaml(manifest: SAMLLMClient) -> str:
     """
-    The manifest as YAML, in the order of its model's fields, without :data:`MANIFEST_PII_EXCLUDE`.
+    Return a manifest as YAML, in the order of its model's fields, without :data:`MANIFEST_PII_EXCLUDE`.
 
     :param manifest: The manifest.
-    :type manifest: smarter.apps.frontoffice.llmclient.manifest.models.llmclient.model.SAMLLMClient
     :returns: The YAML.
-    :rtype: str
     """
     data = manifest.model_dump(mode="json", exclude_none=True, exclude=MANIFEST_PII_EXCLUDE)
     return yaml.dump(data, Dumper=_ManifestDumper, sort_keys=False, allow_unicode=True, width=100)
@@ -285,32 +268,27 @@ def manifest_yaml(manifest: SAMLLMClient) -> str:
 @cache_results(timeout=MANIFEST_CACHE_TIMEOUT)
 def cached_manifest_yaml(llmclient_id: int, updated_at: str) -> str:
     """
-    The YAML of an LLMClient's manifest, for the page, which its broker takes about a second to build.
+    Return the manifest of an LLMClient as YAML, from the cache if possible, since building it takes about a second.
 
-    An update of the LLMClient changes ``updated_at``, and so the key. A change to a resource that it
-    refers to, e.g. a plugin added to it, shows after :data:`MANIFEST_CACHE_TIMEOUT`.
+    ``updated_at`` is part of the cache key, so a change to the LLMClient takes effect immediately. A change to a
+    related resource, e.g. an added plugin, takes effect after :data:`MANIFEST_CACHE_TIMEOUT`. An exception isn't
+    cached.
 
-    :param llmclient_id: The LLMClient's id.
-    :type llmclient_id: int
+    :param llmclient_id: The LLMClient's primary key.
     :param updated_at: The LLMClient's ``updated_at``, in ISO 8601.
-    :type updated_at: str
     :returns: The YAML.
-    :rtype: str
-    :raises SAMLLMClientBrokerError: If the broker can't build the manifest, which is then not cached.
+    :raises SAMLLMClientBrokerError: If the broker returns no manifest.
     """
     return manifest_yaml(llmclient_manifest(LLMClient.objects.get(pk=llmclient_id)))
 
 
 def create_api_key_command(account_number: str, llmclient_name: str) -> str:
     """
-    The command that a platform administrator runs to create an api key, which prints its secret once.
+    Return the command with which a platform administrator creates an API key.
 
-    :param account_number: The LLMClient's account number.
-    :type account_number: str
-    :param llmclient_name: The LLMClient's name, for the key's description.
-    :type llmclient_name: str
+    :param account_number: The number of the LLMClient's account.
+    :param llmclient_name: The LLMClient's name, for the description of the key.
     :returns: The command, one option per line.
-    :rtype: str
     """
     return (
         "python manage.py create_api_key \\\n"
@@ -322,13 +300,12 @@ def create_api_key_command(account_number: str, llmclient_name: str) -> str:
 
 def api_keys_url() -> str:
     """
-    The url of the web console's API Keys page, which lists the account's api keys, and turns them on and off.
+    Return the url of the web console's API Keys page.
 
-    It is absolute, on the platform's domain, because the page at a deployed LLMClient's url is on the
-    LLMClient's own host, whose urlconf has none of the web console's names.
+    The url is absolute, on the platform's domain, because the urlconf of a deployed LLMClient's own host contains none
+    of the web console's urls.
 
     :returns: The url.
-    :rtype: str
     """
     # pylint: disable=C0415
     from smarter.apps.core.drf.urls import AuthTokenReverseNames
@@ -339,17 +316,17 @@ def api_keys_url() -> str:
 
 def deployment_page(llmclient: LLMClient) -> LLMClientDeploymentPage:
     """
-    The data of the LLMClient's deployment page: the LLMClient, its url, and the snippets that call it.
+    Return the data of an LLMClient's deployment page: the LLMClient, its url, and the snippets that call it.
 
-    An LLMClient that isn't deployed has the url that it will have once it is, and ``deployed`` is false.
-    The page is the workbench's, without its owner or api keys, which
+    For an LLMClient that isn't deployed, ``url`` is the url that it will have, and ``deployed`` is False. If the
+    manifest can't be built, a warning is logged, and ``manifest_yaml`` is None.
+
+    The mode is ``workbench``, without the owner and the API keys, which
     :class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView` adds.
-    The page at the LLMClient's url is its :meth:`~LLMClientDeploymentPage.public` copy.
+    :class:`LLMClientEndpointsView` uses the :meth:`~LLMClientDeploymentPage.public` version.
 
     :param llmclient: The LLMClient.
-    :type llmclient: smarter.apps.frontoffice.llmclient.models.LLMClient
     :returns: The page.
-    :rtype: smarter.apps.frontoffice.llmclient.views.deployment_contract.LLMClientDeploymentPage
     """
     deployed = bool(llmclient.deployed)
     base_url = (llmclient.url if deployed else llmclient.custom_url or llmclient.default_url).rstrip("/")
@@ -430,23 +407,23 @@ def deployment_page(llmclient: LLMClient) -> LLMClientDeploymentPage:
 
 class LLMClientEndpointsView(SmarterWebHtmlView):
     """
-    A deployed LLMClient's endpoints, for a browser, and The Smarter Project, which built it.
+    Display the page of the deployed LLMClient that serves the request's host.
 
-    The page is the ``@smarter/llmclient-deployment`` React app, in its public mode, whose data,
-    :func:`deployment_page`'s public copy, is in the page, in a ``json_script``. It names no owner, and has
-    no api keys. A host that serves no deployed LLMClient is a 404, as it is for the endpoints themselves.
+    The page is the ``@smarter/llmclient-deployment`` React app in its public mode. Its data, the public version of
+    :func:`deployment_page`, is embedded in the HTML as a ``json_script``, and contains neither the owner nor the API
+    keys of the LLMClient.
     """
 
     template_path = "llmclient/endpoints.html"
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        The page, for the LLMClient that serves the request's host.
+        Return the page of the LLMClient that serves the request's host.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :returns: The page, or a 404 if no deployed LLMClient serves the host.
-        :rtype: django.http.HttpResponse
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments.
+        :returns: The page, or a ``404`` response if no deployed LLMClient serves the host.
         """
         llmclient: Optional[LLMClient] = get_cached_llmclient_by_request(request=request)
         if llmclient is None or not llmclient.deployed:
@@ -469,19 +446,17 @@ class LLMClientEndpointsView(SmarterWebHtmlView):
 
 def browser_friendly(api_view: Callable[..., HttpResponseBase]) -> Callable[..., HttpResponseBase]:
     """
-    Wrap a deployed LLMClient's api view, so that a GET or HEAD receives :class:`LLMClientEndpointsView`.
+    Wrap an API view of a deployed LLMClient, so that a browser receives :class:`LLMClientEndpointsView` instead.
 
-    Only while the ``llmclient_enable_endpoints_page`` switch is active. Every other request, including a
-    GET while it is inactive, goes to the api view. The wrapper keeps the api view's attributes, e.g. ``csrf_exempt``.
+    A ``GET`` or ``HEAD`` request receives the page while the ``llmclient_enable_endpoints_page`` switch is active. All
+    other requests are passed to the API view. The wrapper retains the attributes of the API view, e.g. ``csrf_exempt``.
 
     .. code-block:: python
 
         path("prompt/", browser_friendly(DefaultLLMClientApiView.as_view())),
 
-    :param api_view: The api view, from ``as_view()``.
-    :type api_view: Callable[..., django.http.response.HttpResponseBase]
+    :param api_view: The API view, from ``as_view()``.
     :returns: The wrapped view.
-    :rtype: Callable[..., django.http.response.HttpResponseBase]
     """
     endpoints_view = LLMClientEndpointsView.as_view()
 

@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""The smarter cli's commands for LLMClients: get, apply, describe, delete, deploy, undeploy, logs and prompt."""
+"""The last part of the LLMClient broker: the commands of the Smarter cli."""
 
 import datetime
 
@@ -75,36 +75,31 @@ logger = logging.getSmarterLogger(
 
 class LLMClientBrokerCommands(LLMClientBrokerDependencies):
     """
-    The last part of :class:`SAMLLMClientBroker`: the smarter cli's commands for LLMClients.
+    The commands of the Smarter cli for LLMClients.
 
-    Each command is a method that the cli api calls with the request, and that answers with a journaled JSON
-    response: ``example_manifest``, ``get`` (the LLMClients of the account that the user may see),
-    ``apply``, ``describe``, ``delete`` (refused while an Orchestrator uses the LLMClient), ``deploy`` and
-    ``undeploy`` (which set and clear the LLMClient's ``deployed`` flag). ``prompt`` and ``logs`` are not
-    supported, and answer so.
+    The cli api calls the method of a command with the request, and returns its journaled JSON response:
 
-    :meth:`apply` runs in named steps: check the manifest, save the LLMClient's own row, then apply what it
-    uses, with the methods of :class:`LLMClientBrokerRelations`, all in one transaction, and finally clear the
-    LLMClient's caches.
+    - :meth:`apply` creates or updates an LLMClient from a manifest.
+    - :meth:`describe` returns an LLMClient as a manifest, and :meth:`get` lists the account's LLMClients.
+    - :meth:`delete` deletes an LLMClient, unless an Orchestrator or another LLMClient uses it.
+    - :meth:`deploy` and :meth:`undeploy` set and clear its ``deployed`` flag.
+    - :meth:`example_manifest` returns a manifest to start from.
+    - :meth:`prompt` and :meth:`logs` are not supported, and raise an error.
 
-    It extends :class:`LLMClientBrokerDependencies`, and :class:`SAMLLMClientBroker` is this class.
+    It extends :class:`LLMClientBrokerDependencies`, and :class:`SAMLLMClientBroker` extends it without adding anything.
     """
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return an example manifest for the Smarter API LLMClient.
+        Return an example of an LLMClient manifest.
 
-        :returns: A JSON response containing an example Smarter API LLMClient manifest.
-        :rtype: SmarterJournaledJsonResponse
+        Its model settings are the platform's defaults. The resources that it names, and its status, are examples, which
+        need not exist.
 
-        See also:
-
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.SAMLLMClient`
-        - :py:class:`smarter.lib.manifest.enumSAMKeys`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.enum.SAMMetadataKeys`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.enum.SCLIResponseGet`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.enum.SCLIResponseGetData`
-        - :attr:`smarter.common.conf.settings.Settings.llm_default_system_role`
+        :param request: The request. Not used.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: A response whose data are the manifest.
         """
 
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
@@ -220,23 +215,22 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        List the account's LLMClients that the user may see, optionally filtered by name and annotations.
+        List the account's LLMClients that the user may read, optionally filtered by name and annotations.
 
-        Returns at most ``MAX_RESULTS`` LLMClients, ordered by name, each serialized with
-        :class:`~smarter.apps.frontoffice.llmclient.serializers.LLMClientSerializer` and camel-cased.
-
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Query parameters: ``name`` and the annotation selector.
-        :returns: A response with the column titles and the serialized LLMClients.
-        :raises SAMLLMClientBrokerError: if an LLMClient fails to serialize.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: The query parameters: ``name``, and the annotation selector.
+        :returns: The titles of the columns, and at most :data:`MAX_RESULTS` LLMClients in order of their names, with
+            camelCase keys. The columns are those of
+            :class:`~smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common.LLMClientSerializer`.
+        :raises SAMLLMClientBrokerError: If an LLMClient cannot be serialized.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
         items: list[SmarterDictType] = []
         name = kwargs.get(SAMMetadataKeys.NAME.value, None)
         name = self.clean_cli_param(param=name, param_name="name", url=self.smarter_build_absolute_uri(request))
 
-        # generate a QuerySet of PluginMeta objects that match our search criteria
+        # the account's LLMClients, or only the one with the requested name.
         if name:
             llmclients = LLMClient.objects.filter(user_profile__account=self.account, name=name)
         else:
@@ -251,7 +245,7 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
             self.account,
         )
 
-        # iterate over the QuerySet and use a serializer to create a model dump for each LLMClient
+        # serialize each LLMClient, with camelCase keys.
         for llmclient in llmclients:
             try:
                 model_dump = LLMClientSerializer(llmclient).data
@@ -286,27 +280,23 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Apply the manifest.
+        Create or update the LLMClient from the manifest.
 
-        copy the manifest data to the Django ORM model and
-        save the model to the database. Note that there are fields included in the
-        manifest that are not editable
-        and are therefore removed from the Django ORM model dict prior to attempting
-        the save() command. These fields are defined in the readonly_fields list.
+        The manifest and its authentication settings are checked first. Then, in one transaction, the LLMClient's row
+        and tags are saved, and its API key, Plugins, Extensions, Guardrails, MCPClients, Vectorsearches and agents are
+        linked or unlinked to match the manifest. If anything fails, nothing is changed.
 
-        LLMClient is a composite model that includes the LLMClient, LLMClientAPIKey,
-        LLMClientPlugin and LLMClientExtensions models. All of these are represented
-        in the manifest spec and are created or updated as needed.
+        An LLMClient that the manifest leaves as it is isn't saved, so its ``updated_at`` changes only if the LLMClient
+        or one of its links does.
 
-        The steps run in this order: check the manifest, adopt its stored name, check its
-        authentication, then, inside one transaction, save the llmclient's own row and its tags,
-        and attach or detach its api key, plugins, extensions, guardrails, MCP clients,
-        vectorsearches and agents.
-
-        .. note::
-
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The apiVersion, kind and name of the LLMClient.
+        :raises SAMBrokerNotReadyError: If the broker is not ready, or has no manifest.
+        :raises SAMBrokerNotFoundError: If the manifest names a resource that doesn't exist, or that the user may not
+            use.
+        :raises SAMLLMClientBrokerError: If the LLMClient is not valid or cannot be saved, or the user may not apply it.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         manifest = self._manifest_ready_to_apply(command)
@@ -349,12 +339,13 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def _manifest_ready_to_apply(self, command: SmarterJournalCliCommands) -> SAMLLMClient:
         """
-        Return the manifest that :py:meth:`apply` applies, after checking that it can be applied.
+        Return the manifest, after checking that :meth:`apply` can apply it.
 
-        :param command: The journal command, for errors.
-        :returns: The broker's manifest, with its spec.
+        :param command: The command, for the error messages.
+        :returns: The broker's manifest.
         :raises SAMBrokerNotReadyError: If the broker is not ready, or has no manifest or no spec.
-        :raises SAMLLMClientBrokerError: If the manifest is staff-only and the user is not the platform's staff.
+        :raises SAMLLMClientBrokerError: If the manifest is staff-only, and the user is not a member of the platform's
+            staff.
         """
         if not self.ready:
             raise SAMBrokerNotReadyError(
@@ -380,9 +371,12 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def _use_stored_manifest_name(self, manifest: SAMLLMClient) -> None:
         """
-        Make the broker look the llmclient up by the name that the manifest stores.
+        Set the broker's name to the one that the manifest is stored under.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
+        The manifest's metadata converts a name to snake_case, e.g. ``My Client`` to ``my_client``. The broker must look
+        the LLMClient up by the converted name, or each apply would attempt to create it again.
+
+        :param manifest: The manifest to apply.
         """
         if manifest.metadata.name == self.name:
             return
@@ -400,12 +394,15 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def _save_llmclient(self, manifest: SAMLLMClient, command: SmarterJournalCliCommands) -> tuple[LLMClient, bool]:
         """
-        Create or update the llmclient's own row, and its tags, from the manifest.
+        Create or update the LLMClient's own row, and its tags.
 
-        :param manifest: The manifest that :py:meth:`apply` applies.
-        :param command: The journal command, for errors.
-        :returns: The llmclient, read again from the database, and whether its row was saved.
-        :raises SAMLLMClientBrokerError: If anything about the llmclient's own row fails.
+        The row is validated with ``full_clean()`` first, and is saved only if a field changed.
+
+        :param manifest: The manifest to apply.
+        :param command: The command, for the error messages.
+        :returns: The LLMClient, as read from the database again, and whether its row was saved.
+        :raises SAMLLMClientBrokerError: If the manifest cannot be converted, or the LLMClient is not valid or cannot be
+            saved.
         """
         try:
             data = self.manifest_to_django_orm()
@@ -450,10 +447,11 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def _remove_fields_apply_does_not_set(self, data: SmarterDictType) -> None:
         """
-        Remove, from the llmclient's fields, the ones that :py:meth:`apply` doesn't write.
+        Remove the fields that :meth:`apply` doesn't write from the LLMClient's fields.
 
-        :param data: The llmclient's fields, from :py:meth:`manifest_to_django_orm`. Changed in place.
-        :raises SmarterValueError: If the manifest sets the subdomain or the custom domain.
+        :param data: The fields, from :meth:`~LLMClientBrokerConversion.manifest_to_django_orm`, which are changed in
+            place.
+        :raises SmarterValueError: If the manifest sets ``subdomain`` or ``customDomain``.
         """
         readonly_fields = ["id", "created_at", "updated_at", "tags"]
         for field in readonly_fields:
@@ -469,27 +467,29 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not supported: the CLI does not prompt an LLMClient.
+        Refuse the command, because the broker does not prompt an LLMClient.
 
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerNotImplementedError: always.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return the LLMClient as a manifest.
+        Return the LLMClient as a manifest, including its status.
 
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Keyword arguments (unused).
-        :returns: A response whose data is the LLMClient's manifest dict.
-        :raises SAMBrokerNotReadyError: if the broker has no name.
-        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
-        :raises SAMLLMClientBrokerError: if the manifest cannot be built.
+        It is the user's own LLMClient of the broker's name, or else another one that the user may read.
+
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: A response whose data are the manifest.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If there is no LLMClient with this name that the user may read.
+        :raises SAMLLMClientBrokerError: If the LLMClient cannot be converted to a manifest.
         """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
@@ -513,17 +513,18 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Delete the LLMClient, after checking that no Orchestrator depends on it.
+        Delete the LLMClient, unless an Orchestrator or another LLMClient uses it.
 
-        Invalidates the LLMClient's caches before the delete, while it still has an id.
+        The caches are invalidated before the row is deleted, while it still has an id.
 
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Keyword arguments (unused).
-        :returns: A successful response with empty data.
-        :raises SAMBrokerNotReadyError: if the broker has no name.
-        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
-        :raises SAMLLMClientBrokerError: if the delete fails.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: A response without data.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerDependenciesError: If another resource uses the LLMClient.
+        :raises SAMBrokerNotFoundError: If the user owns no LLMClient with this name.
+        :raises SAMLLMClientBrokerError: If the deletion fails.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None:
@@ -549,18 +550,18 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Set the LLMClient's ``deployed`` flag and save it.
+        Set the LLMClient's ``deployed`` flag.
 
-        When the flag changes, ``LLMClient.save()`` sends ``llmclient_deploy``, whose receiver queues the
-        ``deploy_default_api`` Celery task.
+        If the flag changes, ``LLMClient.save()`` sends the ``llmclient_deploy`` signal, whose receiver queues the
+        ``deploy_default_api`` Celery task. The response does not wait for the task.
 
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Keyword arguments (unused).
-        :returns: A successful response with empty data.
-        :raises SAMBrokerNotReadyError: if the broker has no name.
-        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
-        :raises SAMLLMClientBrokerError: if the save fails.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: A response without data.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user owns no LLMClient with this name.
+        :raises SAMLLMClientBrokerError: If the LLMClient cannot be saved.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         if self.name is None:
@@ -585,18 +586,18 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Clear the LLMClient's ``deployed`` flag and save it.
+        Clear the LLMClient's ``deployed`` flag.
 
-        When the flag changes, ``LLMClient.save()`` sends ``llmclient_undeploy``, whose receiver queues the
-        ``undeploy_default_api`` Celery task.
+        If the flag changes, ``LLMClient.save()`` sends the ``llmclient_undeploy`` signal, whose receiver queues the
+        ``undeploy_default_api`` Celery task. The response does not wait for the task.
 
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Keyword arguments (unused).
-        :returns: A successful response with empty data.
-        :raises SAMBrokerNotReadyError: if the broker has no name.
-        :raises SAMBrokerNotFoundError: if the LLMClient does not exist.
-        :raises SAMLLMClientBrokerError: if the save fails.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: A response without data.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user owns no LLMClient with this name.
+        :raises SAMLLMClientBrokerError: If the LLMClient cannot be saved.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         if self.name is None:
@@ -621,14 +622,15 @@ class LLMClientBrokerCommands(LLMClientBrokerDependencies):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        LLMClient logs are not implemented, which the api answers with a 501.
+        Refuse the command, because the logs of an LLMClient are not implemented.
 
-        An empty successful response would read as "no logs yet", so a client could not tell the two apart.
+        An empty response would be indistinguishable from an LLMClient that has not logged anything yet, so the api
+        responds with status ``501`` instead.
 
-        :param request: The HTTP request.
-        :param args: Positional arguments (unused).
-        :param kwargs: Keyword arguments (unused).
-        :raises SAMBrokerNotImplementedError: always.
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
         raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

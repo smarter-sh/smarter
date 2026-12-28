@@ -1,4 +1,4 @@
-"""This module is used to generate a JSON list of all llmclients for an account, printed to the console."""
+"""The ``get_llmclients`` command, which lists the hosts of an account's LLMClients."""
 
 from typing import Optional
 
@@ -11,33 +11,36 @@ from smarter.lib.django.management.base import SmarterCommand
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Generate and print a JSON list of all llmclients for a specified Smarter account.
+    Print the host of each LLMClient of an account, one per line.
 
-    This management command retrieves all llmclient instances associated with a given account,
-    identified either by account number or company name. It outputs the hostnames of each llmclient
-    to the console in JSON format, allowing administrators to quickly view all deployed llmclients
-    for an account.
+    The host is the one at which the LLMClient is currently served: its custom host or default host if it is deployed,
+    and otherwise the platform's own domain. The account is identified by its number or its company name.
 
-    **Usage:**
-      - Specify the account using ``--account_number`` or ``--company_name``.
+    .. code-block:: console
 
-    **Command Workflow:**
-      - Retrieve the account using the provided identifier.
-      - Query all llmclients linked to the account.
-      - Print the hostname of each llmclient to the console.
-      - Report completion status.
-
-    This command is useful for auditing, monitoring, or exporting llmclient deployment information
-    for a particular account.
+        python manage.py get_llmclients --account_number 3141-5926-5359
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--account_number`` and ``--company_name`` options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--account_number", type=str, help="The Smarter account number to which the user belongs")
         parser.add_argument("--company_name", type=str, help="The company name to which the user belongs")
 
     def handle(self, *args, **options):
-        """Generate a JSON list of all llmclients for an account."""
+        """
+        Print the hosts of the account's LLMClients.
+
+        If both an account number and a company name are given, the account number is used. If there is no such account,
+        an error is logged, and nothing is printed.
+
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options: ``account_number`` and ``company_name``.
+        :raises SmarterValueError: If neither an account number nor a company name is given.
+        """
 
         self.handle_begin()
 

@@ -1,5 +1,5 @@
 # pylint: disable=W0611
-"""Smarter Customer API view."""
+"""The view of the prompt API that the urls of an LLMClient use, on the platform's API and on its own hosts."""
 
 import traceback
 
@@ -15,37 +15,35 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class DefaultLLMClientApiView(LLMClientApiBaseViewSet):
     """
-    Main view for Smarter LLMClient API prompts.
+    The prompt API: :class:`~.base.LLMClientApiBaseViewSet`, with the url's parameters and its error handling.
 
-    The top-level viewset for customer-deployed Plugin-based Prompt APIs.
+    It serves ``/prompt/`` on the hosts of deployed LLMClients (:mod:`smarter.urls.llmclients`), on their custom domains
+    (:mod:`smarter.urls.console`), and under ``/api/v1/llm-clients/<id>/``
+    (:mod:`smarter.apps.frontoffice.llmclient.api.v1.urls`).
     """
 
     def dispatch(self, request, *args, **kwargs):
         """
-        Smarter API LLMClient dispatch method.
-
-        :param request: Django HttpRequest object
-        :param args: Additional positional arguments
-        :param name: LLMClient name (str, optional)
-        :param kwargs: Additional keyword arguments
-
-        **Example request payload**:
+        Read the LLMClient's id or name from the url, handle the request, and convert an exception to an error response.
 
         .. code-block:: json
 
-           {
-               "session_key": "dde3dde5e3b97134f5bce5edf26ec05134da71d8485a86dfc9231149aaf0b0af",
-               "messages": [
-                   {
-                       "role": "assistant",
-                       "content": "Welcome to Smarter!.  how can I assist you today?"
-                   },
-                   {
-                       "role": "user",
-                       "content": "Hello, World!"
-                   }
-               ]
-           }
+            {
+                "session_key": "dde3dde5e3b97134f5bce5edf26ec05134da71d8485a86dfc9231149aaf0b0af",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Hello, World!"
+                    }
+                ]
+            }
+
+        :param request: The request, whose body is like the example.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments: ``hashed_id``, ``llmclient_id`` or ``name``, or none of them for an
+            LLMClient's own host.
+        :returns: The superclass's response, or a ``500`` JSON response with a fixed message if it raised an exception.
+            The exception is logged with its stack trace.
         """
         hashed_id = kwargs.pop("hashed_id", None)
         if hashed_id:

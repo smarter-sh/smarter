@@ -1,4 +1,4 @@
-"""The cached lookups of LLMClients."""
+"""The part of the LLMClient model that looks up LLMClients in the cache."""
 
 from typing import TYPE_CHECKING, Optional
 
@@ -21,7 +21,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class LLMClientCaching(MetaDataWithOwnershipModel):
-    """Finds LLMClients by their id, name or owner, in the cache first."""
+    """Cached lookups of a single LLMClient, and of all LLMClients that a user may read."""
 
     # pylint: disable=C0115
     class Meta:
@@ -40,26 +40,27 @@ class LLMClientCaching(MetaDataWithOwnershipModel):
         **kwargs,
     ) -> "LLMClient":
         """
-        Retrieve a model instance using caching to optimize performance.
+        Return one LLMClient from the cache, or from the database if it isn't cached.
 
-        Example usage:
+        The parameters are used in the order that the method of
+        :class:`~smarter.apps.core.account.models.metadata_with_ownership.MetaDataWithOwnershipModel` describes. Unlike
+        that method, this one never returns None.
 
         .. code-block:: python
 
-            # Retrieve a LLMClient instance by primary key with caching
             llmclient = LLMClient.get_cached_object(pk=1)
+            llmclient = LLMClient.get_cached_object(name="example", user_profile=user_profile)
 
-            # Retrieve a LLMClient instance by name and user profile with caching
-            llmclient = LLMClient.get_cached_object(name="example", user_profile=my_user_profile)
-
-        :param pk: The primary key of the model instance to retrieve.
-        :param name: The name of the model instance to retrieve.
-        :param user: The user associated with the model instance.
-        :param user_profile: The user profile associated with the model instance.
-        :param account: The account associated with the model instance.
-
-        :returns: The model instance if found, otherwise None.
-        :rtype: Optional["LLMClient"]
+        :param args: Passed to the base class's method.
+        :param invalidate: Whether to clear the cached entry first.
+        :param pk: The primary key.
+        :param name: The name, which is used if there is no ``pk``.
+        :param user: The owner, for a lookup by name.
+        :param user_profile: The owner's profile, for a lookup by name.
+        :param account: The owner's account, for a lookup by name.
+        :param kwargs: Passed to the base class's method.
+        :returns: The LLMClient.
+        :raises LLMClient.DoesNotExist: If there is no such LLMClient.
         """
         logger.debug(
             "called %s with pk=%s, name=%s, user=%s, user_profile=%s, account=%s, invalidate=%s",
@@ -82,22 +83,19 @@ class LLMClientCaching(MetaDataWithOwnershipModel):
         cls, invalidate: Optional[bool] = False, user_profile: Optional[UserProfile] = None, taggit=True, **kwargs
     ) -> models.QuerySet["LLMClient"]:
         """
-        Retrieve a list of LLMClient instances associated with a user profile using caching.
+        Return the LLMClients that a user may read, from the cache if available.
 
-        Example usage:
+        Unlike the base class's method, it includes the LLMClients that other users share with this one.
 
         .. code-block:: python
 
-            # Retrieve LLMClient instances for a user profile with caching
-            llmclients = LLMClient.get_cached_objects(my_user_profile, invalidate=True)
+            llmclients = LLMClient.get_cached_objects(user_profile=user_profile, invalidate=True)
 
-        :param invalidate: Whether to invalidate the cache for this retrieval.
-        :param user_profile: The user profile for which to retrieve LLMClient instances.
-        :param taggit: Unused. Accepted for the signature of the base class.
-        :param kwargs: Unused. Accepted for the signature of the base class.
-
-        :returns: A queryset of LLMClient instances associated with the user profile.
-        :rtype: models.QuerySet["LLMClient"]
+        :param invalidate: Whether to clear the cached list first.
+        :param user_profile: The user's profile. Without it, the LLMClients of every owner are returned.
+        :param taggit: Unused. Accepted for compatibility with the base class.
+        :param kwargs: Unused. Accepted for compatibility with the base class.
+        :returns: The LLMClients, with their tags and owners loaded.
         """
 
         @cache_results()

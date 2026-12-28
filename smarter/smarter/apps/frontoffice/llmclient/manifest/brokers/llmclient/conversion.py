@@ -1,5 +1,9 @@
 # pylint: disable=W0718
-"""The LLMClient broker's conversion between an LLMClient manifest and the Django ORM, and the manifest itself."""
+"""
+The second part of the LLMClient broker: the conversion between a manifest and the Django ORM.
+
+It also defines the broker's ``manifest`` and ``ready`` properties, which depend on the conversion.
+"""
 
 from typing import Optional
 
@@ -97,43 +101,37 @@ logger = logging.getSmarterLogger(
 
 class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     """
-    The second part of :class:`SAMLLMClientBroker`: converting between an LLMClient manifest and its Django rows.
+    The conversion between an LLMClient manifest and its Django ORM rows, in both directions.
 
-    :meth:`manifest_to_django_orm` turns the manifest's ``spec.config`` into the LLMClient's fields, which
-    :meth:`~LLMClientBrokerCommands.apply` writes. Each optional section of the config has its own pair of
-    converters, one in each direction: ``authentication`` (with the Secret that it names), ``feedback``,
-    ``experiment``, ``profile``, ``memory``, ``approval``, ``actions``, ``media``, and the ``interview`` that the LLMClient starts each chat
-    with.
+    :meth:`manifest_to_django_orm` converts the manifest's ``spec.config`` to the fields of the LLMClient, which
+    :meth:`~LLMClientBrokerCommands.apply` writes. Each optional section, such as ``authentication`` or ``media``, has a
+    ``*_to_django_orm`` method that validates what Pydantic can't, e.g. that a Provider lists the model that the
+    manifest names.
 
-    :meth:`django_orm_to_manifest_dict` goes the other way: it builds the manifest from the LLMClient's row and
-    the rows of what it uses, as ``describe`` prints it. :attr:`manifest` is that manifest, or the one that the
-    broker was given, as a Pydantic model, and :attr:`ready` says whether the broker has one to work with.
+    :meth:`django_orm_to_manifest_dict` converts the LLMClient, and the links to the resources that it uses, back to the
+    manifest that ``describe`` returns.
+
+    :attr:`manifest` is the manifest that the client sent, or else that of the LLMClient in the database, and
+    :attr:`ready` tells whether the broker can process commands.
 
     It extends :class:`LLMClientBrokerIdentity`, and :class:`LLMClientBrokerRelations` extends it.
     """
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the Smarter API LLMClient manifest into a dictionary suitable for creating or updating a Django ORM LLMClient model.
+        Convert the manifest to the fields of the LLMClient.
 
-        This method extracts all relevant configuration, metadata, and versioning information from the loaded manifest
-        and transforms it into a dictionary format compatible with Django ORM operations. The manifest's
-        ``spec.config.prompt`` is first dumped and converted from camelCase to snake_case to match Django's field
-        naming conventions. Its ``spec.config.styles`` is stored as is, with its camelCase keys and without the
-        settings that it leaves out, in the ``styles`` field.
+        The keys of ``spec.config.prompt`` are converted from camelCase to snake_case, and are fields of their own. The
+        other sections are stored as JSON with their camelCase keys, except ``authentication``, ``feedback``,
+        ``interview`` and ``agents``, which are stored in fields of their own too.
 
-        The resulting dictionary includes the account, name, description, and version fields from the manifest metadata,
-        as well as all configuration fields from the manifest specification. This dictionary can be used to instantiate
-        or update a LLMClient ORM model instance in the database.
+        A manifest without ``deployed`` leaves the field out, so that applying the manifest of a deployed LLMClient
+        again doesn't undeploy it.
 
-        If the manifest is not loaded or is invalid, an exception is raised to indicate that the broker is not ready
-        to perform the transformation.
-
-        :returns: A dictionary containing all fields required to create or update a Django ORM LLMClient model.
-        :rtype: dict
-
-        :raises SAMBrokerNotReadyError: If the manifest is not loaded or cannot be found.
-        :raises SAMLLMClientBrokerError: If the manifest configuration cannot be converted to a dictionary.
+        :returns: The fields, by name, with those of the manifest's metadata.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest or no user profile.
+        :raises SAMBrokerNotFoundError: If the manifest names a Secret or an Interview that the user may not use.
+        :raises SAMLLMClientBrokerError: If a section cannot be converted, or is not valid for this LLMClient.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(
@@ -186,12 +184,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
         Return the Secret that ``spec.config.authentication.secret`` names.
 
         It must be the user's own, or one of their account's that they may use: see
-        :func:`smarter.apps.core.secret.utils.resolve_secret`.
+        :func:`~smarter.apps.core.secret.utils.resolve_secret`.
 
-        :param name: The Secret's name, or None.
-        :returns: The Secret, or None without a name.
+        :param name: The name of the Secret, or None.
+        :returns: The Secret, or None if there is no name.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
         :raises SAMBrokerNotFoundError: If there is no such Secret.
-        :raises SAMLLMClientBrokerError: If its value is too short to sign tokens with.
+        :raises SAMLLMClientBrokerError: If its value is too short to sign tokens securely.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.frontoffice.llmclient.end_users import MINIMUM_SECRET_LENGTH
@@ -221,13 +220,14 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def resolve_interview(self, name: Optional[str]) -> Optional[Interview]:
         """
-        Return the Interview that ``spec.config.interview`` names, the nearest that this broker's user may use.
+        Return the Interview that ``spec.config.interview`` names, from the nearest scope that has one.
 
-        See :meth:`resolve_guardrail`.
+        See :class:`LLMClientBrokerRelations` for the order of the scopes.
 
-        :param name: The Interview's name, or None.
-        :returns: The Interview, or None without a name.
-        :raises SAMBrokerNotFoundError: If the user may use no Interview by that name.
+        :param name: The name of the Interview, or None.
+        :returns: The Interview, or None if there is no name.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMBrokerNotFoundError: If the user may use no Interview with this name.
         """
         if not name:
             return None
@@ -247,11 +247,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def authentication_to_django_orm(self) -> SmarterDictType:
         """
-        Return the LLMClient's fields for the manifest's ``spec.config.authentication``.
+        Convert the manifest's ``spec.config.authentication`` to the LLMClient's fields.
 
-        A manifest without it makes every chat session anonymous.
+        Without the section, every chat session is anonymous.
 
         :returns: The fields, by name.
+        :raises SAMBrokerNotFoundError: If the section names a Secret that the user may not use.
+        :raises SAMLLMClientBrokerError: If the value of the Secret is too short.
         """
         authentication = self.manifest.spec.config.authentication if self.manifest else None
         if authentication is None:
@@ -266,12 +268,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     @staticmethod
     def authentication_to_manifest(llmclient: LLMClient) -> Optional[SAMLLMClientSpecConfigAuthentication]:
         """
-        Return the manifest's ``spec.config.authentication`` for an LLMClient.
+        Convert an LLMClient's authentication fields to the manifest's ``spec.config.authentication``.
 
-        It isn't validated: an LLMClient whose Secret was deleted can still be described, and fixed.
+        The result is not validated, so that an LLMClient whose Secret was deleted can still be described, and
+        corrected.
 
         :param llmclient: The LLMClient.
-        :returns: The settings, or None if every chat session is anonymous.
+        :returns: The section, or None if every chat session is anonymous.
         """
         if llmclient.authentication_mode == LLMClient.AuthenticationModes.ANONYMOUS:
             return None
@@ -285,9 +288,9 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def feedback_to_django_orm(self) -> SmarterDictType:
         """
-        Return the LLMClient's fields for the manifest's ``spec.config.feedback``.
+        Convert the manifest's ``spec.config.feedback`` to the LLMClient's fields.
 
-        A manifest without it turns feedback off.
+        Without the section, feedback is turned off.
 
         :returns: The fields, by name.
         """
@@ -302,10 +305,10 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     @staticmethod
     def feedback_to_manifest(llmclient: LLMClient) -> Optional[SAMLLMClientSpecConfigFeedback]:
         """
-        Return the manifest's ``spec.config.feedback`` for an LLMClient.
+        Convert an LLMClient's feedback fields to the manifest's ``spec.config.feedback``.
 
         :param llmclient: The LLMClient.
-        :returns: The settings, or None if the chat doesn't ask for feedback.
+        :returns: The section, or None if the chat doesn't ask for feedback.
         """
         if not llmclient.feedback_buttons and not llmclient.feedback_swipe:
             return None
@@ -313,12 +316,12 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def experiment_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``experiment`` field for the manifest's ``spec.config.experiment``.
+        Convert the manifest's ``spec.config.experiment`` to the LLMClient's ``experiment`` field.
 
-        A manifest without it ends the LLMClient's experiment. The results of past experiments stay in the chat
-        sessions' assignments and choices, which name the experiment.
+        Without the section, the experiment ends. Its results are kept with the chat sessions, which record the name of
+        the experiment.
 
-        :returns: The experiment as JSON, without the settings that it leaves out, or None.
+        :returns: The section as JSON, without the settings that it leaves out, or None if there is none.
         """
         experiment = self.manifest.spec.config.experiment if self.manifest else None
         if experiment is None:
@@ -328,12 +331,12 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def profile_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``profile`` field for the manifest's ``spec.config.profile``.
+        Convert the manifest's ``spec.config.profile`` to the LLMClient's ``profile`` field.
 
-        A manifest without it stops profiling. The profiles that the LLMClient has kept stay until their retention
-        period ends, or their visitors ask to be forgotten.
+        Without the section, no visitor is profiled. Existing profiles are kept until their retention period ends, or
+        their visitors ask to be forgotten.
 
-        :returns: The settings as JSON, or None.
+        :returns: The section as JSON, or None if there is none.
         """
         profile: Optional[SAMLLMClientSpecConfigProfile] = self.manifest.spec.config.profile if self.manifest else None
         if profile is None:
@@ -343,12 +346,12 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def memory_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``memory`` field for the manifest's ``spec.config.memory``.
+        Convert the manifest's ``spec.config.memory`` to the LLMClient's ``memory`` field.
 
-        A manifest without it stops remembering. The facts that the LLMClient has kept stay until their visitors'
-        retention period ends, or the visitors ask to be forgotten.
+        Without the section, nothing more is remembered. Existing memories are kept until their retention period ends,
+        or their visitors ask to be forgotten.
 
-        :returns: The settings as JSON, or None.
+        :returns: The section as JSON, or None if there is none.
         """
         memory: Optional[SAMLLMClientSpecConfigMemory] = self.manifest.spec.config.memory if self.manifest else None
         if memory is None:
@@ -358,12 +361,11 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def approval_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``approval`` field for the manifest's ``spec.config.approval``.
+        Convert the manifest's ``spec.config.approval`` to the LLMClient's ``approval`` field.
 
-        Each approver must be a user of the LLMClient's account: a name that matches nobody would leave a request
-        that nobody can decide.
+        Each approver must be a user of the account, because nobody could decide a request whose approver doesn't exist.
 
-        :returns: The settings as JSON, or None for the defaults.
+        :returns: The section as JSON, or None if there is none and the defaults apply.
         :raises SAMLLMClientBrokerError: If an approver is not a user of the account.
         """
         approval: Optional[SAMLLMClientSpecConfigApproval] = (
@@ -383,13 +385,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def actions_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``actions`` field for the manifest's ``spec.config.actions``.
+        Convert the manifest's ``spec.config.actions`` to the LLMClient's ``actions`` field.
 
-        A Slack channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``: the bot token is
-        the platform's, so its operator decides where LLMs may post.
+        The Slack channel must be one of the platform's ``SMARTER_SUBSYSTEM_SLACK_ACTION_CHANNELS``. The bot token
+        belongs to the platform, so its operator decides where LLMs may post.
 
-        :returns: The settings as JSON, or None when the LLM takes no actions.
-        :raises SAMLLMClientBrokerError: If the Slack channel is not one that the platform allows.
+        :returns: The section as JSON, or None if the LLM may take no actions.
+        :raises SAMLLMClientBrokerError: If the platform doesn't allow the Slack channel.
         """
         actions: Optional[SAMLLMClientSpecConfigActions] = self.manifest.spec.config.actions if self.manifest else None
         if actions is None:
@@ -405,14 +407,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def media_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``media`` field for the manifest's ``spec.config.media``.
+        Convert the manifest's ``spec.config.media`` to the LLMClient's ``media`` field.
 
-        Each of ``images``, ``speech`` and ``transcription`` names a provider, the LLMClient's own by default, which the
-        owner must be able to read, which must speak OpenAI's api, the one whose media endpoints Smarter calls, and
-        which must list the model. ``attachments`` needs no provider of its own.
+        ``images``, ``speech`` and ``transcription`` each use a Provider, by default that of the LLMClient, which
+        :meth:`verify_media_model` checks. ``attachments`` uses none.
 
-        :returns: The settings as JSON, or None when the LLMClient makes no media.
-        :raises SAMLLMClientBrokerError: If a provider can't be used, or doesn't list the model.
+        :returns: The section as JSON, or None if there is none.
+        :raises SAMLLMClientBrokerError: If a Provider can't be used, or doesn't list the model.
         """
         media: Optional[SAMLLMClientSpecConfigMedia] = self.manifest.spec.config.media if self.manifest else None
         if media is None:
@@ -432,13 +433,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def verify_media_model(self, kind: str, provider_name: Optional[str], model: str) -> None:
         """
-        Check that one kind of media can be made with a provider and a model.
+        Verify that a Provider can produce one kind of media with a model.
 
         :param kind: ``images``, ``speech`` or ``transcription``, for the error message.
-        :param provider_name: The provider's name.
-        :param model: The model's name.
-        :raises SAMLLMClientBrokerError: If the owner can't read an active provider of that name, it doesn't speak
-            OpenAI's api, or it doesn't list the model.
+        :param provider_name: The name of the Provider.
+        :param model: The name of the model.
+        :raises SAMLLMClientBrokerError: If there is no active Provider of that name that the user may read, it doesn't
+            implement OpenAI's API, or it doesn't list the model.
         """
         # imported here, because the provider app's models import the llmclient app's.
         # pylint: disable=import-outside-toplevel
@@ -469,13 +470,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def compaction_to_django_orm(self) -> Optional[SmarterDictType]:
         """
-        Return the LLMClient's ``compaction`` field for the manifest's ``spec.config.compaction``.
+        Convert the manifest's ``spec.config.compaction`` to the LLMClient's ``compaction`` field.
 
-        A ``model`` that writes the summaries must be one that the LLMClient's own Provider lists, since the
-        summaries are sent through it.
+        The ``model`` that writes the summaries must be one that the LLMClient's own Provider lists, because the
+        summaries are requested from that Provider.
 
-        :returns: The settings as JSON, or None when the manifest has no block, and the defaults apply.
-        :raises SAMLLMClientBrokerError: If the LLMClient's Provider doesn't list the model.
+        :returns: The section as JSON, or None if there is none and the defaults apply.
+        :raises SAMLLMClientBrokerError: If the Provider doesn't list the model.
         """
         compaction: Optional[SAMLLMClientSpecConfigCompaction] = (
             self.manifest.spec.config.compaction if self.manifest else None
@@ -490,10 +491,10 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def verify_compaction_model(self, provider_name: Optional[str], model: str) -> None:
         """
-        Check that the LLMClient's Provider lists the model that writes its summaries.
+        Verify that the LLMClient's Provider lists the model that writes its summaries.
 
-        :param provider_name: The name of the LLMClient's Provider, or None for the platform's default.
-        :param model: The model's name.
+        :param provider_name: The name of the Provider, or None for the platform's default.
+        :param model: The name of the model.
         :raises SAMLLMClientBrokerError: If no active Provider of that name lists the model.
         """
         # imported here, because the provider app's models import the llmclient app's.
@@ -512,11 +513,11 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def agents_max_per_conversation(self) -> Optional[int]:
         """
-        Return the LLMClient's ``agents_max_per_conversation`` field for the manifest's ``spec.config.agents``.
+        Return the LLMClient's ``agents_max_per_conversation`` field, from the manifest's ``spec.config.agents``.
 
-        The LLMClients that the manifest lists are linked by :meth:`LLMClientBrokerRelations._apply_agents`.
+        The LLMClients that the section lists are linked by :meth:`LLMClientBrokerRelations._apply_agents`.
 
-        :returns: The manifest's ``maxPerConversation``, or None when it lists no agents.
+        :returns: The section's ``maxPerConversation``, or None if there is no section.
         """
         agents = self.manifest.spec.config.agents if self.manifest else None
         if agents is None:
@@ -526,13 +527,13 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     @staticmethod
     def agents_to_manifest(llmclient: LLMClient) -> Optional[SAMLLMClientSpecConfigAgents]:
         """
-        Return the manifest's ``spec.config.agents``, from the LLMClient's links to the LLMClients that it may ask.
+        Convert an LLMClient's links to its agents to the manifest's ``spec.config.agents``.
 
-        An agent of another account than the LLMClient's is named with its ``accountNumber``, as the manifest that
-        linked it had to.
+        An agent that belongs to another account is listed with its ``accountNumber``, as in the manifest that linked
+        it.
 
         :param llmclient: The LLMClient.
-        :returns: The settings, or None when it may ask no other LLMClient.
+        :returns: The section, or None if the LLMClient has no agents.
         """
         if llmclient.agents_max_per_conversation is None:
             return None
@@ -559,10 +560,10 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
 
     def unknown_approvers(self, usernames: list[str]) -> list[str]:
         """
-        Return the usernames that are not users of the broker's account.
+        Return the usernames that do not belong to users of the broker's account.
 
-        :param usernames: The manifest's approvers.
-        :returns: The ones that match no user of the account, in the manifest's order.
+        :param usernames: The approvers in the manifest.
+        :returns: The unknown usernames, in the order of the manifest.
         """
         if not usernames:
             return []
@@ -583,32 +584,15 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     # spec.plugins and spec.mcpClients.
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
         """
-        Transform the Django ORM LLMClient model instance into a dictionary compatible with the Smarter API LLMClient manifest format.
+        Convert the LLMClient, and the links to the resources that it uses, to a manifest.
 
-        This method converts the current LLMClient ORM model and its related resources (plugins, extensions, API key)
-        into a dictionary structure that matches the expected schema for a Pydantic manifest. The conversion includes
-        renaming fields from snake_case to camelCase, removing internal-only fields, and assembling metadata, spec,
-        and status sections as required by the manifest.
+        The names of the linked resources become the lists in ``spec``, and the ``status`` contains the LLMClient's
+        owner, hosts and URLs.
 
-        The resulting dictionary contains all configuration, metadata, plugin, function, and status information
-        necessary to reconstruct the manifest for the llmclient. This enables seamless round-trip conversion between
-        database state and manifest representation.
-
-        If the LLMClient model is not available, the method logs a warning and returns ``None``. If the conversion
-        fails, an exception is raised to indicate the error.
-
-        :returns: A dictionary representing the Smarter API LLMClient manifest, or ``None`` if the LLMClient model is not set.
-        :rtype: Optional[dict]
-
-        :raises SAMLLMClientBrokerError: If the ORM model cannot be converted to a manifest dictionary.
-
-        See also:
-
-        - :py:meth:`smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.SAMLLMClientBroker.manifest_to_django_orm`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.SAMLLMClient`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.metadata.SAMLLMClientMetadata`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.SAMLLMClientSpec`
-        - :py:class:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.status.SAMLLMClientStatus`
+        :returns: The manifest as a dict, or None if there is no LLMClient.
+        :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
+        :raises SAMLLMClientBrokerError: If the LLMClient cannot be converted to a dict.
+        :raises pydantic.ValidationError: If the stored settings are not valid for the manifest's models.
         """
         if not self.account:
             raise SAMBrokerNotReadyError(
@@ -736,31 +720,15 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     @property
     def manifest(self) -> Optional[SAMLLMClient]:
         """
-        Returns the Smarter API LLMClient manifest as a Pydantic model.
+        The manifest, which is built once, and then kept.
 
-        This method constructs and returns an instance of the ``SAMLLMClient`` Pydantic model,
-        which represents the full manifest for a Smarter API LLMClient. The manifest contains
-        all configuration, metadata, and specification details required to describe and deploy
-        an llmclient within the Smarter platform.
+        It is built from the manifest data that the client sent, and validated as a client's manifest, so that its image
+        URLs, for example, must respond (:func:`~smarter.apps.core.manifest.models.client_manifest_validation`). If
+        there are no manifest data, it is converted from the LLMClient that the broker already read, with
+        :meth:`django_orm_to_manifest_dict`, which returns a dict rather than a :class:`SAMLLMClient`.
 
-        The manifest is initialized from the client's manifest data, which
-        supplies the manifest's API version, kind, metadata, and specification, which are
-        passed to the respective fields of the ``SAMLLMClient`` model. The metadata and spec
-        fields are themselves Pydantic models (``SAMLLMClientMetadata`` and ``SAMLLMClientSpec``),
-        and are recursively initialized with their corresponding data.
-
-        Unlike child models, which are automatically cascade-initialized by Pydantic when
-        constructing the parent model, the top-level manifest model must be explicitly
-        instantiated in this method. This ensures that all manifest data is validated and
-        structured according to the schema defined by the ``SAMLLMClient`` model.
-
-        If the manifest has already been initialized and cached, this method returns the
-        cached instance. If there is manifest data, whose kind was checked when it was set,
-        a new manifest instance is created and cached before returning.
-
-        :returns: An instance of ``SAMLLMClient`` representing the llmclient manifest, or ``None``
-                if the manifest cannot be initialized.
-        :rtype: Optional[SAMLLMClient]
+        :returns: The manifest, or None if there are neither manifest data nor an LLMClient.
+        :raises SAMLLMClientBrokerError: If the manifest that was kept is not a :class:`SAMLLMClient`.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMLLMClient):
@@ -795,15 +763,12 @@ class LLMClientBrokerConversion(LLMClientBrokerIdentity):
     @property
     def ready(self) -> bool:
         """
-        Check if the broker is ready for operations.
+        Whether the broker can process commands.
 
-        This property determines whether the broker has been properly initialized
-        and is ready to perform its functions. A broker is considered ready if
-        it has a valid manifest loaded, either from raw data, a manifest dict, or
-        existing Django ORM models.
+        The abstract broker must be ready, and there must be a manifest or an account. The ``broker_ready`` signal is
+        sent when the value first becomes true, and the value is then kept.
 
-        :returns: ``True`` if the broker is ready, ``False`` otherwise.
-        :rtype: bool
+        :returns: True if the broker is ready.
         """
         if self._ready:
             return self._ready

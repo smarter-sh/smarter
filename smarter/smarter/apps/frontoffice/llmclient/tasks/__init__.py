@@ -1,20 +1,31 @@
 """
-Celery tasks for the llmclient app, and how everything else queues them.
+The Celery tasks of the llmclient app, and the functions that queue them.
 
-Each task is a module of its own. :mod:`~smarter.apps.frontoffice.llmclient.tasks.queue` has the ``queue_*`` functions, which
-are how the receivers, the REST api and the management commands queue them, once the
-current transaction commits (issue #1098).
+Deploying an LLMClient changes DNS records and a Kubernetes cluster, and a new record or certificate can take hours to
+become usable. The tasks do this work in the background, so that no web request waits for it. Each task is a module of
+its own.
 
-Every task is queued through those functions and nothing else, so they, and not the tasks, are what this
-package exports. Celery registers each task when it imports the package (``autodiscover_tasks``), which imports
-every task's module. Anything else is imported from its own module: a task that code runs synchronously, e.g. a
-management command's ``--foreground``, or a test, e.g. ``smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api``, and
-the helpers, e.g. :mod:`~smarter.apps.frontoffice.llmclient.tasks.exceptions` and
+- **Default host**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api`,
+  :mod:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api` and
+  :mod:`~smarter.apps.frontoffice.llmclient.tasks.delete_default_api` create and delete what serves an LLMClient at
+  ``<llmclient>.<account number>.<api domain>``.
+- **Custom host**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api` serves it on a custom domain too.
+- **DNS records**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.verify_domain`,
+  :mod:`~smarter.apps.frontoffice.llmclient.tasks.destroy_domain_a_record` and
+  :mod:`~smarter.apps.frontoffice.llmclient.tasks.delete_orphan_dns_records`.
+- **Use**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.create_llmclient_request` records the requests to LLMClients.
+- **Queueing**: :mod:`~smarter.apps.frontoffice.llmclient.tasks.queue`.
+
+The package exports only the ``queue_*`` functions, with which the receivers, the REST api and the management commands
+queue the tasks. They queue a task once the current transaction commits. Import anything else from its own module, such
+as a task that a management command runs synchronously, or
 :func:`~smarter.apps.frontoffice.llmclient.tasks.utils.apply_ingress_manifest`.
+
+Celery's ``autodiscover_tasks`` imports the package, which imports the module of every task and so registers it.
 """
 
-# Celery registers a task when its module is imported. queue imports the module of every task that is queued.
-# The one task that nothing queues is imported here: Celery Beat runs it.
+# Celery registers a task when its module is imported. The queue module imports every task that it queues, and this
+# line imports the task that Celery Beat runs.
 from . import delete_orphan_dns_records  # noqa: F401
 from .queue import (
     queue_continue_default_api_deployment,

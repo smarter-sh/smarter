@@ -1,16 +1,16 @@
 """
-LLMClient model.
+The :class:`LLMClient` model.
 
-:class:`LLMClient` combines the abstract models of this package, each of which holds one part of an LLMClient, its
-database fields included:
+It combines the abstract models of this package. Each of them defines one aspect of an LLMClient, including its database
+fields:
 
-    - ``provider``: the LLM that answers its prompts, and their default settings.
-    - ``chat_app``: what its chat displays, and which web pages may embed it.
-    - ``access``: who may see it, who may chat with it, and how it recognizes them.
-    - ``hosts`` and ``urls``: where it answers, and its pages and apis on the platform.
-    - ``deployment``: its DNS record and TLS certificate, and the signals that start each step.
-    - ``cloning``: copying it, with the resources that it uses.
-    - ``caching``: its cached lookups.
+- ``provider``: the LLM that answers prompts, and its default settings.
+- ``chat_app``: the content and appearance of the chat, and the web pages that may embed it.
+- ``access``: who may read and prompt the LLMClient, how its end users are authenticated, and what the LLM may do.
+- ``hosts`` and ``urls``: the hosts at which the LLMClient answers, and its pages and APIs on the platform.
+- ``deployment``: the status of its DNS record and TLS certificate, and the signals that start each step.
+- ``cloning``: copying it, together with its links to other resources.
+- ``caching``: its cached lookups.
 """
 
 from django.db import models
@@ -36,47 +36,22 @@ class LLMClient(
     LLMClientCaching,
 ):
     """
-    Implements the LLMClient API model for a customer account.
+    An LLM application: a language model with a system role, tools, guardrails and a chat, which a user profile owns.
 
-    This Django model represents an llmclient instance associated with a specific customer account.
-    It provides configuration, deployment status, domain management, and API endpoint properties
-    for each llmclient. The model supports multiple modes of operation (sandbox, custom, default),
-    DNS verification, TLS certificate management, and integration with external providers.
+    It is the resource that a manifest of kind ``LLMClient`` declares. Before it is deployed, it answers only at the
+    platform's own host, e.g. in the web console's workbench. A deployed LLMClient also answers at a host of its own, in
+    the platform's API domain or in the account's custom domain.
 
-    **Key Features**
-
-    - Associates each llmclient with a customer :class:`Account`.
-    - Supports custom domains and DNS verification via :class:`CustomDomain`.
-    - Tracks deployment status, TLS certificate issuance, and DNS verification.
-    - Configures default provider, model, system role, temperature, and max tokens.
-    - Provides properties for generating RFC 1034-compliant names, hosts, and URLs.
-    - Supports sandbox, default, and custom domain modes.
-    - Integrates with Django signals for deployment and verification events.
-    - Serializes llmclient configuration for API and frontend consumption.
-
-    **Usage Example**
+    The LLMClient's tools, guardrails, agents and API keys are rows of the link models of
+    :mod:`smarter.apps.frontoffice.llmclient.models`, e.g.
+    :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientPlugin`. Its name is unique among the LLMClients of its
+    owner.
 
     .. code-block:: python
 
-        llmclient = LLMClient.objects.get(account=my_account, name="example")
-        if llmclient.ready():
+        llmclient = LLMClient.objects.get(user_profile=user_profile, name="example")
+        if llmclient.ready:
             print(llmclient.url_llmclient)
-
-    **Signals**
-
-    - Emits signals on deployment, DNS verification, and certificate status changes.
-
-    **See Also**
-
-    - :class:`CustomDomain`
-    - :class:`CustomDomainDNS`
-    - :class:`LLMClientPlugin`
-    - :class:`LLMClientAPIKey`
-    - :class:`LLMClientExtensions`
-    - :class:`LLMClientRequests`
-
-    :raises SmarterValueError: If invalid URLs or domains are provided.
-    :raises ValidationError: If provider is not valid.
     """
 
     # pylint: disable=C0115
@@ -88,23 +63,21 @@ class LLMClient(
 
     def __str__(self) -> str:
         """
-        The LLMClient's name and id.
+        Return the LLMClient's name and primary key, e.g. ``example (42)``.
 
-        Not its :attr:`url`, which reads the account's admin user from the cache: log records format
-        LLMClients often, e.g. several times per request of Smarter Chat's configuration api.
+        It doesn't include :attr:`url`, which requires a lookup of the account's administrator: log records format
+        LLMClients often, e.g. several times per request of Smarter Chat's configuration API.
+
+        :returns: The text, or ``undefined`` if the LLMClient has no name.
         """
         return f"{self.name} ({self.pk})" if self.name else "undefined"
 
     @property
     def is_billable_resource(self) -> bool:
         """
-        Indicates whether the model instance is considered a billable resource.
+        Whether the use of the resource incurs charges, which is always the case for an LLMClient.
 
-        This property can be overridden in subclasses to specify which models are billable.
-        By default, it returns False, indicating that the base TimestampedModel is not billable.
-
-        :returns: True if the instance is billable, False otherwise.
-        :rtype: bool
+        :returns: True.
         """
         return True
 

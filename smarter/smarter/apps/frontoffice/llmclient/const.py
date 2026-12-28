@@ -1,40 +1,45 @@
-"""Constants for the llmclient app."""
+"""Constants of the llmclient app: its names, the repositories of example manifests, and its cache and task names."""
 
 import os
 
 from django.utils.translation import gettext_noop
 
 namespace = "llmclient"
+"""The app's URL namespace, and the last part of its module's name."""
+
 presentation_app_name = gettext_noop("LLMClient")
+"""The app's name in the Django admin, marked for translation."""
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The directory of the llmclient app."""
+
 EXAMPLE_MANIFESTS_REPOSITORY_URL = "https://github.com/smarter-sh/example-manifests"
 """
-The community-supported collection of example manifests, one folder per kind.
+The repository of the community's example manifests, with one folder per kind.
 
-Its Guardrails, CustomDomain, Budgets, MCPClients, LLMHostComputes, LLMHosts, Proxies, Vectorstores,
-plugins and LLMClients. ``manage.py load_from_github`` applies all of them for the Smarter admin in
-``manage.py initialize_platform``, and the plugins and LLMClients for each account's admin in
+``manage.py load_from_github`` applies them: all of them for the Smarter account's administrator, in
+``manage.py initialize_platform``, and the plugins and LLMClients for each account's administrator, in
 ``manage.py initialize_account``.
 """
 STACKADEMY_REPOSITORY_URL = "https://github.com/smarter-sh/stackademy"
 """
-The Stackademy project: the manifests of the fictional Stackademy code academy's AI resources.
+The repository of Stackademy, a fictional coding academy, with the manifests of its AI resources.
 
-Its Secrets, Connections, plugins, LLMClients and Budget. ``manage.py load_from_github`` applies
-them, for the Smarter admin in ``manage.py initialize_platform``, and for each account's admin in
-``manage.py initialize_account``. ``manage.py verify_stackademy`` prompts its LLMClients.
+``manage.py load_from_github`` applies them for the Smarter account's administrator, in
+``manage.py initialize_platform``, and for each account's administrator, in ``manage.py initialize_account``.
+``manage.py verify_stackademy`` prompts its LLMClients.
 """
 
 EXPERIMENT_NAME_MAX_LENGTH = 50
 """
-The longest name of an A/B test, ``spec.config.experiment.name``, or of one of its variants: the length of the.
+The maximum length of the name of an A/B test, ``spec.config.experiment.name``, and of its variants.
 
-columns that record them, in the prompt app's ``ExperimentAssignment`` and ``ContentChoice``.
+It is the length of the columns that store them, in the prompt app's ``ExperimentAssignment`` and ``ContentChoice``.
 """
 
 LLMCLIENT_LISTVIEW_CACHE_KIND = "LLMClient"
-"""The LLMClient list's name in the list view cache.
+"""
+The name of the LLMClient list in the list view cache.
 
 See :mod:`smarter.apps.core.account.api.web.listview`.
 """
@@ -55,15 +60,16 @@ LLMCLIENT_LISTVIEW_CACHE_MODELS = (
     "orchestrator.OrchestratorHarness",
     "vectorsearch.Vectorsearch",
 )
-"""The models whose changes alter what the LLMClient list shows: the LLMClient, the rows that it.
+"""
+The models whose changes invalidate the cached LLMClient list.
 
-nests, and the resources whose names it shows.
+They are the LLMClient, the rows that the list includes with it, and the resources whose names it displays.
 """
 
 TASK_NAME_PREFIX = "smarter.apps.llmclient.tasks"
 """
-The start of every llmclient task's Celery name, e.g. ``smarter.apps.llmclient.tasks.create_llmclient_request.create_llmclient_request``.
+The prefix of the names of the app's Celery tasks, e.g. ``smarter.apps.llmclient.tasks.verify_domain.verify_domain``.
 
-Each task names itself with it, so that it keeps the name it had when Celery named it after its module, before the app
-moved into ``smarter.apps.frontoffice``: Celery Beat's schedule and the messages already waiting in Redis use that name.
+It is the path of the tasks' package before the app moved into ``smarter.apps.frontoffice``. The names are explicit and
+unchanged, because Celery Beat's schedule and the messages that wait in Redis refer to them.
 """

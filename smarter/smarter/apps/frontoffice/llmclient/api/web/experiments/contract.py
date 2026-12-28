@@ -1,20 +1,19 @@
 """
-The contract of an LLMClient's A/B test report: the JSON of its api, as Pydantic models.
+The contract of the A/B test report of an LLMClient: the JSON of its API, as Pydantic models.
 
-The LLMClient list's A/B test tab, in the web console, shows the report (:class:`ExperimentReport`): each variant's
-figures beside the control's, whether the difference is significant, the winner, if there is one, and the change to
-the manifest that would make the winner the LLMClient's own settings. A split test's figures are its sessions and their
-likes, dislikes and votes of no opinion. A side-by-side test's are its pairs and the person's picks.
+The A/B test tab of the web console's LLMClient list displays the report (:class:`ExperimentReport`): the figures of
+each variant and of the control, whether the difference is significant, the winner, if there is one, and the change to
+the manifest that would make the winner's settings the LLMClient's own. The figures of a split test are its sessions,
+and their likes, dislikes and votes of no opinion. Those of a side-by-side test are its pairs of answers, and which
+answers people preferred.
 
-The CSV of the sessions or the pairs is a file, not JSON, so it has no model here: see
+:mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views` builds every JSON response from these models, in
+camelCase. The CSV of the sessions or pairs is a file, so it has no model here: see
 :func:`smarter.apps.frontoffice.llmclient.reports.experiment.experiment_csv`.
 
-Its api, :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views`, builds every response from these models. The JSON is
-camelCase.
-
-``manage.py export_experiment_report_schema`` writes the models' JSON Schema to ``experiment-report.schema.json``,
-beside this module, from which the web console generates its TypeScript types (``make experiment-report-contract``).
-A test fails if the committed schema is out of date.
+``manage.py export_experiment_report_schema`` writes the JSON Schema of the models to ``experiment-report.schema.json``,
+beside this module. The web console generates its TypeScript types from it (``make experiment-report-contract``). A test
+fails if the committed schema is out of date.
 """
 
 from datetime import date
@@ -30,18 +29,21 @@ from smarter.lib.reports.contract import UsageReportModel
 from smarter.lib.typing import SmarterDictType
 
 SCHEMA_PATH = Path(__file__).parent / "experiment-report.schema.json"
-"""The committed JSON Schema of the contract."""
+"""The path of the committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("experiment-report.schema.json")
+"""The ``$id`` of the JSON Schema."""
 
 ExperimentReportMode = Literal["split", "sideBySide"]
-"""How the experiment compares its variants with the control: see the manifest's ``spec.config.experiment.mode``."""
+"""How the experiment compares its variants with the control: the manifest's ``spec.config.experiment.mode``."""
 
 ExperimentVerdict = Literal["control", "better", "worse", "no_difference", "too_few"]
 """
-How a variant compares with the control.
+The result of the comparison of a variant with the control.
 
-``control`` is the control's own row. ``better`` and ``worse`` are significant differences. ``no_difference`` is a
-difference that may be chance. ``too_few`` means that there are too few votes or picks yet to say.
+- ``control``: the row is the control's own.
+- ``better`` and ``worse``: the difference is significant.
+- ``no_difference``: the difference may be due to chance.
+- ``too_few``: there are too few votes or answered pairs for a verdict.
 """
 
 
@@ -136,14 +138,18 @@ class ExperimentReport(UsageReportModel):
 
 
 RESPONSE_MODELS: tuple[type[UsageReportModel], ...] = (ExperimentReport,)
-"""The api's responses."""
+"""The models of the API's responses, whose serialization the schema describes."""
 
 REQUEST_MODELS: tuple[type[UsageReportModel], ...] = (ExperimentReportQuery,)
-"""The api's requests."""
+"""The models of the API's requests, whose validation the schema describes."""
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the JSON Schema of the contract (draft 2020-12), with one definition per model, in ``$defs``.
+
+    :returns: The schema.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -158,7 +164,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``experiment-report.schema.json``."""
+    """
+    Return the JSON Schema of the contract as the text of ``experiment-report.schema.json``.
+
+    :returns: The indented JSON, with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

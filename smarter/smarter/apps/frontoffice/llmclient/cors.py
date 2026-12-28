@@ -1,18 +1,20 @@
 """
-Per-LLMClient CORS origins.
+The CORS origins that an LLMClient's manifest allows.
 
-A web page that embeds Smarter Chat (the ``@smarter.sh/ui-chat`` npm package) calls its LLMClient's
-configuration and prompt apis from the browser, cross-origin, with credentials. The platform's CORS
-settings (``CORS_ALLOWED_ORIGINS`` and ``CORS_ALLOWED_ORIGIN_REGEXES``) allow the platform's own
-origins. An LLMClient's manifest can allow more, in ``spec.config.allowedOrigins``, which this module
-applies, through ``django-cors-headers``' ``check_request_enabled`` signal: a receiver that returns
-True allows the request's origin, for preflight requests and for the requests themselves.
+A web page that embeds Smarter Chat (the ``@smarter.sh/ui-chat`` npm package) calls the LLMClient's APIs from the
+browser, across origins, with credentials. The platform's CORS settings (``CORS_ALLOWED_ORIGINS`` and
+``CORS_ALLOWED_ORIGIN_REGEXES``) allow the platform's own origins. An LLMClient's manifest can allow others, in
+``spec.config.prompt.allowedOrigins``.
 
-Only the apis that Smarter Chat calls are considered:
+:func:`allow_llmclient_origins` applies them. It is a receiver of ``django-cors-headers``' ``check_request_enabled``
+signal, and allows the origin of a request, or of its preflight request, by returning True.
 
-- a deployed LLMClient's own host (or custom domain): ``/``, ``/config/``, ``/prompt/`` and ``/feedback/``,
-- the platform api: ``/api/v1/llm-clients/<hashed_id or id>/config/``, ``.../prompt/``,
-  ``.../feedback/`` and ``.../prompt/config/``.
+It considers only requests to these paths:
+
+- On a deployed LLMClient's own host: :data:`~smarter.apps.frontoffice.llmclient.models.utils.LLMCLIENT_HOST_PATHS`,
+  e.g. ``/config/`` and ``/prompt/``.
+- On the platform's API: ``/api/v1/llm-clients/<hashed_id or id>/``, followed by ``config/``, ``prompt/``, ``feedback/``
+  or ``prompt/config/``.
 """
 
 import re
@@ -36,11 +38,16 @@ logger = logging.getSmarterLogger(
 API_PATH_PATTERN = re.compile(
     r"^/api/v1/llm-clients/(?P<identifier>[\w-]+)/(?:config/|prompt/|feedback/|prompt/config/)$"
 )
-"""The platform api paths of an LLMClient's configuration, prompt and feedback apis."""
+"""The paths of an LLMClient's configuration, prompt and feedback APIs on the platform's API."""
 
 
 def _host(request: HttpRequest) -> str:
-    """The request's host, without its port."""
+    """
+    Return the request's host in lower case, without its port.
+
+    :param request: The request.
+    :returns: The host, or an empty string if Django doesn't allow it.
+    """
     try:
         return request.get_host().split(":")[0].lower()
     # pylint: disable=broad-exception-caught
@@ -49,7 +56,11 @@ def _host(request: HttpRequest) -> str:
 
 
 def _platform_hosts() -> set[str]:
-    """The hosts of the platform itself, which are never a deployed LLMClient's."""
+    """
+    Return the platform's own hosts, which never belong to a deployed LLMClient.
+
+    :returns: The hosts of the web console and the API in this environment, in lower case, without their ports.
+    """
     return {
         str(host).split(":")[0].lower()
         for host in (smarter_settings.environment_platform_domain, smarter_settings.environment_api_domain)
@@ -59,12 +70,11 @@ def _platform_hosts() -> set[str]:
 
 def llmclient_for_cors(request: HttpRequest) -> Optional[LLMClient]:
     """
-    The LLMClient whose configuration or prompt api the request calls, if any.
+    Return the LLMClient whose API a request calls.
 
     :param request: The request, which may be a CORS preflight request.
-    :type request: django.http.HttpRequest
-    :returns: The LLMClient, or None if the request isn't for one of its apis.
-    :rtype: Optional[LLMClient]
+    :returns: The LLMClient, or None if the request's path isn't that of one of its APIs, or the LLMClient can't
+        be found.
     """
     match = API_PATH_PATTERN.match(request.path)
     if match:
@@ -86,14 +96,11 @@ def llmclient_for_cors(request: HttpRequest) -> Optional[LLMClient]:
 
 def origin_allowed(origin: Optional[str], llmclient: Optional[LLMClient]) -> bool:
     """
-    Whether the LLMClient allows the origin.
+    Return whether an LLMClient allows an origin.
 
-    :param origin: The request's ``Origin`` header.
-    :type origin: Optional[str]
+    :param origin: The request's ``Origin`` header. Its case and a trailing slash are ignored.
     :param llmclient: The LLMClient.
-    :type llmclient: Optional[LLMClient]
-    :returns: True if the origin is in the LLMClient's ``allowed_origins``.
-    :rtype: bool
+    :returns: True if the origin is in the LLMClient's ``allowed_origins``. False if either argument is None.
     """
     if not origin or not llmclient:
         return False
@@ -104,16 +111,15 @@ def origin_allowed(origin: Optional[str], llmclient: Optional[LLMClient]) -> boo
 @receiver(check_request_enabled, dispatch_uid="smarter.apps.frontoffice.llmclient.cors.allow_llmclient_origins")
 def allow_llmclient_origins(sender, request: HttpRequest, **kwargs) -> bool:
     """
-    Allow a cross-origin request whose origin its LLMClient's manifest allows.
+    Allow a cross-origin request if the LLMClient that it calls allows its origin.
 
-    Called by ``django-cors-headers`` for each request whose origin the platform's CORS settings don't
-    allow. It never raises: a request that can't be resolved is simply not allowed here.
+    ``django-cors-headers`` sends the signal for a request whose origin the platform's CORS settings don't allow. A
+    request that can't be resolved to an LLMClient isn't allowed, and raises no exception.
 
-    :param sender: None.
+    :param sender: The signal's sender, which is unused.
     :param request: The request.
-    :type request: django.http.HttpRequest
+    :param kwargs: The signal's other arguments, which are unused.
     :returns: True to allow the request's origin.
-    :rtype: bool
     """
     origin = request.headers.get("Origin")
     if not origin:

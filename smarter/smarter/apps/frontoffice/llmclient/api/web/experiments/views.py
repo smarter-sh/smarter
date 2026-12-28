@@ -1,15 +1,18 @@
 """
-The web console's api of an LLMClient's A/B test report.
+The views of the A/B test reports in the web console's API.
 
-- ``GET /api/web/llmclient/experiments/report/<llmclient id>/``: how each variant of one of the LLMClient's experiments
-  compares with the control. Its query string is
-  :class:`~smarter.apps.frontoffice.llmclient.api.web.experiments.contract.ExperimentReportQuery`: ``experiment`` (a name, or none
-  for the current one), ``start`` and ``end`` (ISO dates, each optional).
-- ``GET /api/web/llmclient/experiments/csv/<llmclient id>/``: the CSV of the experiment's sessions or pairs, as a file
-  to download. Its query string is the report's.
+- ``GET /api/web/llmclient/experiments/report/<llmclient_id>/`` returns the comparison of each variant of one of the
+  LLMClient's experiments with the control.
+- ``GET /api/web/llmclient/experiments/csv/<llmclient_id>/`` returns the CSV of the experiment's sessions or pairs, as a
+  download.
 
-Anyone who may read the LLMClient may read its report, as its usage reports: see
-:func:`~smarter.apps.frontoffice.llmclient.reports.experiment.report_llmclient`. Any other LLMClient is a 404.
+Both have the query string of
+:class:`~smarter.apps.frontoffice.llmclient.api.web.experiments.contract.ExperimentReportQuery`: ``experiment``, a name,
+whose default is the LLMClient's current experiment, and ``start`` and ``end``, optional ISO dates.
+
+Anyone who may read the LLMClient may read its reports
+(:func:`~smarter.apps.frontoffice.llmclient.reports.experiment.report_llmclient`). For anyone else, the response is
+``404``.
 """
 
 from http import HTTPStatus
@@ -42,23 +45,29 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 def llmclient_not_found(llmclient_id: int) -> JsonResponse:
-    """The answer to an LLMClient that doesn't exist, or that the user may not read: 404."""
+    """
+    Return the ``404`` response for an LLMClient that doesn't exist, or that the user may not read.
+
+    :param llmclient_id: The id in the url, which the error message contains.
+    :returns: The JSON error response.
+    """
     retval = JsonResponse({"error": f"LLMClient {llmclient_id} not found."}, status=HTTPStatus.NOT_FOUND)
     return retval
 
 
 class ExperimentReportView(SmarterAuthenticatedNeverCachedWebView):
-    """How each variant of an LLMClient's experiment compares with the control, over a range of days."""
+    """Return the report of an LLMClient's experiment: how each variant compares with the control in a range of days."""
 
     http_method_names = ["get"]
 
     def get(self, request: HttpRequest, *args, **kwargs) -> JsonResponse:
         """
-        Return the report.
+        Return the report as JSON.
 
-        :param request: The request, whose query string is the experiment and the range.
-        :param kwargs: ``llmclient_id``, the LLMClient's id.
-        :returns: The report, 400 for an invalid query, or 404 if the user may not read the LLMClient.
+        :param request: The request, whose query string selects the experiment and the range of days.
+        :param args: The url's positional arguments, of which there are none.
+        :param kwargs: The url's keyword arguments: ``llmclient_id``.
+        :returns: The report, ``400`` for an invalid query, or ``404`` if the user may not read the LLMClient.
         """
         user_profile = self.user_profile
         if user_profile is None:
@@ -77,17 +86,19 @@ class ExperimentReportView(SmarterAuthenticatedNeverCachedWebView):
 
 
 class ExperimentCsvView(SmarterAuthenticatedNeverCachedWebView):
-    """The CSV of an LLMClient's experiment, as a file to download."""
+    """Return the CSV of the sessions or pairs of an LLMClient's experiment, as a download."""
 
     http_method_names = ["get"]
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        Return the CSV of the experiment's sessions, or pairs.
+        Return the CSV of the experiment's sessions, for a split test, or pairs, for a side-by-side test.
 
-        :param request: The request, whose query string is the experiment and the range.
-        :param kwargs: ``llmclient_id``, the LLMClient's id.
-        :returns: The CSV as an attachment, 400 for an invalid query, or 404 if the user may not read the LLMClient.
+        :param request: The request, whose query string selects the experiment and the range of days.
+        :param args: The url's positional arguments, of which there are none.
+        :param kwargs: The url's keyword arguments: ``llmclient_id``.
+        :returns: The CSV as an attachment, ``400`` for an invalid query, or ``404`` if the user may not read the
+            LLMClient.
         """
         user_profile = self.user_profile
         if user_profile is None:

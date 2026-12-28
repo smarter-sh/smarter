@@ -1,4 +1,4 @@
-"""This module is used to add an api key to an llmclient."""
+"""The ``add_api_key`` command, which makes an LLMClient require an API key."""
 
 from smarter.apps.core.account.models import Account
 from smarter.apps.core.drf.models import SmarterAuthToken
@@ -9,24 +9,22 @@ from smarter.lib.django.management.base import SmarterCommand
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Management command for associating an API key with an llmclient.
+    Assign an existing API key to an LLMClient.
 
-    This command allows administrators to link an existing API key to a specific llmclient instance
-    within a Smarter account. The command requires the account number, the API key ID (UUID format),
-    and the llmclient's name (typically its subdomain).
+    An LLMClient with at least one active API key only accepts authenticated requests. The key is identified by its
+    public ``key_id``, and the LLMClient by its account number and name. Assigning the same key again changes nothing.
 
-    The command performs the following steps:
-      - Retrieves the API key using the provided key ID.
-      - Locates the account using the specified account number.
-      - Finds the llmclient by its name within the account.
-      - Associates the API key with the llmclient, creating the relationship if it does not already exist.
-      - Outputs a success message indicating whether the association was newly created or already existed.
+    .. code-block:: console
 
-    This is useful for managing llmclient authentication and access control in multi-tenant environments.
+        python manage.py add_api_key --account_number 3141-5926-5359 --key_id <key id> --name example
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--account_number``, ``--key_id`` and ``--name`` options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument(
             "--account_number",
             type=str,
@@ -36,7 +34,15 @@ class Command(SmarterCommand):
         parser.add_argument("--name", type=str, help="The name (ie subdomain) of the llmclient")
 
     def handle(self, *args, **options):
-        """Associate an API key with an llmclient based on the provided account number, API key ID, and llmclient name."""
+        """
+        Assign the API key to the LLMClient, and log whether it was already assigned.
+
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options: ``account_number``, ``key_id`` and ``name``.
+        :raises SmarterAuthToken.DoesNotExist: If there is no such API key.
+        :raises Account.DoesNotExist: If there is no such account.
+        :raises LLMClient.DoesNotExist: If the account has no LLMClient with this name.
+        """
         self.handle_begin()
 
         account_number = options["account_number"]
