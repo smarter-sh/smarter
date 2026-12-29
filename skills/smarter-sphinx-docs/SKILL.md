@@ -379,7 +379,8 @@ rsvg-convert -w 1200 docs/source/_static/user-roles.svg -o <scratchpad>/user-rol
 - **Copy install commands from the package's own README**, e.g. the CLI's
   Homebrew, APT and Chocolatey steps from smarter-cli.
 - When a package gets its own docs site, add it to `intersphinx_mapping` in
-  `conf.py` too, and to `llms.txt`.
+  `conf.py` too, to `llms.txt`, and to the "Related Documentation" toctree in the `docs/source/index.rst`
+  of every site (smarter, smarter-python, smarter-types, cache-results), which link to each other.
 
 ## ADRs
 
