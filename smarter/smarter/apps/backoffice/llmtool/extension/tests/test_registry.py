@@ -2,9 +2,11 @@
 
 import base64
 import hashlib
+from collections.abc import Sequence
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import requests
 from nacl.signing import SigningKey
 
 from smarter.apps.backoffice.llmtool.extension import registry
@@ -16,7 +18,7 @@ from smarter.apps.backoffice.llmtool.models import (
     ExtensionSource,
     ExtensionTrustBadge,
 )
-from smarter.apps.backoffice.llmtool.plugin.safe_http import SafeHttpError, SafeResponse
+from smarter.apps.backoffice.llmtool.plugin import safe_http
 from smarter.apps.backoffice.llmtool.tasks.extensions import check_extension_updates
 from smarter.lib import json
 from smarter.lib.unittest.base_classes import SmarterTestBase
@@ -77,13 +79,13 @@ class RegistryServer:
     def public_key(self) -> str:
         return base64.b64encode(bytes(self.key.verify_key)).decode()
 
-    def fetch(self, url: str, **kwargs) -> SafeResponse:
+    def fetch(self, url: str, **kwargs) -> safe_http.SafeResponse:
         """Serve the index, its signature, and the archives."""
         self.requests.append(url)
         content = {INDEX_URL: self.index, INDEX_URL + ".sig": self.signature, **self.archives}.get(url)
         if content is None:
-            raise SafeHttpError(f"{url} responded with HTTP 404", status_code=404)
-        return SafeResponse(url=url, status_code=200, headers={}, content=content)
+            raise safe_http.SafeHttpError(f"{url} responded with HTTP 404", status_code=404)
+        return safe_http.SafeResponse(url=url, status_code=200, headers={}, content=content)
 
 
 class RegistryTestMixin(ExtensionTestMixin):
@@ -157,7 +159,7 @@ class TestRegistryIndex(RegistryTestMixin):
 
     def test_unreachable(self):
         """A registry that cannot be reached is reported."""
-        with patch.object(registry, "fetch", side_effect=SafeHttpError("timed out")):
+        with patch.object(registry, "fetch", side_effect=safe_http.SafeHttpError("timed out")):
             registry.fetch_index_files.invalidate(INDEX_URL)
             with self.assertRaisesRegex(SmarterExtensionRegistryError, "cannot be reached"):
                 registry.get_index()
@@ -240,8 +242,73 @@ class TestRegistryInstall(RegistryTestMixin):
         version = registry.RegistryVersion(
             version="1", archive_url="https://registry.example.com/missing.zip", sha256="0" * 64
         )
-        with self.assertRaisesRegex(SmarterExtensionRegistryError, "cannot be downloaded"):
-            registry.download(version)
+        with patch.object(registry.time, "sleep") as sleep:
+            with self.assertRaisesRegex(SmarterExtensionRegistryError, "cannot be downloaded"):
+                registry.download(version)
+        # an HTTP 404 is not a connection failure, so the download is attempted once.
+        sleep.assert_not_called()
+        self.assertEqual(self.server.requests, [version.archive_url])
+
+    def install_with_failures(self, transport: str, failures: Sequence[Exception]) -> list[float]:
+        """
+        Install echo while its archive's first requests fail, and return the delays before the retries.
+
+        The real fetch() requests the archive, so that each failure is raised as it is in production.
+
+        :param transport: What fails: ``send_request``, or ``iter_content`` for the response body.
+        :param failures: The exception that each of the first requests raises.
+        :returns: The seconds slept before each retry.
+        """
+        remaining = list(failures)
+
+        def send_request(method, url, **kwargs):
+            """Fail with the next failure, or serve the archive."""
+            response = MagicMock(status_code=200, headers={})
+            response.iter_content.return_value = [self.server.archives[url]]
+            if remaining:
+                failure = remaining.pop(0)
+                if transport == "send_request":
+                    raise failure
+                response.iter_content.side_effect = failure
+            return response
+
+        def fetch(url, **kwargs):
+            """Serve the index from the registry, and request the archive with the real fetch()."""
+            if url in self.server.archives:
+                return safe_http.fetch(url, **kwargs)
+            return self.server.fetch(url, **kwargs)
+
+        with (
+            patch.object(registry, "fetch", fetch),
+            patch.object(safe_http, "validate_request_url", return_value="93.184.215.14"),
+            patch.object(safe_http, "send_request", send_request),
+            patch.object(registry.time, "sleep") as sleep,
+        ):
+            try:
+                registry.install_from_registry("echo")
+            finally:
+                delays = [call.args[0] for call in sleep.call_args_list]
+                self.assertEqual(delays, [2, 4][: len(delays)])
+        return delays
+
+    def test_download_retries_a_failed_connection(self):
+        """A connection that fails twice, before or during the response, doesn't fail the installation."""
+        for transport in ("send_request", "iter_content"):
+            with self.subTest(transport=transport):
+                failures = [requests.exceptions.ConnectionError("reset"), requests.exceptions.ConnectionError("reset")]
+                self.assertEqual(self.install_with_failures(transport, failures), [2, 4])
+                extension = Extension.objects.get(slug="echo")
+                self.assertEqual(extension.installed_version.version, "1.1.0")  # type: ignore[union-attr]
+
+    def test_download_gives_up(self):
+        """A connection that fails on every attempt is reported, without the exception's own message."""
+        for transport in ("send_request", "iter_content"):
+            with self.subTest(transport=transport):
+                failures = [requests.exceptions.ConnectionError("signed-url") for _ in range(3)]
+                with self.assertRaisesRegex(SmarterExtensionRegistryError, "downloaded: .*ConnectionError") as raised:
+                    self.install_with_failures(transport, failures)
+                self.assertNotIn("signed-url", str(raised.exception))
+        self.assertFalse(Extension.objects.filter(slug="echo").exists())
 
     def test_check_failure(self):
         """The beat task logs, rather than raises, when the registry cannot be read."""
