@@ -58,19 +58,24 @@ def chat_api_error(error: TranscriptionError) -> PromptChatApiError:
 
 class PromptTranscriptionView(PromptFeedbackView):
     """
-    The transcription api: ``/transcription/`` on a deployed LLMClient's host, and.
+    The transcription api of a chat's microphone.
 
+    Its urls are ``/transcription/`` on a deployed LLMClient's host, and
     ``/api/v1/llm-clients/<hashed_id>/transcription/``.
 
     It continues the chat session of the request's user as :class:`PromptFeedbackView` does, and never starts one: the
-    microphone is in a chat that has its configuration already. The journal records the request and its text under
-    the LLMClient, as it records a prompt (a recording larger than the journal keeps, only by its size), and the call
-    to the Provider as the LLMClient's own.
+    microphone is in a chat that has its configuration already. The journal records the request and its text under the
+    LLMClient, as it records a prompt (a recording larger than the journal keeps, only by its size), and the call to the
+    Provider as the LLMClient's own.
     """
 
     @property
     def is_forget_request(self) -> bool:
-        """A transcription is never a request to forget the visitor."""
+        """
+        Return whether the request asks to forget the visitor, which a transcription never does.
+
+        :returns: False.
+        """
         return False
 
     def config_response(

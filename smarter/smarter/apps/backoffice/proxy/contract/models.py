@@ -40,14 +40,11 @@ class ProxyApiProxy(AccountApiModel):
     @classmethod
     def from_model(cls, proxy: "Proxy", request: "HttpRequest") -> "ProxyApiProxy":
         """
-        The contract's model of a Proxy.
+        Return a Proxy, as the api describes it.
 
-        :param proxy: The row, whose ``provider`` should be fetched with it.
-        :type proxy: smarter.apps.backoffice.proxy.models.Proxy
+        :param proxy: The Proxy, whose ``provider`` should be fetched with it.
         :param request: The request, whose host makes the Proxy's url absolute.
-        :type request: django.http.HttpRequest
         :returns: The model.
-        :rtype: ProxyApiProxy
         """
         return cls(
             name=proxy.name,

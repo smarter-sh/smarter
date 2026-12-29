@@ -1,19 +1,19 @@
 """
-The documents of a request: uploaded files, text, or a public url, and their metadata.
+Read the documents of a request: uploaded files, text, or a public url, and their metadata.
 
-The REST api's documents view (``POST /api/v1/vectorstores/<id>/documents/``) and the cli api's
-``documents`` command (``POST /api/v1/cli/documents/Vectorstore/?name=<name>``) both read them with
-:func:`request_sources` and :func:`request_metadata`, and add them with
+The REST API's documents view (``POST /api/v1/vectorstores/<id>/documents/``) and the CLI API's ``documents`` command
+(``POST /api/v1/cli/documents/Vectorstore/?name=<name>``) both read them with :func:`request_sources` and
+:func:`request_metadata`, and add them with
 :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.add_documents`.
 
-A request may carry, in any combination:
+A request may have, in any combination:
 
 - files, as multipart/form-data, in the field ``files`` (repeated), or ``file``;
 - ``text``, with an optional ``name``;
-- ``url``, a public http or https url, fetched with
-  :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, which refuses private addresses;
-- ``metadata``, a JSON object, stored with every chunk of every document. In a multipart form, it
-  is the object's JSON text.
+- ``url``, a public http or https url, fetched with :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`,
+  which refuses private addresses;
+- ``metadata``, a JSON object, stored with every chunk of every document. In a multipart form, it is the object's JSON
+  text.
 """
 
 from collections.abc import Iterator, Mapping
@@ -31,12 +31,23 @@ from .extract import MAX_DOCUMENT_BYTES
 from .models import VectorstoreDocumentSource
 
 FILE_FIELDS = ("files", "file")
-"""The multipart fields of uploaded files, in the order that they are read."""
+"""The multipart fields of the uploaded files.
+
+Only the first that has any is read.
+"""
 
 
 @dataclass(frozen=True)
 class DocumentSource:
-    """One document of a request, before its text is extracted."""
+    """
+    A document of a request, before its text is extracted.
+
+    :ivar name: Its name: a file name, the url, or the request's ``name``.
+    :ivar data: Its bytes, or None if the request sent text.
+    :ivar text: Its text, or None if it has bytes.
+    :ivar content_type: Its declared media type, or None.
+    :ivar source: How it was added, a :class:`~smarter.apps.backoffice.vectorstore.models.VectorstoreDocumentSource`.
+    """
 
     name: str
     data: Optional[bytes]
@@ -61,12 +72,13 @@ def request_files(files: MultiValueDict) -> list[UploadedFile]:
 
 def request_sources(files: MultiValueDict, data: Mapping[str, Any]) -> Iterator[DocumentSource]:
     """
-    Read the documents of a request: its uploaded files, then its text, then its url.
+    Yield the documents of a request: its uploaded files, then its text, then its url.
 
     :param files: The request's ``FILES``.
     :param data: The request's data: a JSON object, or a multipart form.
-    :returns: The documents, one at a time. A url is fetched when its document is read.
-    :raises ValueError: If a file is larger than :data:`~smarter.apps.backoffice.vectorstore.extract.MAX_DOCUMENT_BYTES`.
+    :returns: An iterator of the documents. A file is read, and a url fetched, only when its document is reached.
+    :raises ValueError: If a file is larger than
+        :data:`~smarter.apps.backoffice.vectorstore.extract.MAX_DOCUMENT_BYTES`.
     :raises smarter.apps.backoffice.llmtool.plugin.safe_http.SafeHttpError: If the url can't be fetched safely.
     """
     for upload in request_files(files):
@@ -100,7 +112,7 @@ def request_sources(files: MultiValueDict, data: Mapping[str, Any]) -> Iterator[
 
 def request_metadata(data: Mapping[str, Any]) -> Optional[SmarterDictType]:
     """
-    Return the metadata of a request's documents.
+    Return the metadata to store with the chunks of a request's documents.
 
     :param data: The request's data. Its ``metadata`` is a JSON object, or, in a multipart form, its text.
     :returns: The metadata, or None if there is none.

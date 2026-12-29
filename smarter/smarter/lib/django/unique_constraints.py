@@ -76,6 +76,13 @@ def _forward(app_label: str, model_name: str, fields: tuple[str, ...]) -> Migrat
     """
 
     def forward(apps, schema_editor) -> None:
+        """
+        Check the table for duplicates, before the migration adds the unique constraint.
+
+        :param apps: The historical app registry, which Django passes to the function.
+        :param schema_editor: Unused.
+        :raises SmarterDuplicateRowsError: If rows have the same values. The message lists their ids.
+        """
         model = apps.get_model(app_label, model_name)
         groups = duplicate_row_ids(model, fields)
         if not groups:

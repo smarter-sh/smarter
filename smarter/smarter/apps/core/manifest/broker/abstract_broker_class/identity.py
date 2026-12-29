@@ -138,11 +138,11 @@ class BrokerIdentity(BrokerManifestData[ModelT, MetaModelT]):
 
     def __str__(self) -> str:
         """
-        Returns the string representation of the broker, naming its concrete class.
+        Return the class's name, the instance's id, and the names of the resource and its owner.
 
-        example: ``SAMLLMClientBroker[id=140234](name=my-llmclient, user_profile=Acme-jane@acme.com)``
+        .. code-block:: text
 
-        :return: The string representation of the broker.
+            SAMLLMClientBroker[id=140234](name=my-llmclient, user_profile=Acme-jane@acme.com)
         """
         user_profile = self.user_profile or "Anonymous"
         name = self.known_name or "Unknown"
@@ -150,9 +150,5 @@ class BrokerIdentity(BrokerManifestData[ModelT, MetaModelT]):
         return f"{self.__class__.__name__}[id={id(self)}](name={name}, user_profile={user_profile})"
 
     def __repr__(self) -> str:
-        """
-        Returns the developer representation of the broker, which is the same as :meth:`__str__`.
-
-        :return: The developer representation of the broker.
-        """
+        """Return the same text as :meth:`__str__`."""
         return self.__str__()

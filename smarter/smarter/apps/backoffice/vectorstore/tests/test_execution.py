@@ -196,6 +196,16 @@ class TestDestinations(SmarterTestBase):
         validate.assert_called_once_with("https://xyz.cloud.qdrant.io:6333", require_https=False)
         qdrant.assert_called_once_with(url="https://xyz.cloud.qdrant.io:6333", api_key=API_KEY, timeout=30)
 
+    def test_a_snapshot_gets_a_longer_timeout(self):
+        """The Qdrant client waits as long as the call may take, e.g. ten minutes for a snapshot."""
+        resolved = call("create_snapshot").model_copy(update={"timeout": 600.0})
+        with (
+            patch("smarter.apps.backoffice.vectorstore.execution.safe_http.validate_destination_url"),
+            patch("qdrant_client.QdrantClient") as qdrant,
+        ):
+            client_for(resolved)
+        self.assertEqual(qdrant.call_args.kwargs["timeout"], 600)
+
     def test_pinecone_needs_a_key(self):
         resolved = call("exists", backend="pinecone", url="").model_copy(update={"api_key": ""})
         result = execute_vectorstore_call(resolved)

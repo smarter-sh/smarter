@@ -34,10 +34,22 @@ class DatabaseScript(TimestampedModel):
         """The stages of a script's life, from proposal to completion."""
 
         PROPOSED = "proposed", "Waits for approval"
+        """The script awaits the approval of the Database's owner."""
+
         APPROVED = "approved", "Waits to run"
+        """The owner approved the script, which has not started to run."""
+
         RUNNING = "running", "Running"
+        """A Celery worker is running the script."""
+
         DONE = "done", "Done"
+        """The script ran successfully, and can no longer be changed."""
+
         FAILED = "failed", "Failed"
+        """The script failed.
+
+        It can be rewritten, and must then be approved again.
+        """
 
     database = models.ForeignKey(Database, on_delete=models.CASCADE, related_name="scripts")
     number = models.PositiveIntegerField(help_text="Its place in the order in which the scripts run, from 1.")
@@ -69,6 +81,7 @@ class DatabaseScript(TimestampedModel):
         return f"{self.number:03d}-{words}.sql"
 
     def __str__(self) -> str:
+        """Return the names of the Database and the script file, e.g. ``clinic 001-create-appointments.sql``."""
         return f"{self.database.name} {self.file_name}"
 
 

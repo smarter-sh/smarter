@@ -28,6 +28,7 @@ class FileStore(StoredData):
         ]
 
     STORAGE_FIELDS = (*StoredData.STORAGE_FIELDS, "folder")
+    """The fields that Smarter maintains, which a manifest cannot set, including the folder."""
 
     folder = models.CharField(
         max_length=128, unique=True, null=True, blank=True, help_text="Its folder in the private bucket."

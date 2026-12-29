@@ -56,6 +56,19 @@ class BrokerNotImplemented(AbstractBroker):
         file_path=None,
         url=None,
     ):
+        """
+        Raise an error, whatever the arguments, which are those of a broker.
+
+        :param request: Unused.
+        :param api_version: Unused.
+        :param account: Unused.
+        :param name: Unused.
+        :param kind: Unused.
+        :param manifest: Unused.
+        :param file_path: Unused.
+        :param url: Unused.
+        :raises SAMBrokerNotImplementedError: Always.
+        """
 
         raise SAMBrokerNotImplementedError(
             message="No broker class has been implemented for this kind of manifest.",

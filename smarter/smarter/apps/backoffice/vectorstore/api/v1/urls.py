@@ -24,7 +24,10 @@ from .views import (
 
 app_name = namespace
 BY_ID = "_by_id"
+"""The suffix of the url names that take the vectorstore's primary key, ``vectorstore_id``."""
+
 BY_HASHED_ID = "_by_hashed_id"
+"""The suffix of the url names that take the vectorstore's ``hashed_id``."""
 
 PER_VECTORSTORE = {
     "": VectorstoreView,

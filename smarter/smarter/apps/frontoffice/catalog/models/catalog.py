@@ -1,8 +1,4 @@
-"""
-Catalog models.
-
-- :class:`Catalog`: what a business sells, configured by a Catalog manifest.
-"""
+"""The Catalog model: what a business sells, configured by a manifest, or loaded from the operator's own systems."""
 
 from django.db import models
 

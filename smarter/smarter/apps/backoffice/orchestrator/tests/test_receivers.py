@@ -13,7 +13,6 @@ from smarter.apps.backoffice.orchestrator.signals import (
     orchestration_step_failed,
     orchestration_step_started,
     orchestration_step_succeeded,
-    orchestrator_called,
 )
 from smarter.lib.unittest.log_capture import WrappedLoggerCapture
 from smarter.lib.unittest.receivers import ReceiversTestMixin
@@ -49,10 +48,6 @@ class TestOrchestratorReceivers(TestOrchestratorQueuedTasksMixin):
         step = MagicMock(sequence=2, status=status, error_message="the provider said something")
         step.harness.llmclient.name = "writer"
         return step
-
-    def test_called(self):
-        orchestrator_called.send(sender=self.__class__, orchestrator=self.orchestrator, request=None, data={})
-        self.assertIn("called board-pack (id 7)", self.capture.text(logging.DEBUG))
 
     def test_queued_and_started(self):
         orchestration_run_queued.send(sender=self.__class__, run=self.orchestration_run)

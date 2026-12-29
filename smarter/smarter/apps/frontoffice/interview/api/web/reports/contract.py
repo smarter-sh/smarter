@@ -4,19 +4,19 @@ The contract of the Interview reports: the JSON of their api, as Pydantic models
 An Interview's Reports tab, in the web console's list of Interviews, reports on its runs from these:
 
 - the report (:class:`InterviewReport`): how many runs started, finished, timed out and were submitted, and what the
-  records of the runs that ended add up to: each step's answers, a quiz's scores, an order's items and total, a
-  triage's routes and a checklist's failures;
+  records of the runs that ended add up to: each step's answers, a quiz's scores, an order's items and total, a triage's
+  routes and a checklist's failures;
 - the runs (:class:`InterviewRunsPage`): a page of runs, newest first, each with its record.
 
 The CSV of the runs is a file, not JSON, so it has no model here: see
 :func:`smarter.apps.frontoffice.interview.reports.csv_export.runs_csv`.
 
-Its api, :mod:`smarter.apps.frontoffice.interview.api.web.reports.views`, builds every response from these models. The JSON is
-camelCase.
+Its api, :mod:`smarter.apps.frontoffice.interview.api.web.reports.views`, builds every response from these models. The
+JSON is camelCase.
 
 ``manage.py export_interview_reports_schema`` writes the models' JSON Schema to ``interview-reports.schema.json``,
-beside this module, from which the web console generates its TypeScript types (``make interview-reports-contract``).
-A test fails if the committed schema is out of date.
+beside this module, from which the web console generates its TypeScript types (``make interview-reports-contract``). A
+test fails if the committed schema is out of date.
 """
 
 from datetime import date, datetime
@@ -243,7 +243,11 @@ REQUEST_MODELS: tuple[type[UsageReportModel], ...] = (InterviewReportQuery, Inte
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Generate the JSON Schema (draft 2020-12) of the api's requests and responses.
+
+    :returns: The schema, with one definition, in ``$defs``, for each model.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -258,7 +262,12 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``interview-reports.schema.json``."""
+    """
+    Generate the text of ``interview-reports.schema.json``, the committed JSON Schema of the contract.
+
+    :returns: The schema as indented JSON with sorted keys, which ends in a newline, so that the file changes only when
+        a model does.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

@@ -1,5 +1,9 @@
 # pylint: disable=C0115
-"""Django REST framework serializers for the API admin app."""
+"""
+Django REST framework serializers of the prompt history's REST api, ``/api/v1/prompts/history/``.
+
+The views validate each serialized row with the models of :mod:`smarter.apps.backoffice.prompt.contract.history`.
+"""
 
 from rest_framework import serializers
 
@@ -28,7 +32,7 @@ class PromptSerializer(serializers.ModelSerializer):
 
 
 class PromptPluginUsageSerializer(serializers.ModelSerializer):
-    """Serializer for the PromptPluginUsage model."""
+    """Serializer of a :class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage`, with its session and plugin."""
 
     prompt = PromptSerializer(read_only=True)
     plugin = PluginMetaSerializer()
@@ -39,7 +43,7 @@ class PromptPluginUsageSerializer(serializers.ModelSerializer):
 
 
 class PromptToolCallSerializer(serializers.ModelSerializer):
-    """Serializer for the PromptToolCall model."""
+    """Serializer of a :class:`~smarter.apps.backoffice.prompt.models.PromptToolCall`, with its session."""
 
     prompt = PromptSerializer(read_only=True)
 

@@ -1,4 +1,8 @@
-"""This module is used to generate seed records for the prompt history models."""
+"""
+The ``seed_chat_history`` command, which seeds the prompt history by sending real prompts.
+
+It is for local development and testing. The prompts go to an LLM provider, so they are billed.
+"""
 
 import glob
 import os
@@ -18,30 +22,31 @@ from smarter.lib import json
 from smarter.lib.django.management.base import SmarterCommand
 
 HERE = Path(__file__).resolve().parent
+"""The path of the folder of the commands, whose ``data`` folder has the prompts."""
+
 default_handler = smarter_compatible_client.default_handler
+"""The function that sends a prompt to an LLM provider, and records its history."""
 
 
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Django manage.py seed_chat_history.py command.
+    Send the prompts in ``data/*.json`` to the ``example`` LLMClient, in one new chat session.
 
-    This command is used to seed the prompt history and audit tables.
-    This is only used for local development and testing purposes.
-    This command secondarily is a run-time verification of the
-    Prompt, LLMClient, Plugin and function calling sub systems.
+    Each prompt runs with the LLMClient's plugins, and its history is recorded as any other prompt's. The command
+    therefore also checks that prompts, plugins and tool calls work together. It needs the Smarter account, its
+    administrator, and the ``example`` LLMClient, with at least one plugin.
     """
 
     def handle(self, *args, **options):
         """
-        Handle the command.
+        Send the prompts.
 
-        This command is typically invoked as part
-        of bootstrapping the local development environment. We need to
-        be mindful of we are in the bootstrapping sequence. The
-        smarter system account, admin user and profile are *SUPPOSED*
-        to exist at this point, as well as the built-in example
-        llmclient and plugins.
+        :param args: Unused.
+        :param options: The command's options, unused.
+        :raises Account.DoesNotExist: If the Smarter account does not exist.
+        :raises LLMClient.DoesNotExist: If its administrator has no ``example`` LLMClient.
+        :raises ValueError: If the account has no administrator, or the LLMClient has no plugin.
         """
         self.handle_begin()
 

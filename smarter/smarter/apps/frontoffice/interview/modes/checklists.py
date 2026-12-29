@@ -2,13 +2,13 @@
 A checklist's checks: each one passes, fails or doesn't apply, and a failure says why.
 
 A ``check`` step has three options, in the order of
-:data:`~smarter.apps.frontoffice.interview.modes.const.CHECK_RESULTS`. :func:`check_result` names the one that the person picked,
-and :func:`check_error` refuses a failure without a note, because an inspection that records only "fail" can't be
-acted on. In a chat that doesn't show the buttons, :func:`check_answer_from_words` reads an answer such as
+:data:`~smarter.apps.frontoffice.interview.modes.const.CHECK_RESULTS`. :func:`check_result` names the one that the
+person picked, and :func:`check_error` refuses a failure without a note, because an inspection that records only "fail"
+can't be acted on. In a chat that doesn't show the buttons, :func:`check_answer_from_words` reads an answer such as
 "fail: the latch is broken".
 
-At the end of the run, :func:`failures_of` lists the failed checks, with their notes, for the run's record, so that
-the submit tool can open a work order for each one without reading every answer.
+At the end of the run, :func:`failures_of` lists the failed checks, with their notes, for the run's record, so that the
+submit tool can open a work order for each one without reading every answer.
 """
 
 from typing import Optional

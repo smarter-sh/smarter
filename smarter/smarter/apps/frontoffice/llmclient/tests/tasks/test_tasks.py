@@ -33,7 +33,10 @@ from smarter.apps.frontoffice.llmclient.tasks.deploy_default_api import (
 from smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api import (
     undeploy_default_api,
 )
-from smarter.apps.frontoffice.llmclient.tasks.verify_domain import verify_domain
+from smarter.apps.frontoffice.llmclient.tasks.verify_domain import (
+    DomainCheck,
+    check_domain,
+)
 from smarter.common.conf import smarter_settings
 
 # python stuff
@@ -160,10 +163,10 @@ class TestLLMClientTasks(TestAccountMixin, TestCustomDomainQueuedTasksMixin):
         zone = self.dns.get_zone(smarter_settings.platform_root_domain)
         if zone is None:
             self.fail(f"Expected a DNS zone for {smarter_settings.platform_root_domain}")
-        is_verified = verify_domain(
+        result = check_domain(
             domain_name=smarter_settings.platform_root_domain, record_type="NS", hosted_zone_id=zone.id
         )
-        self.assertTrue(is_verified)
+        self.assertEqual(result, DomainCheck.VERIFIED)
 
     def test_create_domain_A_record(self):
         """Test that we can create an A record for a domain."""

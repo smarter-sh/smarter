@@ -1,18 +1,17 @@
 """
-URL configuration for the LLMClient app's endpoints in the web console's api.
+The urls of the LLMClient app in the web console's API, under ``/api/web/llmclient/``.
 
-These are mounted at ``/api/web/llmclient/``. An LLMClient's usage reports are under ``reports/``:
-:mod:`smarter.apps.frontoffice.llmclient.api.web.reports.urls`, and its A/B test report under ``experiments/``:
-:mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.urls`. The LLMClient list page's own endpoints are the prompt app's,
-:mod:`smarter.apps.backoffice.prompt.api.web.urls`.
+- ``reports/``: the usage reports of the LLMClients (:mod:`smarter.apps.frontoffice.llmclient.api.web.reports.urls`).
+- ``experiments/``: the reports of their A/B tests (:mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.urls`).
 
-These endpoints are part of Smarter's Django-React integration. See
-:doc:`/smarter-framework/developer-reference/react-integration`.
+The other endpoints of the LLMClient list and detail pages are the prompt app's
+(:mod:`smarter.apps.backoffice.prompt.api.web.urls`).
+
+See :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
 from django.urls import include, path
 
-from smarter.apps.core.platform.api.namespaces import path_namespace
 from smarter.apps.frontoffice.llmclient.const import namespace
 from smarter.lib.reports.const import namespace as reports_namespace
 
@@ -20,17 +19,6 @@ from .experiments import urls as experiments_web_urls
 from .reports import urls as reports_web_urls
 
 app_name = namespace
-
-
-class LLMClientApiWebReverseNames:
-    """
-    Reverse view names for the LLMClient app's endpoints in the web console's api.
-
-    Its usage reports' names are in
-    :class:`smarter.apps.frontoffice.llmclient.api.web.reports.urls.LLMClientReportsApiWebReverseNames`.
-    """
-
-    namespace = f"{path_namespace}:{namespace}"
 
 
 urlpatterns = [

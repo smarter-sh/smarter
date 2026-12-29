@@ -1,4 +1,4 @@
-"""Django signal receivers of the Interview app."""
+"""The Interview app's signal receivers: they log the prompts that an Interview answers, and refresh its list page."""
 
 from typing import Optional
 
@@ -14,7 +14,12 @@ from .signals import interview_turn_answered
 
 
 def should_log(level):
-    """Return whether the receivers write to the log: while the RECEIVER_LOGGING waffle switch is on."""
+    """
+    Return whether the receivers write to the log, which the ``RECEIVER_LOGGING`` waffle switch turns on.
+
+    :param level: The level of the message. Unused: the switch applies to every level that the logger may suppress.
+    :returns: True if the switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.RECEIVER_LOGGING)
 
 

@@ -1,18 +1,18 @@
 """
 A chat session's thread: saved one message at a time, read from Redis, and kept in MariaDB.
 
-A thread is the session's messages in order. Each message is saved when it is added, at its place in the thread,
-its ``sequence``:
+A thread is the session's messages in order. Each message is saved when it is added, at its place in the thread, its
+``sequence``:
 
-1. The request writes the message to Redis, under the session's id and the message's sequence, and raises the
-   thread's length, which Redis keeps beside it.
-2. The request queues :func:`~smarter.apps.backoffice.prompt.tasks.messages.save_prompt_message`, and
-   smarter-worker inserts the message's :class:`~smarter.apps.backoffice.prompt.models.PromptMessage` row.
+1. The request writes the message to Redis, under the session's id and the message's sequence, and raises the thread's
+   length, which Redis keeps beside it.
+2. The request queues :func:`~smarter.apps.backoffice.prompt.tasks.history.save_prompt_message`, and smarter-worker
+   inserts the message's :class:`~smarter.apps.backoffice.prompt.models.PromptMessage` row.
 
-The next prompt of the session reads the thread from Redis, which the request that added each message wrote before
-it returned its response, so a quick follow-up finds every message, even before smarter-worker has inserted them. When
-Redis no longer has the thread, after :data:`THREAD_CACHE_TIMEOUT`, or has lost one of its messages, the thread is
-read from the rows, ``ORDER BY sequence``, and written to Redis again.
+The next prompt of the session reads the thread from Redis, which the request that added each message wrote before it
+returned its response, so a quick follow-up finds every message, even before smarter-worker has inserted them. When
+Redis no longer has the thread, after :data:`THREAD_CACHE_TIMEOUT`, or has lost one of its messages, the thread is read
+from the rows, ``ORDER BY sequence``, and written to Redis again.
 
 A message is saved without its ``smarter_is_new`` mark, which says only whether the prompt that returns it added it.
 """

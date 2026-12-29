@@ -242,7 +242,7 @@ class BrokerManifest(BrokerIdentity[ModelT, MetaModelT]):
 
         :param manifest: The manifest, as a dict.
         :param external_checks: Whether to run the validators that check something outside of the manifest.
-        :return: The manifest's errors, as dicts with a ``loc``, a ``message`` and a ``type``, or an empty list.
+        :returns: The manifest's errors, as dicts with a ``loc``, a ``message`` and a ``type``, or an empty list.
         """
         context = client_manifest_validation() if external_checks else contextlib.nullcontext()
         try:

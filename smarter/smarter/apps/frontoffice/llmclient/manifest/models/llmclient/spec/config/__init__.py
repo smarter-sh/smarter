@@ -1,8 +1,9 @@
 """
 The ``spec.config`` section of an LLMClient manifest.
 
-Each optional block of ``spec.config`` has a module of its own in this package, named after its key, e.g.
-:mod:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media` for ``spec.config.media``.
+Each subsection has a module of its own in this package, which is named after its key, e.g.
+:mod:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.media` for ``spec.config.media``. The
+exception is ``interview``, which is only a name. All are optional but ``prompt``.
 """
 
 from typing import ClassVar, Optional
@@ -40,6 +41,7 @@ from .prompt import SAMLLMClientSpecConfigPrompt
 from .styles import SAMLLMClientSpecConfigStyles
 
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec"
+"""The name of the parent section, ``spec``, in the models' error messages."""
 
 
 class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
@@ -164,9 +166,10 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
     @model_validator(mode="after")
     def validate_profile_needs_feedback(self) -> "SAMLLMClientSpecConfig":
         """
-        Reject a profile on an LLMClient whose chat takes no likes or dislikes, from which a profile is learned.
+        Reject a profile if the chat doesn't accept likes and dislikes, from which the profile is learned.
 
-        :raises ValueError: If ``profile.enabled`` is true without ``feedback.buttons`` or ``feedback.swipe``.
+        :returns: The section, unchanged.
+        :raises ValueError: If ``profile.enabled`` is true, but neither ``feedback.buttons`` nor ``feedback.swipe`` is.
         """
         profile = self.config_profile_enabled()
         if not profile:
@@ -181,7 +184,7 @@ class SAMLLMClientSpecConfig(AbstractSAMSpecBase):
 
     def config_profile_enabled(self) -> bool:
         """
-        Whether the manifest turns profiles on.
+        Return whether the manifest turns profiles on.
 
         :returns: True if ``spec.config.profile.enabled`` is true.
         """

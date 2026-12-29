@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""The broker of the kind Catalog, which applies and describes its manifests."""
+"""The broker of the Catalog kind, which runs the ``smarter`` cli's commands on Catalogs and their manifests."""
 
 import datetime
 from decimal import Decimal
@@ -64,24 +64,24 @@ from smarter.lib.typing import SmarterDictType, required
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MANIFEST_LOGGING])
 
 MAX_RESULTS = 1000
+"""The most Catalogs that :meth:`SAMCatalogBroker.get` returns."""
 
 
 class SAMCatalogBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Catalog Broker handling."""
+    """Raised when a command on a Catalog fails, e.g. because the database refuses its row."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """The heading of the error in the api's response."""
         return "Smarter API Catalog Manifest Broker Error"
 
 
 class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
     """
-    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Catalog manifests.
+    Run the cli's commands on Catalogs, and convert between their manifests and their Django model.
 
-    The broker converts between Catalog manifests and the :class:`~smarter.apps.frontoffice.catalog.models.Catalog` Django ORM
-    model, and implements the ``smarter`` CLI commands for Catalogs: ``apply``, ``describe``, ``get``, ``delete`` and
-    ``example_manifest``. Catalogs are not deployed, so ``deploy`` and ``undeploy`` are not implemented.
+    It implements ``apply``, ``describe``, ``get``, ``delete`` and ``example_manifest``. An LLMClient's order Interview
+    sells from a Catalog, so ``prompt``, ``deploy`` and ``undeploy`` are refused, and ``logs`` returns no logs.
     """
 
     _manifest: Optional[SAMCatalog] = None
@@ -91,17 +91,27 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
     _ready: bool = False
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker from a manifest, or from the name of a Catalog, and log whether it is ready.
+
+        :param args: Passed to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Passed to the base class, e.g. ``manifest`` or ``name``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug("broker for %s %s is %s.", self.kind, self.name, self.ready_state)
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the Catalog."""
+        """The serializer of a Catalog: :class:`~smarter.apps.frontoffice.catalog.serializers.CatalogSerializer`."""
         return CatalogSerializer
 
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """
+        Whether the broker can run a command: its base class is ready, and it has a manifest or an account.
+
+        The first time that it is ready, it sends the ``broker_ready`` signal.
+        """
         if self._ready:
             return self._ready
         if not super().ready:
@@ -113,9 +123,10 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     @property
     def catalog(self) -> Optional[Catalog]:
-        """The user's Catalog with the broker's name, if it exists.
+        """
+        The user's Catalog of the broker's name, or None if there is none.
 
-        It is never created here: :meth:`apply` does that.
+        It is read from the database once. Reading it never creates a Catalog: :meth:`apply` does that.
         """
         if self._catalog:
             return self._catalog
@@ -126,16 +137,17 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the manifest into a dict of Django ORM Catalog fields.
+        Convert the manifest into the fields of a Catalog's row.
 
-        ``categories``, ``modifierGroups`` and ``items`` are stored with their manifest names, and only with the
-        fields that the manifest sets, so that :meth:`django_orm_to_manifest_dict` returns the manifest as it was
-        written (:func:`~smarter.apps.frontoffice.catalog.cart.lookups.row_fields_of`). Prices are stored as decimal
-        strings, which keep them exact.
+        ``categories``, ``modifierGroups`` and ``items`` are stored with their manifest names, and only with the fields
+        that the manifest sets, so that :meth:`django_orm_to_manifest_dict` returns the manifest as it was written
+        (:func:`~smarter.apps.frontoffice.catalog.cart.lookups.row_fields_of`). Prices are stored as decimal strings,
+        which keep them exact.
 
-        A manifest with a source sets only the source: the contents are what its last load read, which applying the
-        manifest again leaves as they are. A manifest without one clears the source, and what its loads recorded.
+        A manifest with a source sets only the source. The Catalog's contents stay as its last load left them. A
+        manifest without a source clears the source, and the record of its loads.
 
+        :returns: The values of the fields, by name, and the tags.
         :raises SAMBrokerNotReadyError: If the manifest is not loaded.
         """
         if not self.manifest:
@@ -154,7 +166,15 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
         return retval
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
-        """Convert the Catalog into a manifest dict, with its status."""
+        """
+        Convert the user's Catalog into its manifest, with its read-only ``status``.
+
+        The manifest of a Catalog with a source contains the source, rather than the contents that were loaded from it,
+        and its ``status.load`` says when it was last loaded, or why that failed.
+
+        :returns: The manifest as a dict, or None if there is no such Catalog.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -206,17 +226,21 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """The name of the broker's class with the instance's id, formatted for log messages."""
         return self.formatted_text(f"{SAMCatalogBroker.__name__}[{id(self)}]")
 
     @property
     def kind(self) -> str:
-        """The manifest kind: Catalog."""
+        """The kind of the manifests that the broker accepts: ``Catalog``."""
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMCatalog]:
-        """The Catalog manifest, as a Pydantic model, from the client's manifest data."""
+        """
+        The Catalog's manifest as a Pydantic model, or None if the broker was created without one.
+
+        :raises SAMCatalogBrokerError: If the manifest that it already loaded is of another kind.
+        """
         if self._manifest:
             if not isinstance(self._manifest, SAMCatalog):
                 raise SAMCatalogBrokerError("Cached manifest is not a SAMCatalog instance", thing=self.kind)
@@ -229,7 +253,7 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate the cached Catalog, and the user's cached Catalog lists."""
+        """Remove the Catalog, and its owner's list of Catalogs, from the cache."""
         if self.catalog:
             Catalog.get_cached_object(pk=self.catalog.pk, invalidate=True)
         if self.user_profile:
@@ -245,7 +269,14 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
         return Catalog
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example Catalog manifest: a pizza shop's menu, with sizes, toppings, sides and drinks."""
+        """
+        Return an example Catalog manifest: a pizza shop's menu, with sizes, toppings, sides and drinks.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest, in a journaled response.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMCatalogMetadata(
             name="example_catalog",
@@ -320,7 +351,16 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
         return self.json_response_ok(command=command, data=model.model_dump())
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the Catalogs that the user may read, optionally filtered by name."""
+        """
+        Return the Catalogs that the user may read, sorted by name.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The command's options: ``name`` returns only the Catalogs of that name, and an annotation
+            selector only those that match it.
+        :returns: At most :data:`MAX_RESULTS` Catalogs, and the titles of their columns.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -352,12 +392,18 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Create or update the Catalog from the manifest.
+        Create or update the user's Catalog from the manifest.
 
-        .. note::
+        A Catalog that the manifest doesn't change isn't saved again. The tags are set after the Catalog is saved,
+        because they are rows of another table. If the manifest names a new or changed source, a load of the Catalog's
+        contents is queued at once.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMCatalogBrokerError: If the Catalog can't be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -398,18 +444,28 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``prompt`` command: Catalogs cannot be prompted.
+        Refuse the ``prompt`` command: an LLMClient's Interview sells from a Catalog, which can't be prompted.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the Catalog as a manifest, with its status."""
+        """
+        Return the manifest of a Catalog that the user may read, with its read-only ``status``.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest, in a journaled response.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user may read no Catalog of that name.
+        :raises SAMCatalogBrokerError: If its row can't be converted into a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -426,12 +482,11 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     @classmethod
     def dependents(cls, instance: Catalog) -> SAMDependents:
-        """Return the resources that use a Catalog: the order Interviews whose ``order.catalog`` names it (ADR-039).
+        """
+        Return the resources that use a Catalog: the order Interviews whose ``order.catalog`` names it.
 
         :param instance: The Catalog.
-        :type instance: Catalog
-        :return: The Interviews.
-        :rtype: SAMDependents
+        :returns: The kind Interview, with the queryset of the Interviews.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -441,12 +496,12 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     @classmethod
     def references(cls, instance: Catalog) -> SAMDependents:
-        """Return the resources that a Catalog uses: the plugin or the MCPClient that its ``spec.source`` names.
+        """
+        Return the resources that a Catalog uses: the plugin or the MCPClient that its ``spec.source`` names.
 
         :param instance: The Catalog.
-        :type instance: Catalog
-        :return: The plugin, which has its own kind, and the MCPClient. A Catalog has at most one of them.
-        :rtype: SAMDependents
+        :returns: Two pairs of a kind and a queryset: the plugin, whose kind is None because each plugin has its own,
+            and the MCPClient. At most one of the querysets has a row.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -460,17 +515,24 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that use this Catalog.
+        """
+        Return the resources that use this Catalog, which ``describe`` reports, and which prevent its deletion.
 
-        :return: A broker for each of :meth:`dependents`.
-        :rtype: List[SAMDependency]
+        :returns: One for each resource of :meth:`dependents`.
         """
         return self.dependency_brokers_for(self.catalog)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the Catalog.
+        """
+        Delete the user's Catalog.
 
-        Refused while other resources use it.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerNotFoundError: If the user has no Catalog of that name.
+        :raises SAMBrokerDependenciesError: If an Interview uses the Catalog.
+        :raises SAMCatalogBrokerError: If the database refuses to delete it.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.catalog:
@@ -488,12 +550,12 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``deploy`` command: Catalogs are not deployed.
+        Refuse the ``deploy`` command: an order uses a Catalog as soon as it is applied.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -502,12 +564,12 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``undeploy`` command: Catalogs are not deployed.
+        Refuse the ``undeploy`` command: a Catalog isn't deployed on its own.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -516,11 +578,11 @@ class SAMCatalogBroker(AbstractBroker[Catalog, Catalog]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return a ``logs`` response whose logs are empty: Catalogs have no logs.
+        Return an empty ``logs`` response: Smarter keeps no log for each Catalog.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :returns: An ok response with empty logs.
+        :returns: The response, without logs.
         """
         return self.json_response_logs()

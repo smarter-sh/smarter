@@ -1,24 +1,25 @@
 """
 What the modes besides survey and quiz add to a run, as plain logic that reads the run's saved questions and answers.
 
-An Interview's mode decides what a run collects and what happens at its end. An order prices what the person picked
-and asks them to confirm it; a booking asks for its details and a confirmation; a triage routes the person to an
-outcome; an attestation records who agreed to a statement; a checklist records each check and why one failed; a poll
-counts votes; and a field step of any mode checks the person's words against its format. When the run is over, all of
-it becomes the run's record, which Smarter saves and sends to the Interview's ``submit.tool``.
+An Interview's mode decides what a run collects and what happens at its end. An order prices what the person picked and
+asks them to confirm it; a booking asks for its details and a confirmation; a triage routes the person to an outcome; an
+attestation records who agreed to a statement; a checklist records each check and why one failed; a poll counts votes;
+and a field step of any mode checks the person's words against its format. When the run is over, all of it becomes the
+run's record, which Smarter saves and sends to the Interview's ``submit.tool``.
 
 Like :mod:`smarter.apps.frontoffice.interview.engine`, this package never calls the LLM.
-:class:`~smarter.apps.frontoffice.interview.runner.modes.InterviewModes`
-uses it to run the modes in a chat. Its modules, from the lowest to the one that reads all the others:
+:class:`~smarter.apps.frontoffice.interview.runner.modes.InterviewModes` uses it to run the modes in a chat. Its
+modules, from the lowest to the one that reads all the others:
 
 - :mod:`~smarter.apps.frontoffice.interview.modes.const`: the words and patterns that read a person's answers.
 - :mod:`~smarter.apps.frontoffice.interview.modes.models`: the run's record, as Pydantic models.
 - :mod:`~smarter.apps.frontoffice.interview.modes.fields`: the checks of a field's answer, for its format.
-- :mod:`~smarter.apps.frontoffice.interview.modes.answers`: the run's last answer to each step, as the record gives them.
+- :mod:`~smarter.apps.frontoffice.interview.modes.answers`: the run's last answer to each step, as the record gives
+  them.
 - :mod:`~smarter.apps.frontoffice.interview.modes.checklists`: a checklist's checks and failures.
 - :mod:`~smarter.apps.frontoffice.interview.modes.attestations`: an attestation's signature.
-- :mod:`~smarter.apps.frontoffice.interview.modes.orders`: an order's lines and total, and the confirmation of an order or a
-  booking.
+- :mod:`~smarter.apps.frontoffice.interview.modes.orders`: an order's lines and total, and the confirmation of an order
+  or a booking.
 - :mod:`~smarter.apps.frontoffice.interview.modes.polls`: a poll's votes and totals.
 - :mod:`~smarter.apps.frontoffice.interview.modes.quotes`: what an order's quote tool said it costs.
 - :mod:`~smarter.apps.frontoffice.interview.modes.submissions`: what the submit tool said.

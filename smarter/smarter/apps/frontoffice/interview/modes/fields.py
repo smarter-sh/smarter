@@ -33,11 +33,12 @@ from .const import (
 
 def is_skipped(step: SAMInterviewSpecStep, text: str) -> bool:
     """
-    Return whether a person skips a field.
+    Return whether a person's answer skips a field.
 
     :param step: A field.
     :param text: Their answer.
-    :returns: True if the field isn't required, and they said :data:`~smarter.apps.frontoffice.interview.modes.const.SKIP_WORD`, or nothing.
+    :returns: True if the field isn't required, and they said
+        :data:`~smarter.apps.frontoffice.interview.modes.const.SKIP_WORD`, or nothing.
     """
     if step.is_required:
         return False

@@ -1,14 +1,18 @@
 """
-Run a Vectorsearch: ``POST /api/v1/vectorsearches/<hashed_id>/vectorsearch/``, ``{"query": ..., "filter": {...}}``.
+The endpoint that runs a Vectorsearch, ``POST /api/v1/vectorsearches/<id>/vectorsearch/``.
 
-A Vectorsearch is a saved search of one vectorstore: its search type, ``k``, score threshold, mmr settings
-and metadata filter. A run searches the vectorstore with the request's query, and that configuration, and
-returns the chunks it found, most similar first, as a
-:class:`~smarter.apps.backoffice.vectorsearch.contract.models.VectorsearchApiResults`.
+A Vectorsearch is a saved search of one Vectorstore: its search type, ``k``, score threshold, mmr settings and metadata
+filter. A run searches the Vectorstore with the request's query and that configuration, and returns the passages that it
+found, most similar first, as a :class:`~smarter.apps.backoffice.vectorsearch.contract.models.VectorsearchApiResults`.
+The request body is a :class:`~smarter.apps.backoffice.vectorsearch.contract.models.VectorsearchApiRun`, for example:
 
-The user needs read permission on the Vectorsearch. A run is refused when the Vectorsearch is disabled,
-and when a budget locks the Vectorsearch, the user's profile or their account. Errors are Django REST
-framework's ``{"detail": ...}``.
+.. code-block:: json
+
+    {"query": "How many vacation days do I have?", "filter": {"source": "handbook"}}
+
+The user needs read permission on the Vectorsearch. A run is refused when the Vectorsearch is disabled, or when a budget
+of the Vectorsearch, the user's profile or their account is used up. Errors are Django REST framework's
+``{"detail": ...}``.
 """
 
 from http import HTTPStatus
@@ -40,19 +44,27 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def error(message: str, status: int = HTTPStatus.BAD_REQUEST) -> Response:
     """
-    An error response: Django REST framework's ``{"detail": ...}``, as every error of the REST api.
+    Return an error response in Django REST framework's format, ``{"detail": ...}``.
 
     :param message: The error's message.
-    :param status: The HTTP status. By default 400 Bad Request.
+    :param status: The HTTP status. By default ``400``.
     :returns: The response.
     """
     return Response({"detail": message}, status=status)
 
 
 class DefaultVectorsearchApiView(SmarterAuthenticatedAPIView):
-    """Run a Vectorsearch that the user may read: search its vectorstore with its configuration."""
+    """
+    Run a Vectorsearch that the user may read.
+
+    Unlike the other views of this api, it is open to any authenticated user, not only superusers.
+    """
 
     service_class = VectorstoreService
+    """The class of the service that searches a Vectorstore.
+
+    Tests replace it with one that has a fake backend.
+    """
 
     def get_vectorsearch(self, request: Request, **kwargs) -> Vectorsearch:
         """
@@ -89,7 +101,7 @@ class DefaultVectorsearchApiView(SmarterAuthenticatedAPIView):
     @staticmethod
     def metadata_filter(vectorsearch: Vectorsearch, run: VectorsearchApiRun) -> SmarterDictType:
         """
-        Return the metadata that every result must match: the request's, then the Vectorsearch's own.
+        Return the metadata that every result must match: the request's, combined with the Vectorsearch's own.
 
         See :func:`~smarter.apps.backoffice.vectorsearch.run.combined_metadata_filter`.
 
@@ -107,10 +119,11 @@ class DefaultVectorsearchApiView(SmarterAuthenticatedAPIView):
         Vectorsearch tools call too.
 
         :param request: The request.
+        :param args: Not used.
         :param kwargs: The url's arguments: ``hashed_id`` or ``vectorsearch_id``.
-        :returns: The results, 400 if the request is not valid, the Vectorsearch is disabled or the
-            search failed, or 402 if a budget forbids it.
-        :raises Http404: If it does not exist, or the user may not read it.
+        :returns: The results; ``400`` if the request is not valid, the Vectorsearch is disabled or the search failed;
+            or ``402`` if a budget forbids the run.
+        :raises Http404: If the Vectorsearch does not exist, or the user may not read it.
         """
         vectorsearch = self.get_vectorsearch(request, **kwargs)
         data = request.data

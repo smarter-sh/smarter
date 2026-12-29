@@ -24,7 +24,7 @@ StepGraph = dict[str, list[str]]
 
 def every_answer_has_a_rule(step: "SAMInterviewSpecStep") -> bool:
     """
-    Whether the step's rules decide what follows each answer, so that the list's order never does.
+    Return whether the step's rules decide what follows each answer, so that the list's order never does.
 
     :param step: The step.
     :returns: True if a rule has no ``when``, or if the rules together name every answer.
@@ -84,8 +84,8 @@ def find_loop(following: StepGraph) -> list[str]:
     """
     Return the first path that leads back to a step that it has passed.
 
-    It removes the steps that lead nowhere, again and again. Each step that remains leads to another one that remains, so
-    following them from any of these must come back to a step that it has passed.
+    It removes the steps that lead nowhere, again and again. Each step that remains leads to another one that remains,
+    so following them from any of these must come back to a step that it has passed.
 
     :param following: The steps that may come after each step.
     :returns: The names of the loop's steps, the first one also last, e.g. ``["a", "b", "a"]``, or an empty list.

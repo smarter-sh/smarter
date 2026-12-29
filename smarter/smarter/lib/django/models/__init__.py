@@ -7,6 +7,7 @@ The base class of the platform's Django models, and functions that compare and c
   describes.
 - :func:`assign_changed_fields` and :func:`tags_changed` determine what applying a manifest changes, so that an
   unchanged resource isn't saved.
+- :func:`assign_editable_fields` sets the fields of an instance from the body of a REST request.
 - :func:`dict_keys_to_list`, :func:`list_of_dicts_to_dict` and :func:`list_of_dicts_to_list` convert the data of
   ``JSONField`` columns.
 """
@@ -14,6 +15,7 @@ The base class of the platform's Django models, and functions that compare and c
 from .timestamped_model import TimestampedModel
 from .utils import (
     assign_changed_fields,
+    assign_editable_fields,
     dict_keys_to_list,
     list_of_dicts_to_dict,
     list_of_dicts_to_list,
@@ -23,6 +25,7 @@ from .utils import (
 __all__ = [
     "TimestampedModel",
     "assign_changed_fields",
+    "assign_editable_fields",
     "dict_keys_to_list",
     "list_of_dicts_to_dict",
     "list_of_dicts_to_list",

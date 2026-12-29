@@ -5,6 +5,7 @@ Utilities for model instances and the dictionaries from which they are updated.
 - :func:`dict_keys_to_list` lists the keys of a nested dictionary.
 - :func:`list_of_dicts_to_list` and :func:`list_of_dicts_to_dict` convert a list of dictionaries that have the same key.
 - :func:`assign_changed_fields` and :func:`tags_changed` compare a model instance with new values.
+- :func:`assign_editable_fields` sets the fields of a model instance from a request's body.
 """
 
 from typing import Iterable, Optional
@@ -146,6 +147,27 @@ def assign_changed_fields(instance: models.Model, data: SmarterDictType) -> list
             setattr(instance, key, value)
             changed.append(key)
     return changed
+
+
+def assign_editable_fields(instance: models.Model, data: SmarterDictType) -> None:
+    """
+    Set a model instance's fields to the values in a request body.
+
+    Only the model's editable fields are set, by their name or, for a foreign key, by their column too, e.g.
+    ``vectorstore_id``. Any other key is ignored, including the primary key, so a request can't set the attributes and
+    methods of the instance.
+
+    :param instance: The model instance, which is neither validated nor saved.
+    :param data: The values, keyed by field name.
+    """
+    editable = set()
+    for field in instance._meta.concrete_fields:
+        if field.editable and not field.primary_key:
+            editable.add(field.name)
+            editable.add(field.attname)
+    for key, value in data.items():
+        if key in editable:
+            setattr(instance, key, value)
 
 
 def tags_changed(instance: models.Model, tags: Optional[Iterable[str]]) -> bool:

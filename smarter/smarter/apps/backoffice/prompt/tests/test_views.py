@@ -7,7 +7,7 @@ See :class:`smarter.tests.resource_views.ResourceViewsTestMixin`.
 import secrets
 import time
 from http import HTTPStatus
-from unittest.mock import MagicMock, PropertyMock, call, patch
+from unittest.mock import MagicMock, call, patch
 from urllib.parse import urlparse
 
 import jwt
@@ -15,6 +15,7 @@ import yaml
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory, override_settings
+from pydantic import ValidationError
 
 from smarter.apps.backoffice.console.dependency_tree import SAMDependencyTreeNode
 from smarter.apps.backoffice.guardrail.models import Guardrail
@@ -75,6 +76,7 @@ from smarter.apps.frontoffice.llmclient.views.deployment_contract import (
 from smarter.common.conf import smarter_settings
 from smarter.lib import json
 from smarter.lib.django.shortcuts import reverse
+from smarter.lib.logging import mask_session_keys
 from smarter.lib.logging.redis_log_handler import session_key_context
 from smarter.tests.resource_views import (
     ResourceViewsTestMixin,
@@ -464,7 +466,12 @@ class TestPromptViews(ResourceViewsTestMixin, TestAccountMixin):
         self.detach_api_keys()
         name = f"test_deployment_{secrets.token_hex(4)}"
         self.addCleanup(SmarterAuthToken.objects.filter(name=name).delete)
-        response = self.api_key_action("create", {"name": name, "description": "the chat", "attach": True})
+        with patch(f"{DEPLOYMENT_VIEW_MODULE}.logger") as mock_logger:
+            response = self.api_key_action("create", {"name": name, "description": "the chat", "attach": True})
+        logged = str(mock_logger.info.call_args_list)
+        self.assertIn("created api key", logged)
+        self.assertIn(str(self.admin_user.pk), logged)
+        self.assertNotIn(self.admin_user.username, logged)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:500])
         api_key = SmarterAuthToken.objects.get(name=name, user=self.admin_user)
         self.assertEqual(api_key.description, "the chat")
@@ -799,6 +806,8 @@ class TestPromptSessionAndConfigView(TestAccountMixin):
         self.assertIsNotNone(session.chat_helper)
         self.assertIs(session.prompt, session.chat_helper.prompt)
         self.assertIn(session_key, str(session))
+        # the log's formatter masks the key in a session that is logged.
+        self.assertNotIn(session_key, mask_session_keys(str(session)))
         self.assertEqual(repr(session), str(session))
         self.assertTrue(str(session).startswith(f"SmarterPromptSession[{id(session)}]"))
         self.assertEqual(session, session)
@@ -829,6 +838,24 @@ class TestPromptSessionAndConfigView(TestAccountMixin):
 
         view.session = None
         self.assertEqual(view.config(), {})
+
+    def test_an_invalid_configuration_is_logged_without_its_values(self):
+        """Test that the log names the invalid fields of a configuration, and doesn't quote their values."""
+        text = "a private message"
+        with self.assertRaises(ValidationError) as raised:
+            PromptChatApiConfigResponse.model_validate({"data": text})
+        self.assertIn(text, str(raised.exception))
+        view = PromptConfigView()
+        with (
+            patch.object(view, "config", side_effect=raised.exception),
+            patch.object(view, "error_response") as error_response,
+            patch(f"{PromptConfigView.__module__}.logger") as mock_logger,
+        ):
+            response = view.config_response(self.request)
+        self.assertIs(response, error_response.return_value)
+        logged = str(mock_logger.error.call_args)
+        self.assertIn("data", logged)
+        self.assertNotIn(text, logged)
 
 
 class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
@@ -1039,13 +1066,21 @@ class TestPromptConfigViewForDeployedHosts(TestAccountMixin):
         self.assertEqual(error.errorClass, "PromptChatApiNotFoundError")
 
     def test_llmclient_with_an_api_key_requires_authentication(self):
-        with patch.object(LLMClientHelper, "is_authentication_required", new_callable=PropertyMock, return_value=True):
-            response = self.post()
+        """An LLMClient with an API key refuses anonymous clients and other users, and accepts its owner's login."""
+        api_key, _ = SmarterAuthToken.objects.create(
+            user_profile=self.user_profile,
+            user=self.admin_user,
+            name=f"test_public_config_{self.hash_suffix}",
+            description="test",
+        )  # type: ignore[misc]
+        self.addCleanup(SmarterAuthToken.objects.filter(pk=api_key.pk).delete)
+        LLMClientAPIKey.attach(self.llmclient, api_key)
+        for user in (None, self.non_admin_user):
+            response = self.post(user=user)
             self.assertEqual(response.status_code, HTTPStatus.FORBIDDEN, response.content[:500])
             error = PromptChatApiErrorResponse.model_validate(json.loads(response.content)).error
             self.assertEqual(error.errorClass, "PromptChatApiForbiddenError")
-            # an api key's user may use it.
-            self.assertEqual(self.post(user=self.non_admin_user).status_code, HTTPStatus.OK)
+        self.assertEqual(self.post(user=self.admin_user).status_code, HTTPStatus.OK)
 
     def test_anonymous_client_of_a_workbench_url_is_not_found(self):
         """Test that a url with an id, which requires a user who may read the LLMClient, is a 404 to anonymous clients."""

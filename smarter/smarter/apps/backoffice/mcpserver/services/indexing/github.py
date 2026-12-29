@@ -31,12 +31,6 @@ The urls are fixed GitHub urls of public repositories, not user-supplied ones, s
 requests do not go through :mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`. GitHub's api allows
 60 unauthenticated requests an hour, and an hourly refresh of every repository needs one
 request for each.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import fnmatch
@@ -229,10 +223,12 @@ MAX_IMAGE_LINE_LENGTH = MAX_LINE_LENGTH
 
 class ArchiveFile(BaseModel):
     """
-    A text file read from a repository's archive, before it is stored as a :class:`~smarter.apps.backoffice.mcpserver.models.RepositoryFile`.
+    A text file read from a repository's archive, before it is stored.
 
-    :func:`read_archive` makes one for each file that is indexed, :func:`link_documentation_images`
-    may change its content, and :func:`store_files` saves it. The blog's indexer,
+    It is stored as a :class:`~smarter.apps.backoffice.mcpserver.models.RepositoryFile`.
+
+    :func:`read_archive` makes one for each file that is indexed, :func:`link_documentation_images` may change its
+    content, and :func:`store_files` saves it. The blog's indexer,
     :mod:`smarter.apps.backoffice.mcpserver.services.indexing.blog`, makes one for each post.
     """
 
@@ -805,7 +801,7 @@ def index_repository(name: str, force: bool = False) -> RepositoryIndex:
         existing index is kept.
     :raises SmarterMCPServerIndexError: If there is no such repository.
 
-    **Example usage**::
+    .. code-block:: python
 
         index = index_repository("smarter-cli")
         index.status  # 'ready'

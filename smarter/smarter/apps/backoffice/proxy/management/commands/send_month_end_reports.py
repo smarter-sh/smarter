@@ -1,11 +1,11 @@
 """
-Email the Proxies' month-end usage report, one PDF, to its distribution lists.
+The ``send_month_end_reports`` command, which emails the Proxies' month-end usage report to its distribution lists.
 
-Each active :class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList` receives the report of its account, or of
-the whole platform if it has none, for the month that just ended, or for ``--month``. Celery Beat sends the same
-reports on the 1st of each month (:func:`~smarter.apps.backoffice.proxy.tasks.reports.month_end.send_month_end_reports`). A list
-receives each month once: run the command again, and the lists that already received it are skipped, unless
-``--force`` is given.
+Each active :class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList` receives the report of its
+account, or of the whole platform if it has none, for the month that just ended, or for ``--month``. Celery Beat sends
+the same reports on the 1st of each month
+(:func:`~smarter.apps.backoffice.proxy.tasks.reports.month_end.send_month_end_reports`). A list receives each month
+once: run the command again, and the lists that already received it are skipped, unless ``--force`` is given.
 
 .. code-block:: console
 
@@ -33,7 +33,7 @@ FAILED_OUTCOMES = (MonthEndOutcome.NOT_SENT, MonthEndOutcome.NO_RECIPIENTS)
 
 
 class Command(SmarterCommand):
-    """Django manage.py send_month_end_reports command."""
+    """Email the Proxies' month-end usage report, as a PDF, to its distribution lists."""
 
     help = (
         "Email the Proxies' month-end usage report, one PDF, to each active Proxy report distribution list: by "
@@ -65,7 +65,7 @@ class Command(SmarterCommand):
 
     def month_of(self, text: str) -> date:
         """
-        The month of ``--month``, or the month that just ended.
+        Return the month of ``--month``, or the month that just ended.
 
         :param text: ``--month``, or an empty string.
         :returns: The month's first day.

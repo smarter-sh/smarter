@@ -2,27 +2,21 @@
 The health of the platform's backing services: its health checks, its Celery task queues and its database.
 
 The MCPServer's staff-only ``platform_status`` tool
-(:class:`~smarter.apps.backoffice.mcpserver.protocol.tools.status.PlatformStatusTool`) uses this module to tell whether a
-problem that a user reports, e.g. slowness, or a prompt that never finishes, comes from the services
-that the platform depends on. It reads:
+(:class:`~smarter.apps.backoffice.mcpserver.protocol.tools.status.PlatformStatusTool`) uses this module to tell whether
+a problem that a user reports, e.g. slowness, or a prompt that never finishes, comes from the services that the platform
+depends on. It reads:
 
-- **the health checks** of the web console dashboard's Service Health widget: whether the database
-  answers a query, the cache keeps a value, the Celery broker accepts a connection, and a Celery worker
-  answers a ping. :func:`health_checks` runs the dashboard's own checks,
-  :func:`~smarter.apps.backoffice.console.dashboard.views.service_health.run_health_checks`, rather than a copy
-  of them, and runs them now, rather than reading the dashboard's one-minute cache.
-- **the depth of each Celery task queue**: how many tasks wait for a worker. A queue that grows means
-  that the workers are behind, or down, and that background work, e.g. a deploy, is late.
-- **the database's load**: its open connections, its running queries, and its slow queries. A database
-  that is near its connection limit refuses new requests.
+- **the health checks** of the web console dashboard's Service Health widget: whether the database answers a query, the
+  cache keeps a value, the Celery broker accepts a connection, and a Celery worker answers a ping. :func:`health_checks`
+  runs the dashboard's own checks,
+  :func:`~smarter.apps.backoffice.console.dashboard.views.service_health.run_health_checks`, rather than a copy of them,
+  and runs them now, rather than reading the dashboard's one-minute cache.
+- **the depth of each Celery task queue**: how many tasks wait for a worker. A queue that grows means that the workers
+  are behind, or down, and that background work, e.g. a deploy, is late.
+- **the database's load**: its open connections, its running queries, and its slow queries. A database that is near its
+  connection limit refuses new requests.
 
 Nothing is cached, and nothing is written. Each function reads the service once when it is called.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from dataclasses import dataclass

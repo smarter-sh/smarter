@@ -69,11 +69,11 @@ MAX_ERROR_LENGTH = 1000
 
 
 class CatalogSourceError(SmarterException):
-    """A Catalog's contents could not be loaded from its source, or what the source returned isn't valid."""
+    """Raised when a Catalog's contents can't be loaded from its source, or what the source returned isn't valid."""
 
     @property
     def get_formatted_err_message(self):
-        """The error message prefix of these errors."""
+        """The heading of the error in the api's response."""
         return "Smarter Catalog Source Error"
 
 

@@ -1,4 +1,8 @@
-"""Point the ingresses of deployed LLMClients at the api's renamed Kubernetes Service."""
+"""
+The ``retarget_llmclient_ingresses`` command, which updates ingresses that refer to the api's old Kubernetes Service.
+
+``manage.py initialize_platform`` runs it on every deployment of the platform. A second run changes nothing.
+"""
 
 from smarter.apps.frontoffice.llmclient.tasks.retarget_ingresses import (
     retarget_llmclient_ingresses,
@@ -7,7 +11,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py retarget_llmclient_ingresses command."""
+    """
+    Update the ingresses of deployed LLMClients that refer to the api's old Service, or list them with ``--dry-run``.
+
+    See :mod:`smarter.apps.frontoffice.llmclient.tasks.retarget_ingresses`.
+    """
 
     help = (
         "Rewrite the ingress of each deployed LLMClient host that still sends its requests to the api's old "
@@ -16,15 +24,19 @@ class Command(SmarterCommand):
     )
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--dry-run`` option.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--dry-run", action="store_true", help="List the ingresses, but change nothing.")
 
     def handle(self, *args, **options):
         """
-        Rewrite, or with ``--dry-run`` list, the ingresses, and print each one's host and the total.
+        Update the ingresses, or list them, and print each host and the total.
 
-        :param args: Positional arguments (unused).
-        :param options: The parsed options; ``dry_run`` lists the ingresses without changing them.
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options, of which ``dry_run`` is used.
         """
         self.handle_begin()
         dry_run = options["dry_run"]

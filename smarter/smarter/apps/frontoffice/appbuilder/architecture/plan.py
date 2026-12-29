@@ -70,8 +70,13 @@ EXTENSION_KIND = "Extension"
 """The pseudo-kind of a Smarter Extension, which is not a SAM kind either."""
 
 DNS_KIND = "DNS record"
+"""The pseudo-kind of the DNS record of an LLMClient's hostname."""
+
 TLS_KIND = "TLS certificate"
+"""The pseudo-kind of the TLS certificate of an LLMClient's hostname."""
+
 INGRESS_KIND = "Kubernetes ingress"
+"""The pseudo-kind of the Kubernetes ingress that routes an LLMClient's hostname to Smarter."""
 
 DEPLOYMENT_KINDS = (DNS_KIND, TLS_KIND, INGRESS_KIND)
 """The infrastructure that Smarter creates to serve a deployed LLMClient on its own hostname."""
@@ -93,7 +98,10 @@ tree. Beyond this limit, resources are added as leaves.
 """
 
 CUSTOM_DOMAIN = (SAMKinds.CUSTOM_DOMAIN.value,)
+"""The kinds of a reference that names a CustomDomain."""
+
 PLUGINS = tuple(kind.value for kind in SAMKinds.all_plugins())
+"""The kinds of a reference that names a plugin, which may be of any plugin kind."""
 
 ANY_PLUGIN = "Plugin"
 """The label of a plugin whose exact kind is unknown."""

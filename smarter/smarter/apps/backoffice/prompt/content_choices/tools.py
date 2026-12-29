@@ -1,4 +1,10 @@
-"""The tools with which the LLM asks a question, and the question that a call of one asks."""
+"""
+The tools with which the LLM asks a question, and the question that a call of one asks.
+
+:func:`pair_tool` and :func:`multiple_choice_tool` return the definitions that the LLM is offered.
+:func:`content_choice_of` checks the arguments that it calls them with. Invalid arguments raise an error whose text
+tells the LLM what to correct, because the LLM reads it as the tool's result.
+"""
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -18,24 +24,36 @@ from .const import (
 
 
 class PairArguments(BaseModel):
-    """The arguments of :data:`OFFER_PAIR`, as the LLM writes them."""
+    """The arguments of a call of :data:`OFFER_PAIR`, which the LLM writes: a question, and exactly two options."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
     question: str = Field(..., min_length=1, max_length=MAX_QUESTION_LENGTH)
+    """The question."""
+
     options: list[PromptChatApiContentChoiceOption] = Field(..., min_length=2, max_length=2)
+    """The two options, each with a title and its content."""
 
 
 class MultipleChoiceArguments(BaseModel):
-    """The arguments of :data:`ASK_MULTIPLE_CHOICE`, as the LLM writes them."""
+    """The arguments of a call of :data:`ASK_MULTIPLE_CHOICE`, which the LLM writes: a question, and its options."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
     question: str = Field(..., min_length=1, max_length=MAX_QUESTION_LENGTH)
+    """The question."""
+
     options: list[str] = Field(..., min_length=2, max_length=MAX_CONTENT_CHOICE_OPTIONS)
+    """The options' titles."""
+
     min_picks: int = Field(default=1, ge=1)
+    """The fewest options that the person must pick."""
+
     max_picks: int = Field(default=1, ge=1)
+    """The most options that the person may pick."""
+
     allow_other: bool = False
+    """Whether the person may write an answer of their own."""
 
 
 def pair_tool() -> SmarterDictType:
@@ -133,7 +151,7 @@ def multiple_choice_tool() -> SmarterDictType:
 
 def titles_are_different(choice: PromptChatApiContentChoice) -> bool:
     """
-    Whether each option has a title of its own, by which the person and the LLM can tell them apart.
+    Return whether each option has a title of its own, by which the person and the LLM can tell them apart.
 
     :param choice: The question.
     :returns: False if two options share one, whatever its case.

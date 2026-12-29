@@ -45,9 +45,7 @@ def external_docs(kind: Union[str, SAMKinds]) -> dict[str, JsonValue]:
         external_docs("Secret")["url"]  # "https://docs.smarter.sh/smarter-resources/smarter-secret.html"
 
     :param kind: The kind, as a member or its value.
-    :type kind: Union[str, SAMKinds]
     :returns: The link's ``description`` and ``url``.
-    :rtype: dict[str, JsonValue]
     :raises ValueError: If ``kind`` is not a SAM kind.
     """
     member = SAMKinds(kind)
@@ -62,9 +60,7 @@ def kind_annotations(kind: Union[str, SAMKinds]) -> dict[str, JsonValue]:
     absent from the schema of any other kind.
 
     :param kind: The kind, as a member or its value.
-    :type kind: Union[str, SAMKinds]
     :returns: The keywords and their values.
-    :rtype: dict[str, JsonValue]
     :raises ValueError: If ``kind`` is not a SAM kind.
     """
     annotations: dict[str, JsonValue] = {EXTERNAL_DOCS_KEY: external_docs(kind)}
@@ -78,11 +74,8 @@ def manifest_schema(kind: Union[str, SAMKinds], model: type[BaseModel]) -> Smart
     Return the JSON Schema (draft 2020-12) of a kind's manifest, with the kind's :func:`kind_annotations`.
 
     :param kind: The kind, as a member or its value.
-    :type kind: Union[str, SAMKinds]
     :param model: The Pydantic model that the kind's broker validates manifests with.
-    :type model: type[BaseModel]
     :returns: The schema.
-    :rtype: SmarterDictType
     :raises ValueError: If ``kind`` is not a SAM kind.
     """
     schema = model.model_json_schema()

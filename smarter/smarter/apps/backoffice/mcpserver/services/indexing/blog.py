@@ -21,12 +21,6 @@ The blog is stored like a repository, under the blog's name, so that
 
 The url is the fixed url of the project's public blog, not a user-supplied one, so the
 requests do not go through :mod:`smarter.apps.backoffice.llmtool.plugin.safe_http`.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import hashlib
@@ -95,7 +89,11 @@ WHITESPACE = re.compile(r"\s+")
 
 
 class WordPressRendered(BaseModel):
-    """A rendered field of a WordPress post, e.g. its title or content, which WordPress returns as ``{"rendered": "<html>"}``."""
+    """
+    A rendered field of a WordPress post, e.g. its title or content.
+
+    WordPress returns it as ``{"rendered": "<html>"}``.
+    """
 
     model_config = ConfigDict(extra="ignore")
 
@@ -170,7 +168,7 @@ def wrap(text: str, first: str = "", rest: str = "") -> str:
     would be cut short. Long words, e.g. urls, and hyphenated words are never broken.
 
     :param text: The text.
-    :param first: The prefix of the first line, e.g. ``- ``.
+    :param first: The prefix of the first line, e.g. a hyphen and a space for a list item.
     :param rest: The prefix of the other lines, e.g. two spaces.
     :returns: The wrapped text.
     """
@@ -216,9 +214,9 @@ def image_markdown(image: Tag, base_url: str = "") -> Optional[str]:
     """
     Return an image as a Markdown image, ``![alt](url)``, which Smarter Chat displays.
 
-    The LLM cannot see the image, so its alt text is what tells the LLM what it shows. An alt
-    text too long to fit on the image's line, see :func:`~smarter.apps.backoffice.mcpserver.services.indexing.github.markdown_image`,
-    is given in full on the lines after it.
+    The LLM cannot see the image, so its alt text is what tells the LLM what it shows. An alt text too long to fit on
+    the image's line, see :func:`~smarter.apps.backoffice.mcpserver.services.indexing.github.markdown_image`, is given
+    in full on the lines after it.
 
     :param image: An ``img`` element.
     :param base_url: The url that a relative ``src`` is relative to, e.g. the blog's.
@@ -305,7 +303,7 @@ def _quote_block(element: Tag) -> str:
     Return an html quote as a Markdown quote.
 
     :param element: A ``blockquote`` element.
-    :returns: The quote's wrapped text, with ``> `` before each line.
+    :returns: The quote's wrapped text, with a ``>`` and a space before each line.
     """
     return wrap(inline_text(element), "> ", "> ")
 
@@ -444,9 +442,8 @@ def post_file(blog: ProjectBlog, post: WordPressPost) -> ArchiveFile:
     """
     Return a post as a file of the blog's index.
 
-    The text starts with the post's title, dates and url, so that a reader of any part of it
-    can cite it. A post longer than :data:`~smarter.apps.backoffice.mcpserver.services.indexing.github.MAX_FILE_BYTES` is
-    truncated.
+    The text starts with the post's title, dates and url, so that a reader of any part of it can cite it. A post longer
+    than :data:`~smarter.apps.backoffice.mcpserver.services.indexing.github.MAX_FILE_BYTES` is truncated.
 
     :param blog: The blog.
     :param post: The post.
@@ -564,23 +561,22 @@ def index_blog(force: bool = False, blog: Optional[ProjectBlog] = None) -> Repos
     """
     Bring the blog's index up to date with its published posts.
 
-    If the posts' fingerprint is already indexed, only a previous error is cleared. Two posts with
-    the same path are indexed once, the newer one.
+    If the posts' fingerprint is already indexed, only a previous error is cleared. Two posts with the same path are
+    indexed once, the newer one.
 
-    A failure never raises: the index keeps its posts, and stays ready if it was, so that the tools
-    can go on answering from them, and the failure is recorded in its ``error``.
+    A failure never raises: the index keeps its posts, and stays ready if it was, so that the tools can go on answering
+    from them, and the failure is recorded in its ``error``.
 
-    Side effects: HTTP requests to the blog (see :func:`fetch_posts`), database writes (the index's
-    row is created if it does not exist, and see :func:`~smarter.apps.backoffice.mcpserver.services.indexing.github.store_files`),
-    and a signal: ``mcpserver_repository_indexed`` when the posts are replaced, whose receiver makes
-    the cached tool results stale, or ``mcpserver_repository_index_failed``.
+    Side effects: HTTP requests to the blog (see :func:`fetch_posts`), database writes (the index's row is created if it
+    does not exist, and see :func:`~smarter.apps.backoffice.mcpserver.services.indexing.github.store_files`), and a
+    signal: ``mcpserver_repository_indexed`` when the posts are replaced, whose receiver makes the cached tool results
+    stale, or ``mcpserver_repository_index_failed``.
 
     :param force: Index the posts even if they are already indexed.
     :param blog: The blog. Defaults to :func:`~smarter.apps.backoffice.mcpserver.services.repositories.project_blog`.
-    :returns: The blog's index. If indexing fails, its ``error`` says why, and an existing
-        index is kept.
+    :returns: The blog's index. If indexing fails, its ``error`` says why, and an existing index is kept.
 
-    **Example usage**::
+    .. code-block:: python
 
         index = index_blog()
         index.file_count  # the number of posts

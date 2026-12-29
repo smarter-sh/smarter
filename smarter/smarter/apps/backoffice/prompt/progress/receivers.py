@@ -1,4 +1,10 @@
-"""The receivers that turn the signals that a prompt sends into progress events."""
+"""
+The receivers that turn the signals of a running prompt into progress events.
+
+The harness and the MCP client send the signals whether or not anybody streams the prompt. Each receiver here calls
+:func:`~smarter.apps.backoffice.prompt.progress.events.emit`, which does nothing without a streaming client. Importing
+the module connects the receivers.
+"""
 
 import json as std_json  # one-line JSON: smarter.lib.json.dumps always indents
 from typing import TYPE_CHECKING, Any, Optional
@@ -36,13 +42,23 @@ The prompt's response carries all of it.
 
 
 def _arguments_text(arguments: Any) -> str:
-    """A tool call's arguments, as text, truncated for display."""
+    """
+    Return a tool call's arguments as text, for display.
+
+    :param arguments: The arguments: JSON text, or the parsed value.
+    :returns: The text, truncated to :data:`MAX_ARGUMENTS_LENGTH` characters.
+    """
     text = arguments if isinstance(arguments, str) else std_json.dumps(arguments, default=str)
     return text if len(text) <= MAX_ARGUMENTS_LENGTH else text[:MAX_ARGUMENTS_LENGTH] + "..."
 
 
 def _result_text(result: Any) -> str:
-    """A tool's result, as text, truncated for display."""
+    """
+    Return a tool's result as text, for display.
+
+    :param result: The result: text, or a value that is dumped as JSON.
+    :returns: The text, truncated to :data:`MAX_RESULT_LENGTH` characters.
+    """
     text = result if isinstance(result, str) else std_json.dumps(result, default=str)
     if len(text) <= MAX_RESULT_LENGTH:
         return text
@@ -50,17 +66,25 @@ def _result_text(result: Any) -> str:
 
 
 def _tool_name(tool_call: Any) -> str:
-    """The function name of a serialized tool call."""
+    """
+    Return the name of the function that a serialized tool call calls.
+
+    :param tool_call: The tool call.
+    :returns: The name, or an empty string if the value has none.
+    """
     function = tool_call.get("function") if isinstance(tool_call, dict) else None
     return str(function.get("name", "")) if isinstance(function, dict) else ""
 
 
 def _is_tool_call_loop(sender: Any) -> bool:
     """
-    True for the signals that the provider's tool call loop sends.
+    Return whether a signal was sent by the harness's tool call loop.
 
-    The built-in functions (e.g. the calculator) send ``llm_tool_requested`` and
-    ``llm_tool_responded`` themselves too, which would duplicate the loop's events.
+    The built-in functions (e.g. the calculator) send ``llm_tool_requested`` and ``llm_tool_responded`` themselves too,
+    which would duplicate the loop's events.
+
+    :param sender: The signal's sender.
+    :returns: True if the sender is the function ``process_tool_call``.
     """
     return getattr(sender, "__name__", "") == "process_tool_call"
 
@@ -68,9 +92,7 @@ def _is_tool_call_loop(sender: Any) -> bool:
 @receiver(chat_request, dispatch_uid="smarter.apps.backoffice.prompt.progress.chat_request")
 def handle_chat_request(sender, iteration: Optional[int] = None, **kwargs):
     """
-    A request to the LLM: the prompt itself, or the results of its tool calls.
-
-    Emits an ``LLM_REQUEST`` progress event.
+    Report that a request was sent to the LLM: the prompt itself, or the results of its tool calls.
 
     :param sender: The object that sent the signal.
     :param iteration: The request's iteration: 1 for the prompt, more than 1 for tool results.
@@ -87,10 +109,13 @@ def handle_llm_tool_requested(
     sender, tool_call: Optional[SmarterDictType] = None, tool_name: Optional[str] = None, **kwargs
 ):
     """
-    The LLM called a tool.
+    Report that the LLM called a tool.
 
-    ``tool_name`` is the tool's name as users know it, e.g. a plugin's name rather than its
-    symbolic function name, ``smarter_plugin_0000000016``, which is sent as ``function``.
+    :param sender: The function that sent the signal. Only the tool call loop's signals are reported.
+    :param tool_call: The tool call.
+    :param tool_name: The tool's name as users know it, e.g. a plugin's name rather than its symbolic function name,
+        ``smarter_plugin_0000000016``, which the event carries as ``function``.
+    :param kwargs: Other signal arguments, unused.
     """
     if not _is_tool_call_loop(sender):
         return
@@ -115,9 +140,9 @@ def handle_llm_tool_responded(
     **kwargs,
 ):
     """
-    A tool returned its result to the LLM: emit a ``TOOL_RESPONDED`` progress event, with the result.
+    Report that a tool returned its result, with the result.
 
-    :param sender: The function that sent the signal.
+    :param sender: The function that sent the signal. Only the tool call loop's signals are reported.
     :param tool_call: The tool call.
     :param tool_name: The tool's name as users know it: see :func:`handle_llm_tool_requested`.
     :param tool_response: The result, as the LLM reads it.
@@ -139,7 +164,7 @@ def handle_llm_tool_responded(
 @receiver(chat_plugin_called, dispatch_uid="smarter.apps.backoffice.prompt.progress.chat_plugin_called")
 def handle_chat_plugin_called(sender, plugin: Optional["PluginBase"] = None, **kwargs):
     """
-    The LLM called a plugin: emit a ``PLUGIN_CALLED`` progress event.
+    Report that a plugin is answering a tool call.
 
     :param sender: The object that sent the signal.
     :param plugin: The plugin that was called.
@@ -154,7 +179,7 @@ def handle_mcpclient_tool_called(
     sender, mcpclient: Optional["MCPClient"] = None, tool_name: str = "", arguments: Any = None, **kwargs
 ):
     """
-    The LLM called an MCP server's tool: emit an ``MCP_TOOL_CALLED`` progress event.
+    Report that a tool of an MCP server was called.
 
     :param sender: The object that sent the signal.
     :param mcpclient: The MCPClient of the server whose tool was called.
@@ -175,7 +200,7 @@ def handle_mcpclient_tool_called(
 @receiver(mcpclient_tool_responded, dispatch_uid="smarter.apps.backoffice.prompt.progress.mcpclient_tool_responded")
 def handle_mcpclient_tool_responded(sender, mcpclient: Optional["MCPClient"] = None, tool_name: str = "", **kwargs):
     """
-    An MCP server's tool returned a result: emit an ``MCP_TOOL_RESPONDED`` progress event.
+    Report that a tool of an MCP server returned a result.
 
     :param sender: The object that sent the signal.
     :param mcpclient: The MCPClient of the server whose tool responded.
@@ -197,7 +222,7 @@ def handle_mcpclient_tool_failed(
     sender, mcpclient: Optional["MCPClient"] = None, tool_name: str = "", error: str = "", **kwargs
 ):
     """
-    An MCP server's tool could not be called: emit an ``MCP_TOOL_FAILED`` progress event.
+    Report that a tool of an MCP server could not be called.
 
     :param sender: The object that sent the signal.
     :param mcpclient: The MCPClient of the server whose tool failed.

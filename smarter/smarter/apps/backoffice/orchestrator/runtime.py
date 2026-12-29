@@ -4,10 +4,10 @@ The orchestration runtime: check that an Orchestrator's run may start, then exec
 :func:`smarter.apps.backoffice.orchestrator.tasks.queue.queue_execute_orchestration_run` starts a run.
 
 A step is a prompt. It calls its harness LLMClient in-process, with
-:func:`smarter.apps.frontoffice.llmclient.prompting.in_process.send_message`, through the same handler as the LLMClient prompt api, as the
-LLMClient's owner, in a ``Prompt`` session of its own, so that tools, guardrails, the chat history, charges and
-budgets apply to it exactly as to any other prompt. The user who started the run is each step's acting user, whom MCP
-servers learn of.
+:func:`smarter.apps.frontoffice.llmclient.prompting.in_process.send_message`, through the same handler as the LLMClient
+prompt api, as the LLMClient's owner, in a ``Prompt`` session of its own, so that tools, guardrails, the chat history,
+charges and budgets apply to it exactly as to any other prompt. The user who started the run is each step's acting user,
+whom MCP servers learn of.
 
 .. code-block:: python
 
@@ -19,8 +19,8 @@ servers learn of.
 It runs the ``sequential``, ``parallel``, ``supervisor``, ``router`` and ``semantic_router`` strategies, and a
 ``summarizer`` harness after any of them. ``voting`` and ``debate`` are refused, by name.
 
-A run sends a signal of :mod:`smarter.apps.backoffice.orchestrator.signals` when it is queued, when it starts, after each step,
-and when it finishes. Their receivers log the run.
+A run sends a signal of :mod:`smarter.apps.backoffice.orchestrator.signals` when it is queued, when it starts, after
+each step, and when it finishes. Their receivers log the run.
 """
 
 import datetime
@@ -99,6 +99,12 @@ class OrchestrationRefusedError(SmarterOrchestratorException):
     """A run that may not start, with the http status that says why."""
 
     def __init__(self, message: str, status: int = HTTPStatus.BAD_REQUEST):
+        """
+        Keep the HTTP status, with which the api answers.
+
+        :param message: Why the run may not start.
+        :param status: ``400``, or ``403`` if the user may not use every LLMClient of the Orchestrator.
+        """
         super().__init__(message)
         self.status = status
 
@@ -109,11 +115,20 @@ class OrchestrationStepError(SmarterOrchestratorException):
 
 @dataclass
 class StepOutput:
-    """What one step produced: its harness's name, and the text its LLMClient answered, or why it failed."""
+    """
+    The outcome of one step.
+
+    The next steps receive it: a step of a ``sequential`` run the outputs before it, and the summarizer all of them.
+    """
 
     harness_name: str
+    """The name of the harness's LLMClient."""
+
     text: str
+    """What the LLMClient answered, or why it failed."""
+
     failed: bool
+    """Whether the step failed."""
 
 
 COORDINATOR_ROLES = {
@@ -134,8 +149,13 @@ class RunPlan:
     """
 
     participants: list[OrchestratorHarness]
+    """The harnesses that may answer, in execution order."""
+
     coordinator: Optional[OrchestratorHarness]
+    """The planner or router, or None for a strategy without one."""
+
     summarizer: Optional[OrchestratorHarness]
+    """The harness that writes the result from the answers of the others, or None."""
 
     def all(self) -> list[OrchestratorHarness]:
         """
@@ -192,10 +212,10 @@ def check_may_run(orchestrator: Orchestrator, user: User) -> None:
     """
     Refuse a run that may not start.
 
-    That is an inactive Orchestrator, a strategy that can't run yet, no harness to answer, no planner for a
-    supervisor or router for a router, a semantic router whose routes can't choose, or a harness LLMClient that the user may not read. An Orchestrator must not
-    become a way around an account's sharing, so the user who starts a run must be able to read every LLMClient that
-    it calls (ADR-037).
+    That is an inactive Orchestrator, a strategy that can't run yet, no harness to answer, no planner for a supervisor
+    or router for a router, a semantic router whose routes can't choose, or a harness LLMClient that the user may not
+    read. An Orchestrator must not become a way around an account's sharing, so the user who starts a run must be able
+    to read every LLMClient that it calls (ADR-037).
 
     :param orchestrator: The Orchestrator.
     :param user: The user who starts the run.
@@ -251,7 +271,7 @@ def step_message(objective: str, earlier: list[StepOutput], instructions: Option
 
 def harness_instructions(harness: OrchestratorHarness) -> Optional[str]:
     """
-    Return the harness's ``config.instructions``, which its step's message ends with.
+    Return a harness's ``config.instructions``, which end the message of its step.
 
     :param harness: The harness.
     :returns: The instructions, or None.
@@ -317,7 +337,10 @@ class RunContext:
     """
 
     run: OrchestrationRun
+    """The run."""
+
     plan: RunPlan
+    """Its harnesses."""
 
     def session(self, harness: OrchestratorHarness) -> Prompt:
         """
@@ -747,6 +770,12 @@ def carry_out_plan_step(run_id: int, key: str) -> None:
         return
 
     def ask(context: RunContext) -> list[StepOutput]:
+        """
+        Ask the step's LLMClient its question, record the answer, and start the steps that waited for it.
+
+        :param context: The run's context.
+        :raises RunContinuesLater: Always, because the run continues in other tasks.
+        """
         harness = context.plan.participant_named(step.llmclient)
         if harness is None:
             supervisor.finish_step(run_id, key, "It isn't a part of this Orchestrator any more.", failed=True)

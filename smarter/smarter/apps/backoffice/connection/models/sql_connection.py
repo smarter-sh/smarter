@@ -692,7 +692,7 @@ class SqlConnection(ConnectionBase):
 
         :param sql: The SQL query to execute.
         :param limit: Optional limit on the number of rows to return.
-        :return: JSON string of query results if successful, otherwise False.
+        :returns: JSON string of query results if successful, otherwise False.
 
         .. warning::
 

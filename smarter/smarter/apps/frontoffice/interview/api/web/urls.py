@@ -2,13 +2,12 @@
 URL configuration for the Interview app's endpoints in the web console's api.
 
 These are mounted at ``/api/web/interview/``, and the Interview list page's React app calls them. See
-:mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.frontoffice.interview.views.listview.api`. An Interview's Reports tab calls
-``reports/``: see :mod:`smarter.apps.frontoffice.interview.api.web.reports.urls`.
+:mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.frontoffice.interview.views.listview.api`. An Interview's
+Reports tab calls ``reports/``: see :mod:`smarter.apps.frontoffice.interview.api.web.reports.urls`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
-:doc:`/smarter-framework/developer-reference/react-integration`.
+These endpoints are part of Smarter's Django-React integration. The Django view that renders a console page reverses
+their urls and passes them to the page's React app, in the attributes of its root element, and the app calls them with
+the browser's Django session and CSRF token. See :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
 from django.urls import include, path, re_path
@@ -31,10 +30,8 @@ app_name = namespace
 
 class InterviewApiWebReverseNames:
     """
-    Reverse view names for the Interview app's endpoints in the web console's api.
+    The names of the urls of the Interview app's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

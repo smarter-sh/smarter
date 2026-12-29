@@ -1,3 +1,15 @@
+"""
+The ``initialize_platform`` command, the one place where a Smarter platform is initialized.
+
+The Helm chart's init job runs it on every deployment, and ``make docker-init`` runs it in the local environment. They
+call nothing else, so every step that a platform needs before its first user, such as the admin user, the built-in
+Providers or the example resources, is run by this command. Every step can run any number of times.
+
+.. code-block:: console
+
+    python manage.py initialize_platform --username admin --email admin@example.com
+"""
+
 import time
 
 from django.core.management import call_command
@@ -19,10 +31,20 @@ logger = logging.getSmarterLogger(__name__)
 
 
 class Command(SmarterCommand):
-    """Django manage.py initialize_platform command."""
+    """
+    Initialize the platform: its users, built-in components and example resources.
+
+    A step that fails is logged, and the next one runs. The failure of an essential step, such as the upload of the
+    static files, also makes the command fail once every step has run, so that the init job reports it. See
+    :meth:`handle` for the steps.
+    """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--username``, ``--email`` and ``--password`` options, which describe the platform's superuser.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument(
             "--username",
             type=str,
@@ -71,9 +93,10 @@ class Command(SmarterCommand):
         """
         Move every account's Stackademy plugins to Stackademy's renamed Secrets and Connections.
 
-        After load_from_github, which applies the renamed resources: ``manage.py rename_stackademy_resources``
-        moves the plugins from the old resources to them, and deletes the old ones that nothing uses. A failure is
-        logged, not raised: the old resources keep working until the next deployment tries again.
+        It runs after ``load_from_github``, which applies the renamed resources.
+        ``manage.py rename_stackademy_resources`` moves the plugins from the old resources to them, and deletes the old
+        ones that nothing uses. A failure is logged, not raised: the old resources keep working until the next
+        deployment tries again.
 
         :param username: The Smarter admin, who owns the renamed resources.
         """
@@ -85,7 +108,7 @@ class Command(SmarterCommand):
     # pylint: disable=broad-except
     def call_command_or_log(self, failure: str, name: str, **options) -> None:
         """
-        Run one step of the initialization that may fail without stopping the others: log its failure.
+        Run a command that may fail without stopping the others, and log its failure.
 
         :param failure: What failed, for the log, e.g. ``initialize providers``.
         :param name: The command's name.
@@ -99,27 +122,24 @@ class Command(SmarterCommand):
     # pylint: disable=broad-except
     def handle(self, *args, **options):
         """
-        Initialize the Smarter platform.
+        Run every step of the initialization.
 
-        Creates the minimal resources necessary to start using Smarter. This is the one place where
-        the platform's example resources are created and deployed: the Helm init job and
-        ``make docker-init`` run it, and nothing else.
+        1. Create the admin user and the example user.
+        2. Upload the static files to the CDN's bucket, if the platform serves them from its CDN.
+        3. Initialize the components, such as the Waffle switches, the Providers, the official extensions and App
+           Builder.
+        4. Load the example manifests from https://github.com/smarter-sh/example-manifests, and delete the example
+           resources whose manifests were removed from it.
+        5. Load the Stackademy project from https://github.com/smarter-sh/stackademy, and verify its LLMClients.
+        6. Verify the DNS configuration, and record the Kubernetes cluster's resources in the ledger.
 
-        1. Create the admin user and the example users. The username and password come from
-           ``--username`` and ``--password``, or from ``smarter_settings.platform_admin_username`` and
-           ``admin_password``, so that the init job passes no password on its command line.
-        2. Initialize the Waffle switches, the Smarter project's index, the built-in Providers, the
-           official extensions, the vector store providers, and, on a new platform, the Proxy report
-           distribution list of the platform's admin.
-        3. Load the example manifests from GitHub, https://github.com/smarter-sh/example-manifests,
-           and deploy their LLMClients. Then delete the example resources whose manifests were removed
-           from it since an earlier initialization, with ``delete_retired_examples``.
-        4. Load the Stackademy project from GitHub, deploy its LLMClients, and verify them.
-        5. Verify the DNS configuration, and sync the ledger of infrastructure resources with the
-           Kubernetes cluster.
+        Deploying an LLMClient creates its DNS record and Kubernetes ingress, so the example LLMClients are deployed
+        everywhere except in the local environment, where they are only applied.
 
-        Deploying an LLMClient creates its DNS record and Kubernetes ingress, so the LLMClients are
-        deployed everywhere except in the local environment, where they are only applied.
+        :param args: Unused.
+        :param options: The command's options. The username and password default to the settings, so that the init job
+            passes no password on its command line.
+        :raises CommandError: If there is no admin password outside the local environment, or an essential step failed.
         """
         self.handle_begin()
 
@@ -220,13 +240,13 @@ class Command(SmarterCommand):
         """
         Initialize the platform's components, from its Waffle switches to its vector store providers.
 
-        In order: the Waffle switches, the doodles, the Smarter project's index, the bootstrap Secrets,
-        the Providers and their prices, the llmtool api keys, the Proxy report lists, the official
-        extensions, App Builder and the vector store providers.
+        In order: the Waffle switches, the doodles, the Smarter project's index, the bootstrap Secrets, the Providers
+        and their prices, the llmtool api keys, the Proxy report lists, the official extensions, the storage of users'
+        apps, App Builder and the vector store providers.
 
         :param username: The Smarter admin, who owns App Builder's resources.
-        :param fatal: The names of the steps whose failure fails the command.
-            ``install_official_extensions`` is appended to it if it fails.
+        :param fatal: The names of the steps whose failure fails the command. ``install_official_extensions`` is
+            appended to it if it fails.
         """
         # the builtin Waffle switches, for feature flagging.
         self.call_command_or_log("initialize Waffle switches", "initialize_waffle")

@@ -190,6 +190,13 @@ def receiver_of(announcement: Announcement) -> Any:
     """
 
     def receive(sender: Any, project_id: int, **kwargs: Any) -> None:
+        """
+        Publish the announcement's event to the project's page.
+
+        :param sender: The sender of the signal.
+        :param project_id: The id of the project.
+        :param kwargs: Additional signal arguments, of which only ``file_id`` is used.
+        """
         file_id = kwargs.get("file_id")
         announce(project_id, AppEvent(kind=announcement.kind, status=announcement.status, file_id=file_id))
 
@@ -205,6 +212,13 @@ def run_receiver_of(status: AppEventStatus) -> Any:
     """
 
     def receive(sender: Any, run: OrchestrationRun, **kwargs: Any) -> None:
+        """
+        Publish the event of a team's run to the project's page.
+
+        :param sender: The sender of the signal.
+        :param run: The run of the Orchestrator.
+        :param kwargs: Additional signal arguments, which are ignored.
+        """
         project_id = project_of_session(run.prompt_id)  # type: ignore[attr-defined]
         if project_id is not None:
             announce(project_id, AppEvent(kind="team", status=status))

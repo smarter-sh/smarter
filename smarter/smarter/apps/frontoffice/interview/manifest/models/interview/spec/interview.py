@@ -190,8 +190,8 @@ class SAMInterviewSpec(AbstractSAMOwnedSpecBase):
         Validate that every step can be reached, and that every path finishes.
 
         :returns: The spec.
-        :raises SAMValidationError: If two steps have the same name, ``start`` or a ``goTo`` names no step, a path loops,
-            or a step can't be reached.
+        :raises SAMValidationError: If two steps have the same name, ``start`` or a ``goTo`` names no step, a path
+            loops, or a step can't be reached.
         """
         names = [step.name for step in self.steps]
         for name in names:

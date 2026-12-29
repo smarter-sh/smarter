@@ -79,6 +79,7 @@ class SmarterCachedObjects:
     _admin_user: Optional[User] = None
 
     def __init__(self):
+        """Set the prefix of the instance's cache keys, which contains its id, so that each process has its own entries."""
         self.base_cache_key = f"{__name__}.{SmarterCachedObjects.__name__}[{id(self)}]"
 
     @property
@@ -120,6 +121,15 @@ class SmarterCachedObjects:
 
         @cache_results(cache_key=self.base_cache_key + ".smarter_admin_user_profile")
         def _requery_smarter_admin_user_profile(class_name=SmarterCachedObjects.__name__) -> None:
+            """
+            Refresh the profile from the database.
+
+            The call is cached, so it does so only once per cache lifetime.
+
+            If the profile was deleted, it is forgotten, and the next access searches for one again.
+
+            :param class_name: Unused, because the cache key is fixed.
+            """
             if isinstance(self._smarter_admin_user_profile, UserProfile):
                 logger.debug(
                     "re-queried %s",
@@ -162,6 +172,13 @@ class SmarterCachedObjects:
 
         @cache_results(cache_key=self.base_cache_key + ".admin_user")
         def _requery_admin_user(class_name=SmarterCachedObjects.__name__) -> None:
+            """
+            Refresh the user from the database.
+
+            The call is cached, so it does so only once per cache lifetime.
+
+            :param class_name: Unused, because the cache key is fixed.
+            """
             if self._admin_user:
                 self._admin_user.refresh_from_db()
             logger.debug(
@@ -203,6 +220,14 @@ def get_cached_default_account(invalidate: bool = False) -> Account:
 
     @cache_results(cache_key="smarter.apps.core.account.caching.get_cached_default_account")
     def _get_default_account() -> Account:
+        """
+        Read the default account from the database.
+
+        The result is cached.
+
+        :returns: The account.
+        :raises SmarterConfigurationError: If no account, or more than one, is the default.
+        """
         try:
             return Account.objects.get(is_default_account=True)
         except Account.DoesNotExist as e:
@@ -322,7 +347,16 @@ def get_cached_user_for_user_id(invalidate: Optional[bool] = False, user_id: Opt
 
     @cache_results()
     def _get_user(user_id: int, class_name: str = User.__name__) -> User:
-        """Return the user with a primary key, from the cache or the database."""
+        """
+        Read the user from the database.
+
+        The result is cached.
+
+        :param user_id: The user's id.
+        :param class_name: The class's name, which is part of the cache key.
+        :returns: The user.
+        :raises User.DoesNotExist: If there is no such user, which isn't cached.
+        """
         try:
             user = User.objects.get(id=user_id)
             logger.debug("retrieving and caching user %s", user)
@@ -356,6 +390,13 @@ def get_cached_avatar_url(user_id: int, invalidate: Optional[bool] = False) -> s
 
     @cache_results()
     def _get_avatar_url(user_id: int, class_name: str = UserProfile.__name__) -> str:
+        """
+        Read the URL from the user's newest profile. The result is cached.
+
+        :param user_id: The user's id.
+        :param class_name: The class's name, which is part of the cache key.
+        :returns: The URL, which is that of the default image for a user without a profile.
+        """
         user_profile = UserProfile.objects.filter(user_id=user_id).order_by("-pk").first()
         if user_profile is None:
             return static(DEFAULT_PROFILE_IMAGE)
@@ -390,7 +431,16 @@ def get_cached_user_for_username(invalidate: Optional[bool] = False, username: O
 
     @cache_results()
     def _in_memory_user_by_username(username: str, class_name: str = User.__name__) -> User:
-        """Return the user with a username, from the cache or the database."""
+        """
+        Read the user from the database.
+
+        The result is cached.
+
+        :param username: The username.
+        :param class_name: The class's name, which is part of the cache key.
+        :returns: The user.
+        :raises User.DoesNotExist: If there is no such user, which isn't cached.
+        """
         try:
             user = User.objects.get(username=username)
             logger.debug("retrieving and caching user %s", user)
@@ -453,6 +503,16 @@ def get_cached_admin_user_for_account(account: Account, invalidate: Optional[boo
 
     @cache_results()
     def _admin_user_for_account_number(account_number: str, class_name=User.__name__) -> User:
+        """
+        Read the account's first administrator from the database, or create one.
+
+        The result is cached.
+
+        :param account_number: The account's number.
+        :param class_name: The class's name, which is part of the cache key.
+        :returns: The administrator.
+        :raises Account.DoesNotExist: If there is no such account.
+        """
         # reinstantiate the account
         try:
             account = Account.objects.get(account_number=account_number)

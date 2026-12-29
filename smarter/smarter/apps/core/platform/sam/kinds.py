@@ -100,9 +100,7 @@ def sam_kind_icon(kind: Union[str, SAMKinds]) -> str:
         sam_kind_icon("Extension")  # "abstract-26", the default: an Extension isn't a SAM kind
 
     :param kind: The kind, as a member or its value, in any case.
-    :type kind: Union[str, SAMKinds]
     :returns: The icon's name, or :data:`SAM_KIND_ICON_DEFAULT` for a kind that isn't a SAM kind.
-    :rtype: str
     """
     value = kind.value if isinstance(kind, SAMKinds) else str(kind)
     icons = {key.lower(): icon for key, icon in SAM_KIND_ICONS.items()}
@@ -151,9 +149,7 @@ def current_kind(kind: str) -> str:
         current_kind("Secret")  # "Secret"
 
     :param kind: The kind, as a manifest spells it.
-    :type kind: str
     :returns: The current name, or ``kind`` itself if it isn't deprecated, or isn't a SAM kind.
-    :rtype: str
     """
     for deprecated_kind, deprecation in SAMKinds.deprecations().items():
         if deprecated_kind.value == kind:
@@ -173,9 +169,7 @@ def names_of_kind(kind: str) -> tuple[str, ...]:
         names_of_kind("Secret")  # ("Secret",)
 
     :param kind: The kind, by any of its names.
-    :type kind: str
     :returns: The names.
-    :rtype: tuple[str, ...]
     """
     current = current_kind(kind)
     names = [current]
@@ -190,9 +184,7 @@ def kind_of_instance(instance: models.Model) -> Optional[str]:
     Return a resource's SAM kind: its own ``kind`` field, as a plugin has, or its model's.
 
     :param instance: The resource's Django ORM instance.
-    :type instance: models.Model
     :returns: The kind, e.g. ``Guardrail``, or None for a model that has no manifest page.
-    :rtype: Optional[str]
     """
     own_kind = getattr(instance, "kind", None)
     own_kind = getattr(own_kind, "value", own_kind)
@@ -209,9 +201,7 @@ def model_has_kind(model: type[models.Model]) -> bool:
     each row has its own ``kind``, a field or a property, as a plugin's PluginMeta has (see :func:`kind_of_instance`).
 
     :param model: The Django model.
-    :type model: type[models.Model]
     :returns: True if its rows have a kind.
-    :rtype: bool
     """
     prefix = record_locator_prefix(model)
     if prefix in KIND_BY_RECORD_LOCATOR_PREFIX:

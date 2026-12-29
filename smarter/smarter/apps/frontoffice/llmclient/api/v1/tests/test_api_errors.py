@@ -5,7 +5,6 @@ from http import HTTPStatus
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
 from django.urls import reverse
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
@@ -20,10 +19,10 @@ from smarter.apps.frontoffice.llmclient.api.v1.urls import (
     LLMClientApiV1ReverseViews as Names,
 )
 from smarter.apps.frontoffice.llmclient.api.v1.views.views import (
-    LLMClientAPIKeyView,
-    LLMClientDeployView,
-    LLMClientPluginView,
     LLMClientView,
+)
+from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
+    SAMLLMClientBroker,
 )
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
@@ -31,7 +30,6 @@ from smarter.apps.frontoffice.llmclient.models import (
     LLMClientExtensions,
     LLMClientPlugin,
 )
-from smarter.common.exceptions import SmarterValueError
 from smarter.lib.unittest.error_responses import assert_reports_errors, raising
 
 
@@ -58,6 +56,31 @@ class TestLLMClientApiErrors(ApiV1TestBase, TestCustomDomainQueuedTasksMixin):
         """Patching an LLMClient with a body that isn't a dict is a bad request."""
         url = self.url(Names.llmclient_view_by_id, llmclient_id=self.llmclient.pk)
         self.assertStatus(self.api_client.patch(url, data=[1, 2], format="json"), HTTPStatus.BAD_REQUEST)
+
+    def test_patch_sets_editable_fields_only(self):
+        """A key that isn't an editable field is ignored, and an invalid value is a bad request that saves nothing."""
+        url = self.url(Names.llmclient_view_by_id, llmclient_id=self.llmclient.pk)
+        data = {"id": 999999999, "save": "not callable", "description": "patched"}
+        self.assertStatus(self.api_client.patch(url, data=data, format="json"), HTTPStatus.FOUND)
+        self.llmclient.refresh_from_db()
+        self.assertEqual(self.llmclient.description, "patched")
+        invalid = {"dns_verification_status": "no such status", "description": "not saved"}
+        self.assertStatus(self.api_client.patch(url, data=invalid, format="json"), HTTPStatus.BAD_REQUEST)
+        self.llmclient.refresh_from_db()
+        self.assertEqual(self.llmclient.description, "patched")
+
+    def test_post_of_an_invalid_llmclient_creates_nothing(self):
+        url = self.url(Names.llmclient_view_by_id, llmclient_id=self.llmclient.pk)
+        name = f"test_llmclient_api_invalid_{self.hash_suffix}"
+        data = {"name": name, "user_profile_id": self.user_profile.pk, "dns_verification_status": "no such status"}
+        self.assertStatus(self.api_client.post(url, data=data, format="json"), HTTPStatus.BAD_REQUEST)
+        self.assertFalse(LLMClient.objects.filter(name=name).exists())
+
+    def test_delete_of_an_llmclient_that_is_in_use(self):
+        url = self.url(Names.llmclient_view_by_id, llmclient_id=self.llmclient.pk)
+        with patch.object(SAMLLMClientBroker, "has_dependents", return_value=True):
+            self.assertStatus(self.api_client.delete(url), HTTPStatus.BAD_REQUEST)
+        self.assertTrue(LLMClient.objects.filter(pk=self.llmclient.pk).exists())
 
     def test_patch_save_failures(self):
         """A failed validation is a bad request, and any other save failure is an internal error."""
@@ -93,8 +116,8 @@ class TestLLMClientApiErrors(ApiV1TestBase, TestCustomDomainQueuedTasksMixin):
         response = self.api_client.get(url)
         self.assertStatus(response, HTTPStatus.OK)
 
-    def test_plugin_patch_and_delete_failure(self):
-        """A plugin is updated by patch; a client's error is a bad request, and any other failure an internal error."""
+    def test_plugin_delete_failure(self):
+        """A refused plugin delete is a bad request, and any other failure an internal error."""
         plugin_meta = PluginMeta.objects.create(
             name=f"test_llmclient_api_errors_{self.hash_suffix}", user_profile=self.user_profile, plugin_class="static"
         )
@@ -102,13 +125,7 @@ class TestLLMClientApiErrors(ApiV1TestBase, TestCustomDomainQueuedTasksMixin):
         llmclient_plugin = LLMClientPlugin.objects.create(llmclient=self.llmclient, plugin_meta=plugin_meta)
         url = self.url(Names.llmclient_plugin_view_by_id, llmclient_id=self.llmclient.pk, plugin_id=llmclient_plugin.pk)
 
-        with patch.object(LLMClientPlugin, "load", return_value=llmclient_plugin):
-            self.assertStatus(self.api_client.patch(url, data={"name": "x"}, format="json"), HTTPStatus.FOUND)
-        with self.subTest(method="patch"):
-            send_patch = partial(self.api_client.patch, url, data={"name": "x"}, format="json")
-            assert_reports_errors(self, send_patch, raising(LLMClientPlugin, "load"))
-        with self.subTest(method="delete"):
-            assert_reports_errors(self, partial(self.api_client.delete, url), raising(LLMClientPlugin, "delete"))
+        assert_reports_errors(self, partial(self.api_client.delete, url), raising(LLMClientPlugin, "delete"))
         self.assertTrue(LLMClientPlugin.objects.filter(pk=llmclient_plugin.pk).exists())
 
     def test_api_key_delete_failure(self):
@@ -155,53 +172,3 @@ class TestLLMClientApiErrors(ApiV1TestBase, TestCustomDomainQueuedTasksMixin):
         view = LLMClientView()
         view.llmclient = self.llmclient
         self.assertEqual(list(view.get_queryset()), [self.llmclient])
-
-    def test_deploy(self):
-        """Deploying sets deployed; a failed validation is a bad request, and any other failure an internal error."""
-        with patch.object(LLMClient, "save") as save:
-            self.assertStatus(
-                self.call_view(LLMClientDeployView, "post", llmclient_id=self.llmclient.pk), HTTPStatus.OK
-            )
-        save.assert_called_once()
-        with patch.object(LLMClient, "save", side_effect=ValidationError("invalid")):
-            self.assertStatus(
-                self.call_view(LLMClientDeployView, "post", llmclient_id=self.llmclient.pk), HTTPStatus.BAD_REQUEST
-            )
-        with patch.object(LLMClient, "save", side_effect=RuntimeError("database down")):
-            response = self.call_view(LLMClientDeployView, "post", llmclient_id=self.llmclient.pk)
-        self.assertStatus(response, HTTPStatus.INTERNAL_SERVER_ERROR)
-        self.assertNotIn(b"database down", response.content)
-
-    def test_plugin_post(self):
-        """Adding a plugin redirects to it; an invalid manifest is a bad request, and any other failure an internal error."""
-        with patch.object(LLMClientPlugin, "load", return_value=LLMClientPlugin(id=123)):
-            response = self.call_view(LLMClientPluginView, "post", data={"name": "x"}, llmclient_id=self.llmclient.pk)
-        self.assertStatus(response, HTTPStatus.FOUND)
-        self.assertTrue(response["Location"].endswith("123/"))
-        with patch.object(LLMClientPlugin, "load", side_effect=SmarterValueError("bad plugin")):
-            response = self.call_view(LLMClientPluginView, "post", data={"name": "x"}, llmclient_id=self.llmclient.pk)
-        self.assertStatus(response, HTTPStatus.BAD_REQUEST)
-        with patch.object(LLMClientPlugin, "load", side_effect=RuntimeError("internal detail")):
-            response = self.call_view(LLMClientPluginView, "post", data={"name": "x"}, llmclient_id=self.llmclient.pk)
-        self.assertStatus(response, HTTPStatus.INTERNAL_SERVER_ERROR)
-        self.assertNotIn(b"internal detail", response.content)
-
-    def test_api_key_post(self):
-        """Adding an api key redirects to it; a duplicate link is a bad request, and any other failure an internal error."""
-        token, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
-            user_profile=self.user_profile,
-            name=f"test_llmclient_api_errors_post_{self.hash_suffix}",
-            user=self.admin_user,
-            description="test llmclient api key",
-        )
-        self.addCleanup(SmarterAuthToken.objects.filter(pk=token.pk).delete)
-        self.addCleanup(LLMClientAPIKey.objects.filter(llmclient=self.llmclient).delete)
-        kwargs = {"llmclient_id": self.llmclient.pk, "apikey_id": token.pk}
-        self.assertStatus(self.call_view(LLMClientAPIKeyView, "post", **kwargs), HTTPStatus.FOUND)
-        self.assertTrue(LLMClientAPIKey.objects.filter(llmclient=self.llmclient, api_key=token).exists())
-        with patch.object(LLMClientAPIKey.objects, "create", side_effect=IntegrityError(1062, "Duplicate entry")):
-            self.assertStatus(self.call_view(LLMClientAPIKeyView, "post", **kwargs), HTTPStatus.BAD_REQUEST)
-        with patch.object(LLMClientAPIKey.objects, "create", side_effect=RuntimeError("database down")):
-            response = self.call_view(LLMClientAPIKeyView, "post", **kwargs)
-        self.assertStatus(response, HTTPStatus.INTERNAL_SERVER_ERROR)
-        self.assertNotIn(b"database down", response.content)

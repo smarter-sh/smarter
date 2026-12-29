@@ -274,6 +274,12 @@ def resources_in_reach(user_profile: UserProfile, identity: ManifestIdentity) ->
     rows = model.objects.filter(in_reach, name=identity.name).select_related("user_profile__user")
 
     def distance(resource: MetaDataWithOwnershipModel) -> int:
+        """
+        Return the sort key of a resource: the user's own first, then their account's, then the Smarter account's.
+
+        :param resource: The resource.
+        :returns: 0, 1 or 2.
+        """
         if resource.user_profile == user_profile:
             return 0
         return 1 if resource.user_profile.account == user_profile.account else 2

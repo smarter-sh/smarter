@@ -15,12 +15,6 @@ agents, e.g. Claude Code answering a help desk question about one person.
 
 Like every operations tool, each call takes a ``ticket``, is recorded in the audit trail, and is never
 cached (see :class:`~smarter.apps.backoffice.mcpserver.protocol.tools.staff.StaffTool`).
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from datetime import datetime, timezone
@@ -246,12 +240,11 @@ class CheckReplyTool(StaffTool):
     The ``check_reply`` operations tool: check a draft reply to a user against the reply rules.
 
     **Reads:** nothing but its arguments. It runs
-    :func:`~smarter.apps.backoffice.mcpserver.services.helpdesk.replies.check_reply`: the platform's Guardrail detectors for
-    personal data and secrets, and the help desk's rules for the platform's internals and for account
-    enumeration.
+    :func:`~smarter.apps.backoffice.mcpserver.services.helpdesk.replies.check_reply`: the platform's Guardrail detectors
+    for personal data and secrets, and the help desk's rules for the platform's internals and for account enumeration.
 
-    **Result:** Markdown: either that nothing was found, or each finding, with what it found and why a
-    reply must not contain it. Both end with the reminder that a person sends the reply.
+    **Result:** Markdown: either that nothing was found, or each finding, with what it found and why a reply must not
+    contain it. Both end with the reminder that a person sends the reply.
 
     **Side effects:** none, except the audit trail, which records the draft with the call.
     """

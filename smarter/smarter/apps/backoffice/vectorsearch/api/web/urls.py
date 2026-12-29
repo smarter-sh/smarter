@@ -1,12 +1,9 @@
 """
-URL configuration for the Vectorsearch app's endpoints in the web console's api.
+URL configuration of the vectorsearch app's endpoints in the web console's api, at ``/api/web/vectorsearch/``.
 
-These are mounted at ``/api/web/vectorsearch/``, and the Vectorsearch list page's React app calls
-them. See :mod:`smarter.apps.backoffice.api.web` and :mod:`smarter.apps.backoffice.vectorsearch.views.listview.api`.
-
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The console's Vectorsearch list page calls them, with the browser's Django session and CSRF token: the list, its clone,
+delete and rename actions (:mod:`smarter.apps.backoffice.vectorsearch.views.listview.api`), and the usage reports
+(:mod:`smarter.apps.backoffice.vectorsearch.api.web.reports`). See
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -30,10 +27,8 @@ app_name = namespace
 
 class VectorsearchApiWebReverseNames:
     """
-    Reverse view names for the Vectorsearch app's endpoints in the web console's api.
+    The url names of the vectorsearch app's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
@@ -42,12 +37,22 @@ class VectorsearchApiWebReverseNames:
     """
 
     namespace = f"{path_namespace}:{namespace}"
+    """The endpoints' full namespace, under the web console api's."""
 
     listview = to_snake_case(VectorsearchListApiView.__name__)
+    """The list of the Vectorsearches that the user owns, that are shared with them, or both."""
+
     listview_all = to_snake_case(VectorsearchListApiView.__name__) + "_all"
+    """The list of every Vectorsearch that the user may read."""
+
     clone = to_snake_case(VectorsearchListApiCloneView.__name__)
+    """The endpoint that clones a Vectorsearch."""
+
     delete = to_snake_case(VectorsearchListApiDeleteView.__name__)
+    """The endpoint that deletes a Vectorsearch."""
+
     rename = to_snake_case(VectorsearchListApiRenameView.__name__)
+    """The endpoint that renames a Vectorsearch."""
 
 
 urlpatterns = [

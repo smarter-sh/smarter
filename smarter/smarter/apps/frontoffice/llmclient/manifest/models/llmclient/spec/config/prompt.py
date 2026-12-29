@@ -1,4 +1,8 @@
-"""The ``spec.config.prompt`` section of an LLMClient manifest, and the LLMClient's custom domain."""
+"""
+The ``spec.config.prompt`` section of an LLMClient manifest, which is the only one that is required.
+
+It specifies the model and its settings, the system prompt, the texts of the chat, and who may use the LLMClient.
+"""
 
 import re
 from typing import ClassVar, List, Optional
@@ -17,6 +21,8 @@ from smarter.lib.manifest.system_role import (
 from smarter.lib.openai.enum import OpenAIReasoningEffort
 
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec"
+"""The name of the parent section, ``spec``, in the models' error messages."""
+
 ORIGIN_PATTERN = re.compile(r"^https?://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$")
 """An origin, as browsers send it in the ``Origin`` header: a scheme, a host and an optional port."""
 
@@ -172,12 +178,10 @@ class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     @classmethod
     def validate_default_system_role(cls, value: Optional[str]) -> Optional[str]:
         """
-        Log a warning for a ``defaultSystemRole`` that is unusually long.
+        Log a warning if ``defaultSystemRole`` is unusually long, because it is sent with every prompt.
 
-        :param value: The system role.
-        :type value: Optional[str]
-        :returns: The system role, unchanged.
-        :rtype: Optional[str]
+        :param value: The system prompt.
+        :returns: The system prompt, unchanged.
         """
         if value is None:
             return value
@@ -187,13 +191,14 @@ class SAMLLMClientSpecConfigPrompt(AbstractSAMSpecBase):
     @classmethod
     def validate_allowed_origins(cls, value: Optional[List[str]]) -> List[str]:
         """
-        Validate and normalize ``allowedOrigins``: each is ``http(s)://host[:port]``, lowercased.
+        Validate and normalize ``allowedOrigins``.
+
+        Each origin is converted to lower case, without surrounding whitespace and a trailing slash, and must then match
+        :data:`ORIGIN_PATTERN`.
 
         :param value: The origins.
-        :type value: Optional[List[str]]
-        :returns: The normalized origins, without duplicates, in their order.
-        :rtype: List[str]
-        :raises ValueError: If an origin has a path, a wildcard, or another scheme.
+        :returns: The normalized origins without duplicates, in the same order.
+        :raises ValueError: If an origin has a path, a wildcard, or a scheme other than ``http`` and ``https``.
         """
         origins: List[str] = []
         for origin in value or []:

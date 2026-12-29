@@ -60,6 +60,13 @@ def branding(request: "HttpRequest") -> SmarterDictType:  # pylint: disable=unus
     @cache_results()
     @snake_case()
     def get_cached_context() -> SmarterDictType:
+        """
+        Read the brand from ``smarter_settings``.
+
+        The result is cached.
+
+        :returns: A dictionary with one key, ``branding``.
+        """
         current_year = datetime.now().year
         root_url = smarter_settings.environment_url.rstrip("/")
         context = {

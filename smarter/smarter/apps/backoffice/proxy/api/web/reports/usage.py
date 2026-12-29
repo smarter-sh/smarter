@@ -1,13 +1,14 @@
 """
 The web console's Proxy usage api: the reports of a Proxy's Usage tab.
 
-- ``GET /api/web/proxy/usage/<proxy id>/``: the Proxy's usage report, as the signed-in user may see it. Its query
-  string is :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyUsageQuery`: ``granularity`` (day, week,
-  month or year), ``start`` and ``end`` (ISO dates), ``user`` (a profile id) and ``apiKey`` (a key id, or
-  ``none``). The answer is a :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyUsageReport`.
+- ``GET /api/web/proxy/usage/<proxy id>/``: the Proxy's usage report, as the signed-in user may see it. Its query string
+  is :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyUsageQuery`: ``granularity`` (day, week,
+  month or year), ``start`` and ``end`` (ISO dates), ``user`` (a profile id) and ``apiKey`` (a key id, or ``none``). The
+  answer is a :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyUsageReport`.
 
 The user must be able to read the Proxy. Which of its requests they see is decided by
-:func:`~smarter.apps.backoffice.proxy.reports.usage.usage_scope`: their own, their account's, or, for a superuser, everyone's.
+:func:`~smarter.apps.backoffice.proxy.reports.usage.usage_scope`: their own, their account's, or, for a superuser,
+everyone's.
 """
 
 from http import HTTPStatus
@@ -41,7 +42,7 @@ Any other is ignored.
 
 def query_of(request: HttpRequest) -> ProxyUsageQuery:
     """
-    The report that a request asks for.
+    Return the report that a request asks for.
 
     :param request: The request.
     :returns: Its query, validated.
@@ -57,7 +58,7 @@ def query_of(request: HttpRequest) -> ProxyUsageQuery:
 
 def readable_proxy(user_profile: UserProfile, proxy_id: int) -> Optional[Proxy]:
     """
-    A Proxy that a user may read, for its reports: any Proxy for a superuser, else one of :func:`proxies_for`.
+    Return a Proxy whose reports a user may read: any Proxy for a superuser, or else one of :func:`proxies_for`.
 
     :param user_profile: The user's profile.
     :param proxy_id: The Proxy's id.

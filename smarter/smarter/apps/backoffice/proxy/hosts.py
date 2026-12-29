@@ -27,7 +27,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def normalize_host(host: Optional[str]) -> str:
     """
-    A request's host as the cache knows it: lowercased, without its port or a trailing dot.
+    Return a request's host as the cache knows it: lowercased, without its port or a trailing dot.
 
     :param host: The host, e.g. ``OpenAI.llm.example.com:443``.
     :returns: The host, e.g. ``openai.llm.example.com``, or an empty string.
@@ -58,7 +58,7 @@ def split_custom_host(host: str) -> Optional[tuple[str, str]]:
 @cache_results()
 def _get_cached_proxy_id_by_host(host: str) -> Optional[int]:
     """
-    The id of the Proxy whose custom host is ``host``, from the cache or the database.
+    Return the id of the Proxy whose custom host is ``host``, from the cache or the database.
 
     :param host: A normalized host, directly under a verified custom domain.
     :returns: The Proxy's id, or None if no Proxy has the host.
@@ -80,10 +80,10 @@ def _get_cached_proxy_id_by_host(host: str) -> Optional[int]:
 
 def get_proxy_id_by_host(host: Optional[str]) -> Optional[int]:
     """
-    The id of the Proxy that answers a host, if the host is a Proxy's custom host.
+    Return the id of the Proxy that answers a host, if the host is a Proxy's custom host.
 
-    A host that is not directly under a verified custom domain, e.g. the platform's own, is answered
-    without a query or a cache lookup of its own, so that the hosts that the cache keeps are bounded.
+    A host that is not directly under a verified custom domain, e.g. the platform's own, is answered without a query or
+    a cache lookup of its own, so that the hosts that the cache keeps are bounded.
 
     :param host: The request's host, with or without its port.
     :returns: The Proxy's id, or None.

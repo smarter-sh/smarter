@@ -142,10 +142,11 @@ BLOCKED_WORDS = (
     "trial",
 )
 """
-Words of a holiday that a doodle never celebrates on its own: mourning, war, politics, and a single.
+The words of a holiday or a trend that a doodle never celebrates on its own.
 
-religion's holy days. The catalog may still celebrate religious holidays that it chose, and drew,
-with care, e.g. Diwali or Christmas. See :func:`has_blocked_word` for how a text matches one.
+They are the words of mourning, war, politics, and a single religion's holy days. The catalog may still celebrate
+religious holidays that it chose, and drew, with care, e.g. Diwali or Christmas. See :func:`has_blocked_word` for how a
+text matches one.
 """
 
 OBSERVANCE_CATEGORIES = (
@@ -223,7 +224,6 @@ class DoodleEditorRequest(DoodleEditorModel):
 
         :param region: The region.
         :returns: Its candidates, or ``None`` if the request doesn't have it.
-        :rtype: Optional[DoodleEditorRegion]
         """
         for candidate in self.regions:
             if candidate.region == region:
@@ -261,19 +261,17 @@ class DoodleEditorAnswer(BaseModel):
 @lru_cache(maxsize=4096)
 def has_blocked_word(text: str) -> bool:
     """
-    Whether a text refers to one of the :data:`BLOCKED_WORDS`.
+    Return whether a text refers to one of the :data:`BLOCKED_WORDS`.
 
-    It uses the plugin selectors' language matching, :mod:`smarter.apps.backoffice.llmtool.nlp`: a whole word or
-    its plural (``victims``), a typo of a longer word (``genocde``), or a synonym from the WordNet
-    thesaurus (``bereavement`` for ``mourning``). A word never matches inside another, e.g. ``war``
-    in ``Award``. It errs on the side of caution: a holiday that it blocks is simply not celebrated.
-    It is a pure function of its text, and slow (each word is tried three ways), so its answers are
-    kept for the life of the process: the regions that share a Wikipedia edition ask about the same
-    texts again.
+    It uses the plugin selectors' language matching, :mod:`smarter.apps.backoffice.llmtool.nlp`: a whole word or its
+    plural (``victims``), a typo of a longer word (``genocde``), or a synonym from the WordNet thesaurus
+    (``bereavement`` for ``mourning``). A word never matches inside another, e.g. ``war`` in ``Award``. It errs on the
+    side of caution: a holiday that it blocks is simply not celebrated. It is a pure function of its text, and slow
+    (each word is tried three ways), so its answers are kept for the life of the process: the regions that share a
+    Wikipedia edition ask about the same texts again.
 
     :param text: e.g. a holiday's name, or the editor's caption.
     :returns: True if it refers to one.
-    :rtype: bool
     """
     for word in BLOCKED_WORDS:
         if simple_search(text, word):
@@ -293,7 +291,6 @@ def observances(day: datetime.date, region: str) -> list[DoodleEditorObservance]
     :param region: The region.
     :returns: At most :data:`~smarter.apps.frontoffice.doodle.const.MAX_OBSERVANCES_PER_REGION` holidays, each
         with the region's countries that observe it.
-    :rtype: list[DoodleEditorObservance]
     """
     countries_of: dict[str, list[str]] = {}
     for country in region_countries(region):
@@ -323,7 +320,6 @@ def editor_request(
     :param with_trends: Whether to tell the editor what each region is reading about, which the
         artist must draw too. See :mod:`smarter.apps.frontoffice.doodle.trends`.
     :returns: The request.
-    :rtype: DoodleEditorRequest
     """
     labels = dict(DoodleRegion.choices)
     due = due_on(day)
@@ -361,7 +357,6 @@ def parse_answer(text: Optional[str]) -> DoodleEditorAnswer:
 
     :param text: The answer, which should be one JSON object, perhaps in a code fence.
     :returns: The decisions.
-    :rtype: DoodleEditorAnswer
     :raises SmarterValueError: If it isn't a valid answer.
     """
     if not text:
@@ -383,7 +378,6 @@ def check_decision(decision: DoodleEditorDecision, request: DoodleEditorRequest)
     :param decision: A region's decision.
     :param request: The request it answers.
     :returns: Why the decision is refused, or ``None`` if it is fine.
-    :rtype: Optional[str]
     """
     candidates_of_region = request.region(decision.region)
     if candidates_of_region is None:
@@ -411,7 +405,6 @@ def _check_drawn_decision(
     :param request: The request it answers.
     :param candidates_of_region: The request's candidates of the decision's region.
     :returns: Why the decision is refused, or ``None`` if it is fine.
-    :rtype: Optional[str]
     """
     if not request.artwork_allowed:
         return "artwork isn't allowed"
@@ -433,7 +426,6 @@ def _check_drawn_texts(decision: DoodleEditorDecision, subject: DoodleEditorSubj
     :param decision: An ``observance`` or ``trend`` decision.
     :param subject: The observance or trend that it chose. See :func:`drawable_subject`.
     :returns: Why the decision is refused, or ``None`` if it is fine.
-    :rtype: Optional[str]
     """
     if not decision.caption or len(decision.caption) > 60:
         return "the caption is missing, or longer than 60 characters"
@@ -459,7 +451,6 @@ def drawable_subject(decision: DoodleEditorDecision, request: DoodleEditorReques
     :param decision: An ``observance`` or ``trend`` decision.
     :param request: The request it answers.
     :returns: The subject, or ``None`` if the region had no such candidate.
-    :rtype: Optional[DoodleEditorSubject]
     """
     candidates_of_region = request.region(decision.region)
     if candidates_of_region is None:
@@ -494,7 +485,6 @@ def tone_check(decision: DoodleEditorDecision, subject: DoodleEditorSubject) -> 
     :param decision: The editor's decision, whose caption and subject are judged too.
     :param subject: The observance or trend.
     :returns: Why the occasion is declined, or ``None`` if it is upbeat.
-    :rtype: Optional[str]
     """
     account = smarter_cached_objects.smarter_account
     try:
@@ -518,7 +508,6 @@ def session_url() -> str:
     Return the url that the editor's and the artist's ``Prompt`` sessions come from: the doodle's api.
 
     :returns: The url.
-    :rtype: str
     """
     url = f"{smarter_settings.environment_url}/api/v1/doodles/"
     return url
@@ -535,7 +524,6 @@ def drawn_theme_slug(subject: DoodleEditorSubject, day: datetime.date) -> str:
     :param subject: The observance or trend.
     :param day: The day.
     :returns: e.g. ``ai-2035-11-19-mx-revolution-day-1a2b3c4d``.
-    :rtype: str
     """
     readable = slugify(f"ai-{day.isoformat()}-{subject.id.replace(':', '-')}")[:54].rstrip("-")
     digest = hashlib.sha1(subject.id.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
@@ -551,7 +539,6 @@ def draw(decision: DoodleEditorDecision, subject: DoodleEditorSubject, day: date
     :param subject: The observance or trend.
     :param day: The day.
     :returns: The theme, inactive, so that the calendar never chooses it.
-    :rtype: DoodleTheme
     :raises SmarterLLMClientPromptError: If the artist doesn't exist, or the prompt fails.
     :raises SmarterValueError: If its answer isn't a safe SVG of the base scene's viewBox.
     """
@@ -597,14 +584,13 @@ def apply_decision(
     """
     Apply a checked decision to its region's doodle of the day.
 
+    When the artist draws new artwork, the platform's admin is emailed about it
+    (:func:`~smarter.apps.frontoffice.doodle.notifications.email_drawn_doodle`), e.g. to approve it.
+
     :param decision: The decision, which :func:`check_decision` accepted.
     :param request: The request it answers.
     :param day: The day.
     :returns: The doodle, or ``None`` if the artist failed and the calendar's doodle stays.
-    :rtype: Optional[Doodle]
-
-    When the artist draws new artwork, the platform's admin is emailed about it
-    (:func:`~smarter.apps.frontoffice.doodle.notifications.email_drawn_doodle`), e.g. to approve it.
     """
     status = DoodleStatus.APPROVED
     reason = f"Chosen by the Smarter Doodle Editor: {decision.reason}"
@@ -657,7 +643,6 @@ def regions_to_edit(day: datetime.date, with_trends: bool = False) -> list[str]:
     :param with_trends: Whether it is the editor's second look at the day, with trends. Then a
         doodle that the artist drew, which a superuser may have approved, is kept too.
     :returns: The regions.
-    :rtype: list[str]
     """
     kept = set(Doodle.objects.filter(date=day, source=DoodleSource.HUMAN).values_list("region", flat=True))
     if with_trends:
@@ -673,12 +658,11 @@ def regions_to_edit(day: datetime.date, with_trends: bool = False) -> list[str]:
 
 def trends_are_due(day: datetime.date) -> bool:
     """
-    Whether the editor looks at a day with trends: they are news, so only today's and tomorrow's.
+    Return whether the editor looks at a day with trends: they are news, so only today's and tomorrow's.
 
     :param day: The day.
-    :returns: True while the ``enable_doodle_trends`` and ``enable_doodle_llm_artwork`` switches are
-        on, and the day is at most :data:`~smarter.apps.frontoffice.doodle.const.TRENDS_HORIZON_DAYS` after today.
-    :rtype: bool
+    :returns: True while the ``enable_doodle_trends`` and ``enable_doodle_llm_artwork`` switches are on, and the day is
+        at most :data:`~smarter.apps.frontoffice.doodle.const.TRENDS_HORIZON_DAYS` after today.
     """
     if not switch_is_active(SmarterWaffleSwitches.ENABLE_DOODLE_TRENDS):
         return False
@@ -691,14 +675,12 @@ def trends_are_due(day: datetime.date) -> bool:
 
 def needs_editing(day: datetime.date) -> bool:
     """
-    Whether the editor should be asked about a day.
+    Return whether the editor should be asked about a day.
 
     The editor looks at each day once, a week ahead, and once more, with trends, the day before.
 
     :param day: The day.
-    :returns: False if a run of that day succeeded, with trends when they are due, or failed too
-        many times.
-    :rtype: bool
+    :returns: False if a run of that day succeeded, with trends when they are due, or failed too many times.
     """
     with_trends = trends_are_due(day)
     runs = DoodleEditorRun.objects.filter(date=day, with_trends=with_trends)
@@ -714,7 +696,6 @@ def edit_day(day: datetime.date) -> Optional[DoodleEditorRun]:
 
     :param day: The day, which the calendar has planned.
     :returns: The run, or ``None`` if the editor doesn't exist on this platform.
-    :rtype: Optional[DoodleEditorRun]
     """
     editor = smarter_llmclient(EDITOR_LLMCLIENT)
     if editor is None:
@@ -771,7 +752,6 @@ def edit_days(days: list[datetime.date]) -> int:
 
     :param days: The planned days.
     :returns: The number of days that the editor was asked about.
-    :rtype: int
     """
     if not switch_is_active(SmarterWaffleSwitches.ENABLE_DOODLE_LLM_EDITOR):
         return 0

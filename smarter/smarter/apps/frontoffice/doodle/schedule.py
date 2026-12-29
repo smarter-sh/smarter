@@ -45,7 +45,6 @@ def country_holidays(country: str, year: int) -> dict[str, list[str]]:
     :returns: The English names of each date's holidays, by ISO date, e.g.
         ``{"2026-11-08": ["Diwali"]}``. Empty if the country isn't supported, or the package
         doesn't date that year.
-    :rtype: dict[str, list[str]]
     """
     try:
         country_class = holidays.country_holidays(country).__class__
@@ -78,7 +77,6 @@ def holiday_dates(country: str, name: str, year: int) -> list[str]:
     :param year: The year.
     :returns: The dates, as ISO strings, e.g. ``["2026-11-08"]``. Empty if the country isn't
         supported, or has no such holiday that year.
-    :rtype: list[str]
     """
     wanted = name.lower()
     dates: list[str] = []
@@ -97,7 +95,6 @@ def holidays_on(country: str, day: datetime.date) -> list[str]:
     :param country: The ISO 3166 country code, e.g. ``MX``.
     :param day: The day.
     :returns: The holidays' English names, e.g. ``["Revolution Day"]``.
-    :rtype: list[str]
     """
     by_date = country_holidays(country, day.year)
     names = by_date.get(day.isoformat(), [])
@@ -113,7 +110,6 @@ def nth_weekday(year: int, month: int, weekday: int, nth: int) -> datetime.date:
     :param weekday: The weekday, 0 (Monday) to 6 (Sunday).
     :param nth: 1 to 5, or -1 for the last one.
     :returns: The date, e.g. the second Tuesday of October 2026 is 2026-10-13.
-    :rtype: datetime.date
     :raises ValueError: If the month has no such weekday, e.g. a fifth Monday.
     """
     weeks = calendar.monthcalendar(year, month)
@@ -177,7 +173,6 @@ class DoodleSchedule(BaseModel):
 
         :param year: The year.
         :returns: The dates. Empty for ``never``, or a date that the year doesn't have (February 29).
-        :rtype: list[datetime.date]
         """
         if self.kind == "fixed":
             try:
@@ -196,13 +191,12 @@ class DoodleSchedule(BaseModel):
 
     def occurs_on(self, day: datetime.date) -> bool:
         """
-        Whether the theme is due on a day.
+        Return whether the theme is due on a day.
 
         A theme that lasts several days, e.g. from December 24, may have started the year before.
 
         :param day: The day.
         :returns: True if the theme is due.
-        :rtype: bool
         """
         for year in (day.year - 1, day.year):
             for start in self.start_dates(year):

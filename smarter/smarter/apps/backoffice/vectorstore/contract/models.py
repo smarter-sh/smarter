@@ -110,7 +110,7 @@ class VectorstoreApiCondition(AccountApiModel):
     @classmethod
     def from_condition(cls, condition: SAMVectorstoreCondition) -> "VectorstoreApiCondition":
         """
-        The contract's model of a condition.
+        Create the model from a condition of a vectorstore's deploy.
 
         :param condition: The condition, as the deploy recorded it.
         :returns: The model.
@@ -188,14 +188,11 @@ class VectorstoreApiVectorstore(AccountApiModel):
     @classmethod
     def from_model(cls, vectorstore: "VectorstoreMeta", user: object = None) -> "VectorstoreApiVectorstore":
         """
-        The contract's model of a vectorstore.
+        Create the model from a vectorstore.
 
-        :param vectorstore: The row, whose ``user_profile`` should be fetched with it.
-        :type vectorstore: smarter.apps.backoffice.vectorstore.models.VectorstoreMeta
-        :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
+        :param vectorstore: The vectorstore. Fetch its ``user_profile`` with it, to avoid another query.
+        :param user: The requesting user, for whom ``can_delete`` is computed. It is false for None.
         :returns: The model.
-        :rtype: VectorstoreApiVectorstore
         """
         # pylint: disable=import-outside-toplevel
         from django.urls import reverse
@@ -291,12 +288,10 @@ class VectorstoreApiDocument(AccountApiModel):
     @classmethod
     def from_model(cls, document: "VectorstoreDocument") -> "VectorstoreApiDocument":
         """
-        The contract's model of a vectorstore's document.
+        Create the model from a vectorstore's document, without the document's content.
 
-        :param document: The row.
-        :type document: smarter.apps.backoffice.vectorstore.models.VectorstoreDocument
+        :param document: The document.
         :returns: The model.
-        :rtype: VectorstoreApiDocument
         """
         return cls(
             id=document.pk,
@@ -349,9 +344,10 @@ class VectorstoreApiDocumentsAdded(AccountApiModel):
     @classmethod
     def from_result(cls, result: "DocumentsAdded") -> "VectorstoreApiDocumentsAdded":
         """
-        The contract's model of the documents that a request added.
+        Create the model from the result of adding documents to a vectorstore.
 
-        :param result: What :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.add_documents` returned.
+        :param result: What :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.add_documents`
+            returned.
         :returns: The model.
         """
         message = ""
@@ -396,12 +392,10 @@ class VectorstoreApiSearchResult(AccountApiModel):
     @classmethod
     def from_result(cls, result: "SearchResult") -> "VectorstoreApiSearchResult":
         """
-        The contract's model of a search result.
+        Create the model from a search result.
 
-        :param result: The result.
-        :type result: smarter.apps.backoffice.vectorstore.backends.base.SearchResult
+        :param result: The search result.
         :returns: The model.
-        :rtype: VectorstoreApiSearchResult
         """
         return cls(id=result.id, text=result.text, metadata=result.metadata, score=result.score)
 
@@ -430,12 +424,10 @@ class VectorstoreApiSnapshot(AccountApiModel):
     @classmethod
     def from_model(cls, snapshot: "VectorstoreSnapshot") -> "VectorstoreApiSnapshot":
         """
-        The contract's model of a vectorstore's snapshot.
+        Create the model from a vectorstore's snapshot.
 
-        :param snapshot: The row.
-        :type snapshot: smarter.apps.backoffice.vectorstore.models.VectorstoreSnapshot
+        :param snapshot: The snapshot.
         :returns: The model.
-        :rtype: VectorstoreApiSnapshot
         """
         return cls(
             id=snapshot.pk,

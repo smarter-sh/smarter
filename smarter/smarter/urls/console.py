@@ -1,4 +1,21 @@
-"""URLs for Smarter web console."""
+"""
+The url configuration of the web console, and of every host that no other configuration serves.
+
+It mounts:
+
+- the pages of the console. Most are served by one view,
+  :class:`~smarter.apps.core.platform.console.app.ConsoleAppView`, which returns the single-page React app.
+- the pages of each SAM resource app that is enabled (:data:`SAM_APP_CONSOLE_URLS`).
+- the REST API, under ``/api/``.
+- the Django admin, under ``/admin/``.
+- the health checks, ``/healthz/`` and ``/readiness/``, and files such as ``robots.txt`` and ``sitemap.xml``.
+- the endpoints of the LLMClients on verified custom domains, e.g. ``/prompt/``. No pattern of :mod:`smarter.hosts`
+  matches a custom domain, so ``settings.DEFAULT_HOST`` brings its requests here.
+
+**Importing the module configures the Django admin.** It replaces ``admin.site`` with
+:data:`~smarter.apps.core.account.admin.site.smarter_restricted_admin_site`, imports the ``admin`` module of every app,
+and registers the remaining models for superusers only.
+"""
 
 import sys
 
@@ -120,23 +137,20 @@ admin.site = smarter_restricted_admin_site
 admin.autodiscover()
 
 Switch = get_waffle_switch_model()
-"""
-Add a custom admin site that is accessible to staff users, but excludes.
+"""The model of waffle's switches, whose admin is :class:`~smarter.lib.django.waffle.SmarterSwitchAdmin`."""
 
-superuser-only models.
-"""
 smarter_restricted_admin_site.register(Switch, SmarterSwitchAdmin)
 
 EXCLUDED_MODELS = [
-    "knox.AuthToken",  # We have our own admin for this
+    "knox.AuthToken",
     "waffle.Switch",
     "waffle.Sample",
     "waffle.Flag",
 ]
 """
-Superuser-only models to exclude from registration with.
+The models of third-party apps that the loop below doesn't register.
 
-smarter_restricted_admin_site, which is accessible to staff users.
+API keys and switches have an admin of Smarter's own. Waffle's samples and flags have none.
 """
 
 SMARTER_APP_LABELS = [
@@ -149,18 +163,18 @@ SMARTER_APP_LABELS = [
     "vectorstore",
 ]
 """
-App labels that are independently registered at the app level.
+The labels of the apps whose models the loop below doesn't register.
 
-using the admin module. These are granuarly registered with the
-appropriate permission configuration at the app level, so we can skip them here
-when we loop through all models for registration with smarter_restricted_admin_site.
+Each of these apps registers its models in its own ``admin`` module, with the permissions that suit them. A model that
+the module leaves out therefore has no admin. The loop registers such a model of any other app for superusers.
 """
 
 # -----------------------------------------------------------------------------
-# Register all ORM models with the custom Django admin site. Where necessaary,
-# we limit access to superusers only.
+# Register every model that has no admin yet, for superusers only.
 # -----------------------------------------------------------------------------
 models = apps.get_models()
+"""The models of all installed apps."""
+
 for model in models:
     # pylint: disable=protected-access
     app_label = model._meta.app_label
@@ -186,6 +200,7 @@ for model in models:
 
 
 name_prefix = "console"
+"""The prefix of the url names that aren't in :class:`ConsoleReverseNames`, e.g. ``console_home``."""
 
 
 class ConsoleReverseNames:
@@ -199,14 +214,31 @@ class ConsoleReverseNames:
     """
 
     login_view = "login_view"
+    """The sign-in page."""
+
     doodle_view = "doodle_view"
+    """The page of one doodle, by its day and region."""
+
     register_view = "account_register_view"
+    """The page on which a visitor creates an account."""
+
     robots_txt = to_snake_case(RobotsTxtView.__name__)
+    """``robots.txt``."""
+
     sitemap_xml = to_snake_case(SitemapXmlView.__name__)
+    """``sitemap.xml``."""
+
     csp_report = to_snake_case(CspReportView.__name__)
+    """The endpoint to which browsers report violations of the Content Security Policy."""
+
     file_library_file = to_snake_case(FileLibraryFileView.__name__)
+    """The link of a FileLibraryPlugin to a file."""
+
     prompt_media = to_snake_case(PromptMediaView.__name__)
+    """An image or a recording that the LLM made."""
+
     site_webmanifest = "site_webmanifest"
+    """The web app manifest."""
 
 
 urlpatterns = [
@@ -307,6 +339,7 @@ urlpatterns = [
     # -----------------------------------
     path("social-auth/", include(social_django_urls, namespace="social_auth")),
 ]
+"""The url patterns, to which the statements below add those of the enabled apps."""
 
 SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
     SamAppUrls("app_connection_enable", "Connection", "connection/", connection_urls, connection_namespace),
@@ -329,7 +362,7 @@ SAM_APP_CONSOLE_URLS: list[SamAppUrls] = [
 """
 The web console pages of the SAM resource apps.
 
-Each app's pages are mounted only if its ``smarter_settings.enable_<app>`` flag is true. See
+Each app's pages are mounted only if its setting, e.g. ``smarter_settings.app_guardrail_enable``, is True. See
 :mod:`smarter.apps.core.platform.sam.apps`.
 """
 
@@ -376,8 +409,15 @@ if smarter_settings.environment == SmarterEnvironments.LOCAL and smarter_setting
 
 # Error pages that close their database connections. See smarter.lib.django.http.error_handlers.
 handler400 = error_handlers.bad_request
+"""The view of a ``400 Bad Request``."""
+
 handler403 = error_handlers.permission_denied
+"""The view of a ``403 Forbidden``."""
+
 handler404 = error_handlers.page_not_found
+"""The view of a ``404 Not Found``."""
+
 handler500 = error_handlers.server_error
+"""The view of a ``500 Internal Server Error``."""
 
 __all__ = ["urlpatterns", "handler400", "handler403", "handler404", "handler500"]

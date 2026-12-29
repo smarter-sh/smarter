@@ -1,5 +1,5 @@
 # pylint: disable=W0613,C0302
-"""PromptSandboxView is a Django class-based view that serves as the base URL."""
+"""The view of the base url of an LLMClient's sandbox: :class:`PromptSandboxView`."""
 
 from django.http import (
     HttpRequest,
@@ -13,7 +13,12 @@ from smarter.lib.django import waffle
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``PROMPT_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
@@ -21,7 +26,12 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 def should_log_verbose(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's verbose messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if ``smarter_settings.verbose_logging`` is on.
+    """
     return smarter_settings.verbose_logging
 
 
@@ -30,17 +40,19 @@ verbose_logger = logging.getSmarterLogger(__name__, condition_func=should_log_ve
 
 class PromptSandboxView(SmarterAuthenticatedNeverCachedWebView):
     """
-    Base url for LLMClient.sandbox_url.
+    The view of ``/workbench/llm-clients/<hashed_id>/``, which serves nothing itself.
 
-    This a a noop view that
-    is used for generating the base URL for the workbench prompt
-    /prompt/ and /prompt/config/ endpoints, both of which are constructed
-    inside of the React app and are not actual Django views.
+    The url exists so that ``LLMClient.sandbox_url`` can be reversed. The workbench's pages are under it, at
+    ``prompt/``, ``config/`` and ``manifest/``, and have views of their own.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         class_name = f"{__name__}.{PromptSandboxView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 

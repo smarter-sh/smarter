@@ -1,11 +1,12 @@
 """
 An Interview's steps, as Pydantic models, found in the order of the manifest or by name.
 
-An :class:`~smarter.apps.frontoffice.interview.models.Interview` saves its steps as JSON, the manifest's own. :func:`steps_of`
-reads them back as :class:`~smarter.apps.frontoffice.interview.manifest.models.interview.spec.SAMInterviewSpecStep` models, in
-the manifest's order. :func:`step_named` finds one by name, and :func:`first_step` finds the one that a run starts at:
-the Interview's ``firstStep``, or the first in the list. :func:`picked_options` turns a person's picks, the numbers of
-the options, into the options' texts.
+An :class:`~smarter.apps.frontoffice.interview.models.Interview` saves its steps as JSON, the manifest's own.
+:func:`steps_of` reads them back as
+:class:`~smarter.apps.frontoffice.interview.manifest.models.interview.spec.SAMInterviewSpecStep` models, in the
+manifest's order. :func:`step_named` finds one by name, and :func:`first_step` finds the one that a run starts at: the
+Interview's ``firstStep``, or the first in the list. :func:`picked_options` turns a person's picks, the numbers of the
+options, into the options' texts.
 """
 
 from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (

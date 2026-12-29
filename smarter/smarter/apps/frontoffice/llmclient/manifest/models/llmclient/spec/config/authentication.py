@@ -1,10 +1,10 @@
 """
 The ``spec.config.authentication`` section of an LLMClient manifest.
 
-How a deployed LLMClient recognizes the users of the application that embeds its chat. The application's own
-backend signs its users in, and gives the chat a short-lived JSON Web Token (JWT) that names the user. These
-settings say whether the chat needs one, and how Smarter verifies it: with a secret that Smarter and the application
-share, or with the public keys of the application's identity provider.
+It specifies how a deployed LLMClient identifies the users of the application that embeds its chat. The backend of that
+application authenticates its users, and gives the chat a short-lived JSON Web Token (JWT) that identifies the user.
+This section determines whether the chat requires a token, and how Smarter verifies it: with a secret that Smarter and
+the application share, or with the public keys of the application's identity provider.
 """
 
 import os
@@ -20,9 +20,10 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 SAMLLMClientAuthenticationMode = Literal["anonymous", "optional", "required"]
-"""Whether a chat session may have, or must have, a known user."""
+"""The authentication modes: whether a chat session is anonymous, may identify its user, or must do so."""
 
 
 class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
@@ -82,11 +83,12 @@ class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
     @classmethod
     def validate_issuer(cls, value: Optional[str]) -> Optional[str]:
         """
-        Require an https url, without a query string or a fragment, as OpenID Connect does.
+        Validate that the issuer is an https URL without a query string or a fragment, as OpenID Connect requires.
 
         :param value: The issuer.
-        :returns: The issuer, unchanged, because it must equal the tokens' ``iss`` claim.
-        :raises ValueError: If it is anything else.
+        :returns: The issuer, unchanged, because it must equal the ``iss`` claim of the tokens. An empty one becomes
+            None.
+        :raises ValueError: If the issuer is not such a URL.
         """
         if not value:
             return None
@@ -98,9 +100,11 @@ class SAMLLMClientSpecConfigAuthentication(AbstractSAMSpecBase):
     @model_validator(mode="after")
     def validate_verification(self) -> "SAMLLMClientSpecConfigAuthentication":
         """
-        Require exactly one way to verify the users' tokens, unless every session is anonymous.
+        Validate that there is exactly one way to verify the users' tokens, unless every session is anonymous.
 
-        :raises ValueError: If there is none, if there are two, or if an issuer has no audience.
+        :returns: The section, unchanged.
+        :raises ValueError: If there are both a secret and an issuer, an issuer without an audience, or neither a secret
+            nor an issuer although the mode requires one.
         """
         if self.secret and self.issuer:
             raise ValueError("authentication: set either secret or issuer, not both.")

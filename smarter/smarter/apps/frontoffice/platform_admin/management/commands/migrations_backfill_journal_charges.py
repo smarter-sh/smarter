@@ -1,15 +1,17 @@
 """
-ONE-OFF DATA MIGRATION: backfill the charges of journaled prompts that no usage report can attribute.
+The ``migrations_backfill_journal_charges`` command, a one-off migration of the charges of journaled prompts.
 
-Tentatively deprecated in January 2028, and then removed with :mod:`smarter.apps.frontoffice.platform_admin.journal_backfill`, its
-tests and its docs page: by then the journal entries it reads are past their retention.
+It creates the charges that let the usage reports say who sent each prompt, for the prompts from before their charges
+named their journal entries. See :mod:`smarter.apps.frontoffice.platform_admin.journal_backfill`. Without ``--apply``,
+it only reports what it would create.
 
-See :mod:`smarter.apps.frontoffice.platform_admin.journal_backfill`. Without ``--apply`` it only reports what it would create.
+.. code-block:: console
 
-Usage Example
-=============
     python manage.py migrations_backfill_journal_charges
     python manage.py migrations_backfill_journal_charges --since 2026-12-01 --apply
+
+The command is planned to be removed in January 2028, with its module, tests and documentation page. By then, the
+journal entries that it reads are past their retention.
 """
 
 from datetime import datetime, time
@@ -29,11 +31,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 def parse_since(value: Optional[str]) -> Optional[datetime]:
     """
-    The first moment of a ``--since`` day, in UTC.
+    Return the first moment of a ``--since`` day, in UTC.
 
     :param value: A date, YYYY-MM-DD, or None.
-    :returns: Its midnight in UTC, or None.
-    :raises CommandError: if the value isn't a date.
+    :returns: The day's midnight in UTC, or None if there is no date.
+    :raises CommandError: If the value isn't a date.
     """
     if value is None:
         return None
@@ -47,10 +49,10 @@ def parse_since(value: Optional[str]) -> Optional[datetime]:
 
 def tokens_of(plans: list[PlannedCharges]) -> int:
     """
-    The tokens of some planned entries.
+    Return the total tokens of planned entries.
 
     :param plans: The plans.
-    :returns: Their total tokens.
+    :returns: The sum of their tokens.
     """
     retval = 0
     for plan in plans:
@@ -69,7 +71,11 @@ class Command(SmarterCommand):
     )
 
     def add_arguments(self, parser):
-        """Add the command's arguments."""
+        """
+        Add the ``--since``, ``--apply`` and ``--attribution-only`` options.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument(
             "--since",
             type=str,
@@ -92,7 +98,7 @@ class Command(SmarterCommand):
 
     def write_result(self, result: BackfillResult) -> None:
         """
-        Write what the backfill found.
+        Print how many entries were read, how many will be charged, and why the others were skipped.
 
         :param result: The backfill's result.
         """
@@ -111,7 +117,13 @@ class Command(SmarterCommand):
             self.stdout.write(f"Skipped, {reason}: {count}")
 
     def handle(self, *args, **options):
-        """Plan the charges, and create them with --apply."""
+        """
+        Plan the charges, print the plan, and create them if ``--apply`` is given.
+
+        :param args: Unused.
+        :param options: The command's options.
+        :raises CommandError: If ``--since`` isn't a date.
+        """
         self.handle_begin()
         since = parse_since(options["since"])
         result = plan_backfill(since)

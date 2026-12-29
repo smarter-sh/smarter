@@ -1,4 +1,8 @@
-"""Admin configuration for the proxy app."""
+"""
+The Django admin pages of the Proxy app's models.
+
+The Proxies' page lists those that the signed-in user may manage. The distribution lists' page is for superusers only.
+"""
 
 from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
@@ -11,11 +15,10 @@ from .models import Proxy, ProxyReportDistributionList
 
 class ProxyAdmin(SmarterCustomerModelAdmin):
     """
-    Proxy model admin.
+    The admin page of the Proxies.
 
-    This is a primary Smarter resource, that descends directly from
-    MetaDataWithOwnershipModel. Visibility of Proxies is determined by ownership and role.
-    Proxies are configured with manifests, with ``smarter apply``.
+    A user sees the Proxies that their ownership and role allow. Proxies are configured with manifests, with
+    ``smarter apply``, which checks what this page doesn't, e.g. that a custom host is free.
     """
 
     model = Proxy
@@ -36,7 +39,7 @@ class ProxyAdmin(SmarterCustomerModelAdmin):
 
 class ProxyReportDistributionListAdmin(SmarterSuperUserOnlyModelAdmin):
     """
-    The email distribution lists of the Proxies' month-end usage report, for superusers only.
+    The admin page of the distribution lists of the Proxies' month-end usage report, for superusers only.
 
     A list without an account receives the whole platform's usage, so no account admin may see or change them.
     """

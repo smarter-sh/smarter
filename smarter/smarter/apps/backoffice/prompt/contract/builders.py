@@ -43,14 +43,27 @@ from .models import (
 )
 
 SMARTER_KEY = "smarter"
+"""The key of Smarter's additions to a completion."""
 
 
 class PromptChatApiError(Exception):
-    """The base class of the errors that the configuration and prompt apis return."""
+    """
+    The base class of the errors that the configuration and prompt apis return.
+
+    The message is returned to the client, so it never contains internal details.
+
+    :param message: What went wrong, for the person who reads it.
+    """
 
     status: int = HTTPStatus.INTERNAL_SERVER_ERROR.value
+    """The HTTP status of the response."""
 
     def __init__(self, message: str):
+        """
+        Initialize the error.
+
+        :param message: What went wrong, for the person who reads it.
+        """
         super().__init__(message)
         self.message = message
 
@@ -92,7 +105,7 @@ class PromptChatApiInternalError(PromptChatApiError):
 
 def requested_capabilities(request: HttpRequest) -> set[str]:
     """
-    The capabilities that the client lists in its ``X-Smarter-Capabilities`` header.
+    Return the capabilities that the client lists in its ``X-Smarter-Capabilities`` header.
 
     :param request: The request.
     :returns: The capabilities, in lower case.
@@ -104,7 +117,7 @@ def requested_capabilities(request: HttpRequest) -> set[str]:
 
 def displays_content_choices(request: HttpRequest) -> bool:
     """
-    Whether the client can display the LLM's questions that have options to pick from.
+    Return whether the client can display the LLM's questions that have options to pick from.
 
     :param request: The prompt api's request.
     :returns: True if its ``X-Smarter-Capabilities`` header lists ``content-choices``.
@@ -115,14 +128,12 @@ def displays_content_choices(request: HttpRequest) -> bool:
 
 def requested_contract(request: Optional[HttpRequest]) -> int:
     """
-    The version of the contract that the client receives.
+    Return the version of the contract that the client receives.
 
     :param request: The configuration or prompt api's request.
-    :type request: Optional[django.http.HttpRequest]
-    :returns: :data:`~.const.CHAT_CONTRACT_V2`, the default, unless the ``X-Smarter-Capabilities``
-        header lists ``chat-contract-v1`` (and not ``chat-contract-v2``), or the client is a version of
-        Smarter Chat that lists no contract capability, which reads version 1 only.
-    :rtype: int
+    :returns: :data:`~.const.CHAT_CONTRACT_V2`, the default, unless the ``X-Smarter-Capabilities`` header lists
+        ``chat-contract-v1`` (and not ``chat-contract-v2``), or the client is a version of Smarter Chat that lists no
+        contract capability, which reads version 1 only.
     """
     if request is None:
         return DEFAULT_CHAT_CONTRACT
@@ -143,21 +154,16 @@ def chat_error_response(
     command: SmarterJournalCliCommands,
 ) -> SmarterJournaledJsonErrorResponse:
     """
-    The error response of the configuration and prompt apis.
+    Return the error response of the configuration and prompt apis.
 
-    It is a :class:`~.models.PromptChatApiErrorResponse`, the same shape in both versions of the
-    contract, without a stack trace.
+    It is a :class:`~.models.PromptChatApiErrorResponse`, the same shape in both versions of the contract, without a
+    stack trace.
 
     :param request: The api's request.
-    :type request: django.http.HttpRequest
     :param error: The error, whose class name, message and status the response describes.
-    :type error: PromptChatApiError
     :param thing: The journal's thing.
-    :type thing: SmarterJournalThings
     :param command: The journal's command.
-    :type command: SmarterJournalCliCommands
     :returns: The error response.
-    :rtype: SmarterJournaledJsonErrorResponse
     """
     return SmarterJournaledJsonErrorResponse(
         request=request,
@@ -171,7 +177,12 @@ def chat_error_response(
 
 
 def _parse_body(response: SmarterDictType) -> Optional[SmarterDictType]:
-    """The parsed ``body`` of a prompt's Lambda style result, or None."""
+    """
+    Return the parsed ``body`` of a prompt's Lambda style result.
+
+    :param response: The result.
+    :returns: The body, or None if it is missing, or isn't a JSON object.
+    """
     body = response.get("body")
     if isinstance(body, str):
         try:
@@ -182,7 +193,12 @@ def _parse_body(response: SmarterDictType) -> Optional[SmarterDictType]:
 
 
 def _completion_without_diagnostics(completion: Any) -> Any:
-    """A completion without its ``metadata``, nor the diagnostic keys of its ``smarter`` object."""
+    """
+    Return a completion without its ``metadata`` and the diagnostic keys of its ``smarter`` object.
+
+    :param completion: The completion.
+    :returns: The completion. A value that isn't a dictionary is returned as is.
+    """
     if not isinstance(completion, dict):
         return completion
     completion = {key: value for key, value in completion.items() if key not in DIAGNOSTIC_COMPLETION_TOP_KEYS}
@@ -194,19 +210,16 @@ def _completion_without_diagnostics(completion: Any) -> Any:
 
 def without_diagnostics(response: Any) -> Any:
     """
-    A prompt's result without the complete requests to and responses from the LLM.
+    Return a prompt's result without the complete requests to and responses from the LLM.
 
-    The provider adds them to the completion's ``smarter`` object, as
-    :data:`~.const.DIAGNOSTIC_COMPLETION_KEYS`, for the ``smarter`` cli. They include the system
-    prompt and every tool result, so a browser never receives them. Nor does it receive the
-    completion's ``metadata`` (:data:`~.const.DIAGNOSTIC_COMPLETION_TOP_KEYS`), whose tool calls
+    The provider adds them to the completion's ``smarter`` object, as :data:`~.const.DIAGNOSTIC_COMPLETION_KEYS`, for
+    the ``smarter`` cli. They include the system prompt and every tool result, so a browser never receives them. Nor
+    does it receive the completion's ``metadata`` (:data:`~.const.DIAGNOSTIC_COMPLETION_TOP_KEYS`), whose tool calls
     describe each plugin with its owner's profile.
 
     :param response: A prompt's Lambda style result, as the provider's handler returns it.
-    :type response: Any
-    :returns: The result, with its body re-serialized without the diagnostic keys. Anything that
-        isn't a Lambda style result is returned as is.
-    :rtype: Any
+    :returns: The result, with its body re-serialized without the diagnostic keys. Anything that isn't a Lambda style
+        result is returned as is.
     """
     if not isinstance(response, dict):
         return response
@@ -222,13 +235,11 @@ def without_diagnostics(response: Any) -> Any:
 
 def prompt_result_v2(response: Any) -> tuple[SmarterDictType, Optional[SmarterDictType], int]:
     """
-    A prompt's result, in version 2 of the contract.
+    Return a prompt's result in version 2 of the contract.
 
     :param response: A prompt's Lambda style result, as the provider's handler returns it.
-    :type response: Any
     :returns: The response's ``data`` (a :class:`~.models.PromptChatApiPromptResult`), its ``error`` (a
         :class:`~.models.PromptChatApiErrorBody`, or None if the prompt succeeded), and its http status.
-    :rtype: tuple[SmarterDictType, Optional[SmarterDictType], int]
     """
     response = response if isinstance(response, dict) else {}
     status = int(response.get("statusCode") or HTTPStatus.OK.value)

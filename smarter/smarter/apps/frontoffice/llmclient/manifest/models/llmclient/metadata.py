@@ -1,4 +1,4 @@
-"""The ``metadata`` section of an LLMClient manifest."""
+"""The ``metadata`` section of an LLMClient manifest: its name, description, version, tags and annotations."""
 
 import os
 from typing import ClassVar
@@ -12,6 +12,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMLLMClientMetadata(AbstractSAMMetadataBase):

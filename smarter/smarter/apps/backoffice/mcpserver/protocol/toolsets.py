@@ -13,12 +13,6 @@ Each tool is a thin adapter of a service of :mod:`smarter.apps.backoffice.mcpser
 :mod:`smarter.apps.backoffice.mcpserver.protocol.tools`. Smarter's built-in MCPClients ``smarter_project``
 and ``smarter_operations`` connect to one endpoint each, and choose which of its tools their
 LLMClients may call (``allowedTools``).
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from .tools.bug_reports import (

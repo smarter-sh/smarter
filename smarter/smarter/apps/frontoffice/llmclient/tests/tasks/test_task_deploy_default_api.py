@@ -209,6 +209,37 @@ class TestContinueDefaultApiDeployment(TestAccountMixin, TestLLMClientQueuedTask
         check_domain.assert_not_called()
         self.assertEqual(self.refresh().dns_verification_status, LLMClient.DnsVerificationStatusChoices.VERIFIED)
 
+    def test_the_llmclient_is_announced_once(self):
+        """A deployment sends llmclient_deployed once, when it is complete, not when its certificate is issued."""
+        self.resources(ready=True)
+        deployed = MagicMock()
+        module.llmclient_deployed.connect(deployed, dispatch_uid="test_announced_once")
+        self.addCleanup(module.llmclient_deployed.disconnect, dispatch_uid="test_announced_once")
+        with patch(f"{MODULE}.check_domain", return_value=DomainCheck.VERIFIED):
+            continue_default_api_deployment(self.llmclient.pk, stage=STAGE_CERTIFICATE)
+        deployed.assert_called_once()
+
+    def test_changes_during_a_check_are_kept(self):
+        """An owner's change, or undeployment, while the domain is checked is not overwritten with what was read before."""
+
+        def undeploy(*args, **kwargs):
+            """Change the row as a web request would, while this check runs."""
+            LLMClient.objects.filter(pk=self.llmclient.pk).update(
+                deployed=False,
+                description="changed meanwhile",
+                dns_verification_status=LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED,
+            )
+            return DomainCheck.VERIFIED
+
+        self.resources(ready=True)
+        with patch(f"{MODULE}.check_domain", side_effect=undeploy):
+            continue_default_api_deployment(self.llmclient.pk, stage=STAGE_CERTIFICATE)
+        llmclient = self.refresh()
+        self.assertFalse(llmclient.deployed)
+        self.assertEqual(llmclient.description, "changed meanwhile")
+        self.assertEqual(llmclient.dns_verification_status, LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED)
+        self.AccountContact.send_email_to_primary_contact.assert_not_called()
+
     def test_undeployed_meanwhile_does_nothing(self):
         """
         An llmclient undeployed after its deployment began is left alone, whether or not its domain resolves (#1194).

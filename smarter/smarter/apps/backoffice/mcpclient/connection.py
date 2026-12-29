@@ -51,6 +51,7 @@ from smarter.apps.backoffice.mcpserver.services import (
 )
 from smarter.common.const import VERSION
 from smarter.common.exceptions import SmarterValueError
+from smarter.common.utils import mask_url_paths
 from smarter.lib import json, logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
@@ -564,10 +565,17 @@ class MCPServerConnection:
         try:
             validate_endpoint_url(endpoint.endpoint_url)
         except SmarterValueError as e:
-            raise SmarterMCPClientConnectionError(f"MCPClient {endpoint.name}: {e.message}") from e
+            # the endpoint's path or query can hold a credential, and the message is logged and shown in the chat.
+            message = mask_url_paths(e.message)
+            raise SmarterMCPClientConnectionError(f"MCPClient {endpoint.name}: {message}") from e
         headers = endpoint.headers
 
         async def connect_and_run() -> T:
+            """
+            Connect, run the operation, and disconnect, within the connection's timeout.
+
+            :returns: The operation's result.
+            """
             timeout = httpx2.Timeout(self.timeout, read=self.timeout)
             with anyio.fail_after(self.timeout):
                 async with guarded_http_client(headers=headers, timeout=timeout) as http_client:
@@ -589,17 +597,20 @@ class MCPServerConnection:
                 raise
             cause = leaf_exception(e)
             message = self._failure_message(cause)
-            logger.warning("%s failed: %s", description, message)
+            # the message can quote what the user asked for: the receivers log it, without a resource's URI.
+            logger.warning("%s: could not %s: %s", endpoint.name, description, type(cause).__name__)
             raise SmarterMCPClientConnectionError(
                 f"MCPClient {endpoint.name} could not {description}: {message}"
             ) from cause
 
     def _failure_message(self, cause: BaseException) -> str:
         """
-        Describe why :py:meth:`run` failed, for its error message.
+        Describe why :py:meth:`run` failed, for its error message, which is logged and shown in the chat.
+
+        A url is shortened to its host, because its path or query can hold a credential.
 
         :param cause: The innermost exception that the operation raised. See :func:`leaf_exception`.
-        :returns: The timeout, the HTTP status and url of an HTTP error, or the exception's own message.
+        :returns: The timeout, the HTTP status and host of an HTTP error, or the exception's own message.
         """
         if isinstance(cause, TimeoutError):
             message = f"timed out after {self.timeout:g} seconds"
@@ -609,7 +620,7 @@ class MCPServerConnection:
             message = f"HTTP {cause.response.status_code} from {cause.request.url}"
         else:
             message = str(cause) or type(cause).__name__
-        return message
+        return mask_url_paths(message)
 
     def require_allowed_tool(self, tool_name: str) -> None:
         """
@@ -646,6 +657,12 @@ class MCPServerConnection:
         """
 
         async def operation(client: Client) -> MCPServerCatalog:
+            """
+            List the server's tools, page by page, if it has the capability.
+
+            :param client: The connected client.
+            :returns: The server's catalog.
+            """
             capabilities = client.server_capabilities
             tools: list[MCPToolInfo] = []
             if capabilities.tools is not None:
@@ -693,6 +710,12 @@ class MCPServerConnection:
         self.require_allowed_tool(tool_name)
 
         async def operation(client: Client) -> MCPToolResult:
+            """
+            Call the tool, and convert its result to text, truncated to :data:`MAX_RESULT_CHARACTERS`.
+
+            :param client: The connected client.
+            :returns: The result.
+            """
             result = await client.call_tool(tool_name, arguments or {})
             parts = [content_to_text(block) for block in result.content or []]
             if result.structured_content and not any(
@@ -715,6 +738,12 @@ class MCPServerConnection:
         self.require_allowed_resource(uri)
 
         async def operation(client: Client) -> str:
+            """
+            Read the resource, and join its text contents, truncated to :data:`MAX_RESULT_CHARACTERS`.
+
+            :param client: The connected client.
+            :returns: The text, in which a note replaces each binary content.
+            """
             result = await client.read_resource(uri)
             parts = []
             for contents in result.contents or []:
@@ -724,7 +753,7 @@ class MCPServerConnection:
                     parts.append(f"[binary resource {contents.uri} ({contents.mime_type}) omitted]")
             return truncate("\n\n".join(parts), MAX_RESULT_CHARACTERS)
 
-        return self.run(operation, f"read the resource {uri}")
+        return self.run(operation, "read the resource")
 
 
 __all__ = [

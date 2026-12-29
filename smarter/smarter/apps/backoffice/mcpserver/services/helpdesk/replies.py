@@ -1,31 +1,24 @@
 """
 The rules that a reply to a user must follow, and the check that finds where a draft reply breaks them.
 
-An AI agent that drafts a help desk reply has read the platform's logs, its health and a user's account,
-which are for staff. The reply goes to one user, so it must carry only what is that user's business.
-The instructions of the MCPServer's staff-only endpoint say so, and the ``check_reply`` tool
-(:class:`~smarter.apps.backoffice.mcpserver.protocol.tools.helpdesk.CheckReplyTool`) checks a draft before a staff member
-sends it. :func:`check_reply` finds:
+An AI agent that drafts a help desk reply has read the platform's logs, its health and a user's account, which are for
+staff. The reply goes to one user, so it must carry only what is that user's business. The instructions of the
+MCPServer's staff-only endpoint say so, and the ``check_reply`` tool
+(:class:`~smarter.apps.backoffice.mcpserver.protocol.tools.helpdesk.CheckReplyTool`) checks a draft before a staff
+member sends it. :func:`check_reply` finds:
 
 - **personal data and secrets**, with the platform's own Guardrail detectors
   (:func:`~smarter.apps.backoffice.guardrail.services.strategies.detectors.detect`): email addresses, except the
-  requester's own, IP addresses, phone numbers, credit card numbers, api keys, AWS keys, private keys,
-  JWTs and passwords. The same detectors protect LLMClients' prompts and replies.
-- **the platform's internals**, with the rules of :data:`REPLY_RULES`: pod and node names, internal
-  host names and urls, log lines, stack traces, exception names, the placeholders that the log store
-  puts in place of redacted values, version numbers and cloud account ids.
-- **account enumeration**: wording that tells whether an email address has an account, e.g. "there is
-  no account with that address". Such a reply lets anyone find out who uses the platform, so it is never
-  sent, whatever the address.
+  requester's own, IP addresses, phone numbers, credit card numbers, api keys, AWS keys, private keys, JWTs and
+  passwords. The same detectors protect LLMClients' prompts and replies.
+- **the platform's internals**, with the rules of :data:`REPLY_RULES`: pod and node names, internal host names and urls,
+  log lines, stack traces, exception names, the placeholders that the log store puts in place of redacted values,
+  version numbers and cloud account ids.
+- **account enumeration**: wording that tells whether an email address has an account, e.g. "there is no account with
+  that address". Such a reply lets anyone find out who uses the platform, so it is never sent, whatever the address.
 
-The check is a safety net, not a guarantee: a finding is a reason for the staff member to read the draft
-again, and a clean result does not mean that the draft is right. A person sends the reply.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+The check is a safety net, not a guarantee: a finding is a reason for the staff member to read the draft again, and a
+clean result does not mean that the draft is right. A person sends the reply.
 """
 
 import re

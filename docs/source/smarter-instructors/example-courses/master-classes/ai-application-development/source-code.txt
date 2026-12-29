@@ -81,7 +81,7 @@ Talking to the LLM
        `common/conf/env.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/common/conf/env.py>`__,
        `.env.example <https://github.com/smarter-sh/smarter/blob/main/.env.example>`__,
        `apps/core/secret/models.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__,
-       `apps/backoffice/proxy/services.py <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/proxy/services.py>`__
+       `apps/backoffice/proxy/services/ <https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy/services/>`__
 
 The Back End
 ~~~~~~~~~~~~

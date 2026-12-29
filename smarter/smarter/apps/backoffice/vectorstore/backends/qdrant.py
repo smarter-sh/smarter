@@ -1,13 +1,14 @@
 """
-The Qdrant backend: self-hosted on Kubernetes, or Qdrant Cloud.
+The Qdrant backend, for vectorstores that `Qdrant <https://qdrant.tech/>`__ holds, self-hosted or in Qdrant Cloud.
 
-See https://qdrant.tech/. A vectorstore is one Qdrant collection, with one dense vector per
-chunk. Its text is in the payload's ``page_content``, and its metadata in ``metadata``,
-as LangChain's QdrantVectorStore stores them, so that its collections stay readable.
+A vectorstore is one Qdrant collection, with one dense vector per chunk. The chunk's text is in the payload's
+``page_content``, and its metadata in ``metadata``, where LangChain's QdrantVectorStore stores them, so that collections
+that it wrote stay readable.
 
-Every operation is one of :mod:`smarter.apps.backoffice.vectorstore.execution`'s. The texts are embedded here, in the app. A Qdrant
-Cloud collection, at its ApiConnection's url, is reached through the tool runner, in the tool worker (ADR-038); a
-self-hosted server, which Smarter runs in the cluster, in process.
+The app embeds the chunks, and runs each operation, one of
+:data:`~smarter.apps.backoffice.vectorstore.execution.QDRANT_OPERATIONS`. For a self-hosted server, which Smarter runs
+in the cluster, the operation runs in this process. For Qdrant Cloud, at its ApiConnection's url, it goes through the
+tool runner to the tool worker (ADR-038).
 """
 
 from __future__ import annotations
@@ -52,12 +53,12 @@ from .base import (
 )
 
 RESTORE_TIMEOUT_SECONDS = 600.0
-"""How long recovering a snapshot may take."""
+"""The timeout, in seconds, of taking a snapshot, and of recovering the collection from one."""
 
 
 def condition_of(condition_type, observation: QdrantObservation) -> SAMVectorstoreCondition:
     """
-    Return the condition of an observation of a self-hosted server's volume or pod.
+    Convert an observation of a self-hosted server's volume or pod to a condition of the deploy.
 
     :param condition_type: ``Volume`` or ``Server``.
     :param observation: What Kubernetes reported.
@@ -72,11 +73,14 @@ def condition_of(condition_type, observation: QdrantObservation) -> SAMVectorsto
 
 class QdrantBackend(SmarterVectorstoreBackend):
     """
-    The Qdrant backend.
+    The operations of a vectorstore that is a Qdrant collection.
 
-    :param client: A QdrantClient, e.g. an in-memory one in tests. By default it connects to the
-        self-hosted server, or to the managed service of the vectorstore's ApiConnection.
-    :param kubernetes: The QdrantKubernetes of a self-hosted server. Created if needed.
+    :param vectorstore: The vectorstore.
+    :param embeddings: Its embeddings model. Required for :meth:`upsert` and :meth:`search`.
+    :param client: A QdrantClient, e.g. an in-memory one in tests, on which the operations run in this process. By
+        default, a self-hosted server's client is created when it is first used, and Qdrant Cloud's operations go
+        through the tool runner.
+    :param kubernetes: The Kubernetes resources of a self-hosted server. Created when first used, by default.
     """
 
     def __init__(
@@ -88,6 +92,7 @@ class QdrantBackend(SmarterVectorstoreBackend):
     ):
         super().__init__(vectorstore, embeddings)
         self._client = client
+        self._hosted_client: QdrantClient | None = None
         self._kubernetes = kubernetes
 
     @property
@@ -100,56 +105,84 @@ class QdrantBackend(SmarterVectorstoreBackend):
     @property
     def client(self) -> QdrantClient:
         """
-        The Qdrant client of a self-hosted server, created when it is first used, or the one a test injected.
+        The client of a self-hosted Qdrant server, created when it is first used, or the one that was injected.
 
-        A self-hosted server is reached at its in-cluster endpoint, with its generated API key. A Qdrant Cloud
-        collection has no client here: its operations go to the tool runner (:meth:`operation`).
+        It connects to the server's endpoint inside the cluster, with the api key that Smarter generated, or that of the
+        backend's own Secret, if it has one. A Qdrant Cloud
+        collection has no client here, because its operations go through the tool runner. See :meth:`operation`.
 
         :raises VectorStoreBackendError: For a Qdrant Cloud vectorstore without an injected client.
         """
-        if self._client is None:
-            if not self.vectorstore.is_self_hosted:
-                raise VectorStoreBackendError(
-                    f"Vectorstore {self.vectorstore.name} is Qdrant Cloud, which the tool runner reaches, not the app."
-                )
-            api_key: str | None = None
-            secret = self.vectorstore.api_key_secret
-            if secret:
-                api_key = secret.get_secret()
-            from qdrant_client import (
-                QdrantClient,  # pylint: disable=import-outside-toplevel
-            )
+        if self._client is not None:
+            return self._client
+        if self._hosted_client is None:
+            self._hosted_client = self.new_client(QDRANT_TIMEOUT)
+        return self._hosted_client
 
-            self._client = QdrantClient(url=self.kubernetes.endpoint, api_key=api_key, timeout=QDRANT_TIMEOUT)
-        return self._client
+    def new_client(self, timeout: int) -> QdrantClient:
+        """
+        Create a client of a self-hosted Qdrant server.
+
+        :param timeout: The seconds that each of its requests may take.
+        :returns: The client.
+        :raises VectorStoreBackendError: For a Qdrant Cloud vectorstore.
+        """
+        if not self.vectorstore.is_self_hosted:
+            raise VectorStoreBackendError(
+                f"Vectorstore {self.vectorstore.name} is Qdrant Cloud, which the tool runner reaches, not the app."
+            )
+        api_key = self.auth_secret_api_key()
+        secret = self.vectorstore.api_key_secret
+        if api_key is None and secret:
+            api_key = secret.get_secret()
+        from qdrant_client import (
+            QdrantClient,  # pylint: disable=import-outside-toplevel
+        )
+
+        return QdrantClient(url=self.kubernetes.endpoint, api_key=api_key, timeout=timeout)
 
     def managed_url_and_api_key(self) -> tuple[str, str]:
         """
-        The url and the api key of a Qdrant Cloud vectorstore's ApiConnection, read here, in the app.
+        Return the url and the api key of a Qdrant Cloud vectorstore's ApiConnection.
 
-        :raises VectorStoreBackendConnectionError: If the vectorstore has no ApiConnection url.
+        If the backend has a Secret of its own, its api key replaces the ApiConnection's.
+
+        The app reads them, because the tool worker, which uses them, can't reach Smarter's database.
+
+        :returns: The url, and the api key, which is empty if the ApiConnection has none.
+        :raises VectorStoreBackendConnectionError: If the vectorstore has no ApiConnection with a url.
+        :raises VectorStoreBackendCredentialsError: If the backend's Secret has no value.
         """
         connection = self.vectorstore.connection
         if connection is None or not connection.base_url:
             raise VectorStoreBackendConnectionError(f"Vectorstore {self.vectorstore.name} has no ApiConnection URL.")
-        api_key = ""
-        if connection.api_key:
+        api_key = self.auth_secret_api_key() or ""
+        if not api_key and connection.api_key:
             api_key = connection.api_key.get_secret() or ""
         return connection.base_url, api_key
 
     def operation(self, name: str, params: SmarterDictType | None = None, timeout: float = QDRANT_TIMEOUT):
         """
-        Run one of the collection's operations: in process on a self-hosted server, or through the tool runner for Qdrant Cloud.
+        Run one of the collection's operations.
 
-        :param name: The operation, e.g. ``exists``.
+        It runs in this process on a self-hosted server or an injected client, and through the tool runner for Qdrant
+        Cloud.
+
+        :param name: The operation, a key of :data:`~smarter.apps.backoffice.vectorstore.execution.QDRANT_OPERATIONS`,
+            e.g. ``exists``.
         :param params: Its parameters, as JSON.
-        :param timeout: Seconds that it may take.
+        :param timeout: The seconds that it may take. One that is longer than usual, e.g. a snapshot's, gets a client of
+            its own.
         :returns: Its result.
-        :raises VectorStoreBackendError: If it fails, classified as credentials, rejected or connection.
+        :raises VectorStoreBackendError: If it fails. The subclass says whether Qdrant refused the api key, refused the
+            request, or couldn't be reached.
         """
         if self._client is not None or self.vectorstore.is_self_hosted:
+            client = self.client
+            if self._client is None and timeout > QDRANT_TIMEOUT:
+                client = self.new_client(int(timeout))
             return run_vectorstore_operation(
-                QDRANT, name, params, index_name=self.index_name, client=self.client, timeout=timeout
+                QDRANT, name, params, index_name=self.index_name, client=client, timeout=timeout
             )
         url, api_key = self.managed_url_and_api_key()
         return run_vectorstore_operation(
@@ -159,10 +192,9 @@ class QdrantBackend(SmarterVectorstoreBackend):
     # --- lifecycle --------------------------------------------------------------
     def check_credentials(self) -> str:
         """
-        Check that Qdrant accepts the vectorstore's credentials.
+        Check that Qdrant accepts the vectorstore's api key.
 
-        A self-hosted server's api key is generated by Smarter, and the server doesn't exist yet, so
-        only Qdrant Cloud is asked.
+        Only Qdrant Cloud is asked. Smarter generates a self-hosted server's api key, and the server doesn't exist yet.
 
         :returns: What was found, for a person.
         :raises VectorStoreBackendCredentialsError: If Qdrant Cloud refuses the api key.
@@ -175,11 +207,13 @@ class QdrantBackend(SmarterVectorstoreBackend):
 
     def provision(self) -> None:
         """
-        Create, or update, the Kubernetes resources of a self-hosted Qdrant server, without waiting for it.
+        Create or update the Kubernetes resources of a self-hosted Qdrant server, without waiting for it to start.
 
-        Nothing is done for Qdrant Cloud.
+        Qdrant Cloud needs none, so nothing is done for it.
 
         :raises VectorStoreBackendError: If a self-hosted vectorstore has no API key Secret.
+        :raises smarter.apps.backoffice.vectorstore.kubernetes.VectorstoreKubernetesError: If the cluster is not
+            available, or rejects them.
         """
         if self.vectorstore.is_self_hosted:
             secret = self.vectorstore.api_key_secret
@@ -189,11 +223,9 @@ class QdrantBackend(SmarterVectorstoreBackend):
 
     def infrastructure_conditions(self) -> list[SAMVectorstoreCondition]:
         """
-        The conditions of a self-hosted Qdrant server: its volume, then its pod.
+        Return the conditions of a self-hosted Qdrant server: its volume's, then its pod's.
 
-        Qdrant Cloud has none.
-
-        :returns: The ``Volume`` and ``Server`` conditions, or an empty list.
+        :returns: The ``Volume`` and ``Server`` conditions, or an empty list for Qdrant Cloud.
         """
         if not self.vectorstore.is_self_hosted:
             return []
@@ -208,10 +240,11 @@ class QdrantBackend(SmarterVectorstoreBackend):
 
     def exists(self) -> bool:
         """
-        Whether the Qdrant collection exists.
+        Return whether the Qdrant collection exists.
 
+        :returns: True if it exists.
         :raises VectorStoreBackendCredentialsError: If Qdrant refuses the api key.
-        :raises VectorStoreBackendConnectionError: If Qdrant is unreachable.
+        :raises VectorStoreBackendConnectionError: If Qdrant can't be reached.
         """
         return bool(self.operation("exists"))
 
@@ -225,9 +258,9 @@ class QdrantBackend(SmarterVectorstoreBackend):
 
     def destroy(self) -> None:
         """
-        Delete the collection, or, if self-hosted, the whole Qdrant server and its volume.
+        Delete the Qdrant Cloud collection, or, if self-hosted, the server and its volume.
 
-        The collection goes with the server's volume.
+        A self-hosted collection's data is on the volume, and is deleted with it.
         """
         if self.vectorstore.is_self_hosted:
             # the collection goes with the server's volume.
@@ -236,19 +269,23 @@ class QdrantBackend(SmarterVectorstoreBackend):
         self.drop()
 
     def stats(self) -> SmarterDictType:
-        """The collection's exact vector count, status, segments count and indexed vectors count."""
+        """
+        Return the statistics that Qdrant reports about the collection.
+
+        :returns: Its exact ``vector_count``, ``status``, ``segments_count`` and ``indexed_vectors_count``.
+        """
         stats = json_dict(self.operation("stats"))
         return stats
 
     # --- data -------------------------------------------------------------------
     def upsert(self, ids: list[str], texts: list[str], metadatas: list[SmarterDictType], batch_size: int = 64) -> None:
         """
-        Embed, here, and insert, or replace, chunks, a batch at a time.
+        Embed chunks, and insert them in batches, replacing those with the same ids.
 
         :param ids: The chunks' ids.
         :param texts: The chunks' texts.
         :param metadatas: The chunks' metadata.
-        :param batch_size: How many chunks to embed and upsert at a time.
+        :param batch_size: The number of chunks to embed and write at a time.
         """
         for start in range(0, len(texts), batch_size):
             end = start + batch_size
@@ -264,17 +301,21 @@ class QdrantBackend(SmarterVectorstoreBackend):
 
     def delete(self, ids: list[str]) -> None:
         """
-        Delete chunks by id.
+        Delete chunks by id, ignoring the ids that do not exist.
 
-        Ids that do not exist are ignored.
-
-        :param ids: The chunks' ids.
+        :param ids: The chunks' ids. An empty list does nothing.
         """
         if ids:
             self.operation("delete", {"ids": ids})
 
     def delete_document(self, document_id: int) -> None:
-        """Delete every chunk of a document, whatever their number."""
+        """
+        Delete every chunk of a document, found by the document's id in the chunks' metadata.
+
+        It needs no list of the chunks' ids, unlike :meth:`delete`.
+
+        :param document_id: The document's primary key.
+        """
         self.operation("delete_document", {"document_id": document_id})
 
     def search(  # pylint: disable=too-many-positional-arguments,too-many-arguments
@@ -288,16 +329,16 @@ class QdrantBackend(SmarterVectorstoreBackend):
         metadata_filter: SmarterDictType | None = None,
     ) -> list[SearchResult]:
         """
-        Find the chunks that are closest in meaning to a query, embedded here.
+        Embed a query, and find the chunks that are closest to it in meaning.
 
-        :param query: The query.
-        :param k: How many results.
-        :param search_type: ``similarity``, ``similarity_score_threshold``, or ``mmr`` (maximal marginal relevance).
+        :param query: The query's text.
+        :param k: The maximum number of results.
+        :param search_type: ``similarity``, ``similarity_score_threshold`` or ``mmr`` (maximal marginal relevance).
         :param score_threshold: The lowest score of a result, for ``similarity_score_threshold``.
-        :param fetch_k: How many candidates MMR re-ranks. By default, four times ``k``, and at least 20.
-        :param lambda_mult: MMR's balance of relevance, 1, and diversity, 0. By default 0.5.
-        :param metadata_filter: Chunks whose metadata has these values, e.g. ``{"source": "faq"}``.
-        :returns: The results. MMR's have no score.
+        :param fetch_k: The number of candidates that ``mmr`` re-ranks. By default, four times ``k``, and at least 20.
+        :param lambda_mult: The balance of ``mmr``, from 0, the most diverse, to 1, the most relevant. By default 0.5.
+        :param metadata_filter: The metadata values that every result must have, e.g. ``{"source": "faq"}``.
+        :returns: The results, best first. Those of ``mmr`` have no score.
         """
         vector = self.embeddings.embed_query(query)
         params: SmarterDictType = {"vector": vector, "filter": metadata_filter}
@@ -317,9 +358,9 @@ class QdrantBackend(SmarterVectorstoreBackend):
         """
         Take a snapshot of the collection, and wait for it.
 
-        :param name: Unused: Qdrant names the snapshot.
+        :param name: Not used. Qdrant names the snapshot.
         :returns: The snapshot's name and size.
-        :raises VectorStoreBackendError: If Qdrant did not create it.
+        :raises VectorStoreBackendError: If Qdrant does not create it.
         """
         description = json_dict(self.operation("create_snapshot", timeout=RESTORE_TIMEOUT_SECONDS))
         if not description.get("name"):
@@ -352,8 +393,8 @@ class QdrantBackend(SmarterVectorstoreBackend):
         """
         Return the self-hosted Qdrant server's recent logs.
 
-        :param tail: How many lines of each pod.
-        :returns: The logs, or None for Qdrant Cloud.
+        :param tail: The number of lines of each pod.
+        :returns: The logs, or None for Qdrant Cloud, or if they can't be read.
         """
         return self.kubernetes.logs(tail) if self.vectorstore.is_self_hosted else None
 

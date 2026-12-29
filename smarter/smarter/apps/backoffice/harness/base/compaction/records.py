@@ -47,7 +47,9 @@ class CompactionRecord(BaseModel):
     """
     What the requests send in place of a long conversation's older messages, as one compaction decided.
 
-    Example::
+    **Example:**
+
+    .. code-block:: json
 
         {
             "version": 1,

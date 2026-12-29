@@ -30,13 +30,9 @@ def _example_value(schema: SmarterDictType, defs: SmarterDictType, name: str) ->
     An example of a value of a JSON Schema.
 
     :param schema: The value's schema.
-    :type schema: SmarterDictType
     :param defs: The ``$defs`` of the contract's schema, against which ``$ref`` are resolved.
-    :type defs: SmarterDictType
     :param name: The name of the value's field, which is the example of a string.
-    :type name: str
     :returns: The example.
-    :rtype: object
     """
     if "$ref" in schema:
         return _example_value(defs[schema["$ref"].split("/")[-1]], defs, name)
@@ -60,13 +56,9 @@ def _example_of_type(schema: SmarterDictType, defs: SmarterDictType, name: str) 
     An example of a value of a JSON Schema, by the schema's ``type``.
 
     :param schema: The value's schema, which has no ``$ref``, ``const``, ``enum``, default or ``anyOf``/``oneOf``.
-    :type schema: SmarterDictType
     :param defs: The ``$defs`` of the contract's schema, against which ``$ref`` are resolved.
-    :type defs: SmarterDictType
     :param name: The name of the value's field, which is the example of a string.
-    :type name: str
     :returns: The example, or :data:`EXAMPLE_JSON_VALUE` for a schema without a known type.
-    :rtype: object
     """
     value_type = schema.get("type")
     if value_type == "object":
@@ -90,12 +82,9 @@ def _example_object(schema: SmarterDictType, defs: SmarterDictType) -> SmarterDi
     An example of an object of a JSON Schema: an example of each of its properties.
 
     :param schema: The object's schema.
-    :type schema: SmarterDictType
     :param defs: The ``$defs`` of the contract's schema, against which ``$ref`` are resolved.
-    :type defs: SmarterDictType
     :returns: Each property's example, by its name; or one entry, ``key``, for an object whose
         ``additionalProperties`` is a schema; or an empty object.
-    :rtype: SmarterDictType
     """
     properties = schema.get("properties", {})
     if properties:
@@ -110,12 +99,9 @@ def _example_string(schema: SmarterDictType, name: str) -> str:
     An example of a string of a JSON Schema.
 
     :param schema: The string's schema.
-    :type schema: SmarterDictType
     :param name: The name of the string's field.
-    :type name: str
     :returns: :data:`EXAMPLE_DATE_TIME` for a ``date-time``, :data:`EXAMPLE_SESSION_KEY` for a
         chat session key, else the field's name.
-    :rtype: str
     """
     if schema.get("format") == "date-time":
         return EXAMPLE_DATE_TIME
@@ -129,7 +115,6 @@ def chat_contract_example() -> SmarterDictType:
     An example of each of :data:`~smarter.apps.backoffice.prompt.contract.models.CONTRACT_MODELS`, by the model's name.
 
     :returns: The examples.
-    :rtype: SmarterDictType
     """
     defs = chat_contract_schema()["$defs"]
     return {model.__name__: _example_value(defs[model.__name__], defs, model.__name__) for model in CONTRACT_MODELS}
@@ -140,7 +125,6 @@ def chat_contract_example_json() -> str:
     The contract's examples, as the text of ``chat-contract.example.json``.
 
     :returns: The examples, as indented JSON, with a final newline.
-    :rtype: str
     """
     return json.dumps(chat_contract_example(), indent=2, sort_keys=True) + "\n"
 
@@ -150,9 +134,7 @@ def write_chat_contract_example(path: str = EXAMPLE_PATH) -> str:
     Write the contract's examples.
 
     :param path: The file to write. Defaults to ``chat-contract.example.json``, beside this module.
-    :type path: str
     :returns: The path that was written.
-    :rtype: str
     """
     with open(path, "w", encoding="utf-8") as file:
         file.write(chat_contract_example_json())

@@ -1,43 +1,34 @@
 """
 Test :mod:`smarter.apps.frontoffice.llmclient.tasks.verify_domain`.
 
-The task is called directly, which runs it synchronously, in this process. The DNS service and DNS resolution are mocked.
+The DNS service and DNS resolution are mocked.
 """
 
 from unittest.mock import MagicMock, patch
 
 import dns.resolver
 
-from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.infrastructure.services.dns import DNSRecord, DNSZone
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.apps.frontoffice.llmclient.tasks.verify_domain import (
-    VERIFY_DOMAIN_INTERVAL,
-    VERIFY_DOMAIN_MAX_ATTEMPTS,
     DomainCheck,
     check_domain,
-    verify_domain,
 )
-from smarter.apps.frontoffice.llmclient.tests.base_classes import (
-    TestLLMClientQueuedTasksMixin,
-)
+from smarter.lib.unittest.base_classes import SmarterTestBase
 
 MODULE = "smarter.apps.frontoffice.llmclient.tasks.verify_domain"
 DOMAIN = "example.3141-5926-5359.api.example.com"
 
 
-class TestVerifyDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
-    """Test that a domain is checked once per run, and checked again later, rather than waited for."""
+class TestCheckDomain(SmarterTestBase):
+    """Test one check of a domain, and the signals that it sends."""
 
     def setUp(self):
         super().setUp()
         self.infrastructure = MagicMock()
-        self.infrastructure.dns.resolve_domain.side_effect = lambda domain: domain
-        for target, value in (("is_taskable", MagicMock(return_value=True)), ("infrastructure", self.infrastructure)):
-            patcher = patch(f"{MODULE}.{target}", value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        self.apply_async = self.llmclient_tasks["verify_domain"].apply_async
+        patcher = patch(f"{MODULE}.infrastructure", self.infrastructure)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_check_domain(self):
         """Test the three results of one check: a missing record, a domain that does not resolve yet, and one that does."""
@@ -82,37 +73,3 @@ class TestVerifyDomain(TestAccountMixin, TestLLMClientQueuedTasksMixin):
         dns_service.get_record.return_value = None
         self.assertEqual(check_domain(DOMAIN), DomainCheck.MISSING)
         dns_service.get_record.assert_called_once_with("ZAPI", DOMAIN, "A")
-
-    def test_pending_checks_again(self):
-        """Test that a domain that does not resolve yet is checked again later, rather than waited for."""
-        with patch(f"{MODULE}.check_domain", return_value=DomainCheck.PENDING):
-            self.assertIsNone(verify_domain(DOMAIN, attempt=2))
-        self.apply_async.assert_called_once()
-        kwargs = self.apply_async.call_args.kwargs
-        self.assertEqual(kwargs["kwargs"]["attempt"], 3)
-        self.assertEqual(kwargs["countdown"], VERIFY_DOMAIN_INTERVAL)
-
-    def test_pending_after_last_attempt_fails(self):
-        """Test that a domain that still does not resolve after the last check fails, and its llmclient too."""
-        llmclient = LLMClient.objects.create(
-            name=f"test_verify_domain_{self.hash_suffix}", user_profile=self.user_profile
-        )
-        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
-        with patch(f"{MODULE}.check_domain", return_value=DomainCheck.PENDING):
-            self.assertFalse(verify_domain(DOMAIN, llmclient_id=llmclient.pk, attempt=VERIFY_DOMAIN_MAX_ATTEMPTS - 1))
-        self.apply_async.assert_not_called()
-        self.assertEqual(
-            LLMClient.objects.get(pk=llmclient.pk).dns_verification_status,
-            LLMClient.DnsVerificationStatusChoices.FAILED,
-        )
-
-    def test_verified_activates(self):
-        """Test that a domain that resolves activates its llmclient, when asked to."""
-        llmclient = LLMClient.objects.create(
-            name=f"test_verify_domain_{self.hash_suffix}", user_profile=self.user_profile
-        )
-        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
-        with patch(f"{MODULE}.check_domain", return_value=DomainCheck.VERIFIED):
-            self.assertTrue(verify_domain(DOMAIN, llmclient_id=llmclient.pk, activate_llmclient=True))
-        self.assertTrue(LLMClient.objects.get(pk=llmclient.pk).deployed)
-        self.apply_async.assert_not_called()

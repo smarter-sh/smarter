@@ -9,12 +9,6 @@ validates what it wrote before giving it to the user. Both work on this platform
 schemas, so they describe the manifests that this platform's version accepts, and neither uses
 a repository's index. The schema reading and the validation are in
 :mod:`smarter.apps.backoffice.mcpserver.services.manifests`.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Optional, cast

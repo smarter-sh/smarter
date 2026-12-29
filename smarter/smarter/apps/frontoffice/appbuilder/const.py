@@ -16,6 +16,8 @@ import os
 from django.utils.translation import gettext_noop
 
 namespace = "appbuilder"
+"""The app's label, which is also the namespace of its URLs."""
+
 presentation_app_name = gettext_noop("App Builder")
 """The display name of the app, e.g. in the Django admin.
 
@@ -23,6 +25,7 @@ It is marked for translation here, and translated where it is displayed.
 """
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The app's directory."""
 
 MANIFESTS_FOLDER = os.path.join(HERE, "data", "manifests")
 """The directory that contains the manifests of App Builder's own resources."""

@@ -2,20 +2,22 @@
 The rules that run an Interview: which step comes first, what an answer earns, and which step follows it.
 
 Smarter runs an Interview itself, step by step, without the LLM. The LLM only grades the answers to a quiz's ``text``
-steps against their rubric, which :mod:`smarter.apps.frontoffice.interview.llm.grading` does. Everything here is plain logic over an
-:class:`~smarter.apps.frontoffice.interview.models.Interview`'s steps, with no database access, so that it is easy to test.
+steps against their rubric, which :mod:`smarter.apps.frontoffice.interview.llm.grading` does. Everything here is plain
+logic over an :class:`~smarter.apps.frontoffice.interview.models.Interview`'s steps, with no database access, so that it
+is easy to test.
 
 Its modules:
 
 - :mod:`~smarter.apps.frontoffice.interview.engine.lookups`: the steps, in order or by name.
 - :mod:`~smarter.apps.frontoffice.interview.engine.outcomes`: what an answer earns.
 - :mod:`~smarter.apps.frontoffice.interview.engine.rules`: which step follows an answer.
-- :mod:`~smarter.apps.frontoffice.interview.engine.notes`: the notes that tell the prompt engineer what the run did, which the
-  harness adds to the thread at each of these decisions.
+- :mod:`~smarter.apps.frontoffice.interview.engine.notes`: the notes that tell the prompt engineer what the run did,
+  which the harness adds to the thread at each of these decisions.
 
 The public names of the first three are imported here too, so that callers import from
-``smarter.apps.frontoffice.interview.engine``. The notes are imported from :mod:`smarter.apps.frontoffice.interview.engine.notes` itself,
-because they read :mod:`smarter.apps.frontoffice.interview.steps`, which reads this package.
+``smarter.apps.frontoffice.interview.engine``. The notes are imported from
+:mod:`smarter.apps.frontoffice.interview.engine.notes` itself, because they read
+:mod:`smarter.apps.frontoffice.interview.steps`, which reads this package.
 """
 
 from .lookups import (

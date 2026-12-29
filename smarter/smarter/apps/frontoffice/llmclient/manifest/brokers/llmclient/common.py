@@ -1,4 +1,4 @@
-"""The constants, the error class and the serializer that the LLMClient broker's modules share."""
+"""The constant, the error class and the serializer that the parts of the LLMClient broker share."""
 
 from rest_framework.serializers import ModelSerializer
 
@@ -10,19 +10,20 @@ from smarter.lib.manifest.broker import (
 )
 
 MAX_RESULTS = 1000
+"""The maximum number of LLMClients that ``get`` returns."""
 
 
 class SAMLLMClientBrokerError(SAMBrokerError):
-    """Base exception for Smarter API LLMClient Broker handling."""
+    """Raised when the broker cannot convert, save, describe, delete or deploy an LLMClient."""
 
     @property
     def get_formatted_err_message(self):
-        """Return the error message prefix for LLMClient broker errors."""
+        """The heading of this error's message."""
         return "Smarter API LLMClient Manifest Broker Error"
 
 
 class LLMClientSerializer(ModelSerializer):
-    """Django ORM model serializer for get()."""
+    """Serializer of the ``get`` command's LLMClients, with the columns that the cli lists."""
 
     # pylint: disable=C0115
     class Meta:

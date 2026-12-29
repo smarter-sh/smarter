@@ -113,6 +113,13 @@ class ApiPluginToolCalls(ApiPluginResolution):
             executed: list[bool] = []
 
             def execute_request() -> Union[SmarterDictType, list[Any]]:
+                """
+                Send the request to the REST api, and signal whether it accepted the credentials.
+
+                :returns: The response's JSON.
+                :raises SmarterApiPluginError: If the request fails. It raises, rather than returns, so that a failure
+                    is never cached.
+                """
                 executed.append(True)
                 api_connection.last_status_code = None
                 retval = api_connection.execute_query(
@@ -135,6 +142,19 @@ class ApiPluginToolCalls(ApiPluginResolution):
             def get_cached_api_response(
                 connection_id: int, method: str, endpoint: str, request_json: str, user_key: str
             ) -> Union[SmarterDictType, list[Any]]:
+                """
+                Send a ``GET`` request to the REST api.
+
+                The response is cached, by everything that can change it.
+
+                :param connection_id: The id of the ApiConnection.
+                :param method: The HTTP method.
+                :param endpoint: The endpoint, with a placeholder instead of the user's id.
+                :param request_json: The query parameters, headers and row limit, as JSON.
+                :param user_key: The key of the user whose id the request contains, or an empty string.
+                :returns: The response's JSON.
+                :raises SmarterApiPluginError: If the request fails.
+                """
                 retval = execute_request()
                 logger.debug(
                     "fetched and cached the response to the %s request of plugin %s.",

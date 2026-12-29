@@ -55,6 +55,12 @@ def interpolate(sql: str, params: SmarterDictType, user_id: Optional[str], backs
     """
 
     def replacement(match: re.Match[str]) -> str:
+        """
+        Return the value of one placeholder, as a SQL literal.
+
+        :param match: The match of a placeholder, whose first group is its name.
+        :returns: The literal. The user's id is a placeholder of its own if there is no user.
+        """
         name = match.group(1)
         if name != USER_ID_PARAMETER:
             return sql_value(params.get(name), backslash_escapes)

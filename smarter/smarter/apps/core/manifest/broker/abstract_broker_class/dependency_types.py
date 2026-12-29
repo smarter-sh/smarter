@@ -65,6 +65,11 @@ def memoized_dependencies(func: Callable[..., List["SAMDependency"]]) -> Callabl
     # pylint: disable=W0212
     @wraps(func)
     def wrapper(self: "AbstractBroker") -> List["SAMDependency"]:
+        """
+        Return the broker's dependencies, which are computed on the first call.
+
+        :returns: The dependencies.
+        """
         if self._dependencies is None:
             self._dependencies = func(self)
         return self._dependencies

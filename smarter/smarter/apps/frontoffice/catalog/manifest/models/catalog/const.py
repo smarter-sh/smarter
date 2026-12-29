@@ -1,8 +1,9 @@
-"""Constants of the Catalog manifest."""
+"""The defaults and limits of a Catalog manifest, and the pattern of the ids in it."""
 
 from smarter_types import SAMKinds
 
 MANIFEST_KIND = SAMKinds.CATALOG.value
+"""The ``kind`` of the manifest."""
 
 DEFAULT_CURRENCY = "USD"
 """The currency of a Catalog's prices, unless its manifest says otherwise."""

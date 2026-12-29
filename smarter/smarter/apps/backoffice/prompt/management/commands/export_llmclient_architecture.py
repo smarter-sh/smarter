@@ -1,4 +1,13 @@
-"""Write an LLMClient's architecture, the tree of the SAM resources that it is built from, as JSON."""
+"""
+The ``export_llmclient_architecture`` command, which writes an LLMClient's architecture as JSON.
+
+The architecture is the tree of the SAM resources that the LLMClient is built from, which the workbench's Architecture
+tab draws. smarter.sh shows the architectures of the platform's built-in LLMClients, which this command exports.
+
+.. code-block:: console
+
+    python manage.py export_llmclient_architecture --name math --public --output math.json
+"""
 
 from pathlib import Path
 
@@ -18,15 +27,12 @@ from smarter.lib.typing import SmarterDictType
 
 def public_tree(node: SAMDependencyTreeNode) -> SAMDependencyTreeNode:
     """
-    Copy a tree for a public web page, without its owners or web console urls.
+    Copy a tree without its owners and web console urls, for a public web page.
 
-    smarter.sh shows the architectures of the platform's built-in LLMClients. The owners are people's
-    names, and the urls are web console pages that need a login.
+    The owners are people's names, and the urls are web console pages that need a login.
 
     :param node: The tree's root.
-    :type node: SAMDependencyTreeNode
-    :returns: The tree, with every node's owner, url and detailUrl set to ``None``.
-    :rtype: SAMDependencyTreeNode
+    :returns: The tree, with every node's ``owner``, ``url`` and ``detailUrl`` set to None.
     """
     return node.model_copy(
         update={
@@ -39,7 +45,7 @@ def public_tree(node: SAMDependencyTreeNode) -> SAMDependencyTreeNode:
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_llmclient_architecture command."""
+    """Write an LLMClient's architecture as JSON, to a file or standard output."""
 
     help = (
         "Write an LLMClient's architecture, the tree of the SAM resources that it is built from, as the web "

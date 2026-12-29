@@ -151,6 +151,14 @@ def cached_prompt_response_function(
     # pylint: disable=W0613
     @cache_results(timeout=smarter_settings.subsystem_cache_prompt_response_expiration)
     def get_cached_prompt_response_data(key: PromptCacheKey) -> SmarterDictType:
+        """
+        Produce the answer to a first message.
+
+        The result is cached, so ``produce`` is called only when there is none.
+
+        :param key: Everything that can change the answer.
+        :returns: The answer.
+        """
         return produce()
 
     return get_cached_prompt_response_data
@@ -169,6 +177,13 @@ def get_cached_prompt_response(key: PromptCacheKey) -> Optional[ChatCompletion]:
         return None
 
     def miss() -> SmarterDictType:
+        """
+        Signal that the cache holds no answer.
+
+        It raises, rather than returns, so that nothing is cached.
+
+        :raises _PromptResponseNotCached: Always.
+        """
         raise _PromptResponseNotCached()
 
     try:

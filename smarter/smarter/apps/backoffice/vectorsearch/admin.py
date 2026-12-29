@@ -1,5 +1,5 @@
 # pylint: disable=W0212
-"""Admin configuration for the vectorsearch app."""
+"""Django admin configuration of the vectorsearch app."""
 
 from smarter.apps.core.account.admin.site import (
     SmarterCustomerModelAdmin,
@@ -17,11 +17,10 @@ logger = logging.getSmarterLogger(__name__)
 
 class VectorsearchAdmin(SmarterCustomerModelAdmin):
     """
-    Vectorsearch model admin.
+    Admin for the Vectorsearch model.
 
-    This is a primary
-    Smarter resource, that descends directly from MetaDataWithOwnershipModel.
-    Visibility of Vectorsearchs is determined by ownership and role.
+    A user sees the Vectorsearches that they may manage: a superuser all of them, an account's administrator those of
+    the account, and any other user their own.
     """
 
     model = Vectorsearch
@@ -41,7 +40,7 @@ class VectorsearchAdmin(SmarterCustomerModelAdmin):
 
     def ready(self, obj: Vectorsearch) -> bool:
         """
-        Whether the Vectorsearch is ready, for the admin list.
+        Return whether the Vectorsearch is ready.
 
         :param obj: The Vectorsearch.
         :returns: The Vectorsearch's ``ready`` property.
@@ -50,7 +49,9 @@ class VectorsearchAdmin(SmarterCustomerModelAdmin):
 
     def mode(self, obj: Vectorsearch) -> str:
         """
-        The Vectorsearch's mode for its url, for the admin list.
+        Return the mode of the Vectorsearch at its url.
+
+        The Vectorsearch model has neither a ``mode()`` nor a ``url``, and no field of this admin uses this method.
 
         :param obj: The Vectorsearch.
         :returns: ``obj.mode(obj.url)``.
@@ -59,11 +60,10 @@ class VectorsearchAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Restrict the admin list to the Vectorsearchs that the requesting user has ownership permission for.
+        Limit the queryset to the Vectorsearches that the user may manage.
 
-        :param request: The admin request.
-        :returns: The Vectorsearchs with ownership permission for the user, or an empty queryset if the
-            request has no resolved user.
+        :param request: The request.
+        :returns: The Vectorsearches, or an empty queryset if the request has no authenticated user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)

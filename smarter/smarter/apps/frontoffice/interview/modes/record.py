@@ -1,14 +1,14 @@
 """
 The record of a finished run, built from its answers and from what its mode adds.
 
-:func:`run_record` gathers the run's answers (:mod:`smarter.apps.frontoffice.interview.modes.answers`), and for each mode what it
-adds: an order's lines and total (:mod:`smarter.apps.frontoffice.interview.modes.orders`), a triage's outcome and route, an
-attestation's signature (:mod:`smarter.apps.frontoffice.interview.modes.attestations`), and a checklist's failed checks
-(:mod:`smarter.apps.frontoffice.interview.modes.checklists`).
+:func:`run_record` gathers the run's answers (:mod:`smarter.apps.frontoffice.interview.modes.answers`), and for each
+mode what it adds: an order's lines and total (:mod:`smarter.apps.frontoffice.interview.modes.orders`), a triage's
+outcome and route, an attestation's signature (:mod:`smarter.apps.frontoffice.interview.modes.attestations`), and a
+checklist's failed checks (:mod:`smarter.apps.frontoffice.interview.modes.checklists`).
 
-The harness saves the record in :attr:`InterviewSession.result <smarter.apps.frontoffice.interview.models.InterviewSession.result>`
-and sends it to the Interview's ``submit.tool``. This module sits at the top of the package, because it reads all the
-others.
+The harness saves the record in
+:attr:`InterviewSession.result <smarter.apps.frontoffice.interview.models.InterviewSession.result>` and sends it to the
+Interview's ``submit.tool``. This module sits at the top of the package, because it reads all the others.
 """
 
 from typing import Optional

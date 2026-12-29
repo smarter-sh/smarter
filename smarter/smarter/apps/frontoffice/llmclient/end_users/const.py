@@ -1,55 +1,55 @@
-"""The constants of the end users' authentication: the header, the algorithms, the limits and the timeouts."""
+"""The constants of end user authentication: the token's header and algorithms, and the limits and timeouts."""
 
 END_USER_TOKEN_HEADER = "X-Smarter-User-Token"
-"""The http header in which the chat sends its user's token."""
+"""The HTTP header in which the chat sends the token of its user."""
 
 SECRET_ALGORITHMS = ["HS256"]
-"""The algorithms of a token that the application signs with a shared secret."""
+"""The algorithms that are accepted for a token that the application signs with a shared secret."""
 
 ISSUER_ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"]
 """
-The algorithms of an identity provider's token: public key signatures only.
+The algorithms that are accepted for a token of an identity provider: only signatures with a public key.
 
-A token that is signed with HS256 and the provider's public key, which anyone can read, is therefore refused.
+HS256 is excluded, because anyone could otherwise sign a token with the provider's public key as the shared secret.
 """
 
 MINIMUM_SECRET_LENGTH = 32
-"""The fewest bytes of a shared secret: as many as HS256's hash has (RFC 7518, section 3.2)."""
+"""The minimum length of a shared secret in bytes, which is the length of an HS256 hash (RFC 7518, section 3.2)."""
 
 MAXIMUM_SECRET_TOKEN_LIFETIME = 3600
 """
-The longest time, in seconds, that a token that the application signs may still be valid for.
+The maximum remaining lifetime, in seconds, of a token that the application signs with a shared secret.
 
-The chat asks the page for a new token when one expires, so a token never needs to live longer, and one that leaks
-is soon useless. An identity provider chooses its own tokens' lifetimes.
+The chat requests a new token when one expires, so a longer lifetime is unnecessary, and the limit reduces the damage of
+a leaked token. It does not apply to the tokens of an identity provider, which determines their lifetime itself.
 """
 
 CLOCK_LEEWAY = 60
-"""How many seconds the application's clock may differ from the platform's."""
+"""The difference, in seconds, that is tolerated between the clocks of the token's issuer and of the platform."""
 
 MAXIMUM_USER_ID_LENGTH = 255
-"""The longest ``sub`` claim, as OpenID Connect defines it."""
+"""The maximum length of the ``sub`` claim, as OpenID Connect defines it."""
 
 SIGNING_KEYS_TIMEOUT = 3600
-"""How long, in seconds, an identity provider's public keys are cached."""
+"""The time, in seconds, for which the public keys of an identity provider are cached."""
 
 RENEWED_SIGNING_KEYS_TIMEOUT = 60
 """
-How often, in seconds, an unknown key makes the platform read an identity provider's public keys again.
+The minimum time, in seconds, between two requests for an identity provider's keys because of an unknown key.
 
-A provider replaces its keys from time to time. The limit keeps made-up tokens from making the platform call it once
-per request.
+A provider replaces its keys from time to time, so an unknown key can be a new one. The limit prevents forged tokens
+from causing a request to the provider each time.
 """
 
 IDENTITY_PROVIDER_TIMEOUT = 5
-"""How many seconds to wait for an identity provider."""
+"""The time, in seconds, to wait for a response from an identity provider."""
 
 HASH_SALT = "smarter.apps.frontoffice.llmclient.end_users"
 """
-Keeps the hashes of :func:`~.keys.end_user_key` apart from the platform's other keyed hashes.
+The salt of ``end_user_key()``, which separates its hashes from the platform's other keyed hashes.
 
-It is the name of the module that first held it, and it must never change: every stored hash of a user would change
-with it, and each user's chat sessions and history would no longer be theirs.
+It must never change: every stored hash of a user would change with it, and users would lose access to their chat
+sessions and history. The value is the name of the module that first contained it.
 """
 
 

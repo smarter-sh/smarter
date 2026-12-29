@@ -144,6 +144,14 @@ class TestIssues(SmarterTestBase):
         """A 201 whose body is not a comment points to the issue."""
         self.assert_fails(lambda: self.comment(response(201, {"id": "x"})), "smarter-test/issues/42")
 
+    def test_an_unreadable_response_is_logged_without_its_values(self):
+        """The warning about a response that is not a comment names its fields, and quotes none of their values."""
+        with mock.patch.object(issues, "logger") as logger:
+            self.assert_fails(lambda: self.comment(response(201, {"id": "text of a person"})), "could not be read")
+        logged = str(logger.warning.call_args)
+        self.assertIn("id: int_parsing", logged)
+        self.assertNotIn("text of a person", logged)
+
     def test_the_token_is_never_logged(self):
         """Neither success nor failure logs the token."""
         for fake in (response(201, ISSUE), response(401, {"message": "Bad credentials"})):

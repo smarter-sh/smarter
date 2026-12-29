@@ -49,6 +49,13 @@ class HeldBy:
     pods: frozenset[str]
 
     def __init__(self, *pods: str):
+        """
+        Initialize the annotation.
+
+        The dataclass is frozen, so the field is set through ``object``.
+
+        :param pods: The kinds of pod, as separate arguments.
+        """
         object.__setattr__(self, "pods", frozenset(pods))
 
 

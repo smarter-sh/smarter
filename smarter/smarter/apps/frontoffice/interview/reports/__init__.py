@@ -1,10 +1,10 @@
 """
 The Interview reports: what an Interview's runs add up to, a page of its runs, and their CSV.
 
-The web console's Interview reports api, :mod:`smarter.apps.frontoffice.interview.api.web.reports.views`, answers from these
-functions. Each run's answers are in its record, :attr:`~smarter.apps.frontoffice.interview.models.InterviewSession.result`, which
-Smarter saves when the run ends, so the steps' tallies count the runs that ended. A run in progress counts only in
-``runs``.
+The web console's Interview reports api, :mod:`smarter.apps.frontoffice.interview.api.web.reports.views`, answers from
+these functions. Each run's answers are in its record,
+:attr:`~smarter.apps.frontoffice.interview.models.InterviewSession.result`, which Smarter saves when the run ends, so
+the steps' tallies count the runs that ended. A run in progress counts only in ``runs``.
 
 **Who sees which runs.** A run belongs to the chat session of an LLMClient, and its answers belong to the person who
 gave them. So a user sees the runs of an Interview as follows:

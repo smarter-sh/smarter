@@ -33,8 +33,6 @@ Kubernetes writes quantities with suffixes: CPU in cores or millicores, e.g. ``2
 memory in bytes, e.g. ``1280Mi`` or ``2Gi``. :func:`parse_cpu` and :func:`parse_memory` turn them into
 plain numbers, so that they can be added and compared.
 
-**Example usage:**
-
 .. code-block:: python
 
     from smarter.apps.backoffice.mcpserver.services.status.cluster import cluster_snapshot
@@ -44,12 +42,6 @@ plain numbers, so that they can be added and compared.
     for pod in snapshot.pods:
         if not pod.ready:
             print(pod.name, pod.problem)
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import re
@@ -295,8 +287,8 @@ class PodStatus:  # pylint: disable=too-many-instance-attributes  (a record: its
     """
     What is wrong with the pod, or an empty string if nothing is.
 
-    e.g. ``CrashLoopBackOff``, ``ImagePullBackOff``, ``Pending``, or ``last restart: OOMKilled`` for
-    a pod that runs now, but was killed for lack of memory before. See :func:`container_problem`.
+    Examples are ``CrashLoopBackOff``, ``ImagePullBackOff``, ``Pending``, and ``last restart: OOMKilled`` for a pod that
+    runs now, but was killed for lack of memory before. See :func:`container_problem`.
     """
 
     started: Optional[datetime] = None
@@ -324,7 +316,7 @@ class PodStatus:  # pylint: disable=too-many-instance-attributes  (a record: its
     @property
     def ready(self) -> bool:
         """
-        Whether the pod is ready to serve: it has containers, and every one of them is ready.
+        Return whether the pod is ready to serve: it has containers, and every one of them is ready.
 
         :returns: False for a pod that has no containers yet, e.g. one that is still being scheduled.
         """

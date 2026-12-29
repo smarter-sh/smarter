@@ -44,6 +44,13 @@ def is_authenticated_request(request: Optional[RequestType]) -> bool:
 
     @cache_results(cache_key=cache_key)
     def cached_is_authenticated_request() -> bool:
+        """
+        Check the request.
+
+        The result is cached, by the enclosing ``cache_key``.
+
+        :returns: True if the request has a user who is authenticated.
+        """
         return _check_is_authenticated_request(request)
 
     return cached_is_authenticated_request()

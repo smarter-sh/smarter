@@ -1,4 +1,4 @@
-"""This module is used to deploy a customer API."""
+"""The ``deploy_llmclient`` command, which deploys an LLMClient on its default host."""
 
 from typing import Optional
 
@@ -11,44 +11,38 @@ from smarter.lib.django.management.base import SmarterCommand
 # pylint: disable=E1101
 class Command(SmarterCommand):
     """
-    Deploy a customer API.
+    Mark an LLMClient as deployed, which queues its deployment.
 
-    Provide either an account number or a company name.
-    Deploys to a URL of the form [user-defined-subdomain].####-####-####.api.example.com/llm-client/
+    The LLMClient is identified by its name and its account, and the account by its number or its company name. Celery
+    tasks then deploy it at ``<llmclient>.<account number>.<api domain>``
+    (:mod:`smarter.apps.frontoffice.llmclient.tasks.deploy_default_api`), so the command ends before the LLMClient can
+    be reached there. An LLMClient that is already deployed is not deployed again.
+
+    .. code-block:: console
+
+        python manage.py deploy_llmclient --account_number 3141-5926-5359 --name example
     """
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--account_number``, ``--company_name`` and ``--name`` options.
+
+        :param parser: The command's argument parser.
+        """
         parser.add_argument("--account_number", type=str, help="The Smarter account number to which the user belongs")
         parser.add_argument("--company_name", type=str, help="The company name to which the user belongs")
         parser.add_argument("--name", type=str, help="The name/subdomain for the new LLMClient")
 
     def handle(self, *args, **options):
         """
-        Deploy a customer-facing llmclient API for a Smarter account.
+        Set ``LLMClient.deployed`` and save the LLMClient, which queues the deployment.
 
-        This management command enables administrators to deploy an llmclient for a specific account,
-        identified either by its account number or company name. The llmclient is deployed to a URL
-        structured as ``[subdomain].[account-number].api.example.com/llm-client/``.
+        If both an account number and a company name are given, the account number is used.
 
-        The deployment process checks for the existence of the specified account and llmclient, verifies
-        DNS status, and initiates deployment either synchronously (foreground) or asynchronously
-        (background Celery task).
-
-        **Usage:**
-        - Specify the account using either ``--account_number`` or ``--company_name``.
-        - Provide the llmclient's name (subdomain) via ``--name``.
-        - Optionally use ``--foreground`` to run the deployment synchronously.
-
-        **Deployment Steps:**
-        - Retrieve the account by account number or company name.
-        - Locate the llmclient by name within the account.
-        - If the llmclient is already deployed and DNS is verified, report success.
-        - Otherwise, deploy the llmclient using the appropriate method.
-        - Output progress and completion messages.
-
-        This command streamlines the process of making llmclients available to end users, ensuring
-        proper DNS verification and deployment status.
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options: ``account_number``, ``company_name`` and ``name``.
+        :raises SmarterValueError: If neither an account number nor a company name is given.
+        :raises SystemExit: With status 1, if there is no such account or LLMClient.
         """
 
         # FIX NOTE: this needs to be implemented by username rather than account number or company name.

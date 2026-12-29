@@ -39,7 +39,6 @@ def candidate_order(theme: DoodleTheme) -> tuple[int, int, str]:
 
     :param theme: A candidate.
     :returns: Its sort key: higher priority, then regional, then slug.
-    :rtype: tuple[int, int, str]
     """
     is_for_every_region = 1 if ALL_REGIONS in theme.regions else 0
     return (-theme.priority, is_for_every_region, theme.slug)
@@ -50,7 +49,6 @@ def themes_without_svg() -> QuerySet[DoodleTheme]:
     Return the themes, with their artwork's hash, but not the SVG text that the planner never reads.
 
     :returns: A queryset of every theme.
-    :rtype: QuerySet[DoodleTheme]
     """
     themes = DoodleTheme.objects.select_related("artwork").defer("props_svg", "artwork__svg")
     return themes
@@ -63,7 +61,6 @@ def catalog() -> list[DoodleTheme]:
     The planner reads them once for all the days and regions it plans.
 
     :returns: The themes.
-    :rtype: list[DoodleTheme]
     """
     themes = themes_without_svg().filter(is_active=True).exclude(slug=DEFAULT_THEME_SLUG)
     return list(themes)
@@ -76,7 +73,6 @@ def due_on(day: datetime.date, themes: Optional[list[DoodleTheme]] = None) -> li
     :param day: The local date.
     :param themes: The catalog, from :func:`catalog`. Read now, by default.
     :returns: The themes whose schedule occurs on the day.
-    :rtype: list[DoodleTheme]
     """
     if themes is None:
         themes = catalog()
@@ -96,7 +92,6 @@ def candidates(day: datetime.date, region: str, due: Optional[list[DoodleTheme]]
     :param due: The themes due on the day, from :func:`due_on`, when the caller asks about
         several regions. Found now, by default.
     :returns: The themes, without the default theme.
-    :rtype: list[DoodleTheme]
     """
     if due is None:
         due = due_on(day)
@@ -113,7 +108,6 @@ def default_theme() -> Optional[DoodleTheme]:
     Return the default theme.
 
     :returns: The default theme, or ``None`` if the catalog isn't loaded.
-    :rtype: Optional[DoodleTheme]
     """
     theme = themes_without_svg().filter(slug=DEFAULT_THEME_SLUG).first()
     return theme
@@ -127,7 +121,6 @@ def plan_doodle(day: datetime.date, region: str, due: Optional[list[DoodleTheme]
     :param region: The region.
     :param due: The themes due on the day, from :func:`due_on`. Found now, by default.
     :returns: The doodle, or ``None`` if the catalog isn't loaded.
-    :rtype: Optional[Doodle]
     """
     existing = Doodle.objects.filter(date=day, region=region).first()
     if existing is not None and existing.source in (DoodleSource.HUMAN, DoodleSource.LLM):
@@ -183,7 +176,6 @@ def planning_window(days: int = PLANNING_DAYS, today: Optional[datetime.date] = 
     :param days: How many days ahead to plan.
     :param today: Today, in UTC. Now, by default.
     :returns: The days.
-    :rtype: list[datetime.date]
     """
     if today is None:
         today = timezone.now().date()
@@ -196,14 +188,11 @@ def planning_window(days: int = PLANNING_DAYS, today: Optional[datetime.date] = 
 
 def purge(today: Optional[datetime.date] = None, retention_days: int = RETENTION_DAYS) -> int:
     """
-    Delete the doodles and editor runs older than the retention period, and the drawn themes and.
-
-    artworks that nothing uses.
+    Delete the old doodles and editor runs, and the drawn themes and artworks that nothing uses.
 
     :param today: Today, in UTC. Now, by default.
-    :param retention_days: How many days of past doodles to keep.
+    :param retention_days: How many days of past doodles and runs to keep.
     :returns: The number of doodles deleted.
-    :rtype: int
     """
     if today is None:
         today = timezone.now().date()
@@ -223,7 +212,6 @@ def plan_doodles(days: int = PLANNING_DAYS, today: Optional[datetime.date] = Non
     :param days: How many days ahead to plan.
     :param today: Today, in UTC. Now, by default.
     :returns: The number of doodles planned.
-    :rtype: int
     """
     planned = 0
     themes = catalog()

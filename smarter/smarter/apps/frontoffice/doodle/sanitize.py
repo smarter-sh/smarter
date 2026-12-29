@@ -94,7 +94,6 @@ def local_name(tag: str) -> str:
 
     :param tag: The element's tag, e.g. ``{http://www.w3.org/2000/svg}rect``.
     :returns: Its name, e.g. ``rect``, or the tag itself if it isn't in the SVG namespace.
-    :rtype: str
     """
     prefix = f"{{{SVG_NAMESPACE}}}"
     if tag.startswith(prefix):
@@ -108,7 +107,6 @@ def css_blocks(css: str) -> list[tuple[str, str]]:
 
     :param css: The css.
     :returns: Each block's header and body, e.g. ``(".rd-sway", "animation: rd-sway 4s infinite;")``.
-    :rtype: list[tuple[str, str]]
     :raises ValueError: If the braces don't match, or text is left outside a block.
     """
     blocks = []
@@ -138,11 +136,10 @@ def css_blocks(css: str) -> list[tuple[str, str]]:
 
 def declarations_are_allowed(body: str) -> bool:
     """
-    Whether a css rule's declarations set only :data:`ALLOWED_CSS_PROPERTIES`.
+    Return whether a css rule's declarations set only :data:`ALLOWED_CSS_PROPERTIES`.
 
     :param body: The rule's body, e.g. ``transform: rotate(3deg); opacity: 0.5``.
     :returns: True if every declaration is allowed.
-    :rtype: bool
     """
     for declaration in body.split(";"):
         if not declaration.strip():
@@ -166,7 +163,6 @@ def clean_style(css: str, prefix: str) -> str:
     :param css: The css.
     :param prefix: The theme's prefix, which every class and keyframe name must start with.
     :returns: The css, or an empty string if it isn't safe.
-    :rtype: str
     """
     if FORBIDDEN_CSS.search(css):
         return ""
@@ -191,12 +187,11 @@ def clean_style(css: str, prefix: str) -> str:
 
 def _keyframe_steps_are_allowed(body: str) -> bool:
     """
-    Whether a ``@keyframes`` rule's steps are well formed, and set only :data:`ALLOWED_CSS_PROPERTIES`.
+    Return whether a ``@keyframes`` rule is well formed, and sets only :data:`ALLOWED_CSS_PROPERTIES`.
 
     :param body: The rule's body, e.g. ``from { opacity: 0 } 50%, to { opacity: 1 }``.
-    :returns: True if every step's selector is ``from``, ``to`` or a percentage, or a list of
-        them, and every step's declarations are allowed.
-    :rtype: bool
+    :returns: True if every step's selector is ``from``, ``to`` or a percentage, or a list of them, and every step's
+        declarations are allowed.
     """
     keyframe_step = re.compile(r"^(from|to|\d{1,3}(\.\d+)?%)(\s*,\s*(from|to|\d{1,3}(\.\d+)?%))*$")
     try:
@@ -253,7 +248,6 @@ def sanitize_svg(svg: str, prefix: str) -> str:
     :param svg: The SVG that the artist answered with.
     :param prefix: The theme's prefix, two letters, which its css names must start with.
     :returns: The sanitized SVG, ready for :func:`~smarter.apps.frontoffice.doodle.artwork.compose_svg`.
-    :rtype: str
     :raises SmarterValueError: If it is too long, not an SVG of the base scene's ``viewBox``, has
         too many elements, or has nothing left to draw.
     """
@@ -288,7 +282,6 @@ def extract_svg(text: str) -> str:
 
     :param text: The answer.
     :returns: The text from the first ``<svg`` to the last ``</svg>``.
-    :rtype: str
     :raises SmarterValueError: If the answer has no SVG.
     """
     start = text.find("<svg")

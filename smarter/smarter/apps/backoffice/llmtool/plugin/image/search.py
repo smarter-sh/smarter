@@ -127,6 +127,23 @@ class ImageSearchPluginSearch(ImageSearchPluginRecords):
             safesearch: Optional[str] = None,
             spellcheck: Optional[str] = None,
         ) -> list[ImageResult]:
+            """
+            Send a query to the Brave Image Search API, and parse its response.
+
+            The result is cached.
+
+            The parameters are those of the API, and the cache key. The api key is read inside the function, so that it
+            is never part of the cache key.
+
+            :param q: The query.
+            :param count: The maximum number of images.
+            :param country: The country whose results are preferred.
+            :param search_lang: The language of the results.
+            :param safesearch: The level of the adult content filter.
+            :param spellcheck: Whether Brave corrects the spelling of the query.
+            :returns: The images.
+            :raises SmarterImageSearchRequestError: If the api key is missing or the request fails, which isn't cached.
+            """
             executed.append(True)
             api_key = self._required_api_key(plugin_request)
             query_params = {

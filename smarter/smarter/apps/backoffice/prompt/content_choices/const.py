@@ -1,4 +1,9 @@
-"""The names of the tools with which the LLM asks a question, and the texts that it reads about them."""
+"""
+The names of the tools with which the LLM asks a question, and the texts that it reads about them.
+
+The harness, the tools and the A/B tests' side-by-side pairs share them. The texts are written for the LLM, and the
+person never sees them.
+"""
 
 from typing import Final
 

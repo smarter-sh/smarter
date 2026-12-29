@@ -1,5 +1,9 @@
 # pylint: disable=W0613
-"""The JSON API of the React Vectorstore list in the web console: list, clone, rename and delete."""
+"""
+The web console's API of the Vectorstore list: list, clone, rename and delete vectorstores.
+
+:mod:`smarter.apps.backoffice.vectorstore.api.web.urls` mounts these views, and the list's React app calls them.
+"""
 
 from http import HTTPStatus
 
@@ -47,6 +51,7 @@ STATE_FIELDS: SmarterDictType = {
     "last_snapshot_at": None,
     "last_maintenance_at": None,
 }
+"""The fields that a clone, which is a new vectorstore that is not deployed, does not copy, and their values in it."""
 
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSTORE_LOGGING])
 
@@ -55,11 +60,11 @@ SORT_FIELDS = {
     "database": "backend",
     "vectorCount": "vector_count",
 }
-"""The columns of the Vectorstore list that it may be sorted by, and the fields that sort them."""
+"""The model field that sorts each sortable column of the Vectorstore list."""
 
 
 class VectorstoreListApiView(SmarterListApiView):
-    """The vectorstores that the user owns, those shared with them, or both."""
+    """List the vectorstores that the user owns, those shared with them, or both."""
 
     model = VectorstoreMeta
     serializer_class = VectorstoreSerializer
@@ -68,7 +73,7 @@ class VectorstoreListApiView(SmarterListApiView):
 
 
 class VectorstoreListApiActionMixin(SmarterListApiActionView):
-    """The vectorstore list's resource, for its clone, rename and delete apis."""
+    """The resource settings that the clone, rename and delete views of the Vectorstore list share."""
 
     model = VectorstoreMeta
     serializer_class = VectorstoreSerializer
@@ -76,7 +81,11 @@ class VectorstoreListApiActionMixin(SmarterListApiActionView):
     kind_label = "Vectorstore"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached vectorstores."""
+        """
+        Invalidate the user's cached vectorstores, after an action has changed one.
+
+        :param user_profile: The user's UserProfile.
+        """
         invalidate_all_cached_vectorstores_for_user_profile(user_profile=user_profile)
 
 

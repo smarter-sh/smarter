@@ -125,6 +125,11 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
             raise SmarterPluginError("Plugin manifest is not set.")
 
         def committed(plugin: PluginMeta):
+            """
+            Set the plugin's id, and send ``plugin_created``, once the transaction is committed.
+
+            :param plugin: The new plugin's PluginMeta.
+            """
             plugin_id: int = plugin.id if isinstance(plugin, PluginMeta) else None  # type: ignore[reportOptionalMemberAccess]
             self.id = plugin_id
             plugin_created.send(sender=self.__class__, plugin=self)
@@ -182,6 +187,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
 
         def committed():
+            """Send ``plugin_updated``, and load the plugin again, once the transaction is committed."""
             plugin_updated.send(sender=self.__class__, plugin=self)
             plugin_meta = self.plugin_meta
             # the id setter loads the PluginMeta of an id, so there is nothing to set without one.
@@ -265,6 +271,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
 
         def committed():
+            """Send ``plugin_updated``, once the transaction is committed."""
             plugin_updated.send(sender=self.__class__, plugin=self)
 
         if not self.ready:
@@ -305,6 +312,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
 
         def committed():
+            """Send ``plugin_deleted``, once the transaction is committed."""
             plugin_deleted.send(
                 sender=self.__class__, plugin=self, plugin_meta=self.plugin_meta, plugin_name=plugin_name
             )
@@ -345,6 +353,7 @@ class PluginLifecycle(PluginReadiness, PluginCaching):
         """
 
         def committed():
+            """Send ``plugin_cloned``, once the transaction is committed."""
             plugin_cloned.send(sender=self.__class__, plugin=self)
 
         if not self.ready:

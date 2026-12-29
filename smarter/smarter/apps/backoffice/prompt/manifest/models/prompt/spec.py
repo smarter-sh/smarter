@@ -1,4 +1,4 @@
-"""The ``spec`` section of a Prompt manifest."""
+"""The ``spec`` section of a Prompt manifest, whose fields the platform writes and a manifest cannot change."""
 
 import os
 from typing import ClassVar, Optional
@@ -10,7 +10,10 @@ from smarter.apps.core.manifest.models import AbstractSAMSpecBase
 from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The module's name, without its extension."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMPromptSpecConfig(AbstractSAMSpecBase):

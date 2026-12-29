@@ -13,6 +13,7 @@ from .const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The prefix of the section's field descriptions: ``Interview.status``."""
 
 
 class SAMInterviewStatus(AbstractSAMStatusBase):

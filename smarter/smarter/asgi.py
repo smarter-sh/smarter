@@ -1,10 +1,25 @@
 """
-ASGI config for smarter project.
+The ASGI application, with which uvicorn serves the platform, locally and when deployed.
 
-It exposes the ASGI callable as a module-level variable named ``application``.
+.. code-block:: console
 
-For more information on this file, see
-https://docs.djangoproject.com/en/5.0/howto/deployment/asgi/
+    uvicorn smarter.asgi:application --host 0.0.0.0 --port 9357 --lifespan off
+
+A request passes through these layers:
+
+1. :class:`~smarter.lib.django.healthz.HealthzASGIMiddleware` answers the liveness probe, before Django.
+2. Channels' ``ProtocolTypeRouter`` separates HTTP requests from WebSocket connections.
+3. HTTP requests are handled by Django, whose static files are served by ``ASGIStaticFilesHandler``.
+4. WebSocket connections are routed by :mod:`smarter.consumers`. They must come from an allowed host, and carry the user
+   of the Django session.
+
+**Importing the module has side effects.** It selects the settings of the environment that ``SMARTER_ENVIRONMENT``
+names, sets up Django, prints the startup banner, and runs the startup checks
+(:mod:`smarter.apps.core.infrastructure.startup`). Django must be set up before anything imports a model, so some
+imports follow it.
+
+See https://docs.djangoproject.com/en/6.0/howto/deployment/asgi/ and
+https://channels.readthedocs.io/en/stable/deploying.html.
 """
 
 import os
@@ -28,7 +43,10 @@ os.environ["DJANGO_SETTINGS_MODULE"] = "smarter.settings." + smarter_settings.en
 # Django must be set up, with its app registry populated, before anything imports a model, so
 # the WebSocket consumers, whose modules do, are imported after this. See the Channels docs.
 django_asgi_app = get_asgi_application()
+"""Django's own ASGI application."""
+
 static_asgi_app = ASGIStaticFilesHandler(django_asgi_app)
+"""Django's application, preceded by a handler that serves the static files."""
 
 from . import consumers  # noqa: E402  pylint: disable=wrong-import-position
 from .apps.core.infrastructure.startup import (  # noqa: E402  pylint: disable=wrong-import-position
@@ -37,6 +55,7 @@ from .apps.core.infrastructure.startup import (  # noqa: E402  pylint: disable=w
 )
 
 websocket_application = AllowedHostsOriginValidator(AuthMiddlewareStack(URLRouter(consumers.urlpatterns)))
+"""The application of WebSocket connections, which checks their origin and finds the session's user."""
 
 
 # the liveness probe, /healthz/, is answered before Django, so that it says whether the process is
@@ -49,6 +68,7 @@ application = HealthzASGIMiddleware(
         }
     )
 )
+"""The ASGI application, which uvicorn runs."""
 
 logger = logging.getSmarterLogger(__name__)
 logger.debug("smarter is using django.core.asgi with ASGIStaticFilesHandler for static files.")

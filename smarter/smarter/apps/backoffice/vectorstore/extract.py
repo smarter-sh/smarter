@@ -7,7 +7,6 @@ its page. Text, Markdown, CSV, JSON and YAML are decoded as they are, and HTML h
 removed. Other formats, e.g. Word documents, are refused: convert them to PDF first.
 """
 
-import html
 import io
 import mimetypes
 import os
@@ -23,7 +22,11 @@ MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
 """The largest document that may be added, 50 MiB."""
 
 PDF = "application/pdf"
+"""The media type of a PDF."""
+
 HTML = "text/html"
+"""The media type of an HTML page."""
+
 TEXT_TYPES = {
     "text/plain",
     "text/markdown",
@@ -34,6 +37,8 @@ TEXT_TYPES = {
     "text/yaml",
     "application/yaml",
 }
+"""The media types whose text is decoded as it is."""
+
 EXTENSIONS = {
     ".pdf": PDF,
     ".txt": "text/plain",
@@ -46,29 +51,34 @@ EXTENSIONS = {
     ".html": HTML,
     ".htm": HTML,
 }
+"""The media type of each supported file extension."""
+
 SUPPORTED_TYPES = {PDF, HTML, *TEXT_TYPES}
+"""The media types whose text can be extracted."""
 
 
 class VectorstoreExtractionError(SmarterValueError):
-    """The document cannot be read."""
+    """A document's text can't be extracted: it is too large, of an unsupported type, unreadable, or has no text."""
 
 
 class _TextExtractor(HTMLParser):
-    """The visible text of an HTML document, without scripts and styles."""
+    """A parser that collects the visible text of an HTML document, leaving out scripts, styles and templates."""
 
     SKIP = {"script", "style", "noscript", "template"}
+    """The elements whose contents are not visible text."""
 
     def __init__(self):
+        """Initialize the parser, which converts character references, e.g. ``&amp;``, to characters."""
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self._skipping = 0
 
     def handle_starttag(self, tag, attrs):
         """
-        Start skipping a script or style, or start a new line at a block element.
+        Begin skipping an element of :attr:`SKIP`, or start a new line at a block element or a line break.
 
-        :param tag: The tag's name.
-        :param attrs: The tag's attributes.
+        :param tag: The element's name.
+        :param attrs: The element's attributes. Not used.
         """
         if tag in self.SKIP:
             self._skipping += 1
@@ -77,16 +87,16 @@ class _TextExtractor(HTMLParser):
 
     def handle_endtag(self, tag):
         """
-        Stop skipping at the end of a script or style.
+        Stop skipping at the end of an element of :attr:`SKIP`.
 
-        :param tag: The tag's name.
+        :param tag: The element's name.
         """
         if tag in self.SKIP and self._skipping:
             self._skipping -= 1
 
     def handle_data(self, data):
         """
-        Keep the text, unless it is inside a script or style.
+        Keep a piece of text, unless it is inside an element that is skipped.
 
         :param data: The text.
         """
@@ -95,8 +105,9 @@ class _TextExtractor(HTMLParser):
 
     @property
     def text(self) -> str:
-        """The text, unescaped, with runs of spaces and tabs collapsed, and at most one blank line in a row."""
-        text = html.unescape("".join(self.parts))
+        """The text, with each run of spaces and tabs collapsed to one space, and at most one blank line in a row."""
+        # the parser has already converted the character references, e.g. &amp;, once (convert_charrefs).
+        text = "".join(self.parts)
         single_spaced = re.sub(r"[ \t]+", " ", text)
         paragraphs = re.sub(r"\n\s*\n+", "\n\n", single_spaced)
         return paragraphs.strip()
@@ -104,12 +115,12 @@ class _TextExtractor(HTMLParser):
 
 def content_type_for(name: str, content_type: Optional[str] = None) -> str:
     """
-    The media type of a document, from its declared type, else from its name's extension.
+    Return the media type of a document, from its declared type or its name's extension.
 
     :param name: The document's name, a file name or url.
     :param content_type: The declared media type, e.g. a ``Content-Type`` header, or None.
-    :returns: The declared type, if supported, else the type of the name's extension, else the
-        guessed type, else the declared type, else ``application/octet-stream``.
+    :returns: The declared type, if supported, else the type of the name's extension, else the guessed type, else the
+        declared type, else ``application/octet-stream``.
     """
     media_type = (content_type or "").split(";", 1)[0]
     declared = media_type.strip().lower()
@@ -125,13 +136,16 @@ def content_type_for(name: str, content_type: Optional[str] = None) -> str:
 
 def extract_text(name: str, data: bytes, content_type: Optional[str] = None) -> tuple[str, str]:
     """
-    The text of a document.
+    Extract the text of a document.
 
-    :param name: e.g. its file name, which determines its type if content_type does not.
-    :param data: its bytes.
-    :param content_type: its declared media type, if any.
-    :returns: its text, with pages separated by PAGE_BREAK, and its media type.
-    :raises VectorstoreExtractionError: if it is too large, of an unsupported type, or has no text.
+    :param name: The document's name, e.g. its file name, whose extension determines its type if ``content_type`` does
+        not.
+    :param data: The document's bytes.
+    :param content_type: The document's declared media type, or None.
+    :returns: The text, with a PDF's pages separated by :data:`~smarter.apps.backoffice.vectorstore.models.PAGE_BREAK`,
+        and the media type.
+    :raises VectorstoreExtractionError: If the document is larger than :data:`MAX_DOCUMENT_BYTES`, of an unsupported
+        type, an encrypted or unreadable PDF, or has no text.
     """
     if len(data) > MAX_DOCUMENT_BYTES:
         raise VectorstoreExtractionError(f"{name} is larger than {MAX_DOCUMENT_BYTES // (1024 * 1024)} MiB.")
@@ -154,6 +168,14 @@ def extract_text(name: str, data: bytes, content_type: Optional[str] = None) -> 
 
 
 def _decode(data: bytes) -> str:
+    """
+    Decode a document's bytes as UTF-8, with or without a byte order mark, or else as Latin-1.
+
+    Latin-1 maps every byte to a character, so decoding never fails.
+
+    :param data: The bytes.
+    :returns: The text.
+    """
     for encoding in ("utf-8-sig", "latin-1"):
         try:
             return data.decode(encoding)
@@ -164,6 +186,14 @@ def _decode(data: bytes) -> str:
 
 def _pdf_text(name: str, data: bytes) -> str:
     # pylint: disable=import-outside-toplevel
+    """
+    Return the text of a PDF, with its pages separated by :data:`PAGE_BREAK`.
+
+    :param name: The document's name, for the error messages.
+    :param data: The PDF's bytes.
+    :returns: The text. A page without any, e.g. a scanned one, is empty.
+    :raises VectorstoreExtractionError: If the PDF is encrypted, or can't be read.
+    """
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 

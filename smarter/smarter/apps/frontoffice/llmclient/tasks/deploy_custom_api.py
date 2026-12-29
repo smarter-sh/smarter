@@ -1,45 +1,16 @@
 """
-Celery tasks for deploying an llmclient on its custom domain.
+The task that deploys an LLMClient on its custom host, e.g. ``support.llmclients.example.com``.
 
-An llmclient whose custom domain is verified is served on its own subdomain of that domain,
-its custom host: ``<llmclient>.<custom domain>``, e.g. ``support.llmclients.example.com``.
-Deploying it there takes the same two steps as deploying it on its default host:
+An LLMClient whose custom domain is verified is also served at ``<llmclient>.<custom domain>``. As for its default host,
+this requires two resources:
 
-1. **DNS**: an A record for the custom host, in the custom domain's DNS zone. It
-   is a copy of the A record of the platform's API domain, so it points to the platform.
-2. **Ingress**: a Kubernetes ingress for the custom host. cert-manager issues the custom host's
-   own TLS certificate for it, with the custom domain's ClusterIssuer, which answers its challenge
-   in the custom domain's DNS zone (see :mod:`smarter.apps.core.customdomain.cluster_issuer`).
+1. **An A record**, in the custom domain's own DNS zone. It is a copy of the A record of the platform's api domain, so
+   the host resolves to the platform.
+2. **A Kubernetes ingress**. cert-manager issues the host's TLS certificate with the ClusterIssuer of the custom domain,
+   which can answer challenges in the custom domain's zone (:mod:`smarter.apps.core.customdomain.cluster_issuer`).
 
-The custom domain itself, i.e. its NS delegation and its ACM certificate, is verified by
-:func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain`, which deploys the llmclient that uses
-the domain once the domain is verified.
-
-Main Tasks
-----------
-
-- deploy_custom_api(llmclient_id):
-    Creates the custom host's A record and ingress, for an llmclient that is deployed and whose
-    custom domain is verified. It does nothing otherwise. It is idempotent.
-
-Signals
--------
-
-- pre_deploy_custom_api: Sent before deployment of the custom API begins.
-- post_deploy_custom_api: Sent after deployment of the custom API is completed.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_custom_api`, never with ``.delay()`` (issue #1098):
-
-    queue_deploy_custom_api(llmclient)
-
-Raises
-------
-
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+The custom domain itself is verified by :func:`~smarter.apps.core.customdomain.tasks.verify_custom_domain`. Queue the
+task with :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_deploy_custom_api`, not with ``.delay()``.
 """
 
 from typing import Optional
@@ -74,12 +45,13 @@ logger = logging.getSmarterLogger(
 )
 def deploy_custom_api(llmclient_id: int) -> Optional[str]:
     """
-    Deploy an llmclient on its custom domain: create its custom host's A record and ingress.
+    Create the A record and the ingress of an LLMClient's custom host, or update those that exist.
 
-    :param llmclient_id: The id of the llmclient.
-    :returns: The custom host, e.g. ``support.llmclients.example.com``, or None if the llmclient
-        was not deployed on its custom domain, because it does not exist, is not deployed, or its
-        custom domain is missing or not verified.
+    The task is idempotent. It does not wait for the certificate. An exception makes Celery retry it.
+
+    :param llmclient_id: The LLMClient's id.
+    :returns: The custom host, or None if nothing was deployed, because the LLMClient does not exist or is not deployed,
+        its custom domain is missing or not verified, or the DNS service is not ready.
     """
     task_id = deploy_custom_api.request.id
     if not is_taskable():

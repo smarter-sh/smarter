@@ -31,6 +31,10 @@ class DatabaseScriptInline(admin.TabularInline):
         Return False, because scripts cannot be added in the admin.
 
         Scripts are written by App Builder, and approved by the Database's owner in the web console.
+
+        :param request: The request.
+        :param obj: The Database whose page is displayed, or None on the page that adds one.
+        :returns: False.
         """
         return False
 
@@ -48,11 +52,22 @@ class StoredDataAdmin(SmarterCustomerModelAdmin):
     ordering = ["name"]
 
     def get_readonly_fields(self, request, obj=None):
-        """Return the timestamps and the fields that Smarter maintains, which cannot be edited."""
+        """
+        Return the timestamps and the fields that Smarter maintains, which cannot be edited.
+
+        :param request: The request.
+        :param obj: The resource whose page is displayed, or None on the page that adds one.
+        :returns: The names of the fields.
+        """
         return ("created_at", "updated_at", *self.model.STORAGE_FIELDS)
 
     def get_queryset(self, request):
-        """Limit the queryset to the resources that the user is permitted to see, based on ownership and role."""
+        """
+        Limit the queryset to the resources that the user is permitted to see, based on ownership and role.
+
+        :param request: The request.
+        :returns: The resources, or an empty queryset if the request has no authenticated user.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         rows = super().get_queryset(request)
         if not isinstance(user, User):

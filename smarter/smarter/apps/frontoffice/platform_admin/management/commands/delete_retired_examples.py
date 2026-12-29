@@ -75,18 +75,20 @@ RETIRED_EXAMPLES: tuple[RetiredExample, ...] = (
 
 class Command(SmarterCommand):
     """
-    Django manage.py delete_retired_examples command.
+    Delete the example resources of :data:`RETIRED_EXAMPLES` that a user, by default the Smarter admin, owns.
 
-    Deletes each resource of :data:`RETIRED_EXAMPLES` that the user, by default the Smarter admin,
-    owns. A resource that another user owns, with the same name, is theirs, and left as it is.
-    Deleting a resource deletes its links to the LLMClients that list it. Running it again
-    deletes nothing.
+    A resource of the same name that another user owns is left as it is. Deleting a resource also deletes its links to
+    the LLMClients that list it. The command can run any number of times.
     """
 
     help = "Delete the example resources whose manifests were removed from the repositories of example manifests."
 
     def add_arguments(self, parser):
-        """Add the arguments."""
+        """
+        Add the ``--username`` option.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument(
             "--username",
             type=str,
@@ -101,7 +103,6 @@ class Command(SmarterCommand):
         :param example: The retired example.
         :param user_profile: Its owner.
         :returns: True if it was deleted, False if it doesn't exist.
-        :rtype: bool
         """
         kind = example.model.__name__
         deleted, _ = example.model.objects.filter(user_profile=user_profile, name=example.name).delete()
@@ -118,7 +119,13 @@ class Command(SmarterCommand):
         return True
 
     def handle(self, *args, **options):
-        """Delete each retired example resource that the user owns."""
+        """
+        Delete each retired example resource that the user owns, and say how many there were.
+
+        :param args: Unused.
+        :param options: The command's options.
+        :raises CommandError: If the user doesn't exist.
+        """
         self.handle_begin()
         username: Optional[str] = options.get("username") or smarter_settings.platform_admin_username
         try:

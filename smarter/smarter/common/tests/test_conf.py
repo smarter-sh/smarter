@@ -374,7 +374,14 @@ class TestSettings(SmarterTestBase):
         self.assertIsNotNone(smarter_settings.environment_platform_domain)
 
     def test_all_domains_property(self):
-        self.assertIsNotNone(smarter_settings.all_domains)
+        """The console and the api of every deployed environment are listed under the domains that DNS has for them."""
+        domains = smarter_settings.all_domains
+        self.assertIn(smarter_settings.platform_root_domain, domains)
+        for root in (smarter_settings.root_platform_domain, smarter_settings.root_api_domain):
+            self.assertIn(root, domains)
+            for environment in ("alpha", "beta", "next"):
+                self.assertIn(f"{environment}.{root}", domains)
+        self.assertEqual(domains, sorted(set(domains)))
 
     def test_environment_url_property(self):
         self.assertIsNotNone(smarter_settings.environment_url)

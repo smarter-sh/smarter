@@ -1,4 +1,4 @@
-"""The urls of an LLMClient: where it answers, and its pages and apis on the platform."""
+"""The part of the LLMClient model that builds its urls: where it answers, and its pages and APIs on the platform."""
 
 import warnings
 from typing import Optional
@@ -19,43 +19,36 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class LLMClientUrls(LLMClientHosts):
-    """The LLMClient's urls, and its mode: which of its hosts a url is on."""
+    """The LLMClient's urls, and its mode, which identifies the host that a url belongs to."""
 
     # pylint: disable=C0115
     class Meta:
         abstract = True
 
     class Modes:
-        """
-        LLMClient API Modes.
-
-        Defines the operational mode of the LLMClient instance.
-        Also affects the url scheme and hostname used to access the LLMClient API.
-        """
+        """The kinds of hosts at which an LLMClient answers, as :meth:`LLMClientUrls.mode` returns them."""
 
         SANDBOX = "sandbox"
+        """The platform's own host: :attr:`LLMClientHosts.sandbox_host`."""
+
         CUSTOM = "custom"
+        """A host in the LLMClient's custom domain: :attr:`LLMClientHosts.custom_host`."""
+
         DEFAULT = "default"
+        """The LLMClient's host in the platform's API domain: :attr:`LLMClientHosts.default_host`."""
+
         UNKNOWN = "unknown"
-
-    class Schemes:
-        """LLMClient API Schemes."""
-
-        HTTP = "http"
-        HTTPS = "https"
+        """Not a host of the LLMClient."""
 
     @property
     def default_url(self) -> str:
         """
-        The default URL for the LLMClient: the url at which it answers once it is deployed.
+        The url at which the LLMClient answers once it is deployed, unless it has a custom domain.
 
-        Its host is :attr:`default_url_host`, which is :attr:`default_host` except in local Docker.
-        DNS records, ingresses and certificates use :attr:`default_host`, never this url.
+        Its host is :attr:`default_url_host`. DNS records, ingresses and certificates use :attr:`default_host` instead,
+        which is different in local Docker.
 
-        example 'https://example.1234-5678-9012.alpha.api.example.com'
-
-        :returns: default URL
-        :rtype: str
+        :returns: The url, e.g. ``https://example.1234-5678-9012.alpha.api.example.com/``.
         """
         url = SmarterValidator.urlify(self.default_url_host, environment=smarter_settings.environment)
         return url  # type: ignore[return-value]
@@ -63,12 +56,9 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def custom_url(self) -> Optional[str]:
         """
-        The custom URL for the LLMClient.
+        The url of the LLMClient in its custom domain.
 
-        example 'https://example.example.com'
-
-        :returns: custom URL
-        :rtype: Optional[str]
+        :returns: The url, e.g. ``https://example.example.com/``, or None if there is no :attr:`custom_host`.
         """
         if self.custom_host:
             return SmarterValidator.urlify(self.custom_host, environment=smarter_settings.environment)  # type: ignore[return-value]
@@ -77,16 +67,9 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def sandbox_url(self) -> str:
         """
-        The sandbox URL for the LLMClient.
+        The url of the LLMClient's sandbox on the platform's own host, which is available before it is deployed.
 
-        This is the URL that is used when
-        the LLMClient is in sandbox mode. For example, when the LLMClient is
-        being used in the Smarter Workbench. maps to "<int:llmclient_id>/"
-
-        example: 'https://alpha.platform.smarter.sh/workbench/llm-clients/<str:hashed_id>/'
-
-        :returns: sandbox URL
-        :rtype: str
+        :returns: The url, e.g. ``https://alpha.platform.example.com/workbench/llm-clients/<hashed_id>/``.
         """
         # pylint: disable=C0415
         from smarter.apps.backoffice.prompt.urls import PromptReverseNames
@@ -99,12 +82,9 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def manifest_url(self) -> str:
         """
-        The URL for the LLMClient's manifest file. This is used for integration with external platforms that require a manifest URL.
+        The url of the web console's page that displays the LLMClient's manifest.
 
-        example: 'https://alpha.platform.smarter.sh/workbench/llm-clients/<str:hashed_id>/manifest/'
-
-        :returns: manifest URL
-        :rtype: str
+        :returns: The url, e.g. ``https://alpha.platform.example.com/workbench/llm-clients/<hashed_id>/manifest/``.
         """
         # pylint: disable=C0415
         from smarter.apps.backoffice.prompt.urls import PromptReverseNames
@@ -117,12 +97,9 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def workbench_url(self) -> str:
         """
-        The URL of the LLMClient's Prompt Engineer's Workbench, in the web console.
+        The url of the web console's workbench, in which the LLMClient's developer tests its prompts.
 
-        example: 'https://alpha.platform.smarter.sh/workbench/llm-clients/<str:hashed_id>/prompt/'
-
-        :returns: workbench URL
-        :rtype: str
+        :returns: The url, e.g. ``https://alpha.platform.example.com/workbench/llm-clients/<hashed_id>/prompt/``.
         """
         # pylint: disable=C0415
         from smarter.apps.backoffice.prompt.urls import PromptReverseNames
@@ -135,12 +112,10 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def url(self) -> str:
         """
-        The URL for the LLMClient depending on its deployment status.
+        The url at which the LLMClient currently answers.
 
-        example: 'https://my-llmclient.1234-5678-9012.alpha.api.example.com' (custom, deployed)
-
-        :returns: URL
-        :rtype: str
+        :returns: If the LLMClient is deployed, :attr:`custom_url`, or :attr:`default_url` if it has none. Otherwise,
+            :attr:`sandbox_url`.
         """
         if self.deployed:
             return self.custom_url or self.default_url
@@ -149,15 +124,10 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def url_llmclient(self) -> str:
         """
-        The Smarter Api url returned by PromptConfigView.config() as the key, "url_llmclient".
+        The url of the LLMClient's prompt API on the platform, to which Smarter Chat sends prompts.
 
-        This url is consumed by React.js app for http requests on new prompts.
-
-        maps to "<int:llmclient_id>/prompt/"
-        example: "http://localhost:9357/api/v1/llm-clients/5174/prompt/"
-
-        :returns: URL for llmclient API
-        :rtype: str
+        :returns: The url, e.g. ``http://localhost:9357/api/v1/llm-clients/<hashed_id>/prompt/``.
+        :raises SmarterValueError: If the url isn't valid.
         """
         # pylint: disable=C0415
         from smarter.apps.frontoffice.llmclient.api.v1.urls import (
@@ -180,16 +150,9 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def url_chat_config(self) -> str:
         """
-        The Smarter Api url for the Prompt config json dict.
+        The url of the LLMClient's configuration API on the platform, which Smarter Chat requests when it starts.
 
-        The React.js app requests this url during react app startup
-        to retrieve the UI configuration for the llmclient.
-
-        maps to "<int:llmclient_id>/config/"
-        example: "http://localhost:9357/api/v1/llm-clients/5174/config/"
-
-        :returns: URL for llmclient config API
-        :rtype: str
+        :returns: The url, e.g. ``http://localhost:9357/api/v1/llm-clients/<hashed_id>/config/``.
         """
         # pylint: disable=C0415
         from smarter.apps.frontoffice.llmclient.api.v1.urls import (
@@ -208,12 +171,11 @@ class LLMClientUrls(LLMClientHosts):
     @property
     def url_chatapp(self) -> str:
         """
-        (Deprecated) The Smarter Api url for the ChatApp endpoint.
+        The url of the LLMClient's page in the web console's workbench.
 
-        This url is used by the React.js app
-        to load the ChatApp web page.
+        Deprecated: use :attr:`workbench_url`.
 
-        maps to "prompt/"
+        :returns: The same url as :attr:`workbench_url`.
         """
         warnings.warn(
             "LLMClient.url_chatapp is deprecated and will be removed in a future release.",
@@ -230,11 +192,10 @@ class LLMClientUrls(LLMClientHosts):
 
     def _hostname_of(self, attribute: str) -> Optional[str]:
         """
-        Return one of the LLMClient's hosts as the hostname of its url in this environment, with its port, or None.
+        Return one of the LLMClient's hosts in the form in which it appears in a url in this environment.
 
         :param attribute: The name of the host's property, e.g. ``default_host``.
-        :returns: The hostname, or None if the LLMClient has no such host, or it isn't valid.
-        :rtype: Optional[str]
+        :returns: The host, with its port if it has one, or None if the LLMClient has no such host, or it isn't valid.
         """
         try:
             host = getattr(self, attribute)
@@ -250,11 +211,12 @@ class LLMClientUrls(LLMClientHosts):
 
     def mode(self, url: str) -> str:
         """
-        Determine the mode of the LLMClient based on the provided URL.
+        Return the kind of host that a url belongs to.
 
-        :param url: The URL to evaluate.
-        :returns: The mode of the LLMClient (sandbox, custom, default, unknown).
-        :rtype: str
+        :param url: The url.
+        :returns: One of :class:`Modes`. It is ``UNKNOWN`` if the url is empty, or isn't on a host of the LLMClient,
+            which is logged as an error.
+        :raises SmarterValueError: If the url isn't valid.
         """
         logger.debug("mode: %s", url)
         if not url:
@@ -279,13 +241,13 @@ class LLMClientUrls(LLMClientHosts):
                 return mode
 
         logger.error(
-            "Invalid LLMClient url %s received for default_url: %s, sandbox_url: %s, custom_url: %a",
+            "Invalid LLMClient url %s received for default_url: %s, sandbox_url: %s, custom_url: %s",
             url,
             self.default_url,
             self.sandbox_url,
             self.custom_url,
         )
-        # default to default mode as a safety measure
+        # the url is on none of the LLMClient's hosts.
         return self.Modes.UNKNOWN
 
 

@@ -3,8 +3,9 @@ A Proxy's usage reports: its requests, errors, tokens and cost, per day, week, m
 
 Nothing is recorded for them that Smarter doesn't keep anyway:
 
-- the requests, and whether they failed, are the Proxy's journal entries (:class:`~smarter.apps.core.journal.models.SAMJournal`
-  rows whose ``resource_locator`` is the Proxy's), which record who sent each one, with which Smarter API key;
+- the requests, and whether they failed, are the Proxy's journal entries
+  (:class:`~smarter.apps.core.journal.models.SAMJournal` rows whose ``resource_locator`` is the Proxy's), which record
+  who sent each one, with which Smarter API key;
 - the tokens and the cost are the Proxy's charges (:mod:`smarter.apps.core.account.reports.charges`), which include its
   guardrails' LLM calls, and whose siblings name the user, the account and the key.
 
@@ -19,10 +20,10 @@ A superuser's report, unfiltered, counts the tokens and cost of every charge tha
 :class:`~smarter.apps.core.account.models.AggregatedCharges` too, as budgets do. Every other figure counts the journaled
 requests, which the journal keeps for ``smarter_settings.platform_journal_retention_months``.
 
-A user sees the requests of their own account only, unless they are a superuser, and only their own requests,
-unless they administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Built-in Proxies are shared
-with every account, so no account ever sees another account's users. Periods are in UTC, and a week starts on
-Monday: :mod:`smarter.lib.reports.periods`, which the Provider's reports share.
+A user sees the requests of their own account only, unless they are a superuser, and only their own requests, unless
+they administer the account (:func:`~smarter.apps.core.account.reports.scope.usage_scope`). Built-in Proxies are shared
+with every account, so no account ever sees another account's users. Periods are in UTC, and a week starts on Monday:
+:mod:`smarter.lib.reports.periods`, which the Provider's reports share.
 """
 
 from collections.abc import Hashable, Iterable, Mapping
@@ -110,7 +111,7 @@ Row = TypeVar("Row", bound=ProxyUsageTotals)
 ###############################################################################
 def proxy_entries(proxy: Proxy, start: date, end: date) -> QuerySet[SAMJournal]:
     """
-    The journal entries of the requests that a Proxy forwarded, refused, or could not forward, over a range of days.
+    Return the journal entries of a Proxy's requests over a range of days, whatever became of them.
 
     :param proxy: The Proxy.
     :param start: The range's first day.
@@ -133,7 +134,7 @@ def proxy_entries(proxy: Proxy, start: date, end: date) -> QuerySet[SAMJournal]:
 ###############################################################################
 def proxy_charges(proxy: Proxy, start: date, end: date) -> QuerySet[Charge]:
     """
-    The Proxy's charges for model calls over a range of days, with the resources that each was charged to.
+    Return the Proxy's charges for model calls over a range of days, with the resources that each was charged to.
 
     :param proxy: The Proxy.
     :param start: The range's first day.
@@ -148,7 +149,7 @@ def proxy_charges(proxy: Proxy, start: date, end: date) -> QuerySet[Charge]:
 
 def token_totals(row: Mapping[str, object]) -> SmarterDictType:
     """
-    The token and cost totals of a row of :func:`~smarter.apps.core.account.reports.charges.charge_sums`.
+    Return the tokens and cost of a row of :func:`~smarter.apps.core.account.reports.charges.charge_sums`.
 
     :param row: The row.
     :returns: The :data:`TOKEN_FIELDS`.
@@ -165,12 +166,13 @@ def token_totals(row: Mapping[str, object]) -> SmarterDictType:
 ###############################################################################
 def merged(counts: Mapping[Key, tuple[int, int]], tokens: Mapping[Key, SmarterDictType]) -> dict[Key, SmarterDictType]:
     """
-    The requests and errors of each value, from the entries, beside its tokens and cost, from the charges.
+    Return each value's requests and errors, from the entries, beside its tokens and cost, from the charges.
 
     :param counts: Each value's requests and errors.
     :param tokens: Each value's :func:`token_totals`.
-    :returns: Each value's fields of :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyUsageTotals`,
-        for every value of either.
+    :returns: Each value's fields of
+        :class:`~smarter.apps.backoffice.proxy.api.web.reports.usage_contract.ProxyUsageTotals`, for every value of
+        either.
     """
     retval: dict[Key, SmarterDictType] = {}
     for value in list(counts) + list(tokens):
@@ -186,7 +188,11 @@ def merged(counts: Mapping[Key, tuple[int, int]], tokens: Mapping[Key, SmarterDi
 
 
 def empty_totals() -> SmarterDictType:
-    """Every field of a total, at zero."""
+    """
+    Return a total whose every field is zero.
+
+    :returns: The fields, by name.
+    """
     retval: SmarterDictType = {}
     for name in TOTALS_FIELDS:
         retval[name] = 0
@@ -229,7 +235,7 @@ def costliest_first(rows: Iterable[tuple[Key, SmarterDictType]]) -> list[tuple[K
 
 def empty_periods(granularity: Granularity, start: date, end: date) -> dict[date, ProxyUsagePeriod]:
     """
-    A period with no usage for each period that a range touches, by its first day.
+    Return a period with no usage for each period that a range touches, by its first day.
 
     :param granularity: The length of the periods.
     :param start: The range's first day.
@@ -264,7 +270,7 @@ def report_periods(
     whole: Optional[Proxy] = None,
 ) -> list[ProxyUsagePeriod]:
     """
-    The usage of each period of a range, oldest first, with zeros for the periods that have none.
+    Return the usage of each period of a range, oldest first, with zeros for the periods that have none.
 
     :param entries: The entries of the range.
     :param charges: The charges of the range.
@@ -301,7 +307,7 @@ def report_periods(
 
 def sum_periods(periods: list[ProxyUsagePeriod]) -> ProxyUsageTotals:
     """
-    The totals of a range's periods.
+    Return the totals of a range's periods.
 
     :param periods: The periods.
     :returns: Their sums.
@@ -318,11 +324,11 @@ def report_users(
     entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None
 ) -> list[ProxyUsageUser]:
     """
-    Each user's usage, the costliest first.
+    Return each user's usage, the costliest first.
 
-    The requests of anonymous callers and deleted users, the tokens of unjournaled requests, and the part of the
-    totals that no user can be named for, e.g. those of charges deleted once they were aggregated, are one entry,
-    with a null id and the username :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    The requests of anonymous callers and deleted users, the tokens of unjournaled requests, and the part of the totals
+    that no user can be named for, e.g. those of charges deleted once they were aggregated, are one entry, with a null
+    id and the username :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 
     :param entries: The entries.
     :param charges: The charges.
@@ -360,10 +366,10 @@ def report_api_keys(
     entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None
 ) -> list[ProxyUsageApiKey]:
     """
-    Each Smarter API key's usage, the costliest first.
+    Return each Smarter API key's usage, the costliest first.
 
-    The requests without a key, and the part of the totals that no key can be named for, are one entry, with a null
-    key id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    The requests without a key, and the part of the totals that no key can be named for, are one entry, with a null key
+    id and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 
     :param entries: The entries.
     :param charges: The charges.
@@ -400,11 +406,11 @@ def report_accounts(
     entries: QuerySet[SAMJournal], charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None
 ) -> list[ProxyUsageAccount]:
     """
-    Each account's usage, the costliest first.
+    Return each account's usage, the costliest first.
 
     A request's account is its Smarter API key's, or its user's for a request without one
-    (:func:`~smarter.apps.core.account.reports.entries.entry_account_counts`). The usage of no account, or a deleted one,
-    the tokens of unjournaled requests, and the part of the totals that no account can be named for are one entry,
+    (:func:`~smarter.apps.core.account.reports.entries.entry_account_counts`). The usage of no account, or a deleted
+    one, the tokens of unjournaled requests, and the part of the totals that no account can be named for are one entry,
     with a null account id, no account number and the name :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 
     :param entries: The entries.
@@ -446,7 +452,7 @@ def report_accounts(
 
 def locator_account_id(record_locator: Optional[str]) -> Optional[int]:
     """
-    The id of the account that a record locator names.
+    Return the id of the account that a record locator names.
 
     :param record_locator: An account's locator, or None.
     :returns: The id, or None.
@@ -457,11 +463,11 @@ def locator_account_id(record_locator: Optional[str]) -> Optional[int]:
 
 def report_models(charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] = None) -> list[ProxyUsageLlmModel]:
     """
-    Each LLM model's usage, the costliest first: its calls, the guardrails' included, as its requests.
+    Return each LLM model's usage, the costliest first: its calls, the guardrails' included, as its requests.
 
-    The models' requests are calls, not the report's requests, so only their :data:`TOKEN_FIELDS` add up to the
-    totals. The tokens that no model can be named for, e.g. those of charges deleted once they were aggregated, are
-    one entry, with the model :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
+    The models' requests are calls, not the report's requests, so only their :data:`TOKEN_FIELDS` add up to the totals.
+    The tokens that no model can be named for, e.g. those of charges deleted once they were aggregated, are one entry,
+    with the model :data:`~smarter.lib.reports.remainder.UNATTRIBUTED`.
 
     :param charges: The charges.
     :param totals: The report's totals; None to leave out the tokens that the charges don't count.
@@ -477,7 +483,7 @@ def report_models(charges: QuerySet[Charge], totals: Optional[ProxyUsageTotals] 
 
 def report_statuses(entries: QuerySet[SAMJournal]) -> list[ProxyUsageStatus]:
     """
-    The failed requests of each HTTP status, the most frequent first.
+    Return the failed requests of each HTTP status, the most frequent first.
 
     :param entries: The entries.
     :returns: One entry per status of 400 or more.
@@ -492,7 +498,7 @@ def report_statuses(entries: QuerySet[SAMJournal]) -> list[ProxyUsageStatus]:
 
 def build_report(proxy: Proxy, user_profile: UserProfile, query: ProxyUsageQuery) -> ProxyUsageReport:
     """
-    A Proxy's usage report, as a user may see it.
+    Build a Proxy's usage report, as a user may see it.
 
     :param proxy: The Proxy.
     :param user_profile: The user's profile.

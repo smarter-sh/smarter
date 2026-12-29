@@ -1,4 +1,10 @@
-"""Pydantic manifest spec for the Orchestrator SAM (Smarter API Manifest) resource."""
+"""
+The ``spec`` section of an Orchestrator manifest: its LLMClients, and the strategy that coordinates them.
+
+The models check what the strategy requires, e.g. that ``supervisor`` has a planner, so that a manifest that cannot work
+is refused when it is applied. :func:`parse_routes` checks the routes of ``semantic_router``, for the manifest and again
+for each run.
+"""
 
 import os
 from collections.abc import Sequence
@@ -27,7 +33,10 @@ from .const import (
 )
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The module's name, without its extension."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in validation errors: ``Orchestrator.spec``."""
 
 # --- Semantic routes ---------------------------------------------------
 

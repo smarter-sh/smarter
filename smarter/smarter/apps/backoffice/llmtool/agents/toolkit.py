@@ -1,7 +1,7 @@
 """
-The LLM's agent tools, with which it asks another LLMClient a question, e.g. an enrollment assistant that asks the.
+The LLM's agent tools, with which it asks another LLMClient a question.
 
-registrar's assistant whether a course has seats left.
+For example, an enrollment assistant asks the registrar's assistant whether a course has seats left.
 
 The harness offers one tool for each LLMClient that the manifest's ``spec.config.agents`` lists, its agent, and Smarter
 answers it by prompting the agent in-process, as an Orchestrator's step does (ADR-037):

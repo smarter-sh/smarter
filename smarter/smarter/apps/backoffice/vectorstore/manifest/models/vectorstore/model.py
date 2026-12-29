@@ -1,4 +1,9 @@
-"""The manifest of a Vectorstore."""
+"""
+The Pydantic model of a Vectorstore manifest, which has a ``metadata``, a ``spec`` and a ``status`` section.
+
+The broker, :mod:`smarter.apps.backoffice.vectorstore.manifest.brokers.vectorstore`, validates the manifests that it
+applies with this model, and creates those that it returns from it.
+"""
 
 from typing import ClassVar, Optional
 
@@ -12,6 +17,7 @@ from .spec import SAMVectorstoreSpec
 from .status import SAMVectorstoreStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this section in the models' error messages."""
 
 
 class SAMVectorstore(AbstractSAMBase):

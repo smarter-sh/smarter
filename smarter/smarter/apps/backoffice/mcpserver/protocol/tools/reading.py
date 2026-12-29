@@ -10,12 +10,6 @@ index changes.
 
 A file, folder or post that does not exist is a tool error that suggests what the LLM may have
 meant, or else which tool finds it.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Optional, cast
@@ -123,10 +117,12 @@ class GetRepositoryOverviewTool(PublicTool):
 
     def run(self, arguments: PublicToolArguments) -> str:
         """
-        Describe the named repository, with :func:`~smarter.apps.backoffice.mcpserver.services.reading.repository_overview`, or list them all if none is named.
+        Describe the repository that the arguments name, or list them all if none is named.
 
-        **Side effects:** database queries, and, for a repository that is not indexed yet, a Celery task
-        queued to index it.
+        See :func:`~smarter.apps.backoffice.mcpserver.services.reading.repository_overview`.
+
+        **Side effects:** database queries, and, for a repository that is not indexed yet, a Celery task queued to index
+        it.
 
         :param arguments: The validated arguments.
         :returns: The overview, as Markdown.
@@ -219,18 +215,20 @@ class ReadFileTool(PublicTool):
 
     def run(self, arguments: PublicToolArguments) -> str:
         """
-        Read the lines of the file that the arguments name, with :func:`~smarter.apps.backoffice.mcpserver.services.reading.read_file`.
+        Read the lines of the file that the arguments name.
 
-        The result starts with the file's GitHub url at the indexed commit, and its published
-        documentation page, if it is one.
+        See :func:`~smarter.apps.backoffice.mcpserver.services.reading.read_file`.
 
-        **Side effects:** database queries, and, for a repository that is not indexed yet, a Celery task
-        queued to index it.
+        The result starts with the file's GitHub url at the indexed commit, and its published documentation page, if it
+        is one.
+
+        **Side effects:** database queries, and, for a repository that is not indexed yet, a Celery task queued to index
+        it.
 
         :param arguments: The validated arguments, a :class:`ReadFileArguments`.
         :returns: The lines, in a code block, as Markdown.
-        :raises SmarterMCPServerToolError: If the repository has no such file. The error suggests files
-            with a similar path.
+        :raises SmarterMCPServerToolError: If the repository has no such file. The error suggests files with a similar
+            path.
         :raises SmarterMCPServerServiceError: If the repository is not indexed yet.
         """
         read_arguments = cast(ReadFileArguments, arguments)
@@ -280,10 +278,12 @@ class ListFilesTool(PublicTool):
 
     def run(self, arguments: PublicToolArguments) -> str:
         """
-        List the folder that the arguments name, or the top-level folder, with :func:`~smarter.apps.backoffice.mcpserver.services.reading.list_files`.
+        List the folder that the arguments name, or the top-level folder.
 
-        **Side effects:** database queries, and, for a repository that is not indexed yet, a Celery task
-        queued to index it.
+        See :func:`~smarter.apps.backoffice.mcpserver.services.reading.list_files`.
+
+        **Side effects:** database queries, and, for a repository that is not indexed yet, a Celery task queued to index
+        it.
 
         :param arguments: The validated arguments, a :class:`ListFilesArguments`.
         :returns: The folder's name, its GitHub url, and its entries, as Markdown.
@@ -339,15 +339,15 @@ class ReadBlogPostTool(PublicTool):
 
     def run(self, arguments: PublicToolArguments) -> str:
         """
-        Read the lines of the post that the arguments name, by its path or its url, with :func:`~smarter.apps.backoffice.mcpserver.services.reading.read_blog_post`.
+        Read the lines of the post that the arguments name, by its path or its url.
 
-        **Side effects:** database queries, and, if the blog is not indexed yet, a Celery task queued to
-        index it.
+        See :func:`~smarter.apps.backoffice.mcpserver.services.reading.read_blog_post`.
+
+        **Side effects:** database queries, and, if the blog is not indexed yet, a Celery task queued to index it.
 
         :param arguments: The validated arguments, a :class:`ReadBlogPostArguments`.
         :returns: The post's url, and its lines in a code block, as Markdown.
-        :raises SmarterMCPServerToolError: If the blog has no such post. The error suggests posts with
-            the same slug.
+        :raises SmarterMCPServerToolError: If the blog has no such post. The error suggests posts with the same slug.
         :raises SmarterMCPServerServiceError: If the blog is not indexed yet.
         """
         read_arguments = cast(ReadBlogPostArguments, arguments)

@@ -1,5 +1,10 @@
 # pylint: disable=W0212
-"""Django admin configuration for the prompt app."""
+"""
+The Django admin pages of the prompt app's models.
+
+A chat session has an owner, and the other models belong to a session. Each page lists only the rows of the sessions
+that the signed-in user may manage.
+"""
 
 from django.contrib import admin
 
@@ -22,13 +27,7 @@ from .models import (
 
 
 class ChatAdmin(SmarterCustomerModelAdmin):
-    """
-    Prompt model admin.
-
-    This is a primary Smarter resource, that descends
-    directly from MetaDataWithOwnershipModel. Visibility of Chats is
-    determined by ownership and role.
-    """
+    """The admin page of the chat sessions, :class:`~smarter.apps.backoffice.prompt.models.Prompt`."""
 
     model = Prompt
     search_fields = ("name", "session_key", "llmclient__name", "user_profile__user__username")
@@ -54,11 +53,7 @@ class ChatAdmin(SmarterCustomerModelAdmin):
 
 
 class PromptMessageAdmin(SmarterCustomerModelAdmin):
-    """
-    PromptMessage model admin: each message of a chat session's thread.
-
-    This descends from Prompt, so visibility is determined by the parent Prompt and role.
-    """
+    """The admin page of the messages of the chat sessions' threads."""
 
     model = PromptMessage
     search_fields = ("prompt__session_key", "prompt__llmclient__name")
@@ -72,12 +67,10 @@ class PromptMessageAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the messages of the Prompts that the request's user has ownership permission to see, or none for a.
+        Return the messages of the chat sessions that the signed-in user may manage.
 
-        non-user.
-
-        :param request: The admin HTTP request.
-        :returns: The filtered queryset.
+        :param request: The admin's request.
+        :returns: The messages. The queryset is empty for a user who isn't signed in.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
@@ -88,7 +81,7 @@ class PromptMessageAdmin(SmarterCustomerModelAdmin):
 
 
 class ChatPluginUsageAdmin(SmarterCustomerModelAdmin):
-    """Plugin selection history model admin."""
+    """The admin page of the uses of plugins in chat sessions."""
 
     model = PromptPluginUsage
     search_fields = ("prompt__session_key", "plugin__name")
@@ -101,21 +94,21 @@ class ChatPluginUsageAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the PromptPluginUsage rows of Prompts that the request's user may see, or none for a non-user.
+        Return the uses of plugins of the chat sessions that the signed-in user may manage.
 
-        :param request: The admin HTTP request.
-        :returns: The filtered queryset.
+        :param request: The admin's request.
+        :returns: The uses of plugins. The queryset is empty for a user who isn't signed in.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
             return qs.none()
-        prompts = Prompt.objects.with_ownership_permission_for(user=user).filter(id__in=qs)
-        return PromptPluginUsage.objects.filter(prompt__in=prompts)
+        prompts = Prompt.objects.with_ownership_permission_for(user=user)
+        return qs.filter(prompt__in=prompts)
 
 
 class ChatToolCallHistoryAdmin(SmarterCustomerModelAdmin):
-    """Prompt tool call history model admin."""
+    """The admin page of the tool calls that LLMs made in chat sessions."""
 
     model = PromptToolCall
     search_fields = ("function_name", "prompt__session_key", "plugin__name")
@@ -129,21 +122,21 @@ class ChatToolCallHistoryAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the PromptToolCall rows of Prompts that the request's user may see, or none for a non-user.
+        Return the tool calls of the chat sessions that the signed-in user may manage.
 
-        :param request: The admin HTTP request.
-        :returns: The filtered queryset.
+        :param request: The admin's request.
+        :returns: The tool calls. The queryset is empty for a user who isn't signed in.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):
             return qs.none()
-        prompts = Prompt.objects.with_ownership_permission_for(user=user).filter(id__in=qs)
-        return PromptToolCall.objects.filter(prompt__in=prompts)
+        prompts = Prompt.objects.with_ownership_permission_for(user=user)
+        return qs.filter(prompt__in=prompts)
 
 
 class FeedbackAdmin(SmarterCustomerModelAdmin):
-    """Feedback model admin."""
+    """The admin page of the votes on the LLMs' messages, which can be filtered by vote."""
 
     model = Feedback
     search_fields = ("message_id", "prompt__llmclient__name")
@@ -182,7 +175,7 @@ class ContentChoiceAnswerInline(admin.StackedInline):
 
 
 class ContentChoiceAdmin(SmarterCustomerModelAdmin):
-    """ContentChoice model admin."""
+    """The admin page of the questions that chat sessions asked, with the answer on the question's page."""
 
     model = ContentChoice
     search_fields = ("message_id", "question", "prompt__llmclient__name")
@@ -212,7 +205,7 @@ class ContentChoiceAdmin(SmarterCustomerModelAdmin):
 
 
 class ExperimentAssignmentAdmin(SmarterCustomerModelAdmin):
-    """ExperimentAssignment model admin."""
+    """The admin page of the variants that A/B tests assigned to chat sessions."""
 
     model = ExperimentAssignment
     search_fields = ("experiment", "variant", "prompt__llmclient__name")

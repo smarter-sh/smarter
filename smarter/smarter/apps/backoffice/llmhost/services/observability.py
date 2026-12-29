@@ -274,6 +274,13 @@ class HealthProber:
     """Calls an LLMHost's health endpoint inside the cluster."""
 
     def __init__(self, timeout: float = HEALTH_CHECK_TIMEOUT_SECONDS, enabled: Optional[bool] = None):
+        """
+        Initialize the prober.
+
+        :param timeout: Seconds to wait for a health endpoint's response.
+        :param enabled: Whether to call the endpoints, or None to call them only inside the cluster, where they are
+            reachable.
+        """
         self.timeout = timeout
         self.enabled = in_cluster() if enabled is None else enabled
 

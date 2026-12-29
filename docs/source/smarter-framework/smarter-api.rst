@@ -25,11 +25,11 @@ The Smarter Framework supports multiple hosting naming schemes for the Smarter A
    * - Hosting Type
      - Example
    * - Default Hosting
-     - ``api.example.com``
+     - ``api.platform.example.com``
    * - Session-Based Hosting
-     - ``example.com/v1/api/``
+     - ``platform.example.com/api/v1/``
    * - Named LLMClients
-     - ``stackademy.1234-5678-9012.example.com``
+     - ``stackademy.1234-5678-9012.api.platform.example.com``
    * - Custom Domains
      - ``chat.yourdomain.com``
 

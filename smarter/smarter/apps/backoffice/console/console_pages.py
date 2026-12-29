@@ -52,6 +52,12 @@ def by_hashed_id(namespace: str, name: str) -> ConsolePath:
     """
 
     def path(hashed_id: str) -> Optional[str]:
+        """
+        Return the path of one resource's page.
+
+        :param hashed_id: The resource's ``hashed_id``.
+        :returns: The path, in the web console's url configuration.
+        """
         return reverse(f"{namespace}:{name}", kwargs={"hashed_id": hashed_id}, urlconf=settings.ROOT_URLCONF)
 
     return path
@@ -115,6 +121,12 @@ def console_paths() -> Mapping[str, ConsolePath]:
     from smarter.apps.frontoffice.llmclient.models import LLMClient
 
     def auth_token_path(key_id: str) -> Optional[str]:
+        """
+        Return the path of an API key's page, whose url has the key's id rather than a ``hashed_id``.
+
+        :param key_id: The key's id.
+        :returns: The path, in the web console's url configuration.
+        """
         return reverse(
             f"{AuthTokenReverseNames.namespace}:{AuthTokenReverseNames.detailview}",
             kwargs={"authtoken_id": key_id},
@@ -122,6 +134,12 @@ def console_paths() -> Mapping[str, ConsolePath]:
         )
 
     def extension_path(hashed_id: str) -> Optional[str]:
+        """
+        Return the path of an extension's page, whose url has the extension's slug.
+
+        :param hashed_id: The extension's ``hashed_id``.
+        :returns: The path, or None if there is no such extension.
+        """
         extension_id = Extension.id_from_hashed_id(hashed_id)
         if extension_id is None:
             return None

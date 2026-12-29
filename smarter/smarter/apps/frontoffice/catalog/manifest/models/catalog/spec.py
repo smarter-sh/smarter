@@ -103,7 +103,10 @@ CatalogPrice = Annotated[Decimal, Field(ge=0, max_digits=MAX_PRICE_DIGITS, decim
 """A price, in the Catalog's currency: a decimal, never a binary fraction, so that totals are exact."""
 
 ADD = SAMCatalogPricing.ADD.value
+"""The ``pricing`` of a group whose options' prices are added to the item's."""
+
 REPLACE = SAMCatalogPricing.REPLACE.value
+"""The ``pricing`` of a group whose option's price takes the place of the item's."""
 
 
 def duplicate_ids(ids: list[str]) -> list[str]:

@@ -14,12 +14,6 @@ newly indexed repository or post is therefore found at once, and not an hour lat
 
 A tool raises :class:`~smarter.apps.backoffice.mcpserver.exceptions.SmarterMCPServerToolError` on an
 error, so errors are never cached.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import time
