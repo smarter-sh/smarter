@@ -19,19 +19,13 @@ so it is refused with an explanation. The public tools never use the platform's 
 The token is sent only to ``api.github.com``, without redirects, and is never logged, cached,
 stored, or passed as a tool argument, which the LLM would see. :func:`explain_failure` turns
 GitHub's errors into messages for the LLM, e.g. a token without the ``public_repo`` scope.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import re
 from typing import Optional
 
 import requests
-from pydantic import JsonValue, SecretStr
+from pydantic import JsonValue, SecretStr, ValidationError
 
 from smarter.apps.backoffice.guardrail.manifest.enum import SAMGuardrailDetector
 from smarter.apps.backoffice.guardrail.services.strategies.detectors import detect
@@ -274,6 +268,29 @@ def github_message(response: requests.Response) -> str:
     return text[:MAX_GITHUB_MESSAGE_LENGTH]
 
 
+def describe_response_error(error: Exception) -> str:
+    """
+    Describe why a response of GitHub could not be read, for a log entry.
+
+    The message of a Pydantic :class:`~pydantic.ValidationError` quotes the values that are not valid, e.g. an issue's
+    text or a person's name. The description names only each field, and the type of its error.
+
+    :param error: The error that reading or validating the response raised.
+    :returns: The fields and their errors, e.g. ``number: int_parsing, title: missing``, or the class of any other
+        error, e.g. ``JSONDecodeError``.
+    """
+    if not isinstance(error, ValidationError):
+        return type(error).__name__
+    problems = []
+    for problem in error.errors(include_input=False, include_context=False, include_url=False):
+        location = ".".join(str(part) for part in problem["loc"])
+        if not location:
+            location = "response"
+        problems.append(f"{location}: {problem['type']}")
+    description = ", ".join(problems)
+    return description
+
+
 def author_login(data: SmarterDictType) -> Optional[str]:
     """
     Return the GitHub login of the user who created something, from GitHub's response.
@@ -340,12 +357,15 @@ def _is_rate_limited(response: requests.Response, message: str) -> bool:
     return "rate limit" in message.lower()
 
 
-# The default detail of the statuses that GitHub answers when it could not do what a request asked:
-# 409 when the request conflicts with the repository's state, and 422 when GitHub rejects its content.
 _COULD_NOT_DEFAULT_DETAILS = {
     409: "conflict",
     422: "validation failed",
 }
+"""
+What to say when GitHub could not do what a request asked, and gave no message.
+
+It answers 409 when the request conflicts with the repository's state, and 422 when it rejects the request's content.
+"""
 
 
 def _explain_status(

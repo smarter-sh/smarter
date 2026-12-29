@@ -38,8 +38,8 @@ class ProviderReportsApiWebReverseNames:
     """
     Reverse view names for a Provider's reports in the web console's api.
 
-    Example
-    -------
+    **Example:**
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

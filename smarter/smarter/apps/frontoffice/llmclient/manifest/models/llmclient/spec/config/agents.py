@@ -1,13 +1,13 @@
 """
 The ``spec.config.agents`` section of an LLMClient manifest.
 
-Other LLMClients that this LLMClient's LLM may ask a question, each as a tool, during a chat, e.g. an enrollment
-assistant that asks the registrar's assistant whether a course has seats left. The manifest lists them, and the LLM
-writes only the question. Each LLMClient that it asks answers as it always does, as its owner, with its own tools,
-guardrails and budgets, and is charged for its answer. See :mod:`smarter.apps.backoffice.llmtool.agents`.
+It lists other LLMClients that the LLM may ask a question during a chat, each as a tool. For example, an enrollment
+assistant can ask the registrar's assistant whether a course has seats left. The LLM writes only the question. The
+LLMClient that it asks responds with the permissions of its own owner, and with its own tools, guardrails and budgets,
+and is charged for its answer. See :mod:`smarter.apps.backoffice.llmtool.agents`.
 
-An LLMClient may list another of its owner's account tree by name, or one of another account, with ``accountNumber``,
-which its owner must be able to read, as for an Orchestrator's harnesses (ADR-037).
+An LLMClient in the owner's account tree is listed by its name. One of another account also needs its ``accountNumber``,
+and must be readable by the owner, as for the harnesses of an Orchestrator (ADR-037).
 """
 
 import os
@@ -22,18 +22,19 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 DEFAULT_MAXIMUM_PER_CONVERSATION = 3
-"""How many questions the LLM may ask other LLMClients in one conversation, unless the manifest says otherwise."""
+"""The default maximum number of questions that the LLM may ask other LLMClients in one conversation."""
 
 MAXIMUM_MAXIMUM_PER_CONVERSATION = 20
-"""The most questions that a manifest may let the LLM ask other LLMClients in one conversation."""
+"""The largest value that a manifest may set as ``maxPerConversation``."""
 
 MAXIMUM_AGENTS = 10
-"""The most LLMClients that one LLMClient may list."""
+"""The maximum number of LLMClients that a manifest may list."""
 
 MAXIMUM_DESCRIPTION_LENGTH = 1_000
-"""The longest description that a manifest may give one of the LLMClients that it lists."""
+"""The maximum length of the description of a listed LLMClient, in characters."""
 
 
 class SAMLLMClientSpecConfigAgentsLLMClient(AbstractSAMSpecBase):
@@ -110,9 +111,9 @@ class SAMLLMClientSpecConfigAgents(AbstractSAMSpecBase):
     @model_validator(mode="after")
     def validate_unique_names(self) -> "SAMLLMClientSpecConfigAgents":
         """
-        Reject a list that names one LLMClient twice: each name is a tool's, which must be unique.
+        Reject a list that contains the same name twice, because each name becomes that of a tool.
 
-        :returns: The settings.
+        :returns: The section, unchanged.
         :raises ValueError: If two entries have the same name.
         """
         seen: set[str] = set()

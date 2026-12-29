@@ -92,6 +92,11 @@ def run_tool(tool, validated, context: ExtensionContext, timeout: float) -> Json
     """
 
     def call_tool() -> JsonValue:
+        """
+        Call the tool, then close the database connections of its thread.
+
+        :returns: The tool's result, which hasn't been checked to be JSON yet.
+        """
         try:
             return tool().call(validated, context)
         finally:

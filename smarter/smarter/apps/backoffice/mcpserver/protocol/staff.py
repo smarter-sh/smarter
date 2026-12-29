@@ -16,12 +16,6 @@ recorded in :class:`~smarter.apps.backoffice.mcpserver.models.OperationsToolCall
 Its :data:`INSTRUCTIONS` hold the rules for what a reply to a user may say: the tools' output is
 for staff, and an agent that drafts a reply from it must leave out everything that is not the
 user's own business.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Optional
@@ -109,7 +103,7 @@ class StaffEndpoint(MCPEndpointBase):
 
     :param user: The staff user that the view verified, or None for nobody in particular.
 
-    **Example usage**::
+    .. code-block:: python
 
         server = StaffEndpoint(request.user)
         response = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -131,7 +125,7 @@ class StaffEndpoint(MCPEndpointBase):
 
     @property
     def name(self) -> str:
-        """The server's name, ``smarter-operations``."""
+        """Return the server's name, ``smarter-operations``."""
         return STAFF_ENDPOINT_NAME
 
     def server_info(self) -> mcp_types.Implementation:

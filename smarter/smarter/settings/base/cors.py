@@ -61,13 +61,14 @@ it.
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https?://[\w-]+\.(\d+-\d+-\d+)\.api\.localhost:\d+$",
     r"^https?://[\w-]+\.localhost:\d+$",
-    r"^https?://[\w-]\.api\.localhost:\d+$",
+    r"^https?://[\w-]+\.api\.localhost:\d+$",
 ]
 """
 Regular expressions for the origins that may send cross-origin requests.
 
 Expressions are necessary because each deployed LLMClient has a host of its own. The first one matches
-``<name>.<account number>.api.localhost:<port>``. The values are those of the local environment, and every other
+``<name>.<account number>.api.localhost:<port>``, and the others match the subdomains of ``localhost`` and of
+``api.localhost``. The values are those of the local environment, and every other
 environment replaces them.
 """
 

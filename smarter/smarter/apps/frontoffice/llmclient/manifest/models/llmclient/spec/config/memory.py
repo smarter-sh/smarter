@@ -1,11 +1,13 @@
 """
 The ``spec.config.memory`` section of an LLMClient manifest.
 
-Facts that a visitor tells the LLMClient, which it remembers in their later chat sessions, e.g. that they prefer metric
-units, or are studying for an exam. The LLM saves a fact with a tool, and reads the visitor's facts in each prompt's
-system message. Smarter remembers only the visitors whose page says that they agreed to it (``profileConsent``), as it
-does for profiles, keeps their facts for ``spec.config.profile.retentionDays`` after their last visit, and deletes them
-at once when they ask it to forget them. See :mod:`smarter.apps.backoffice.visitor.memories`.
+It lets the LLM remember facts about a visitor between chat sessions, e.g. that they prefer metric units, or are
+studying for an exam. The LLM saves a fact with a tool, and the system message of each prompt contains the visitor's
+facts.
+
+As for profiles, Smarter remembers a visitor only if the page that embeds the chat states that they consented
+(``profileConsent``). It keeps the facts for ``spec.config.profile.retentionDays`` after the last visit, and deletes
+them immediately when the visitor asks to be forgotten. See :mod:`smarter.apps.backoffice.visitor.memories`.
 """
 
 import os
@@ -20,12 +22,13 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 DEFAULT_MAXIMUM_MEMORIES = 50
-"""How many facts the LLM reads in each prompt, the newest, unless the manifest says otherwise."""
+"""The default maximum number of a visitor's facts, the most recent ones, that each prompt contains."""
 
 MAXIMUM_MAXIMUM_MEMORIES = 200
-"""The most facts that a manifest may give the LLM in each prompt."""
+"""The largest value that a manifest may set as ``maxMemories``."""
 
 
 class SAMLLMClientSpecConfigMemory(AbstractSAMSpecBase):

@@ -77,7 +77,14 @@ def create_plugin_selector_history(*args, **kwargs):
 
     @cache_results()
     def cached_plugin_by_id(plugin_id: int) -> Optional[PluginMeta]:
-        """Retrieve PluginMeta by ID with caching."""
+        """
+        Read a plugin's PluginMeta from the database.
+
+        The result is cached, None included.
+
+        :param plugin_id: The id of the PluginMeta.
+        :returns: The PluginMeta, or None if the plugin no longer exists.
+        """
         try:
             return PluginMeta.objects.get(id=plugin_id)
         except PluginMeta.DoesNotExist:

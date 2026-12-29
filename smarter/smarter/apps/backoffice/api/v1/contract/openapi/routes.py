@@ -15,7 +15,6 @@ from .families import (
     ACCOUNTS,
     FAMILIES,
     GUARDRAILS,
-    HISTORY,
     LLMCLIENTS,
     LLMHOSTS,
     MCPCLIENTS,
@@ -96,10 +95,6 @@ UNDOCUMENTED_ROUTES: dict[str, str] = {
     "installed an older Smarter Chat.",
     ACCOUNTS.path("batch-create-users/"): "Creates several users at once, for a superuser. Clients apply User "
     "manifests with the cli api.",
-    HISTORY.path("smarter/{provider_name}/"): "The chat api of an LLM provider through Smarter, whose requests and "
-    "responses are the provider's, not Smarter's.",
-    ORCHESTRATORS.path(f"{{id}}/{ORCHESTRATORS.name}/"): f"Running {ORCHESTRATORS.a} is not implemented yet: the "
-    "route has no POST handler, and answers 405.",
 }
 """The paths of the routes of :data:`DOCUMENTED_URLCONFS` that the document leaves out, and why."""
 

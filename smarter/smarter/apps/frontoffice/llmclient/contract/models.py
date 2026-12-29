@@ -1,18 +1,14 @@
 """
-Pydantic models of the LLMClients' REST api responses (``/api/v1/llm-clients/``).
+The Pydantic models of the responses of the LLMClients' REST api, ``/api/v1/llm-clients/``.
 
-The REST api's views build their responses from these models, and the Smarter api's OpenAPI
-document (:mod:`smarter.apps.backoffice.api.v1.contract.openapi`) publishes their JSON Schemas. Each model
-is built from its row by ``from_model()``.
+The views create the responses with ``from_model()``, which converts a Django row to its model, and the OpenAPI document
+of the Smarter api (:mod:`smarter.apps.backoffice.api.v1.contract.openapi`) publishes the models' JSON Schemas.
 
-They describe the JSON that :mod:`smarter.apps.frontoffice.llmclient.serializers` produced before the api
-was modeled, which clients already read: camelCase keys, an LLMClient's owner nested rather than
-its id, and an LLMClient's related rows inline. Two values changed: ``canDelete`` is computed for
-the requesting user, where the serializers, called without a request, always said false, and an api
-key's ``apiKey`` is its token's public ``key_id``, where it was the token's digest.
+The JSON has camelCase keys. It contains the owner of an LLMClient, and the rows that are linked to it, rather than only
+their ids. An API key is identified by the public ``key_id`` of its token, never by the key or its digest.
 
-The models forbid extra fields: the api returns exactly what they declare. Adding a field is
-backward compatible. Removing or renaming one is not.
+The models forbid extra fields, so the api returns exactly what they declare. Adding a field is backward compatible, but
+removing or renaming one is not.
 """
 
 from collections.abc import Sequence
@@ -92,12 +88,10 @@ class LLMClientApiExtension(LLMClientApiOrmModel):
     @classmethod
     def from_model(cls, link: "LLMClientExtensions") -> "LLMClientApiExtension":
         """
-        The contract's model of an extension of an LLMClient.
+        Create the model from a link between an LLMClient and an Extension.
 
-        :param link: The row, whose ``extension`` should be fetched with it.
-        :type link: smarter.apps.frontoffice.llmclient.models.LLMClientExtensions
+        :param link: The link. Its ``extension`` should be selected with it, to avoid a query for each row.
         :returns: The model.
-        :rtype: LLMClientApiExtension
         """
         return cls(
             id=link.pk,
@@ -118,14 +112,11 @@ class LLMClientApiPlugin(LLMClientApiOrmModel):
     @classmethod
     def from_model(cls, plugin: "LLMClientPlugin", user: object = None) -> "LLMClientApiPlugin":
         """
-        The contract's model of a plugin of an LLMClient.
+        Create the model from a link between an LLMClient and a Plugin.
 
-        :param plugin: The row, whose ``plugin_meta`` should be fetched with it.
-        :type plugin: smarter.apps.frontoffice.llmclient.models.LLMClientPlugin
-        :param user: The requesting user, for the plugin's ``canDelete``.
-        :type user: object
+        :param plugin: The link. Its ``plugin_meta`` should be selected with it, to avoid a query for each row.
+        :param user: The user who sent the request, for the ``canDelete`` of the Plugin.
         :returns: The model.
-        :rtype: LLMClientApiPlugin
         """
         return cls(
             id=plugin.pk,
@@ -145,12 +136,10 @@ class LLMClientApiPluginRef(AccountApiModel):
     @classmethod
     def from_model(cls, plugin: "LLMClientPlugin") -> "LLMClientApiPluginRef":
         """
-        The contract's reference to a plugin of an LLMClient.
+        Create the reference from a link between an LLMClient and a Plugin.
 
-        :param plugin: The row, whose ``plugin_meta`` should be fetched with it.
-        :type plugin: smarter.apps.frontoffice.llmclient.models.LLMClientPlugin
-        :returns: The model.
-        :rtype: LLMClientApiPluginRef
+        :param plugin: The link. Its ``plugin_meta`` should be selected with it, to avoid a query for each row.
+        :returns: The reference.
         """
         return cls(id=plugin.pk, name=plugin.plugin_meta.name)
 
@@ -164,12 +153,10 @@ class LLMClientApiMCPClientRef(AccountApiModel):
     @classmethod
     def from_model(cls, link: "LLMClientMCPClients") -> "LLMClientApiMCPClientRef":
         """
-        The contract's reference to an MCPClient of an LLMClient.
+        Create the reference from a link between an LLMClient and an MCPClient.
 
-        :param link: The row, whose ``mcpclient`` should be fetched with it.
-        :type link: smarter.apps.frontoffice.llmclient.models.LLMClientMCPClients
-        :returns: The model.
-        :rtype: LLMClientApiMCPClientRef
+        :param link: The link. Its ``mcpclient`` should be selected with it, to avoid a query for each row.
+        :returns: The reference.
         """
         return cls(id=link.pk, name=link.mcpclient.name)
 
@@ -183,12 +170,10 @@ class LLMClientApiVectorsearchRef(AccountApiModel):
     @classmethod
     def from_model(cls, link: "LLMClientVectorsearches") -> "LLMClientApiVectorsearchRef":
         """
-        The contract's reference to a Vectorsearch of an LLMClient.
+        Create the reference from a link between an LLMClient and a Vectorsearch.
 
-        :param link: The row, whose ``vectorsearch`` should be fetched with it.
-        :type link: smarter.apps.frontoffice.llmclient.models.LLMClientVectorsearches
-        :returns: The model.
-        :rtype: LLMClientApiVectorsearchRef
+        :param link: The link. Its ``vectorsearch`` should be selected with it, to avoid a query for each row.
+        :returns: The reference.
         """
         return cls(id=link.pk, name=link.vectorsearch.name)
 
@@ -202,18 +187,16 @@ class LLMClientApiGuardrailRef(AccountApiModel):
     @classmethod
     def from_model(cls, link: "LLMClientGuardrails") -> "LLMClientApiGuardrailRef":
         """
-        The contract's reference to a Guardrail of an LLMClient.
+        Create the reference from a link between an LLMClient and a Guardrail.
 
-        :param link: The row, whose ``guardrail`` should be fetched with it.
-        :type link: smarter.apps.frontoffice.llmclient.models.LLMClientGuardrails
-        :returns: The model.
-        :rtype: LLMClientApiGuardrailRef
+        :param link: The link. Its ``guardrail`` should be selected with it, to avoid a query for each row.
+        :returns: The reference.
         """
         return cls(id=link.pk, name=link.guardrail.name)
 
 
 LLMClientApiToolKind = Literal["Extension", "Plugin", "MCPClient", "Vectorsearch", "Guardrail"]
-"""What adds a tool to an LLMClient's prompts: an extension, or the linked resource's manifest kind."""
+"""The kinds of the resources in ``LLMClientApiLLMClient.tools``: ``Extension``, or the kind of a manifest."""
 
 LLMClientApiToolRef = Union[
     LLMClientApiExtension,
@@ -222,7 +205,7 @@ LLMClientApiToolRef = Union[
     LLMClientApiVectorsearchRef,
     LLMClientApiGuardrailRef,
 ]
-"""A reference to what adds tools to an LLMClient: each has an ``id`` and a ``name``."""
+"""The types from which ``LLMClientApiLLMClient.tools`` is created, all of which have an ``id`` and a ``name``."""
 
 
 class LLMClientApiTool(AccountApiModel):
@@ -245,12 +228,10 @@ class LLMClientApiKey(LLMClientApiOrmModel):
     @classmethod
     def from_model(cls, api_key: "LLMClientAPIKey") -> "LLMClientApiKey":
         """
-        The contract's model of an api key of an LLMClient.
+        Create the model from a link between an LLMClient and an API key.
 
-        :param api_key: The row, whose ``api_key`` should be fetched with it.
-        :type api_key: smarter.apps.frontoffice.llmclient.models.LLMClientAPIKey
-        :returns: The model.
-        :rtype: LLMClientApiKey
+        :param api_key: The link. Its ``api_key`` should be selected with it, to avoid a query for each row.
+        :returns: The model, which contains the public ``key_id`` of the API key.
         """
         return cls(
             id=api_key.pk,
@@ -281,12 +262,10 @@ class LLMClientApiCustomDomain(LLMClientApiOrmModel):
     @classmethod
     def from_model(cls, custom_domain: "CustomDomain") -> "LLMClientApiCustomDomain":
         """
-        The contract's model of a custom domain.
+        Create the model from a CustomDomain.
 
-        :param custom_domain: The row.
-        :type custom_domain: smarter.apps.core.customdomain.models.CustomDomain
+        :param custom_domain: The CustomDomain.
         :returns: The model.
-        :rtype: LLMClientApiCustomDomain
         """
         return cls(
             id=custom_domain.pk,
@@ -473,14 +452,11 @@ class LLMClientApiLLMClient(LLMClientApiOrmModel):
     @classmethod
     def from_model(cls, llmclient: "LLMClient", user: object = None) -> "LLMClientApiLLMClient":
         """
-        The contract's model of an LLMClient.
+        Create the model from an LLMClient, and read the rows that are linked to it.
 
-        :param llmclient: The row, whose ``user_profile`` should be fetched with it.
-        :type llmclient: smarter.apps.frontoffice.llmclient.models.LLMClient
-        :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
+        :param llmclient: The LLMClient. Its ``user_profile`` should be selected with it.
+        :param user: The user who sent the request, for ``can_delete``, which is False if it is None.
         :returns: The model.
-        :rtype: LLMClientApiLLMClient
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.console_pages import resource_detail_url
@@ -629,9 +605,10 @@ LLMCLIENT_API_MODELS = (
     LLMClientApiKey,
     LLMClientApiCustomDomain,
 )
-"""The models whose JSON Schemas the Smarter api's OpenAPI document includes.
+"""
+The models whose JSON Schemas are published in the OpenAPI document of the Smarter api.
 
-Their dependencies are included with them.
+The models that they refer to are published with them.
 """
 
 __all__ = [

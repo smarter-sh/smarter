@@ -10,4 +10,4 @@ from smarter.apps.core.platform.console.app import ConsoleAppView
 
 
 class CatalogDetailView(ConsoleAppView):
-    """A Catalog's manifest page: the single-page console's, at the path that Django served it at."""
+    """Serve the web console at the url of a Catalog's manifest page."""

@@ -40,7 +40,9 @@ class ViteManifestChunk(BaseModel):
 
     See https://vite.dev/guide/backend-integration.
 
-    Example::
+    **Example:**
+
+    .. code-block:: text
 
         "index.html": {
             "file": "assets/index.js",
@@ -74,7 +76,9 @@ class ReactAppBuildInfo(BaseModel):
     """
     The build information in the ``_custom`` entry of a manifest.
 
-    Example::
+    **Example:**
+
+    .. code-block:: text
 
         "_custom": {
             "buildTime": "2026-10-12T01:09:47.988Z",
@@ -192,7 +196,9 @@ class ReactAppAssets(BaseModel):
     """
     The JavaScript and CSS files of a React app, in the order in which a template must include them.
 
-    Example::
+    **Example:**
+
+    .. code-block:: json
 
         {
             "js": [

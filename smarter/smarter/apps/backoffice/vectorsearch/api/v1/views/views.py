@@ -1,9 +1,15 @@
 # pylint: disable=W0718,W0613
-"""Vectorsearch api/v1/vectorsearch CRUD views."""
+"""
+The views of the Vectorsearches' REST api, ``/api/v1/vectorsearches/``, for superusers.
+
+:class:`VectorsearchListView` lists the Vectorsearches, and :class:`VectorsearchView` reads, creates, changes and
+deletes one. The responses are the Pydantic models of :mod:`smarter.apps.backoffice.vectorsearch.contract.models`.
+"""
 
 from http import HTTPStatus
 from typing import Optional
 
+from django.db import transaction
 from django.db.models import QuerySet
 from django.http import (
     HttpRequest,
@@ -19,6 +25,9 @@ from rest_framework.response import Response
 from smarter.apps.backoffice.vectorsearch.contract.models import (
     VectorsearchApiVectorsearch,
 )
+from smarter.apps.backoffice.vectorsearch.manifest.brokers.vectorsearch import (
+    SAMVectorsearchBroker,
+)
 from smarter.apps.backoffice.vectorsearch.models import (
     Vectorsearch,
 )
@@ -31,12 +40,14 @@ from smarter.apps.core.account.api.token_authentication_helpers import (
 )
 from smarter.apps.core.account.views.shortcuts import get_visible_or_404
 from smarter.apps.core.platform.api.contract import ContractListMixin
+from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.http.client_errors import (
     CLIENT_ERROR_TYPES,
     REQUEST_DATA_ERROR_TYPES,
     client_error_message,
 )
+from smarter.lib.django.models import assign_editable_fields
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import required
 
@@ -47,14 +58,14 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 # base views
 ###############################################################################
 class ViewBase(SmarterAdminAPIView):
-    """Base class for all vectorsearch detail views."""
+    """Base class of the view of one Vectorsearch, which only superusers may use."""
 
     # SmarterRequestMixin sets user, user_profile and account from the request,
     # which are immutable once set.
 
 
 class ListViewBase(SmarterAdminListAPIView):
-    """Base class for all vectorsearch list views."""
+    """Base class of the list of Vectorsearches, which only superusers may use."""
 
     # SmarterRequestMixin sets user, user_profile and account from the request,
     # which are immutable once set.
@@ -66,37 +77,57 @@ class ListViewBase(SmarterAdminListAPIView):
 
 
 class VectorsearchView(ViewBase):
-    """Vectorsearch view for smarter api.
+    """
+    Read, create, change or delete a Vectorsearch.
 
-    Its ``GET`` returns a :class:`VectorsearchApiVectorsearch`.
+    ``GET`` returns a :class:`~smarter.apps.backoffice.vectorsearch.contract.models.VectorsearchApiVectorsearch`. The
+    other methods redirect.
     """
 
     serializer_class = VectorsearchSerializer
     vectorsearch: Optional[Vectorsearch] = None
+    """The Vectorsearch that the url names, which :meth:`initial` finds."""
+
     hashed_id: Optional[str] = None
+    """The Vectorsearch's hashed id, if the url has it."""
+
     vectorsearch_id: Optional[int] = None
+    """The Vectorsearch's primary key, from the url or its hashed id."""
 
     def get_queryset(self, *args, **kwargs):
         """
-        The queryset of the one Vectorsearch that the request names.
+        Return a queryset of the one Vectorsearch that the url names.
 
-        :returns: A queryset holding :attr:`vectorsearch`.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The queryset.
         """
         vectorsearch = required(self.vectorsearch, "vectorsearch")
         return Vectorsearch.objects.filter(id=vectorsearch.id)
 
     def dispatch(self, request: HttpRequest, *args, **kwargs):
         """
-        Remove ``hashed_id`` from the url kwargs, for :meth:`initial`, then dispatch the request.
+        Remove ``hashed_id`` from the url's arguments, for :meth:`initial`, then dispatch the request.
 
         :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments: ``hashed_id`` or ``vectorsearch_id``.
         :returns: The response.
         """
         self.hashed_id = kwargs.pop("hashed_id", None)
         return super().dispatch(request, *args, **kwargs)
 
     def initial(self, request: Request, *args, **kwargs):
-        """Find the Vectorsearch, after DRF has authenticated the request and before the handler runs."""
+        """
+        Find the Vectorsearch that the url names, after the request is authenticated and before its handler runs.
+
+        If the Vectorsearch belongs to another user, the view's user, user profile and account become its owner's.
+
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments: ``vectorsearch_id``, if the url has it.
+        :raises Http404: If there is no such Vectorsearch.
+        """
         super().initial(request, *args, **kwargs)
         if self.hashed_id:
             self.vectorsearch_id = Vectorsearch.id_from_hashed_id(self.hashed_id)
@@ -117,12 +148,12 @@ class VectorsearchView(ViewBase):
 
     def get(self, request: Request, vectorsearch_id: Optional[int] = None):
         """
-        Return the Vectorsearch, serialized as a :class:`VectorsearchApiVectorsearch`.
+        Return the Vectorsearch.
 
         :param request: The request.
-        :param vectorsearch_id: The Vectorsearch's id, from the url; :meth:`initial` has already found it.
-        :returns: The Vectorsearch, with ``200``.
-        :raises NotFound: when the request names no Vectorsearch.
+        :param vectorsearch_id: The Vectorsearch's id, from the url. :meth:`initial` has already found it.
+        :returns: The Vectorsearch.
+        :raises NotFound: If the url names no Vectorsearch.
         """
         if self.vectorsearch:
             return Response(
@@ -133,16 +164,22 @@ class VectorsearchView(ViewBase):
 
     def post(self, request: Request, *args, **kwargs):
         """
-        Create a Vectorsearch from the request body's fields, then redirect to it.
+        Create a Vectorsearch from the fields in the request body, then redirect to it.
 
         :param request: The request, whose JSON body holds the Vectorsearch's fields.
-        :returns: A redirect to the new Vectorsearch's url, or ``400`` if it could not be created.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: A redirect to the new Vectorsearch; ``400`` if the body is not valid; or ``500`` for an unexpected
+            error.
         """
         try:
             data = request.data
             if not isinstance(data, dict):
                 raise TypeError(f"Expected a JSON dict in request body but received {type(data)}")
-            vectorsearch = Vectorsearch.objects.create(**data)
+            with transaction.atomic():
+                vectorsearch = Vectorsearch.objects.create(**data)
+                # an invalid Vectorsearch raises a ValidationError, which rolls back its creation.
+                vectorsearch.full_clean()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
             return JsonResponse({"error": "Invalid request data", "exception": message}, status=HTTPStatus.BAD_REQUEST)
@@ -157,14 +194,17 @@ class VectorsearchView(ViewBase):
 
     def patch(self, request: Request, *args, vectorsearch_id: Optional[int] = None, **kwargs):
         """
-        Set the Vectorsearch's attributes from the request body, save it, then redirect to it.
+        Change the Vectorsearch's fields to those in the request body, then redirect to it.
 
-        Keys that are not attributes of the Vectorsearch are ignored.
+        Keys that are not editable fields are ignored: see :func:`~smarter.lib.django.models.assign_editable_fields`.
+        The Vectorsearch is validated before it is saved, as it is when a manifest is applied.
 
-        :param request: The request, whose JSON body is a dict of attribute values.
-        :param vectorsearch_id: The Vectorsearch's id, from the url; :meth:`initial` has already found it.
-        :returns: A redirect to the request's url; ``404`` if there is no Vectorsearch; ``400`` if the body is
-            not a dict or the Vectorsearch does not validate; ``500`` if saving fails.
+        :param request: The request, whose JSON body holds the new values.
+        :param args: Not used.
+        :param vectorsearch_id: The Vectorsearch's id, from the url. :meth:`initial` has already found it.
+        :param kwargs: Not used.
+        :returns: A redirect to the request's url; ``404`` if there is no Vectorsearch; ``400`` if the body is not
+            valid; or ``500`` for an unexpected error.
         """
         vectorsearch: Optional[Vectorsearch] = None
 
@@ -182,9 +222,8 @@ class VectorsearchView(ViewBase):
                     },
                     status=HTTPStatus.BAD_REQUEST,
                 )
-            for key, value in request_data.items():
-                if hasattr(vectorsearch, key):
-                    setattr(vectorsearch, key, value)
+            assign_editable_fields(vectorsearch, request_data)
+            vectorsearch.full_clean()
             vectorsearch.save()
         except REQUEST_DATA_ERROR_TYPES as e:
             message = client_error_message(e, "The request data is not valid.")
@@ -201,13 +240,15 @@ class VectorsearchView(ViewBase):
 
     def delete(self, request: Request, *args, vectorsearch_id: Optional[int] = None, **kwargs):
         """
-        Delete the Vectorsearch, then redirect to the parent url.
-
-        A superuser may delete any Vectorsearch by its id; other users delete the Vectorsearch that :meth:`initial` found.
+        Delete the Vectorsearch, unless an LLMClient uses it, then redirect to the parent url.
 
         :param request: The request.
-        :param vectorsearch_id: The Vectorsearch's id, from the url.
-        :returns: A redirect to the url two levels up, or ``500`` if deleting fails.
+        :param args: Not used.
+        :param vectorsearch_id: The Vectorsearch's id, if the url has it.
+        :param kwargs: Not used.
+        :returns: A redirect to the parent url; ``400`` if the Vectorsearch can't be deleted; or ``500`` for an
+            unexpected error.
+        :raises Http404: If there is no such Vectorsearch.
         """
         vectorsearch: Optional[Vectorsearch]
         if vectorsearch_id and self.is_superuser():
@@ -217,6 +258,10 @@ class VectorsearchView(ViewBase):
 
         try:
             if vectorsearch:
+                if SAMVectorsearchBroker.has_dependents(vectorsearch):
+                    raise SmarterValueError(
+                        f"Vectorsearch {vectorsearch.name} is used by LLMClients. Remove it from their manifests first."
+                    )
                 vectorsearch.delete()
         except CLIENT_ERROR_TYPES as e:
             logger.warning("refused: %s", e)
@@ -235,22 +280,34 @@ class VectorsearchView(ViewBase):
 
 
 class VectorsearchListView(ContractListMixin, ListViewBase):
-    """Vectorsearch list view for smarter api: :class:`VectorsearchApiVectorsearch` models."""
+    """
+    List the Vectorsearches, in order of name.
+
+    Each is a :class:`~smarter.apps.backoffice.vectorsearch.contract.models.VectorsearchApiVectorsearch`.
+    """
 
     serializer_class = VectorsearchSerializer
     contract_model = VectorsearchApiVectorsearch
 
     def item(self, row):
-        """A Vectorsearch of the response, whose ``canDelete`` is the requesting user's."""
+        """
+        Return the JSON of a Vectorsearch, whose ``canDelete`` is computed for the requesting user.
+
+        :param row: The Vectorsearch.
+        :returns: A dumped :class:`~smarter.apps.backoffice.vectorsearch.contract.models.VectorsearchApiVectorsearch`.
+        """
         return VectorsearchApiVectorsearch.from_model(row, self.request.user).model_dump(mode="json")
 
     vectorsearchs: Optional[QuerySet[Vectorsearch]]
+    """The Vectorsearches that the user may read, which :meth:`dispatch` sets."""
 
     def dispatch(self, request: HttpRequest, *args, **kwargs):
         """
-        Dispatch the request, then set :attr:`vectorsearchs` to the Vectorsearchs the user may read, unless it failed.
+        Dispatch the request, then set :attr:`vectorsearchs`, unless the request failed.
 
         :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments.
         :returns: The response.
         """
         response = super().dispatch(request, *args, **kwargs)
@@ -261,9 +318,11 @@ class VectorsearchListView(ContractListMixin, ListViewBase):
 
     def get_queryset(self, *args, **kwargs):
         """
-        The Vectorsearchs that the user may read, ordered by name.
+        Return the Vectorsearches that the user may read, in order of name.
 
-        :returns: The queryset, with its owners and tags fetched.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The Vectorsearches, with their owners and tags fetched.
         """
         return (
             Vectorsearch.objects.with_read_permission_for(user=self.user)  # type: ignore[return-value]

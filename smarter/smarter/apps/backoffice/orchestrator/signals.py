@@ -1,13 +1,14 @@
 """
 Signals of the orchestrator app.
 
-They announce the Orchestrator's api calls and each step of a run's lifecycle: a run is queued
-by :func:`smarter.apps.backoffice.orchestrator.tasks.queue.queue_execute_orchestration_run`, then started, stepped and finished by
-:func:`smarter.apps.backoffice.orchestrator.runtime.execute_run`, in a Celery worker. A run's signals let the
-platform observe it, e.g. to notify the user who started it, or to meter its steps, without
-polling its status.
+They announce each stage of a run. A run is queued by
+:func:`smarter.apps.backoffice.orchestrator.tasks.queue.queue_execute_orchestration_run`, and then executed in a Celery
+worker by :func:`smarter.apps.backoffice.orchestrator.runtime.execute_run`. With its signals, the platform can observe a
+run without polling its status, e.g. to notify the user who started it. The receivers in
+:mod:`smarter.apps.backoffice.orchestrator.receivers` log the runs, and report them in the conversations that started
+them.
 
-Example::
+.. code-block:: python
 
     from django.dispatch import receiver
     from smarter.apps.backoffice.orchestrator.signals import orchestration_run_finished
@@ -19,29 +20,13 @@ Example::
 
 from django.dispatch import Signal
 
-orchestrator_called = Signal()
-"""
-Signal triggered when a orchestrator is called.
-
-Arguments:
-    orchestrator (Orchestrator): The orchestrator instance.
-    request (HttpRequest): The HTTP request object.
-    args: Positional arguments.
-    kwargs: Keyword arguments.
-
-Example::
-
-    orchestrator_called.send(sender=self.__class__, orchestrator=self.orchestrator, request=request, args=args, kwargs=kwargs)
-"""
-
 orchestration_run_queued = Signal()
 """
 Sent when a run is recorded, ``pending``, and its execution is queued.
 
-Arguments:
-    run (OrchestrationRun): The run.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`.
 
-Example::
+.. code-block:: python
 
     orchestration_run_queued.send(sender=queue_execute_orchestration_run, run=run)
 """
@@ -50,10 +35,9 @@ orchestration_run_started = Signal()
 """
 Sent when a worker starts to execute a run, whose status is now ``running``.
 
-Arguments:
-    run (OrchestrationRun): The run.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`.
 
-Example::
+.. code-block:: python
 
     orchestration_run_started.send(sender=execute_run, run=run)
 """
@@ -62,11 +46,11 @@ orchestration_step_started = Signal()
 """
 Sent when a step's LLMClient is about to be called.
 
-Arguments:
-    run (OrchestrationRun): The run.
-    step (OrchestrationStep): The step, whose ``status`` is ``running``.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`.
+:param step: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationStep`, whose ``status`` is
+    ``running``.
 
-Example::
+.. code-block:: python
 
     orchestration_step_started.send(sender=self.__class__, run=run, step=step)
 """
@@ -75,11 +59,11 @@ orchestration_step_succeeded = Signal()
 """
 Sent when a step's LLMClient has answered.
 
-Arguments:
-    run (OrchestrationRun): The run.
-    step (OrchestrationStep): The step, whose ``status`` is ``succeeded``.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`.
+:param step: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationStep`, whose ``status`` is
+    ``succeeded``.
 
-Example::
+.. code-block:: python
 
     orchestration_step_succeeded.send(sender=self.__class__, run=run, step=step)
 """
@@ -88,62 +72,63 @@ orchestration_step_failed = Signal()
 """
 Sent when a step failed: its LLMClient didn't answer, a budget was used up, or its worker stopped.
 
-Arguments:
-    run (OrchestrationRun): The run.
-    step (OrchestrationStep): The step, whose ``status`` is ``failed``.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`.
+:param step: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationStep`, whose ``status`` is
+    ``failed``.
 
-Example::
+.. code-block:: python
 
     orchestration_step_failed.send(sender=self.__class__, run=run, step=step)
 """
 
 orchestration_plan_changed = Signal()
 """
-Sent when a ``supervisor`` run's plan changes: its planner wrote or revised it, or one of its steps started or ended.
+Sent when the plan of a ``supervisor`` run changes.
 
-It is sent in the transaction that saves the plan. ``orchestration_step_succeeded`` comes earlier, before the plan says so.
+The planner wrote or revised the plan, or one of its steps started or ended. It is sent in the transaction that saves
+the plan. ``orchestration_step_succeeded`` is sent earlier, before the plan records the step's success.
 
-Arguments:
-    run (OrchestrationRun): The run, whose ``plan`` is the new one.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`, whose ``plan`` is the new one.
 
-Example::
+.. code-block:: python
 
     orchestration_plan_changed.send(sender=save_plan, run=run)
 """
 
 orchestration_run_waiting = Signal()
 """
-Sent when a run stops to ask the person who started it a question.
+Sent when a run stops to ask the user who started it a question.
 
-Arguments:
-    run (OrchestrationRun): The run, whose ``question`` says what it asks.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`, whose ``question`` is the
+    question.
 
-Example::
+.. code-block:: python
 
     orchestration_run_waiting.send(sender=ask_person, run=run)
 """
 
 orchestration_run_answered = Signal()
 """
-Sent when a waiting run gets the answer to its question, and goes on.
+Sent when a waiting run gets the answer to its question, and resumes.
 
-Arguments:
-    run (OrchestrationRun): The run, whose status is ``running`` again.
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`, whose status is ``running``
+    again.
 
-Example::
+.. code-block:: python
 
     orchestration_run_answered.send(sender=answer_run, run=run)
 """
 
 orchestration_run_finished = Signal()
 """
-Sent when a run ends, with its final status: ``succeeded``, ``failed``, ``cancelled`` or ``max_iterations_exceeded``.
+Sent when a run ends.
 
-Arguments:
-    run (OrchestrationRun): The run, whose ``status``, ``result``, ``error_message`` and
-        ``iteration_count`` are final.
+Its final status is ``succeeded``, ``failed``, ``cancelled`` or ``max_iterations_exceeded``.
 
-Example::
+:param run: The :class:`~smarter.apps.backoffice.orchestrator.models.OrchestrationRun`, whose ``status``, ``result``,
+    ``error_message`` and ``iteration_count`` are final.
+
+.. code-block:: python
 
     orchestration_run_finished.send(sender=finish, run=run)
 """

@@ -1,23 +1,16 @@
 """
 Celery tasks of the MCPServer app, which keep the MCPServer's index of the repositories and the blog up to date.
 
-- :func:`index_repository` brings one repository's index up to date. The MCP server's
-  tools queue it for a repository that is not indexed yet.
+- :func:`index_repository` brings one repository's index up to date. The MCP server's tools queue it for a repository
+  that is not indexed yet.
 - :func:`index_blog` brings the blog's index up to date with its published posts.
-- :func:`index_repositories` queues :func:`index_repository` for every repository of The
-  Smarter Project, and :func:`index_blog`. Celery Beat runs it hourly, and ``manage.py
-  initialize_platform`` queues it. A repository whose branch has not moved costs one
-  request to the GitHub api, and the blog one request per 100 posts.
+- :func:`index_repositories` queues :func:`index_repository` for every repository of The Smarter Project, and
+  :func:`index_blog`. Celery Beat runs it hourly, and ``manage.py initialize_platform`` queues it. A repository whose
+  branch has not moved costs one request to the GitHub api, and the blog one request per 100 posts.
 
-A repository that cannot be indexed is recorded in its index's ``error``. It is not an error
-of the task, so the tasks do not retry. Each is queued by a function of
-:mod:`smarter.apps.backoffice.mcpserver.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+A repository that cannot be indexed is recorded in its index's ``error``. It is not an error of the task, so the tasks
+do not retry. Each is queued by a function of :mod:`smarter.apps.backoffice.mcpserver.tasks.queue`, never with
+``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
 """
 
 from smarter.apps.backoffice.mcpserver.const import TASK_NAME_PREFIX
@@ -48,7 +41,6 @@ def index_repository(name: str, force: bool = False) -> str:
     :param name: The repository's name, e.g. ``smarter-cli``.
     :param force: Index the repository even if its latest commit is already indexed.
     :returns: The index's status, e.g. ``ready``.
-    :rtype: str
     :raises SmarterMCPServerIndexError: If ``name`` is not a repository of The Smarter Project.
     """
     index = github.index_repository(name, force=force)
@@ -75,7 +67,6 @@ def index_blog(force: bool = False) -> str:
 
     :param force: Index the posts even if they are already indexed.
     :returns: The index's status, e.g. ``ready``.
-    :rtype: str
     """
     index = blog.index_blog(force=force)
     logger.info(
@@ -99,7 +90,6 @@ def index_repositories(force: bool = False) -> int:
 
     :param force: Index each repository, and the blog, even if they are already indexed.
     :returns: The number of repositories queued, not counting the blog.
-    :rtype: int
     """
     from . import queue  # pylint: disable=import-outside-toplevel
 

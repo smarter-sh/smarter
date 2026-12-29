@@ -1,8 +1,5 @@
 """
-URL configuration for Smarter deployed LLMClients.
-
-Endpoints
-~~~~~~~~~~~~~~~~~~~~~~~~
+The url configuration of a deployed LLMClient's own host, e.g. ``my-llmclient.1234-5678-9012.api.platform.example.com``.
 
 .. list-table::
    :header-rows: 1
@@ -10,18 +7,27 @@ Endpoints
    * - Endpoint
      - Description
    * - /
-     - Named llmclient configuration view
+     - The same as ``/config/``
    * - /config/
-     - Named llmclient configuration view
+     - The LLMClient's configuration, and the chat session, with which Smarter Chat starts
    * - /prompt/
-     - Default llmclient API view
+     - Send a prompt, and receive the LLM's answer
    * - /feedback/
-     - A person's like or dislike of one of the LLM's messages
+     - Record a person's like or dislike of one of the LLM's messages
+   * - /transcription/
+     - Convert a recording of a person's speech to text
+   * - /attachments/
+     - Upload a file for the conversation
    * - /jsi18n/
-     - The message catalog of the page that a browser sees at the endpoints, in the browser's language
+     - The message catalog of the page that a browser receives from the endpoints, in the browser's language
 
-The api views answer POST. While the ``llmclient_enable_endpoints_page`` waffle switch is active, a GET
-or HEAD of any of them, e.g. from a browser, receives a page with the curl commands that call them.
+The endpoints answer ``POST`` requests. While the ``llmclient_enable_endpoints_page`` waffle switch is active, a ``GET``
+or ``HEAD`` request to any of them, e.g. from a browser, receives a page with the curl commands that call them.
+
+If the llmclient app is disabled, with ``SMARTER_APP_LLMCLIENT_ENABLE=false``, the host has no endpoints, and its root
+answers ``404``.
+
+An LLMClient on a custom domain has the same endpoints, in :mod:`smarter.urls.console`.
 
 .. seealso::
 
@@ -50,11 +56,12 @@ from smarter.common.conf import smarter_settings
 from smarter.lib.django.http import error_handlers
 
 config_view = browser_friendly(PromptConfigView.as_view())
+"""The view of ``/config/``, and of the root."""
 
 
 def llmclients_disabled(request: HttpRequest) -> HttpResponse:
     """
-    Answer 404: the llmclient app is disabled, with ``SMARTER_APP_LLMCLIENT_ENABLE=false``, and serves no LLMClients.
+    Respond with ``404``, because the llmclient app is disabled.
 
     :param request: The request.
     :raises Http404: Always.
@@ -63,6 +70,7 @@ def llmclients_disabled(request: HttpRequest) -> HttpResponse:
 
 
 llmclients_enabled = app_is_enabled(get_sam_app("app_llmclient_enable"), smarter_settings)
+"""Whether the llmclient app is enabled, and so serves LLMClients."""
 
 if llmclients_enabled:
     urlpatterns = [
@@ -99,8 +107,15 @@ urlpatterns += [
 
 # Error pages that close their database connections. See smarter.lib.django.http.error_handlers.
 handler400 = error_handlers.bad_request
+"""The view of a ``400 Bad Request``."""
+
 handler403 = error_handlers.permission_denied
+"""The view of a ``403 Forbidden``."""
+
 handler404 = error_handlers.page_not_found
+"""The view of a ``404 Not Found``."""
+
 handler500 = error_handlers.server_error
+"""The view of a ``500 Internal Server Error``."""
 
 __all__ = ["urlpatterns", "handler400", "handler403", "handler404", "handler500"]

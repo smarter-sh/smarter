@@ -88,6 +88,7 @@ def publish(channel: str, message: str) -> bool:
     """
 
     def send() -> None:
+        """Publish the message through the connection of Django's default cache."""
         get_redis_connection("default").publish(channel, message)
 
     breaker = get_breaker(redis_url(), settings.CACHE_CIRCUIT_BREAKER_SECONDS)
@@ -111,6 +112,7 @@ class Listener:
     """
 
     def __init__(self) -> None:
+        """Initialize an open listener with an empty queue."""
         self.messages: asyncio.Queue[Optional[str]] = asyncio.Queue(maxsize=MAXIMUM_WAITING)
         self.is_ended = False
 

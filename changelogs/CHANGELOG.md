@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.15.2](https://github.com/smarter-sh/smarter/compare/v1.15.1...v1.15.2) (2026-12-29)
+
+### Bug Fixes
+
+* **api:** remove two endpoints that accept no method ([d0a7735](https://github.com/smarter-sh/smarter/commit/d0a773509a12fd950ae9373d5ef5eb2f2bc65a3f)), closes [#1361](https://github.com/smarter-sh/smarter/issues/1361)
+* **llmclient:** accept only the attached API key, and fix its brokers ([4895d23](https://github.com/smarter-sh/smarter/commit/4895d23828ac45810f8e0975c86e1b8d1663a887))
+* **mcpclient:** keep urls and resource URIs out of the log ([8b2faef](https://github.com/smarter-sh/smarter/commit/8b2faef4c1e4e6e03bf503b9d366df092faf75c4))
+* **mcpserver:** keep tool arguments and response data out of the log ([4beb618](https://github.com/smarter-sh/smarter/commit/4beb6181f18d143452baad16c155f9689693a113))
+* **orchestrator:** create nothing when the first apply fails ([b138301](https://github.com/smarter-sh/smarter/commit/b1383014b77406925d467e5a3251ed1d055fc9e8))
+* **orchestrator:** validate REST changes, and build a real manifest ([6517865](https://github.com/smarter-sh/smarter/commit/65178653e262e4db01a5d3e0ed8c4b57eb55c96b))
+* **platform-admin:** fail initialize_account when an account fails ([b77a89a](https://github.com/smarter-sh/smarter/commit/b77a89a549560243b990aa89c1f1fd6f6b4a3b6b))
+* **platform:** serve the REST API on its own domain ([89fd03d](https://github.com/smarter-sh/smarter/commit/89fd03dc74b0c8a3e3726850ffedc7c3c29468f4))
+* **prompt:** keep chats out of the log, and fix two admin pages ([8f12840](https://github.com/smarter-sh/smarter/commit/8f12840b446cc95c54560c2b4e5cd5a25ee8d2b3))
+* **settings:** match local api hosts of any length in CORS ([8c43af9](https://github.com/smarter-sh/smarter/commit/8c43af9e60536aab9dc0821ef7eda3395b480406))
+* **vectorsearch:** refuse to delete one in use, validate REST writes ([4e0d268](https://github.com/smarter-sh/smarter/commit/4e0d268400d20d0e118f79f95ba13f959e37570f))
+* **vectorsearch:** search with the auth_secret of the Vectorsearch ([3c0c4ba](https://github.com/smarter-sh/smarter/commit/3c0c4bae46215596bd3f5392a0a2d614b18db5e6))
+* **vectorsearch:** use its own log switch, complete the docstrings ([f15dc13](https://github.com/smarter-sh/smarter/commit/f15dc13ad833b71e8543a9030a95375c04b3b098))
+* **vectorstore:** keep a deleted document until its chunks are gone ([e155867](https://github.com/smarter-sh/smarter/commit/e1558673dd284ed190f33d1dbf75e070f41979ef))
+
+### Refactoring
+
+* **llmtool:** remove the old import path of the Extension api ([ddda824](https://github.com/smarter-sh/smarter/commit/ddda82460981b7854aebb7791e8df7296460fcdd))
+* **proxy:** split services into a package, document the app ([6203f10](https://github.com/smarter-sh/smarter/commit/6203f102f636abd9d4198d228041d8e5fe6d5ea8))
+
 ## [1.15.1](https://github.com/smarter-sh/smarter/compare/v1.15.0...v1.15.1) (2026-12-28)
 
 ### Bug Fixes

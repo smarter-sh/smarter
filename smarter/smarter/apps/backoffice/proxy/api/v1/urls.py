@@ -1,8 +1,10 @@
 """
-URL configuration for the Proxy passthrough.
+Url patterns of the Proxy passthrough, mounted at ``/api/v1/proxy/`` while ``SMARTER_APP_PROXY_ENABLE`` is true.
 
-These are mounted at ``/api/v1/proxy/``, if ``SMARTER_APP_PROXY_ENABLE`` is true. See
-:mod:`smarter.apps.backoffice.proxy.api.v1.views`.
+- the root: the Proxies that the caller may use.
+- ``<name>/`` and ``<name>/<path>``: the passthrough. The path is relative to the base URL of the Proxy's provider.
+
+See :mod:`smarter.apps.backoffice.proxy.api.v1.views`.
 """
 
 from django.urls import path
@@ -17,13 +19,12 @@ app_name = namespace
 
 class ProxyApiV1ReverseViews:
     """
-    Reverse view names for the Proxy passthrough.
+    The url names of the Proxy passthrough.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse
+
         url = reverse(
             f"{ProxyApiV1ReverseViews.namespace}:{ProxyApiV1ReverseViews.passthrough}",
             kwargs={"name": "openai", "path": "chat/completions"},
@@ -31,10 +32,16 @@ class ProxyApiV1ReverseViews:
     """
 
     namespace = "api:v1:proxy"
+    """The full namespace of the urls."""
 
     list_view = to_snake_case(ProxyListView.__name__)
+    """The list of the Proxies that the caller may use."""
+
     passthrough = to_snake_case(ProxyPassthroughView.__name__)
+    """A path of a Proxy's provider."""
+
     passthrough_root = to_snake_case(ProxyPassthroughView.__name__) + "_root"
+    """A Proxy's base URL, for the provider's SDK."""
 
 
 urlpatterns = [

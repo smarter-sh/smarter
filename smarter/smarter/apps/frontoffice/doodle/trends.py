@@ -1,4 +1,4 @@
-"""
+r"""
 Trend signals for the Smarter Doodle Editor: what each region is reading about.
 
 The Wikimedia Foundation publishes, every day, the most viewed articles of each language edition
@@ -27,8 +27,7 @@ always draws it, so a trend's doodle awaits a superuser's approval unless auto-a
 The day's top articles are those of the day before, or, until the api has published it, a few
 hours after midnight UTC, of the day before that.
 
-Try it yourself
----------------
+**Try it yourself**
 
 Three commands, with ``curl`` and ``jq``, show what this module does, for Canada, in English. They
 are a simplified version of it: step 3 checks a short list of occasion words, not every filter above.
@@ -252,10 +251,10 @@ OCCASION_WORDS = (
     "contest",
 )
 """
-Words of an English description of an occasion that a doodle may celebrate: a sports event, a.
+The words of an occasion that a doodle may celebrate: a sports event, a festival, a sky event or a space mission.
 
-festival, a sky event, a space mission. A trend's description must have one: most of what people
-read about, e.g. a film, an app, a company or a crime, has none.
+A trend's English description must have one. Most of what people read about, e.g. a film, an app, a company or a crime,
+has none.
 """
 
 
@@ -277,7 +276,6 @@ def pageviews_day(day: datetime.date) -> datetime.date:
 
     :param day: The day of the doodle.
     :returns: The day before it, or yesterday, whichever is earlier.
-    :rtype: datetime.date
     """
     yesterday = timezone.now().date() - datetime.timedelta(days=1)
     before = day - datetime.timedelta(days=1)
@@ -291,7 +289,6 @@ def get_json(url: str, params: Optional[dict[str, str]] = None) -> dict:
     :param url: The api's url.
     :param params: Its query parameters.
     :returns: The response's JSON.
-    :rtype: dict
     :raises SafeHttpError: If the request fails, or the response isn't JSON.
     """
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -312,7 +309,6 @@ def top_articles(project: str, day: str) -> list[tuple[str, int]]:
     :param day: The day, as an ISO date.
     :returns: Each article's title and views, most viewed first, at most
         :data:`TOP_ARTICLES_SCANNED`, without pages that aren't articles.
-    :rtype: list[tuple[str, int]]
     :raises SafeHttpError: If the api fails. A failure isn't cached.
     """
     date = datetime.date.fromisoformat(day)
@@ -339,7 +335,6 @@ def latest_top_articles(project: str, day: datetime.date) -> list[tuple[str, int
     :param project: The edition, e.g. ``es.wikipedia.org``.
     :param day: The latest day wanted.
     :returns: The top articles of that day, or of the day before.
-    :rtype: list[tuple[str, int]]
     :raises SafeHttpError: If neither day is available.
     """
     try:
@@ -355,7 +350,6 @@ def wiki_site(project: str) -> str:
 
     :param project: e.g. ``es.wikipedia.org``.
     :returns: e.g. ``eswiki``.
-    :rtype: str
     """
     language = project.split(".", 1)[0]
     return f"{language.replace('-', '_')}wiki"
@@ -372,7 +366,6 @@ def title_batches(titles: tuple[str, ...]) -> list[tuple[str, ...]]:
 
     :param titles: The articles' titles, with underscores.
     :returns: The titles, in order, in batches. None for no titles.
-    :rtype: list[tuple[str, ...]]
     """
     separator_length = len(quote("|", safe=""))
     batches: list[tuple[str, ...]] = []
@@ -405,7 +398,6 @@ def article_entities(project: str, titles: tuple[str, ...]) -> dict[str, tuple[s
         url: a batch of :func:`title_batches`.
     :returns: Each title's English label, English description and article url. A title without
         a Wikidata item, or without an English description, is left out.
-    :rtype: dict[str, tuple[str, str, str]]
     :raises SafeHttpError: If the api fails. A failure isn't cached.
     """
     site = wiki_site(project)
@@ -438,14 +430,13 @@ def article_entities(project: str, titles: tuple[str, ...]) -> dict[str, tuple[s
 @lru_cache(maxsize=4096)
 def is_a_person(description: str) -> bool:
     """
-    Whether an article's description says that it is about a person.
+    Return whether an article's description says that it is about a person.
 
-    It is a pure function of its text, which the regions that share an edition ask about again,
-    so its answers are kept for the life of the process.
+    It is a pure function of its text, which the regions that share an edition ask about again, so its answers are kept
+    for the life of the process.
 
     :param description: e.g. ``American actor (born 1956)``.
     :returns: True if it has years of life, or one of :data:`PERSON_WORDS`.
-    :rtype: bool
     """
     if LIFE_YEARS.search(description):
         return True
@@ -459,11 +450,10 @@ def is_a_person(description: str) -> bool:
 @lru_cache(maxsize=4096)
 def is_an_occasion(description: str) -> bool:
     """
-    Whether an article's description says that it is an occasion that a doodle may celebrate.
+    Return whether an article's description says that it is an occasion that a doodle may celebrate.
 
     :param description: e.g. ``international association football tournament``.
     :returns: True if it has one of :data:`OCCASION_WORDS`, as whole words.
-    :rtype: bool
     """
     lowered = description.lower()
     for word in OCCASION_WORDS:
@@ -481,7 +471,6 @@ def region_trends(region: str, day: datetime.date, refuse) -> list[DoodleTrend]:
     :param refuse: A function that says whether a text has a blocked word, e.g.
         :func:`~smarter.apps.frontoffice.doodle.editor.has_blocked_word`.
     :returns: At most :data:`MAX_TRENDS_PER_REGION` trends, most viewed first. Empty if the api fails.
-    :rtype: list[DoodleTrend]
     """
     trends: list[DoodleTrend] = []
     for project in REGION_PROJECTS.get(region, ()):
@@ -512,15 +501,14 @@ def region_trends(region: str, day: datetime.date, refuse) -> list[DoodleTrend]:
 
 def _may_be_celebrated(title: str, label: str, description: str, refuse: Callable[[str], bool]) -> bool:
     """
-    Whether a trending article is about an occasion that a doodle may celebrate.
+    Return whether a trending article is about an occasion that a doodle may celebrate.
 
     :param title: The article's title, with underscores for spaces.
     :param label: The article's label.
     :param description: The article's description.
     :param refuse: A function that says whether a text has a blocked word.
-    :returns: False if it is about a person, a Wikimedia page or a calendar date, isn't about an
-        occasion, or has a blocked word; otherwise True.
-    :rtype: bool
+    :returns: False if it is about a person, a Wikimedia page or a calendar date, isn't about an occasion, or has a
+        blocked word; otherwise True.
     """
     if is_a_person(description):
         return False
@@ -541,7 +529,6 @@ def _most_viewed_of_each_title(trends: list[DoodleTrend]) -> list[DoodleTrend]:
 
     :param trends: The trends, most viewed first.
     :returns: The trends, without a later one whose title an earlier one has.
-    :rtype: list[DoodleTrend]
     """
     # editions often read about the same thing: keep its most viewed article, once.
     unique: list[DoodleTrend] = []

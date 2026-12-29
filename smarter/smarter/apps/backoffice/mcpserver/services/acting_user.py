@@ -98,7 +98,7 @@ def acting_user(user: Optional[object]) -> Generator[None]:
     :func:`asgiref.sync.async_to_sync` and :func:`asgiref.sync.sync_to_async`, and is restored when
     the block ends.
 
-    **Example usage**::
+    .. code-block:: python
 
         with acting_user(request.user):
             response = handler(user_profile, prompt, data)

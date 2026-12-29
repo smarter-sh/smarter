@@ -2,8 +2,8 @@
 An attestation's signature: the full name with which a signed-in person agrees to a statement.
 
 :func:`attest_error` refuses a name that is too short to be one. :func:`signature_of` builds the record's
-:class:`~smarter.apps.frontoffice.interview.modes.models.InterviewRecordSignature` from the run's ``attest`` step: the name, and
-when it was signed.
+:class:`~smarter.apps.frontoffice.interview.modes.models.InterviewRecordSignature` from the run's ``attest`` step: the
+name, and when it was signed.
 
 An attestation is evidence, so its record is never changed once it is saved, and only a signed-in person can sign one:
 the harness refuses to start an attestation in an anonymous session.
@@ -27,7 +27,8 @@ def attest_error(text: str) -> str:
     Return what is wrong with the name that signs an attestation.
 
     :param text: The person's answer.
-    :returns: What to fix, or empty for a name of at least :data:`~smarter.apps.frontoffice.interview.modes.const.ATTEST_MIN_NAME_LENGTH` characters.
+    :returns: What to fix, or empty for a name of at least
+        :data:`~smarter.apps.frontoffice.interview.modes.const.ATTEST_MIN_NAME_LENGTH` characters.
     """
     if len(text.strip()) < ATTEST_MIN_NAME_LENGTH:
         return "To agree, please type your full name."

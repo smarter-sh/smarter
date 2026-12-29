@@ -1,4 +1,4 @@
-"""The manifest of an LLMClient."""
+"""The Pydantic model of an entire LLMClient manifest, with which the broker validates and describes an LLMClient."""
 
 from typing import ClassVar, Optional
 
@@ -14,6 +14,7 @@ from .spec import SAMLLMClientSpec
 from .status import SAMLLMClientStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of the manifest in the models' error messages."""
 
 
 class SAMLLMClient(AbstractSAMBase):

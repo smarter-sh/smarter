@@ -51,6 +51,15 @@ def require_server_logs(view: Callable[..., HttpResponseBase]) -> Callable[..., 
 
     @wraps(view)
     def wrapper(request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
+        """
+        Call the view, if server logs are enabled.
+
+        :param request: The request.
+        :param args: The view's positional arguments.
+        :param kwargs: The view's keyword arguments.
+        :returns: The view's response.
+        :raises Http404: If server logs are disabled.
+        """
         if not server_logs_enabled():
             raise Http404("Server logs are disabled.")
         return view(request, *args, **kwargs)
@@ -86,6 +95,17 @@ def require_terminal(view: Callable[..., HttpResponseBase]) -> Callable[..., Htt
 
     @wraps(view)
     def wrapper(request: HttpRequest, *args, **kwargs) -> HttpResponseBase:
+        """
+        Call the view, if the terminal is enabled and the user may open it.
+
+        An anonymous request is passed to the view, which asks the visitor to sign in.
+
+        :param request: The request.
+        :param args: The view's positional arguments.
+        :param kwargs: The view's keyword arguments.
+        :returns: The view's response.
+        :raises Http404: If the terminal is disabled, or the signed-in user is not a superuser.
+        """
         if not terminal_enabled():
             raise Http404("The terminal is disabled.")
         user = getattr(request, "user", None)

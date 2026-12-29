@@ -151,6 +151,20 @@ class SqlPluginToolCalls(SqlPluginRecords):
 
             @cache_results(timeout=cache_ttl)
             def get_cached_query_result(connection_id: int, sql: str, limit: int, user_key: str) -> Union[str, bool]:
+                """
+                Execute the statement, and signal whether the database accepted the credentials.
+
+                The result is cached.
+
+                :param connection_id: The id of the SqlConnection.
+                :param sql: The statement, with a placeholder instead of the user's id. The one that is executed is the
+                    enclosing ``executable_sql``.
+                :param limit: The maximum number of rows.
+                :param user_key: The key of the user whose id the statement contains, or an empty string.
+                :returns: The rows, as JSON.
+                :raises SmarterSqlPluginError: If the query fails. It raises, rather than returns, so that a failure is
+                    never cached.
+                """
                 executed.append(True)
                 sql_connection.connected = None
                 retval = sql_connection.execute_query(sql=executable_sql, limit=limit)

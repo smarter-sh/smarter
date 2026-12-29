@@ -77,6 +77,17 @@ def account_paths() -> dict[str, OpenApiPathItem]:
     def list_and_retrieve(
         name: str, resource: str, suffix: str, id_name: str, list_description: str, item: str
     ) -> dict[str, OpenApiPathItem]:
+        """
+        Return the two paths of a resource: its list, and one of it by its id.
+
+        :param name: The prefix of the operation ids, e.g. ``user`` for ``user_list`` and ``user_retrieve``.
+        :param resource: The resource, in the singular, as the summaries name it, e.g. ``user profile``.
+        :param suffix: The path after ``/accounts/``, e.g. ``users/``, or an empty string for the accounts themselves.
+        :param id_name: The name of the path parameter that holds the id, e.g. ``user_id``.
+        :param list_description: The description of the list.
+        :param item: The name of the response's schema.
+        :returns: The paths, e.g. ``/accounts/users/`` and ``/accounts/users/{user_id}/``.
+        """
         capitalized = with_article(resource, capitalize=True)
         return {
             family.path(suffix): OpenApiPathItem(

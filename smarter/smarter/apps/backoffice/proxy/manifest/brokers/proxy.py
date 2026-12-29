@@ -1,21 +1,17 @@
 # pylint: disable=W0718,R0904
 """
-Smarter API Proxy Manifest handler.
+The broker of the kind Proxy, which carries out the ``smarter`` cli's commands.
 
-The broker implements the ``smarter`` CLI commands for Proxies:
+- ``apply`` creates or updates the user's Proxy from its manifest. The names in the ``spec`` are resolved to resources:
+  ``provider`` to a Provider that the user may read, ``apiKey`` to a Secret that they may manage, ``customDomain`` to a
+  CustomDomain of their account, and ``guardrails`` to Guardrails that they may use.
+- ``describe`` returns the manifest, with the Proxy's url, which is its custom domain's once the domain is verified, and
+  the url and Secret that it forwards with.
+- ``get`` lists the Proxies that the user may read, including the built-in ones.
+- ``delete`` deletes the user's Proxy.
 
-- ``apply``: create or update the Proxy from its manifest. ``spec.provider`` and ``spec.apiKey``
-  are resolved to the Provider of that name that the user may read and the Secret of that name that they may
-  manage,
-  ``spec.customDomain`` to the CustomDomain of that name in the user's account, and
-  ``spec.guardrails`` to the Guardrails of those names that the user may use.
-- ``describe``: the manifest, with the Proxy's URL (its custom domain's, once the domain is verified),
-  and the URL and Secret it forwards with.
-- ``get``: the Proxies that the user may read, including the built-in ones.
-- ``delete``: delete the user's Proxy.
-
-Proxies are not deployed: they work as soon as they are applied, and on their custom domain as soon as
-it is verified. So ``deploy``, ``undeploy``, ``logs`` and ``prompt`` are not implemented.
+A Proxy works as soon as it is applied, and on its custom domain as soon as that is verified, so ``deploy``,
+``undeploy``, ``logs`` and ``prompt`` are not implemented.
 """
 
 import datetime
@@ -88,10 +84,18 @@ logger = logging.getSmarterLogger(
 )
 
 MAX_RESULTS = 1000
+"""The most Proxies that :meth:`SAMProxyBroker.get` returns."""
 
 
 def proxy_spec_to_django_orm(spec: SAMProxySpec) -> SmarterDictType:
-    """The Proxy fields of a spec, other than its Provider and Secret, which the broker resolves by name."""
+    """
+    Return the Proxy fields that a spec sets directly.
+
+    The broker resolves the others by name: the Provider, the Secret and the custom domain.
+
+    :param spec: The spec.
+    :returns: The fields, by name.
+    """
     return {
         "base_url": spec.baseUrl or "",
         "auth_header": spec.auth.header,
@@ -106,7 +110,7 @@ def proxy_spec_to_django_orm(spec: SAMProxySpec) -> SmarterDictType:
 
 def guardrail_names(proxy: Proxy) -> list[str]:
     """
-    The names of a Proxy's Guardrails, as its ``spec.guardrails`` lists them.
+    Return the names of a Proxy's Guardrails, as its ``spec.guardrails`` lists them.
 
     :param proxy: The Proxy.
     :returns: The names, in order of the Guardrails' priority.
@@ -121,7 +125,14 @@ def guardrail_names(proxy: Proxy) -> list[str]:
 
 
 def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
-    """The spec of a Proxy, as it would be applied: its Secret is named only if it is the Proxy's own."""
+    """
+    Return the spec of a Proxy, as it would be applied.
+
+    It names a Secret only if the Proxy has one of its own, not when it uses the Provider's.
+
+    :param proxy: The Proxy.
+    :returns: The spec.
+    """
     return SAMProxySpec(
         sharing=proxy.sharing,  # type: ignore[arg-type]
         provider=proxy.provider.name,
@@ -140,13 +151,13 @@ def django_orm_to_proxy_spec(proxy: Proxy) -> SAMProxySpec:
 
 def manifest_json(model: SAMProxy) -> SmarterDictType:
     """
-    A Proxy's manifest as describe and example show it: without the fields that aren't set, except ``customDomain``.
+    Return a Proxy's manifest as ``describe`` and ``example`` show it, without the fields that aren't set.
 
-    ``spec.customDomain`` is shown even when it is not set, as null, so that the manifest shows where a Proxy's
-    custom domain goes.
+    ``spec.customDomain`` is shown even when it is not set, as null, so that the manifest shows where a custom domain
+    goes.
 
     :param model: The manifest.
-    :returns: The manifest's JSON.
+    :returns: The manifest, as JSON.
     """
     retval = model.model_dump(mode="json", exclude_none=True)
     spec = retval["spec"]
@@ -156,10 +167,12 @@ def manifest_json(model: SAMProxy) -> SmarterDictType:
 
 def proxy_url(proxy: Proxy) -> Optional[str]:
     """
-    The absolute URL at which a Proxy answers: its custom domain's, once the domain is verified, else the platform's.
+    Return the absolute url at which a Proxy answers.
+
+    It is the custom domain's, once the domain is verified, or else the platform's.
 
     :param proxy: The Proxy.
-    :returns: The URL, e.g. ``https://openai.llm.example.com/``, or None if the Proxy's endpoints are disabled.
+    :returns: The url, e.g. ``https://openai.llm.example.com/``, or None if the Proxy's endpoints are disabled.
     """
     custom_url = proxy.custom_url
     if custom_url:
@@ -171,25 +184,29 @@ def proxy_url(proxy: Proxy) -> Optional[str]:
 
 
 class SAMProxyBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Proxy Broker handling."""
+    """The base class of the errors of :class:`SAMProxyBroker`."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """
+        Return the start of the errors' messages.
+
+        :returns: The text.
+        """
         return "Smarter API Proxy Manifest Broker Error"
 
 
 class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     """
-    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Proxy manifests.
+    The broker of the kind Proxy, which converts between its manifests and the :class:`Proxy` model.
 
-    It converts between Proxy manifests and the :class:`~smarter.apps.backoffice.proxy.models.Proxy`
-    Django ORM model.
+    The resources that a manifest names are stored as foreign keys, and rendered as names. The API key itself is never
+    rendered.
 
-    ``spec.provider`` is the name of a Provider that the manifest's owner may read, e.g. a
-    built-in one. ``spec.apiKey`` is the name of a Secret of the owner's account. The user's own
-    takes precedence. They are stored as foreign keys, and rendered as names, never the API key
-    itself.
+    .. code-block:: python
+
+        broker = SAMProxyBroker(request=request, account=account, manifest=manifest)
+        response = broker.apply(request)
     """
 
     _manifest: Optional[SAMProxy] = None
@@ -199,6 +216,12 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     _ready: bool = False
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker.
+
+        :param args: Positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Keyword arguments of the same class, e.g. ``request``, ``account``, ``name`` and ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",
@@ -209,12 +232,22 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the Proxy."""
+        """
+        Return the serializer of the listed Proxies.
+
+        :returns: :class:`~smarter.apps.backoffice.proxy.serializers.ProxySerializer`.
+        """
         return ProxySerializer
 
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """
+        Return whether the broker can carry out a command: it has a manifest, or an account.
+
+        The ``broker_ready`` signal is sent the first time that it is.
+
+        :returns: True if it is ready.
+        """
         if self._ready:
             return self._ready
         if not super().ready:
@@ -227,9 +260,11 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     @property
     def proxy(self) -> Optional[Proxy]:
         """
-        The user's own Proxy with the broker's name, if it exists.
+        Return the user's own Proxy of the broker's name.
 
-        It is never created here: :meth:`apply` does that.
+        Only :meth:`apply` creates one.
+
+        :returns: The Proxy, or None if there is none.
         """
         if self._proxy:
             return self._proxy
@@ -246,9 +281,12 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def readable_proxy(self) -> Optional[Proxy]:
         """
-        The Proxy that the user means by the broker's name: their own, else their account's, else the built-in one.
+        Return the Proxy that the user means by the broker's name.
 
-        ``describe`` uses it, so that users can read the built-in Proxies' manifests.
+        It is their own, or else the nearest that they may read, ending with the built-in ones. ``describe`` uses it, so
+        that users can read the built-in Proxies' manifests.
+
+        :returns: The Proxy, or None if they may read no Proxy of that name.
         """
         if self.proxy:
             return self.proxy
@@ -261,10 +299,15 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def resolve_provider(self, name: str) -> Provider:
         """
-        The Provider named by spec.provider, the nearest: the user's own, else their account's, else that of the nearest.
+        Return the Provider that ``spec.provider`` names: the nearest that the user may read.
 
-        account that shares with theirs, ending with the built-in ones. See
-        :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
+        It is the user's own, or else their account's, or else that of the nearest account that shares with theirs,
+        ending with the built-in ones. See :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
+
+        :param name: The Provider's name.
+        :returns: The Provider.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMBrokerNotFoundError: If the user may read no Provider of that name.
         """
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
@@ -281,13 +324,17 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def resolve_secret(self, name: Optional[str]) -> Optional[Secret]:
         """
-        The Secret named by spec.apiKey, or ``None`` if it is not set.
+        Return the Secret that ``spec.apiKey`` names: the user's own, or else one of their account's.
 
-        A Proxy sends its Secret to a base URL of its owner's choosing, so the Secret is resolved as every such
-        credential is (:func:`smarter.apps.core.secret.utils.resolve_secret`, :doc:`ADR-043 </adr/043-name-resolution>`,
-        rule 6): the user's own, else one of their account's that they may manage. Unlike the Provider, it is never
-        found in another account, so that a Proxy cannot send another account's API key, e.g. the platform's. See
+        A Proxy sends its Secret to a base URL of its owner's choosing. Unlike the Provider, the Secret is therefore
+        never found in another account, so that a Proxy cannot send another account's API key, e.g. the platform's. See
+        :func:`smarter.apps.core.secret.utils.resolve_secret`, :doc:`ADR-043 </adr/043-name-resolution>`, rule 6, and
         :meth:`~smarter.apps.backoffice.proxy.models.Proxy.may_use_secret`.
+
+        :param name: The Secret's name, or None.
+        :returns: The Secret, or None without a name.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMBrokerNotFoundError: If the user may use no Secret of that name.
         """
         if not name:
             return None
@@ -305,14 +352,15 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def resolve_custom_domain(self, name: Optional[str]) -> Optional[CustomDomain]:
         """
-        The CustomDomain named by spec.customDomain, or ``None`` if it is not set: the user's own, else their account's.
+        Return the CustomDomain that ``spec.customDomain`` names: the user's own, or else their account's.
 
-        Like the Secret, it must belong to the user's account, so that a Proxy cannot be served on another
-        account's domain. See :func:`smarter.apps.backoffice.proxy.custom_domains.resolve_custom_domain`.
+        Like the Secret, it must belong to the user's account, so that a Proxy cannot be served on another account's
+        domain. See :func:`smarter.apps.backoffice.proxy.custom_domains.resolve_custom_domain`.
 
-        :param name: The CustomDomain's name.
-        :returns: The CustomDomain, or None.
-        :raises SAMBrokerNotFoundError: if the account has no CustomDomain of that name.
+        :param name: The CustomDomain's name, or None.
+        :returns: The CustomDomain, or None without a name.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMBrokerNotFoundError: If the account has no CustomDomain of that name.
         """
         if not name:
             return None
@@ -330,14 +378,15 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def resolve_guardrail(self, name: str) -> Guardrail:
         """
-        The Guardrail named in spec.guardrails, the nearest that the user may use.
+        Return a Guardrail that ``spec.guardrails`` names: the nearest that the user may use.
 
-        Their own, else their account's, else that of the nearest account that shares with theirs, ending with the
-        built-in guardrails of the Smarter admin user. See :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
+        It is their own, or else their account's, or else that of the nearest account that shares with theirs, ending
+        with the built-in Guardrails. See :func:`smarter.apps.core.account.hierarchy.sharing.resolve_by_name`.
 
         :param name: The Guardrail's name.
         :returns: The Guardrail.
-        :raises SAMBrokerNotFoundError: if the user may use no Guardrail of that name.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMBrokerNotFoundError: If the user may use no Guardrail of that name.
         """
         if not self.user_profile:
             raise SAMBrokerNotReadyError("user_profile is not set.", thing=self.kind)
@@ -392,9 +441,11 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the manifest into a dict of Django ORM Proxy fields.
+        Return the fields of the Proxy model that the manifest describes, with the resources that it names.
 
-        :raises SAMBrokerNotFoundError: if the Provider, Secret or CustomDomain is not found.
+        :returns: The fields, by name.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest or no user profile.
+        :raises SAMBrokerNotFoundError: If the Provider, Secret or CustomDomain is not found.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
@@ -408,7 +459,13 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         }
 
     def django_orm_to_manifest_dict(self, proxy: Optional[Proxy] = None) -> Optional[SmarterDictType]:
-        """Convert a Proxy, by default the user's, into a manifest dict, with its status."""
+        """
+        Return a Proxy as a manifest, with its status.
+
+        :param proxy: The Proxy, or None for the user's own.
+        :returns: The manifest, or None if there is no Proxy.
+        :raises SAMBrokerNotReadyError: If the broker has no account or no user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -449,17 +506,31 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     ###########################################################################
     @property
     def formatted_class_name(self) -> str:
-        """The class name, for logging."""
+        """
+        Return the broker's name and id, formatted for messages.
+
+        :returns: The name.
+        """
         return self.formatted_text(f"{SAMProxyBroker.__name__}[{id(self)}]")
 
     @property
     def kind(self) -> str:
-        """The manifest kind: Proxy."""
+        """
+        Return the broker's kind.
+
+        :returns: ``Proxy``.
+        """
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> Optional[SAMProxy]:
-        """The Proxy manifest, as a Pydantic model, from the client's manifest data."""
+        """
+        Return the manifest, built from the manifest data on first use.
+
+        :returns: The manifest, or None if the broker has no manifest data.
+        :raises SAMProxyBrokerError: If the broker holds a manifest of another kind.
+        :raises pydantic.ValidationError: If the data is invalid.
+        """
         if self._manifest:
             if not isinstance(self._manifest, SAMProxy):
                 raise SAMProxyBrokerError("Cached manifest is not a SAMProxy instance", thing=self.kind)
@@ -472,7 +543,7 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate the cached Proxy, and the user's cached Proxy lists."""
+        """Remove the Proxy, and the lists of the user's Proxies, from the cache."""
         if self.proxy:
             Proxy.get_cached_object(pk=self.proxy.pk, invalidate=True)
         if self.user_profile:
@@ -481,15 +552,26 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         return super().cache_invalidations()
 
     ORMMetaModelClass = Proxy
-    """The Django ORM model that holds the resource's name and owner: :class:`Proxy`."""
+    """The Django model that holds the resource's name and owner."""
 
     @property
     def ORMModelClass(self) -> Type[Proxy]:
-        """The Django model that this broker manages: :class:`~smarter.apps.backoffice.proxy.models.Proxy`."""
+        """
+        Return the broker's Django model.
+
+        :returns: :class:`~smarter.apps.backoffice.proxy.models.Proxy`.
+        """
         return Proxy
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example Proxy manifest, for Anthropic's Messages API."""
+        """
+        Return an example of a Proxy manifest, for Anthropic's Messages API.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMProxyMetadata(
             name="example_anthropic",
@@ -526,7 +608,17 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         return self.json_response_ok(command=command, data=manifest_json(model))
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the Proxies that the user may read, optionally filtered by name."""
+        """
+        Return the Proxies that the user may read, by name, at most :data:`MAX_RESULTS`.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The command's options: ``name`` returns only the Proxies of that name, and an annotation selector
+            only those that match it.
+        :returns: The Proxies.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        :raises SAMProxyBrokerError: If a Proxy cannot be serialized.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -564,12 +656,17 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Create or update the user's Proxy from the manifest.
+        Create or update the user's Proxy from the manifest, with its tags and Guardrails.
 
-        .. note::
+        Everything is saved in one transaction, so a failure changes nothing.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest or no user.
+        :raises SAMBrokerNotFoundError: If a resource that the manifest names is not found.
+        :raises SAMProxyBrokerError: If the custom host is taken, or the Proxy cannot be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -602,10 +699,13 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: call the Proxy's URL with the provider's SDK instead.
+        Refuse to prompt a Proxy: its callers use the provider's SDK with the Proxy's url.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never returns.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(
@@ -615,7 +715,19 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
         )
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the Proxy as a manifest: the user's own, else their account's, else the built-in one."""
+        """
+        Return the Proxy that the user means by the name, as a manifest.
+
+        See :meth:`readable_proxy`.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user may read no Proxy of that name.
+        :raises SAMProxyBrokerError: If the Proxy cannot be converted.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -632,25 +744,23 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     @classmethod
     def dependents(cls, instance: Proxy) -> SAMDependents:
-        """Return the resources that depend on a Proxy.
+        """
+        Return the resources that depend on a Proxy.
 
         No other resource refers to a Proxy.
 
         :param instance: The Proxy.
-        :type instance: Proxy
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 
     @classmethod
     def references(cls, instance: Proxy) -> SAMDependents:
-        """Return the resources that a Proxy uses: its Provider, the Secret of its api key, its CustomDomain and Guardrails.
+        """
+        Return the resources that a Proxy uses.
 
         :param instance: The Proxy.
-        :type instance: Proxy
-        :return: Its Provider, Secret, CustomDomain and Guardrails.
-        :rtype: SAMDependents
+        :returns: Its Provider, Secret, CustomDomain and Guardrails.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.provider.models import Provider
@@ -671,19 +781,27 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that depend on this Proxy.
+        """
+        Return the resources that depend on the broker's Proxy.
 
         No other resource refers to a Proxy.
 
-        :return: An empty list.
-        :rtype: List[SAMDependency]
+        :returns: An empty list.
         """
         return []
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the user's Proxy.
+        """
+        Delete the user's Proxy.
 
-        Its Provider and Secret are not deleted.
+        Its Provider and Secret stay.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command.
+        :raises SAMBrokerNotFoundError: If the user has no Proxy of that name.
+        :raises SAMProxyBrokerError: If the Proxy cannot be deleted.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         proxy = self.proxy
@@ -702,10 +820,13 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: a Proxy works as soon as it is applied.
+        Refuse to deploy a Proxy: it works as soon as it is applied.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never returns.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -716,10 +837,13 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented: set the Proxy's ``spec.isActive`` to false instead.
+        Refuse to undeploy a Proxy: ``spec.isActive`` set to false turns it off.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never returns.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -730,10 +854,13 @@ class SAMProxyBroker(AbstractBroker[Proxy, Proxy]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Not implemented for Proxies.
+        Refuse to return the logs of a Proxy, which has none.
 
         :param request: The request.
-        :raises SAMBrokerNotImplementedError: always.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never returns.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.logs.__name__)
         raise SAMBrokerNotImplementedError(message="Logs not implemented", thing=self.kind, command=command)

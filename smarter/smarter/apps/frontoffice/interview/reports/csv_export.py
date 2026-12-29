@@ -57,12 +57,12 @@ def answer_cell(answer: InterviewRunAnswer) -> str:
     """
     Return an answer as one cell: the options that the person picked, then what they wrote.
 
-    A field whose format has a typed value shows the value in place of the person's words, so that a spreadsheet
-    reads every answer to the step in one form: e.g. every date and time as ISO 8601.
+    A field whose format has a typed value shows the value in place of the person's words, so that a spreadsheet reads
+    every answer to the step in one form: e.g. every date and time as ISO 8601.
 
     :param answer: The answer.
-    :returns: The picks, separated by :data:`~smarter.apps.frontoffice.interview.reports.const.CSV_PICK_SEPARATOR`, and the
-        typed value or the written answer after them.
+    :returns: The picks, separated by :data:`~smarter.apps.frontoffice.interview.reports.const.CSV_PICK_SEPARATOR`, and
+        the typed value or the written answer after them.
     """
     parts = list(answer.picks)
     if answer.value:

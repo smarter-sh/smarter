@@ -1,8 +1,13 @@
 """Test SAMVectorsearchBroker's not-found, not-ready and failure branches."""
 
+from unittest.mock import patch
+
 from smarter.apps.backoffice.vectorsearch.manifest.brokers.vectorsearch import (
     SAMVectorsearchBroker,
     SAMVectorsearchBrokerError,
+)
+from smarter.apps.backoffice.vectorsearch.manifest.models.vectorsearch.model import (
+    SAMVectorsearch,
 )
 from smarter.apps.backoffice.vectorsearch.models import Vectorsearch
 from smarter.apps.backoffice.vectorstore.models import VectorstoreMeta
@@ -11,6 +16,11 @@ from smarter.apps.core.account.models import Account, User, UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.secret.models import Secret
+from smarter.apps.frontoffice.llmclient.models import (
+    LLMClient,
+    LLMClientVectorsearches,
+)
+from smarter.lib.manifest.broker import SAMBrokerDependenciesError
 from smarter.lib.unittest.broker_branches import BrokerBranchesTestMixin, api_test_data
 
 
@@ -69,3 +79,69 @@ class TestVectorsearchBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
             self.addCleanup(Secret.objects.filter(pk=secret.pk).delete)
         with self.assertRaisesRegex(SAMVectorsearchBrokerError, "not yours to use"):
             self.broker.resolve_auth_secret(name)
+
+    def saved_vectorsearch(self) -> Vectorsearch:
+        """The Vectorsearch that the broker's manifest names, saved with a Vectorstore, and deleted afterwards."""
+        vectorstore = self.vectorstore(self.broker.user_profile, f"saved_store_{self.hash_suffix}")
+        vectorsearch = Vectorsearch.objects.create(
+            user_profile=self.broker.user_profile, name=self.broker.name, vectorstore=vectorstore, description="before"
+        )
+        self.addCleanup(Vectorsearch.objects.filter(pk=vectorsearch.pk).delete)
+        return vectorsearch
+
+    def test_reading_the_vectorsearch_creates_nothing(self):
+        """The property returns None when there is no row, even if the manifest could be applied."""
+        self.vectorstore(self.broker.user_profile, self.broker.manifest.spec.config.vectorstore_name)
+        vectorsearches = Vectorsearch.objects.filter(user_profile=self.broker.user_profile, name=self.broker.name)
+        self.addCleanup(vectorsearches.delete)
+        self.assertIsNone(self.broker.vectorsearch)
+        self.assertFalse(vectorsearches.exists())
+        # apply creates it, with its tags.
+        self.broker.apply(self.request)
+        self.assertEqual(sorted(vectorsearches.get().tags_list), ["blue", "green", "red"])
+
+    def test_a_failed_first_apply_creates_nothing(self):
+        """A new manifest that names a Vectorstore that doesn't exist leaves no Vectorsearch behind."""
+        with self.assertRaises(SAMVectorsearchBrokerError):
+            self.broker.apply(self.request)
+        self.assertIsNone(self.broker.vectorsearch)
+        self.assertFalse(
+            Vectorsearch.objects.filter(user_profile=self.broker.user_profile, name=self.broker.name).exists()
+        )
+
+    def test_a_vectorsearch_in_use_is_not_deleted(self):
+        """Delete is refused while an LLMClient uses the Vectorsearch, and names the LLMClient."""
+        vectorsearch = self.saved_vectorsearch()
+        llmclient = LLMClient.objects.create(
+            name=f"test_vectorsearch_user_{self.hash_suffix}", user_profile=self.broker.user_profile
+        )
+        self.addCleanup(LLMClient.objects.filter(pk=llmclient.pk).delete)
+        link = LLMClientVectorsearches.objects.create(llmclient=llmclient, vectorsearch=vectorsearch)
+        with self.assertRaisesRegex(SAMBrokerDependenciesError, llmclient.name):
+            self.broker.delete(self.request)
+        self.assertTrue(LLMClientVectorsearches.objects.filter(pk=link.pk).exists())
+        link.delete()
+        self.broker.delete(self.request)
+        self.assertFalse(Vectorsearch.objects.filter(pk=vectorsearch.pk).exists())
+
+    def test_manifest_of_a_saved_vectorsearch(self):
+        """A broker without manifest data builds its manifest from the row, as a model, each time that it is read."""
+        vectorsearch = self.saved_vectorsearch()
+        broker = SAMVectorsearchBroker(request=self.request, account=self.account, name=vectorsearch.name)
+        self.assertEqual(broker.vectorsearch, vectorsearch)
+        first = broker.manifest
+        if not isinstance(first, SAMVectorsearch):
+            self.fail(f"the manifest is a {type(first)}")
+        self.assertEqual(first.metadata.name, vectorsearch.name)
+        self.assertIs(broker.manifest, first)
+
+    def test_the_manifests_values_are_not_logged(self):
+        """Neither conversion logs the values of the manifest."""
+        self.saved_vectorsearch()
+        with patch(f"{SAMVectorsearchBroker.__module__}.logger") as logger:
+            fields = self.broker.manifest_to_django_orm()
+            manifest = self.broker.django_orm_to_manifest()
+        logged = str(logger.method_calls)
+        self.assertIn("description", logged)
+        self.assertNotIn(fields["description"], logged)
+        self.assertNotIn(manifest.status.recordLocator, logged)

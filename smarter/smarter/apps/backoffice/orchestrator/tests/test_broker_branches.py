@@ -1,21 +1,30 @@
 """Test SAMOrchestratorBroker's not-found, not-ready and failure branches."""
 
-from unittest.mock import MagicMock
+import os
+from unittest.mock import MagicMock, patch
 
 from smarter.apps.backoffice.orchestrator.manifest.brokers.orchestrator import (
     SAMOrchestratorBroker,
     SAMOrchestratorBrokerError,
 )
+from smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.model import (
+    SAMOrchestrator,
+)
 from smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.spec import (
     SAMOrchestratorHarnessConfig,
 )
-from smarter.apps.backoffice.orchestrator.models import Orchestrator
+from smarter.apps.backoffice.orchestrator.models import (
+    Orchestrator,
+    OrchestratorHarness,
+)
 from smarter.apps.core.account.models import UserProfile
 from smarter.apps.core.account.tests.factories import mortal_user_factory
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.lib.manifest.broker import SAMBrokerNotReadyError
-from smarter.lib.unittest.broker_branches import BrokerBranchesTestMixin, api_test_data
+from smarter.lib.unittest.broker_branches import BrokerBranchesTestMixin
+
+HERE = os.path.abspath(os.path.dirname(__file__))
 
 
 class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
@@ -25,7 +34,7 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
     error_class = SAMOrchestratorBrokerError
     resource_property = "orchestrator"
     model = Orchestrator
-    manifest_path = api_test_data("backoffice/orchestrator", "orchestrator.yaml")
+    manifest_path = os.path.join(HERE, "data", "orchestrator.yaml")
 
     def test_sync_harnesses_needs_a_manifest(self):
         """Sync_harnesses isn't ready without a manifest."""
@@ -45,6 +54,36 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
         with self.assertRaises(SAMOrchestratorBrokerError):
             self.broker.sync_harnesses()
 
+    def test_a_failed_first_apply_creates_nothing(self):
+        """A new manifest whose harness names an LLMClient that doesn't exist leaves no Orchestrator behind."""
+        orchestrators = Orchestrator.objects.filter(user_profile=self.broker.user_profile, name=self.broker.name)
+        self.assertIsNone(self.broker.orchestrator)
+        self.assertFalse(orchestrators.exists(), "reading the property creates no row")
+        with self.assertRaises(SAMOrchestratorBrokerError):
+            self.broker.apply(self.request)
+        self.assertFalse(orchestrators.exists())
+        self.assertIsNone(self.broker.orchestrator)
+
+    def test_a_failed_apply_changes_nothing(self):
+        """A manifest that can't be applied leaves an existing Orchestrator, and its harnesses, as they were."""
+        orchestrator = Orchestrator.objects.create(
+            user_profile=self.broker.user_profile, name=self.broker.name, description="before"
+        )
+        self.addCleanup(orchestrator.delete)
+        with self.assertRaises(SAMOrchestratorBrokerError):
+            self.broker.apply(self.request)
+        orchestrator.refresh_from_db()
+        self.assertEqual(orchestrator.description, "before")
+        self.assertFalse(orchestrator.harnesses.exists())  # type: ignore[attr-defined]
+
+    def test_the_manifests_values_are_not_logged(self):
+        """The conversion of a manifest logs the names of the fields, and none of their values."""
+        with patch(f"{SAMOrchestratorBroker.__module__}.logger") as logger:
+            fields = self.broker.manifest_to_django_orm()
+        logged = str(logger.method_calls)
+        self.assertIn("description", logged)
+        self.assertNotIn(fields["description"], logged)
+
     # -------------------------------------------------------------------------
     # harnesses in the owner's account tree, or in another account (ADR-037)
     # -------------------------------------------------------------------------
@@ -62,6 +101,34 @@ class TestOrchestratorBrokerBranches(BrokerBranchesTestMixin, TestAccountMixin):
         self.patch_property("user_profile", user_profile)
         self.patch_property("account", user_profile.account)
         return self.broker
+
+    def test_the_manifest_of_a_saved_orchestrator(self):
+        """A broker without manifest data builds a manifest, not a dict, and keeps the keys that the user chose."""
+        llmclient = self.new_llmclient(self.user_profile, "saved")
+        annotations = {"my_team": "data_science"}
+        config = {"max_tokens": 100, "utterances": ["snake_case text"]}
+        orchestrator = Orchestrator.objects.create(
+            user_profile=self.user_profile,
+            name=f"test_saved_orchestrator_{self.hash_suffix}",
+            description="saved",
+            annotations=annotations,
+        )
+        self.addCleanup(orchestrator.delete)
+        OrchestratorHarness.objects.create(orchestrator=orchestrator, llmclient=llmclient, config=config)
+
+        broker = SAMOrchestratorBroker(request=self.request, user_profile=self.user_profile, name=orchestrator.name)
+        self.assertEqual(broker.orchestrator, orchestrator)
+        manifest = broker.manifest
+        self.assertIsInstance(manifest, SAMOrchestrator)
+        # the second read returns the manifest that the first one kept.
+        self.assertIs(broker.manifest, manifest)
+
+        described = broker.django_orm_to_manifest_dict()
+        assert described is not None
+        self.assertEqual(described["metadata"]["annotations"], annotations)
+        harness = described["spec"]["config"]["harnesses"][0]
+        self.assertEqual(harness["llmClientName"], llmclient.name)
+        self.assertEqual(harness["config"], config)
 
     def test_harness_of_the_owners_account(self):
         """A harness without accountNumber names an LLMClient of the owner's account, and describes without one."""

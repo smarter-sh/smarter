@@ -1,6 +1,6 @@
 """
-The LLMClient app's endpoints in the web console's api, mounted at ``/api/web/llmclient/``.
+The LLMClient app's part of the web console's API, under ``/api/web/llmclient/``: usage and A/B test reports.
 
-The LLMClient list and detail pages' other endpoints are the prompt app's, at ``/api/web/prompt/``
-(:mod:`smarter.apps.backoffice.prompt.api.web.urls`). See :mod:`smarter.apps.frontoffice.llmclient.api.web.urls`.
+:mod:`smarter.apps.frontoffice.llmclient.api.web.urls` lists the endpoints. The other endpoints of the LLMClient list
+and detail pages are the prompt app's (:mod:`smarter.apps.backoffice.prompt.api.web.urls`).
 """

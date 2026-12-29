@@ -31,9 +31,13 @@ class OrchestratorReverseNames:
     """
 
     namespace = namespace
+    """The app's url namespace."""
 
     detailview = to_snake_case(OrchestratorDetailView.__name__)
+    """The page of one Orchestrator's manifest."""
+
     listview = to_snake_case(OrchestratorListView.__name__)
+    """The Orchestrator list page."""
 
 
 urlpatterns = [

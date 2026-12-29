@@ -14,6 +14,7 @@ from .spec import SAMVectorsearchSpec
 from .status import SAMVectorsearchStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this section in the models' error messages."""
 
 
 class SAMVectorsearch(AbstractSAMBase):

@@ -1,4 +1,9 @@
-"""A side-by-side experiment's pairs: a sample of the LLMClient's answers, each with a variant's answer beside it."""
+"""
+The pairs of a side-by-side experiment: a sample of the LLMClient's answers, each beside a variant's answer.
+
+The harness writes the variant's answer and shows the pair. This module decides which answers are sampled, which variant
+answers, and in which order the two are shown, and records the person's pick.
+"""
 
 import secrets
 from typing import TYPE_CHECKING, Optional

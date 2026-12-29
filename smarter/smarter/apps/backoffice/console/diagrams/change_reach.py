@@ -159,6 +159,12 @@ class ChangeReachBuilder:
         """
 
         def rank(resource: ReachedResource) -> tuple[bool, bool, str, str]:
+            """
+            Return the sort key of a resource: live before not live, readable before hidden, then by kind and name.
+
+            :param resource: The resource.
+            :returns: The key, in which False sorts first.
+            """
             return (not resource.is_live, not resource.node.readable, resource.node.kind, resource.node.name or "")
 
         ranked = sorted(resources, key=rank)

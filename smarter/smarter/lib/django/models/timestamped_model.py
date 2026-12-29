@@ -494,6 +494,16 @@ class TimestampedModel(models.Model, SmarterHelperMixin):
 
         @cache_results(timeout=cls.cache_expiration)
         def _get_model_by_pk(pk: int, class_name: str = cls.__name__) -> Optional[models.Model]:
+            """
+            Read the instance from the database.
+
+            The result is cached.
+
+            :param pk: The primary key.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The instance.
+            :raises DoesNotExist: If there is no such instance, which isn't cached.
+            """
 
             try:
                 verbose_logger.debug(

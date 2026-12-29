@@ -1,4 +1,10 @@
-"""Write the JSON Schema of the web console's Interview reports api contract."""
+"""
+The ``export_interview_reports_schema`` command, which writes the JSON Schema of the Interview reports api.
+
+The web console generates its TypeScript types from the file. Run it, with ``make interview-reports-contract``, after a
+change to :mod:`smarter.apps.frontoffice.interview.api.web.reports.contract`: a test fails while the committed schema is
+out of date.
+"""
 
 from smarter.apps.frontoffice.interview.api.web.reports.contract import (
     SCHEMA_PATH,
@@ -8,7 +14,7 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_interview_reports_schema command."""
+    """Write the JSON Schema of the Interview reports api to the file from which the web console generates its types."""
 
     help = (
         "Write the JSON Schema of the Interview reports api, from which the console generates its TypeScript types, to "

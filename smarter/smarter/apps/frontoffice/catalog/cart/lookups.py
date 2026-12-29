@@ -31,11 +31,11 @@ from .availability import option_is_available
 
 
 class CatalogNotLoadedError(SmarterException):
-    """A Catalog whose contents come from a source has never been loaded from it, so it has no menu yet."""
+    """Raised when a Catalog has no contents yet, because it has never been loaded from its source."""
 
     @property
     def get_formatted_err_message(self):
-        """The error message prefix of these errors."""
+        """The heading of the error in the api's response."""
         return "Smarter Catalog Not Loaded"
 
 

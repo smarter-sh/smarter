@@ -2,17 +2,17 @@
 The web console's Interview reports api.
 
 - ``GET /api/web/interview/reports/report/<interview id>/``: what the Interview's runs add up to. Its query string is
-  :class:`~smarter.apps.frontoffice.interview.api.web.reports.contract.InterviewReportQuery`: ``start`` and ``end`` (ISO dates,
-  each optional).
+  :class:`~smarter.apps.frontoffice.interview.api.web.reports.contract.InterviewReportQuery`: ``start`` and ``end`` (ISO
+  dates, each optional).
 - ``GET /api/web/interview/reports/runs/<interview id>/``: a page of its runs, newest first, each with its record. Its
-  query string is :class:`~smarter.apps.frontoffice.interview.api.web.reports.contract.InterviewRunsQuery`: ``start``, ``end``,
-  ``before`` (the previous page's ``nextCursor``) and ``limit``.
-- ``GET /api/web/interview/reports/csv/<interview id>/``: the CSV of its runs, one row per run and one column per
-  step, as a file to download. Its query string is the report's.
+  query string is :class:`~smarter.apps.frontoffice.interview.api.web.reports.contract.InterviewRunsQuery`: ``start``,
+  ``end``, ``before`` (the previous page's ``nextCursor``) and ``limit``.
+- ``GET /api/web/interview/reports/csv/<interview id>/``: the CSV of its runs, one row per run and one column per step,
+  as a file to download. Its query string is the report's.
 
-Which runs a user sees is decided by :func:`~smarter.apps.frontoffice.interview.reports.scope.report_scope`: every run for a superuser
-and for the Interview's owner, and the runs of their own LLMClients for anyone else who may read it. An Interview that
-the user may not read is a 404. A run's answers may hold personal data, so nothing of one is ever logged.
+Which runs a user sees is decided by :func:`~smarter.apps.frontoffice.interview.reports.scope.report_scope`: every run
+for a superuser and for the Interview's owner, and the runs of their own LLMClients for anyone else who may read it. An
+Interview that the user may not read is a 404. A run's answers may hold personal data, so nothing of one is ever logged.
 """
 
 from http import HTTPStatus
@@ -45,7 +45,14 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 def interview_not_found(interview_id: int) -> JsonResponse:
-    """The answer to an Interview that doesn't exist, or that the user may not read: 404."""
+    """
+    Return the 404 response for an Interview that doesn't exist, or that the user may not read.
+
+    The two cases get the same answer, so that it doesn't reveal which Interviews exist.
+
+    :param interview_id: The id in the request's url.
+    :returns: The response, whose ``error`` names the id.
+    """
     retval = JsonResponse({"error": f"Interview {interview_id} not found."}, status=HTTPStatus.NOT_FOUND)
     return retval
 

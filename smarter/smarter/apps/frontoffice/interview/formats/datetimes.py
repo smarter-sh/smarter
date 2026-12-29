@@ -3,15 +3,15 @@ The date and time that answer a ``field`` step whose format is ``datetime``, e.g
 
 A person writes the time as ``YYYY-MM-DD HH:MM``, e.g. ``2026-12-24 18:30``, or with a ``T`` between the date and the
 time, as ISO 8601 does. Smarter reads it in the step's ``timezone``, an IANA name such as ``America/Toronto``
-(:data:`~smarter.apps.frontoffice.interview.manifest.models.interview.const.DEFAULT_TIMEZONE` when the step names none), because a
-time without its zone means different moments to a shop in Toronto and a customer in Vancouver. The format is strict on
-purpose: ``03/04`` is March 4 in one country and April 3 in another, and an order delivered on the wrong day is worse
-than a question asked twice.
+(:data:`~smarter.apps.frontoffice.interview.manifest.models.interview.const.DEFAULT_TIMEZONE` when the step names none),
+because a time without its zone means different moments to a shop in Toronto and a customer in Vancouver. The format is
+strict on purpose: ``03/04`` is March 4 in one country and April 3 in another, and an order delivered on the wrong day
+is worse than a question asked twice.
 
 :func:`datetime_error` says what is wrong with an answer, including a time that has passed, for a step with
 ``future: true``. :func:`datetime_value` gives the moment as ISO 8601 with its offset from UTC, e.g.
-``2026-12-24T18:30:00-05:00``, which the run keeps beside the person's own words and the record gives to the submit
-tool as the answer's ``value``.
+``2026-12-24T18:30:00-05:00``, which the run keeps beside the person's own words and the record gives to the submit tool
+as the answer's ``value``.
 """
 
 import re
@@ -30,9 +30,11 @@ from smarter.apps.frontoffice.interview.manifest.models.interview.spec import (
 
 DATETIME_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})")
 """
-A date and a time: four digits of the year, two of the month and two of the day, separated by dashes, then a space or.
+A date and time as a person writes them, e.g. ``2026-12-24 18:30`` or ``2026-12-24T18:30``.
 
-a T, then two digits of the hour and two of the minute, separated by a colon. Its two groups are the date and the time.
+The date is four digits of the year, two of the month and two of the day, separated by dashes. Then come a space or a T,
+and two digits of the hour and two of the minute, separated by a colon. The pattern's two groups are the date and the
+time. It checks the form only: :func:`moment_of` refuses a day or an hour that doesn't exist.
 """
 
 DATETIME_EXAMPLE = "2026-12-24 18:30"

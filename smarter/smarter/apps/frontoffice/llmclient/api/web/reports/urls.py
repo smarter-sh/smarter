@@ -1,15 +1,11 @@
 """
-URL configuration for the usage reports of an LLMClient in the web console's api.
+The urls of the usage reports of the LLMClients in the web console's API, under ``/api/web/llmclient/reports/``.
 
-These are mounted at ``/api/web/llmclient/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
-
-- ``summary/``: the usage of every one of the LLMClients that the user may read.
-- ``usage/<llmclient_id>/``: the usage report of an LLMClient.
+- ``summary/``: the usage of each LLMClient that the user may read.
+- ``usage/<llmclient_id>/``: the usage report of one LLMClient.
 - ``history/<llmclient_id>/``: a page of its requests, newest first.
 
-These reports are read on demand; none is part of a scheduled distribution.
-
-These endpoints are part of Smarter's Django-React integration. See
+:mod:`smarter.apps.core.account.reports.engine.views` documents their query strings and responses. See also
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -31,17 +27,15 @@ app_name = namespace
 
 class LLMClientReportsApiWebReverseNames:
     """
-    Reverse view names for the usage reports of an LLMClient in the web console's api.
+    The names of the urls of this module, for ``reverse()``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
 
         url = reverse(
             f"{LLMClientReportsApiWebReverseNames.namespace}:{LLMClientReportsApiWebReverseNames.usage}",
-            kwargs={"llmclient_id": resource.pk},
+            kwargs={"llmclient_id": llmclient.pk},
         )
     """
 

@@ -1,9 +1,9 @@
 """
-Find the LLMClient that another resource names: by its name, and the account that it belongs to, if that is given.
+The lookup of an LLMClient that another resource refers to by name.
 
-An Orchestrator's harnesses (ADR-037) and an LLMClient's agents (``spec.config.agents``) name LLMClients the same way:
-by name in the owner's account tree, nearest first, or by name in another account, e.g. a department's, which the
-owner must be able to read.
+The harnesses of an Orchestrator (:doc:`ADR-037 </adr/037-orchestration-runtime>`) and the agents of an LLMClient
+(``spec.config.agents``) refer to LLMClients in the same way: by a name, which is resolved for the owner of the
+referring resource, or by a name and the number of the account that the LLMClient belongs to.
 """
 
 from typing import Optional
@@ -18,18 +18,19 @@ def find_llmclient(
     name: str, account_number: Optional[str], user_profile: Optional[UserProfile], reader: Optional[User]
 ) -> Optional[LLMClient]:
     """
-    Return the LLMClient that a resource names.
+    Return the LLMClient that a resource refers to.
 
-    Without ``account_number``, it is the nearest LLMClient of that name in ``user_profile``'s account tree
-    (:func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name`). With it, it is the LLMClient of that name in
-    that account, if ``reader`` may read it.
+    Without ``account_number``, the name is resolved for ``user_profile``, nearest scope first
+    (:func:`~smarter.apps.core.account.hierarchy.sharing.resolve_by_name`). With it, the LLMClient must belong to that
+    account, and ``reader`` must be able to read it.
 
     :param name: The LLMClient's name.
-    :param account_number: The account that it belongs to, or None for the nearest in the owner's tree.
-    :param user_profile: The profile of the owner of the resource that names it.
-    :param reader: The user who must be able to read an LLMClient of another account, usually the owner.
-    :returns: The LLMClient, or None if there is none, or the reader may not read it. The two cases look alike, so that
-        a name in another account is never disclosed.
+    :param account_number: The number of the account that the LLMClient belongs to, or None.
+    :param user_profile: The profile of the owner of the referring resource. Used only without ``account_number``.
+    :param reader: The user who must be able to read the LLMClient, usually the owner. Used only with
+        ``account_number``.
+    :returns: The LLMClient, or None if there is none, or the reader may not read it. The caller can't distinguish the
+        two cases, so that the existence of an LLMClient in another account isn't disclosed.
     """
     if account_number is None:
         if user_profile is None:

@@ -1,14 +1,14 @@
 """
 A Proxy's history: its requests, newest first, a page at a time, as the History tab of its detail shows them.
 
-The requests are the Proxy's journal entries, the same that the usage reports count, and who sees which follows the
-same :func:`~smarter.apps.core.account.reports.scope.usage_scope`. Each entry's method, path, model and elapsed time are read from
-its documents, a page at a time, and its tokens and cost are the request's own charge to the Proxy, which carries
+The requests are the Proxy's journal entries, the same that the usage reports count, and who sees which follows the same
+:func:`~smarter.apps.core.account.reports.scope.usage_scope`. Each entry's method, path, model and elapsed time are read
+from its documents, a page at a time, and its tokens and cost are the request's own charge to the Proxy, which carries
 the entry's key.
 
-A Proxy may have forwarded many thousands of requests, so a page is found with a keyset, not an offset: the cursor
-of a page is the time and key of its last request, and the next page is the requests before it. Every page costs
-the same, however deep.
+A Proxy may have forwarded many thousands of requests, so a page is found with a keyset, not an offset: the cursor of a
+page is the time and key of its last request, and the next page is the requests before it. Every page costs the same,
+however deep.
 """
 
 from decimal import Decimal
@@ -44,7 +44,7 @@ from smarter.lib.typing import SmarterDictType
 
 def document(entry: SAMJournal, name: str) -> SmarterDictType:
     """
-    A document of an entry, or an empty one if it isn't an object.
+    Return a document of an entry, or an empty one if it isn't an object.
 
     :param entry: The entry.
     :param name: ``request`` or ``response``.
@@ -58,7 +58,7 @@ def document(entry: SAMJournal, name: str) -> SmarterDictType:
 
 def request_charges(proxy: Proxy, keys: list[str]) -> dict[str, SmarterDictType]:
     """
-    The tokens and cost of each of some requests: their charges to the Proxy.
+    Return the tokens and cost of each of some requests, from their charges to the Proxy.
 
     :param proxy: The Proxy.
     :param keys: The requests' journal keys.
@@ -91,7 +91,7 @@ def entry_of(
     api_keys: dict,
 ) -> ProxyHistoryEntry:
     """
-    A request, as an entry of the history.
+    Return a request, as an entry of the history.
 
     :param entry: The request's journal entry.
     :param charges: The tokens and cost of the page's requests, by key: :func:`request_charges`.
@@ -133,7 +133,7 @@ def entry_of(
 
 def build_history_page(proxy: Proxy, user_profile: UserProfile, query: ProxyHistoryQuery) -> ProxyHistoryPage:
     """
-    A page of a Proxy's history, as a user may see it.
+    Return a page of a Proxy's history, as a user may see it.
 
     :param proxy: The Proxy.
     :param user_profile: The user's profile.

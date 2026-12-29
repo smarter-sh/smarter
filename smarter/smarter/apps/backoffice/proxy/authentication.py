@@ -38,16 +38,26 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 
 AUTHORIZATION_SCHEMES = ("bearer", "token")
+"""The schemes of the ``Authorization`` header that may precede a Smarter API key, in lower case."""
+
 API_KEY_HEADERS = ("HTTP_X_API_KEY", "HTTP_X_GOOG_API_KEY", "HTTP_API_KEY")
-"""The request.META keys of the x-api-key (Anthropic), x-goog-api-key (Google Gemini) and api-key (Azure OpenAI) headers."""
+"""
+The ``request.META`` keys of the headers in which other SDKs send an API key.
+
+They are Anthropic's ``x-api-key``, Google Gemini's ``x-goog-api-key`` and Azure OpenAI's ``api-key``.
+"""
 
 
 def get_api_key(request: Request) -> Optional[str]:
     """
-    The Smarter API key of a request: from ``Authorization: Bearer <key>`` or ``Authorization: Token <key>``, else from the ``x-api-key``, ``x-goog-api-key`` or ``api-key`` header.
+    Return the Smarter API key of a request.
 
-    :returns: The API key, or ``None`` if there is none.
-    :raises AuthenticationFailed: if the Authorization header is malformed.
+    It is that of the ``Authorization`` header, ``Bearer <key>`` or ``Token <key>``, or else of the ``x-api-key``,
+    ``x-goog-api-key`` or ``api-key`` header.
+
+    :param request: The request.
+    :returns: The API key, or None if there is none.
+    :raises AuthenticationFailed: If the ``Authorization`` header is malformed.
     """
     authorization = request.META.get("HTTP_AUTHORIZATION", "").strip()
     if authorization:
@@ -63,9 +73,14 @@ def get_api_key(request: Request) -> Optional[str]:
 
 
 class SmarterProxyTokenAuthentication(SmarterTokenAuthentication):
-    """Smarter's token authentication, which also accepts a key scoped to one resource: the passthrough checks it."""
+    """
+    Smarter's token authentication, which also accepts a key scoped to one resource.
+
+    The passthrough checks that the resource is the Proxy that the request is for.
+    """
 
     allow_scoped = True
+    """Whether a key scoped to one resource authenticates."""
 
 
 class SmarterProxyAuthentication(BaseAuthentication):
@@ -95,7 +110,14 @@ class SmarterProxyAuthentication(BaseAuthentication):
         return retval
 
     def authenticate_header(self, request: Request) -> str:
-        """The WWW-Authenticate header of a 401 response, so that DRF returns 401 rather than 403."""
+        """
+        Return the ``WWW-Authenticate`` header of a refused request.
+
+        With it, Django REST framework answers with 401 rather than 403.
+
+        :param request: The request.
+        :returns: The header's value.
+        """
         return 'Bearer realm="smarter-proxy"'
 
 

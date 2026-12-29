@@ -23,6 +23,7 @@ QUEUED_TASKS = {
     "deploy_vectorstore": f"{PREFIX}deploy_vectorstore",
     "load_vectorstore_document": f"{PREFIX}load_vectorstore_document",
     "provision_vectorstore": f"{PREFIX}provision_vectorstore",
+    "snapshot_vectorstore": f"{PREFIX}snapshot_vectorstore",
     "undeploy_vectorstore": f"{PREFIX}undeploy_vectorstore",
 }
 """The Celery name of each task that queue.py queues: the names that tasks.py gave them, kept in the package."""
@@ -35,8 +36,8 @@ class TestVectorstoreQueue(VectorstoreTestBase, QueueConventionTests):
     tasks_package = tasks
     task_name_prefix = PREFIX
     queued_task_names = QUEUED_TASKS
-    # Celery Beat sends the first two, by their names; nothing queues snapshot_vectorstore yet.
-    not_queued = frozenset({"maintain_vectorstores", "reconcile_vectorstores", "snapshot_vectorstore"})
+    # Celery Beat sends them, by their names.
+    not_queued = frozenset({"maintain_vectorstores", "reconcile_vectorstores"})
 
     def test_beat_tasks_keep_their_names(self):
         """Celery Beat's schedule names these tasks, so their names are kept too."""

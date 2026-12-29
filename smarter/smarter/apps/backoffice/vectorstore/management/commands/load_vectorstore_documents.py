@@ -1,4 +1,4 @@
-"""Add local files, e.g. a folder of PDFs, to a vectorstore, and load them."""
+"""The ``load_vectorstore_documents`` command, which adds local files, e.g. a folder of PDFs, to a vectorstore."""
 
 import os
 
@@ -20,11 +20,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py load_vectorstore_documents command.
+    Add a file, or every supported file in a folder and its subfolders, to a vectorstore, and load them.
 
-    Adds a file, or every supported file in a folder and its subfolders, to a vectorstore:
-    PDF, text, Markdown, CSV, JSON, YAML and HTML. Files whose text is already in the vectorstore
-    are skipped. They are loaded by Celery, or now, with ``--now``.
+    The supported files are PDF, text, Markdown, CSV, JSON, YAML and HTML. A file whose text is already in the
+    vectorstore is skipped. The others are loaded by Celery, or by this command with ``--now``, once the vectorstore is
+    ready.
 
     .. code-block:: console
 
@@ -49,10 +49,11 @@ class Command(SmarterCommand):
     @staticmethod
     def files(path: str) -> list[str]:
         """
-        Return a file, or the supported files of a folder and its subfolders.
+        Return a file, or the supported files in a folder and its subfolders.
 
-        :param path: A file, or a folder.
-        :returns: The file, or the folder's files whose extension is supported, sorted.
+        :param path: The path of a file or a folder.
+        :returns: The path itself for a file, whatever its type, or the sorted paths of the folder's files whose
+            extension is supported.
         """
         if os.path.isfile(path):
             return [path]
@@ -66,12 +67,13 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Add each file to the vectorstore, and load it now, with ``--now``, or queue its Celery task.
+        Add each file to the vectorstore, and load it now, with ``--now``, or queue it to be loaded by Celery.
 
-        A file that is already in the vectorstore is skipped. Nothing is loaded until the vectorstore is ready.
+        A file that can't be read, or that is already in the vectorstore, is reported and skipped. While the vectorstore
+        isn't ready, the files are added, and are loaded once its deploy is over.
 
-        :param args: Unused.
-        :param options: The command's options, see :meth:`add_arguments`.
+        :param args: Not used.
+        :param options: The command's options. See :meth:`add_arguments`.
         """
         self.handle_begin()
         user = get_cached_user_for_username(username=options["username"])

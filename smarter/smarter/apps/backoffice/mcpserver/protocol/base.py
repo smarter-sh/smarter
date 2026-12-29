@@ -37,12 +37,6 @@ platform's pods can answer any request.
 **Signals.** Every notification and request that a server accepts sends
 :data:`~smarter.apps.backoffice.mcpserver.signals.mcpserver_called`, and every tool call sends
 :data:`~smarter.apps.backoffice.mcpserver.signals.mcpserver_tool_called`. The app's receivers log them.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import copy
@@ -287,7 +281,7 @@ class MCPEndpointBase(ABC):
     @property
     @abstractmethod
     def name(self) -> str:
-        """The server's name, e.g. ``smarter-project``."""
+        """Return the server's name, e.g. ``smarter-project``."""
 
     @abstractmethod
     def server_info(self) -> mcp_types.Implementation:

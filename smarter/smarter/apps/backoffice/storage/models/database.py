@@ -33,6 +33,7 @@ class Database(StoredData):
         ]
 
     STORAGE_FIELDS = (*StoredData.STORAGE_FIELDS, "database_name", "connection", "owner_password")
+    """The fields that Smarter maintains, which a manifest cannot set, including those that identify the database."""
 
     database_name = models.CharField(
         max_length=64, unique=True, null=True, blank=True, help_text="The database's name on the MariaDB server."

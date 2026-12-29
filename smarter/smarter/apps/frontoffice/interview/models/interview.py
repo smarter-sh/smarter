@@ -1,8 +1,4 @@
-"""
-Interview models.
-
-- :class:`Interview`: a survey or a quiz, configured by an Interview manifest.
-"""
+"""The Interview model: a structured conversation, e.g. a survey, a quiz or an order, configured by a manifest."""
 
 from django.db import models
 
@@ -14,9 +10,10 @@ from smarter.lib.typing import SmarterDictType
 
 
 class InterviewMode(models.TextChoices):
-    """What an Interview is for.
+    """
+    The modes of an Interview, as the choices of its ``mode`` field.
 
-    See :class:`~smarter.apps.frontoffice.interview.manifest.enum.SAMInterviewMode`.
+    :class:`~smarter.apps.frontoffice.interview.manifest.enum.SAMInterviewMode` says what each one is for.
     """
 
     SURVEY = "survey", "Survey"
@@ -32,11 +29,11 @@ class InterviewMode(models.TextChoices):
 
 class Interview(MetaDataWithOwnershipModel):
     """
-    A survey, a quiz, an order or another of the modes, that an LLMClient holds with a person in its chat.
+    A structured conversation, e.g. a survey, a quiz or an order, that an LLMClient holds with a person in its chat.
 
-    The fields are set by the Interview manifest's ``spec``. ``quiz``, ``order``, ``poll``, ``submit``, ``quote`` and ``steps``
-    hold the manifest's sections as they were applied, with their manifest names, e.g. ``passingScore`` and ``goTo``, without the fields that were
-    left out.
+    The fields are set by the ``spec`` of the Interview's manifest. ``quiz``, ``order``, ``poll``, ``submit``, ``quote``
+    and ``steps`` hold the manifest's sections as they were applied, with their manifest names, e.g. ``passingScore``
+    and ``goTo``, and without the fields that were left out.
     """
 
     # pylint: disable=C0115
@@ -86,12 +83,15 @@ class Interview(MetaDataWithOwnershipModel):
 
     @property
     def quiz_settings(self) -> SmarterDictType:
-        """The rules of a quiz, from ``quiz``: an empty dict for a survey."""
+        """The rules of a quiz, from ``quiz``, or an empty dict for any other mode."""
         return self.quiz if isinstance(self.quiz, dict) else {}
 
     @property
     def order_settings(self) -> SmarterDictType:
-        """The currency of an order, from ``order``: an empty dict for any other mode."""
+        """The settings of an order, from ``order``: its currency, or its Catalog's name.
+
+        Empty for any other mode.
+        """
         return self.order if isinstance(self.order, dict) else {}
 
     @property
@@ -104,7 +104,10 @@ class Interview(MetaDataWithOwnershipModel):
 
     @property
     def poll_settings(self) -> SmarterDictType:
-        """When a poll shows its totals, from ``poll``: an empty dict for any other mode."""
+        """The settings of a poll, from ``poll``: when it shows its totals, and whether it's anonymous.
+
+        Empty otherwise.
+        """
         return self.poll if isinstance(self.poll, dict) else {}
 
     @property

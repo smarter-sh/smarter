@@ -18,12 +18,6 @@ never written in a manifest.
 clients, so it is parsed without YAML aliases, whose expansion could make a small document
 enormous, and it is validated without the checks that make requests, e.g. that an image url
 responds.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import glob
@@ -359,7 +353,7 @@ def manifest_fields(schema: SmarterDictType) -> list[ManifestField]:
     :param schema: The kind's JSON Schema.
     :returns: The fields, parents before their children, in the schema's order.
 
-    **Example usage**::
+    .. code-block:: python
 
         fields = manifest_fields(manifest_schema("Secret"))
         fields[-1].path  # 'spec.config.value'

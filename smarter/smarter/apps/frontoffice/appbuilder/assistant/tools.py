@@ -70,34 +70,82 @@ from smarter.apps.frontoffice.appbuilder.models.app_secret import (
 from .base import FUNCTION_NAME_PREFIX, TextArguments, ToolArguments
 
 DESCRIBE = f"{FUNCTION_NAME_PREFIX}describe"
+"""The name of the tool that sets the app's name and description."""
+
 WRITE_DESIGN = f"{FUNCTION_NAME_PREFIX}write_design"
+"""The name of the tool that writes the design document."""
+
 EDIT_DESIGN = f"{FUNCTION_NAME_PREFIX}edit_design"
+"""The name of the tool that replaces a passage of the design document."""
+
 RECORD = f"{FUNCTION_NAME_PREFIX}record"
+"""The name of the tool that records requirements, decisions and notes."""
+
 WITHDRAW = f"{FUNCTION_NAME_PREFIX}withdraw"
+"""The name of the tool that withdraws a requirement, a decision or a note."""
+
 SEARCH_HISTORY = f"{FUNCTION_NAME_PREFIX}search_history"
+"""The name of the tool that searches the user's messages in the project's conversation."""
+
 LIST_APPS = f"{FUNCTION_NAME_PREFIX}list_apps"
+"""The name of the tool that lists the user's apps."""
+
 OPEN_SKILL = f"{FUNCTION_NAME_PREFIX}open_skill"
+"""The name of the tool that reads one of the project's skills."""
+
 READ_FILE = f"{FUNCTION_NAME_PREFIX}read_file"
+"""The name of the tool that reads a file of the project."""
+
 SEARCH_REFERENCES = f"{FUNCTION_NAME_PREFIX}search_references"
+"""The name of the tool that searches Smarter's skills, ADRs, documentation and source code."""
+
 READ_REFERENCE = f"{FUNCTION_NAME_PREFIX}read_reference"
+"""The name of the tool that reads a file of Smarter's references, or lists a folder of them."""
+
 EXAMPLE_MANIFESTS = f"{FUNCTION_NAME_PREFIX}example_manifests"
+"""The name of the tool that returns an example manifest of each given kind."""
+
 WRITE_MANIFEST = f"{FUNCTION_NAME_PREFIX}write_manifest"
+"""The name of the tool that writes a manifest, and validates it."""
+
 EDIT_MANIFEST = f"{FUNCTION_NAME_PREFIX}edit_manifest"
+"""The name of the tool that replaces a passage of a manifest, and validates it."""
+
 DELETE_MANIFEST = f"{FUNCTION_NAME_PREFIX}delete_manifest"
+"""The name of the tool that deletes a manifest from the project."""
+
 REQUEST_SECRET = f"{FUNCTION_NAME_PREFIX}request_secret"
+"""The name of the tool that asks the user for the value of a Secret, on the project page."""
+
 APPLY = f"{FUNCTION_NAME_PREFIX}apply"
+"""The name of the tool that applies manifests to the platform, as the user."""
+
 RUN_COMMAND = f"{FUNCTION_NAME_PREFIX}run_command"
+"""The name of the tool that runs a command in the folder on the user's computer."""
+
 KEEP_VERSION = f"{FUNCTION_NAME_PREFIX}keep_version"
+"""The name of the tool that resolves a conflict between two versions of a file."""
+
 RUN_DATABASE_SCRIPT = f"{FUNCTION_NAME_PREFIX}run_database_script"
+"""The name of the tool that runs a SQL script in one of the app's databases."""
+
 DATABASE_STATUS = f"{FUNCTION_NAME_PREFIX}database_status"
+"""The name of the tool that returns the state of one of the app's databases."""
+
 START_TEAM = f"{FUNCTION_NAME_PREFIX}start_team"
+"""The name of the tool that starts App Builder's team."""
+
 ANSWER_TEAM = f"{FUNCTION_NAME_PREFIX}answer_team"
+"""The name of the tool that answers the question that the team is waiting for."""
+
 CANCEL_TEAM = f"{FUNCTION_NAME_PREFIX}cancel_team"
+"""The name of the tool that cancels the team's run."""
 
 MANIFEST_PATH_DESCRIPTION = (
     "The manifest's path, e.g. src/frontoffice/llm-clients/clinic-front-desk.yaml. The README.md of src/core/, "
     "src/backoffice/ and src/frontoffice/ says which folder each kind has."
 )
+"""The description of the ``path`` argument, which several of the tools for manifests share."""
 
 MAXIMUM_NEW_RECORDS = 20
 """The maximum number of requirements, decisions and notes that a single call may record."""

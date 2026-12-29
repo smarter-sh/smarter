@@ -54,6 +54,10 @@ class TestVectorstoreTasks(VectorstoreTestBase):
         document, _ = service.add_document(name="a.txt", text="Retrieval-augmented generation. " * 30)
         chunks = document_tasks.load_vectorstore_document(document.pk)
         self.assertGreater(chunks, 0)
+        # a document that isn't deleting, e.g. because it was added again, is kept.
+        self.assertFalse(document_tasks.delete_vectorstore_document(document.pk))
+        queue.queue_delete_vectorstore_document(document)
+        self.assertIsNone(document_tasks.load_vectorstore_document(document.pk), "a deleted one isn't loaded")
         self.assertTrue(document_tasks.delete_vectorstore_document(document.pk))
         self.assertFalse(VectorstoreDocument.objects.filter(pk=document.pk).exists())
         self.assertIsNone(document_tasks.load_vectorstore_document(0))
@@ -114,11 +118,20 @@ class TestVectorstoreTasks(VectorstoreTestBase):
 
     def test_snapshot_task(self):
         service = self.ready_service("test_tasks_snapshot")
-        self.mock_snapshots(service)
+        backend = self.mock_snapshots(service)
         self.patch_service(service)
-        self.assertTrue(vectorstore_tasks.snapshot_vectorstore(service.vectorstore.pk))
+        snapshot = queue.queue_snapshot_vectorstore(service)
+        backend.create_snapshot.assert_not_called()
+        self.vectorstore_tasks["snapshot_vectorstore"].delay.assert_called_once_with(snapshot.pk)
+        self.assertEqual(vectorstore_tasks.snapshot_vectorstore(snapshot.pk), "ready")
         self.assertFalse(service.vectorstore.snapshots.get().scheduled)  # type: ignore[attr-defined]
         self.assertIsNone(vectorstore_tasks.snapshot_vectorstore(0))
+        # a failure is recorded on the snapshot, for whoever requested it.
+        backend.create_snapshot.side_effect = RuntimeError("disk full")
+        failed = queue.queue_snapshot_vectorstore(service)
+        self.assertEqual(vectorstore_tasks.snapshot_vectorstore(failed.pk), "failed")
+        failed.refresh_from_db()
+        self.assertEqual((failed.status, failed.status_message), ("failed", "disk full"))
 
     def test_provision_vectorstore(self):
         """The task applies a self-hosted server's changed spec; a cluster error is the vectorstore's message."""
@@ -174,5 +187,5 @@ class TestVectorstoreTasks(VectorstoreTestBase):
         with patch.object(service.backend, "destroy", side_effect=RuntimeError("the database is away")):
             self.assertFalse(vectorstore_tasks.delete_vectorstore(vectorstore.pk))
         vectorstore.refresh_from_db()
-        self.assertEqual(vectorstore.status, VectorstoreStatus.FAILED)
+        self.assertEqual(vectorstore.status, VectorstoreStatus.DELETING)
         self.assertIn("the database is away", vectorstore.status_message)

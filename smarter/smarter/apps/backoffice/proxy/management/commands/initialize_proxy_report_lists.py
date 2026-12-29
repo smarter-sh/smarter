@@ -1,4 +1,4 @@
-"""Django manage.py initialize_proxy_report_lists command."""
+"""The ``initialize_proxy_report_lists`` command, which creates the first Proxy report distribution list."""
 
 from django.core.exceptions import ValidationError
 
@@ -11,18 +11,22 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py initialize_proxy_report_lists command.
+    Create the platform's first Proxy report distribution list, ``smarter-admin``.
 
-    Gives a new platform its first Proxy report distribution list, ``smarter-admin``: the whole platform's month-end
-    Proxy usage report, to the platform's admin, ``smarter_settings.platform_email_admin``. The list is created only
-    while there are no lists at all, so a list that a superuser changed or deleted stays as they left it.
-    ``initialize_platform`` runs it.
+    It sends the whole platform's month-end Proxy usage report to the platform's admin,
+    ``smarter_settings.platform_email_admin``. The list is created only while there are no lists at all, so a list that
+    a superuser changed or deleted stays as they left it. ``initialize_platform`` runs the command.
     """
 
     help = "Create the platform admin's Proxy report distribution list, if there are no lists yet."
 
     def handle(self, *args, **options):
-        """Create the list, if there are no lists yet."""
+        """
+        Create the list, if there are no lists yet.
+
+        :param args: Unused.
+        :param options: The command's options, unused.
+        """
         self.handle_begin()
         admin_email = str(smarter_settings.platform_email_admin)
         try:

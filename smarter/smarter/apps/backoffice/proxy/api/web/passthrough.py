@@ -2,20 +2,19 @@
 """
 The web console's Proxy passthrough: the Prompt Passthrough page's api.
 
-The Proxy passthrough itself, ``/api/v1/proxy/<name>/<path>``, accepts only a Smarter API key, so that
-cross-site requests can't reach it. The web console's Prompt Passthrough page signs in with the browser's
-Django session instead, so it sends its requests here, with the session and its CSRF token, as every other
-console api does:
+The Proxy passthrough itself, ``/api/v1/proxy/<name>/<path>``, accepts only a Smarter API key, so that cross-site
+requests can't reach it. The web console's Prompt Passthrough page signs in with the browser's Django session instead,
+so it sends its requests here, with the session and its CSRF token, as every other console api does:
 
 The page lists the Proxies with the Proxy app's own list api, ``/api/web/proxy/listview/`` (see
 :mod:`smarter.apps.backoffice.proxy.views.listview.api`), and sends its requests here:
 
 - ``GET|POST /api/web/proxy/passthrough/<name>/<path>``: forward the request through the named Proxy, with
-  :class:`~smarter.apps.backoffice.proxy.services.ProxyForwarder`, exactly as ``/api/v1/proxy/`` does: the same budget
-  checks and charges, allowed paths and signals.
+  :class:`~smarter.apps.backoffice.proxy.services.forwarder.ProxyForwarder`, exactly as ``/api/v1/proxy/`` does: the
+  same budget checks and charges, allowed paths and signals.
 
-Only the headers in :data:`FORWARDED_HEADERS` are forwarded: the browser's own, e.g. its cookies, referer,
-origin and user agent, never reach the provider.
+Only the headers in :data:`FORWARDED_HEADERS` are forwarded: the browser's own, e.g. its cookies, referer, origin and
+user agent, never reach the provider.
 """
 
 from django.http import HttpRequest, JsonResponse
@@ -38,7 +37,7 @@ The Proxy adds the provider's own.
 
 def forwarded_headers(request: HttpRequest) -> dict[str, str]:
     """
-    The browser's request headers to forward: only those in :data:`FORWARDED_HEADERS`.
+    Return the browser's request headers to forward: only those in :data:`FORWARDED_HEADERS`.
 
     :param request: The browser's request.
     :returns: The headers, by name.

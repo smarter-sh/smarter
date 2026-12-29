@@ -71,6 +71,7 @@ class CostTally:
     """
 
     def __init__(self) -> None:
+        """Initialize every total to zero."""
         self.total = Decimal("0")
         self.by_day: dict[date, Decimal] = defaultdict(Decimal)
         self.by_line_item: dict[str, Decimal] = defaultdict(Decimal)

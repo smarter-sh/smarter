@@ -1,8 +1,8 @@
 """
-Django URL patterns for the interview app's web console pages.
+The urls of the Interview app's pages in the web console, mounted at ``/interview/``.
 
-- ``/interview/``
-- ``/interview/interviews/<hashed_id>/``
+- ``/interview/``: the list of Interviews.
+- ``/interview/interviews/<hashed_id>/``: an Interview's manifest.
 
 The endpoints that the list page's React app calls are at ``/api/web/interview/``
 (:mod:`smarter.apps.frontoffice.interview.api.web.urls`).
@@ -20,7 +20,7 @@ app_name = namespace
 
 
 class InterviewReverseNames:
-    """Reverse view names for the Interview app's console pages."""
+    """The names of the urls of the Interview app's pages, to pass to ``reverse()``."""
 
     namespace = namespace
 

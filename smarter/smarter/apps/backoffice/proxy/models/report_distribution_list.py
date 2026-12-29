@@ -1,4 +1,4 @@
-"""ProxyReportDistributionList model: who receives the Proxies' month-end usage report."""
+"""The model of the email distribution lists that receive the Proxies' month-end usage report."""
 
 import re
 from datetime import date
@@ -15,15 +15,16 @@ ADMIN_LIST_NAME = "smarter-admin"
 """The name of the list that a new platform starts with: the whole platform's report, to the platform's admin."""
 
 RECIPIENT_SEPARATORS = re.compile(r"[\s,;]+")
-"""What separates the addresses of :attr:`ProxyReportDistributionList.recipients`: new lines, spaces, commas or.
+"""
+What separates the addresses of :attr:`ProxyReportDistributionList.recipients`.
 
-semicolons.
+It is one or more new lines, spaces, commas or semicolons.
 """
 
 
 def split_recipients(text: str) -> list[str]:
     """
-    The addresses of a list of recipients, in order, without blanks or repeats.
+    Split a list of recipients into its addresses, in order, without blanks or repeats.
 
     :param text: The addresses, one per line, or separated by spaces, commas or semicolons.
     :returns: The addresses, as they were written.
@@ -46,16 +47,16 @@ class ProxyReportDistributionList(TimestampedModel):
     An email distribution list for the Proxies' month-end usage report.
 
     On the 1st of each month, Celery Beat runs
-    :func:`~smarter.apps.backoffice.proxy.tasks.reports.month_end.send_month_end_reports`, which emails each active list one
-    PDF: the usage of every Proxy in the month that just ended
-    (:mod:`smarter.apps.backoffice.proxy.reports.month_end`). The ``send_month_end_reports`` management command does the same
-    on demand.
+    :func:`~smarter.apps.backoffice.proxy.tasks.reports.month_end.send_month_end_reports`, which emails each active list
+    one PDF: the usage of every Proxy in the month that just ended
+    (:mod:`smarter.apps.backoffice.proxy.reports.month_end`). The ``send_month_end_reports`` management command does the
+    same on demand.
 
     A list with an account receives that account's usage only. A list without one receives the usage of the whole
     platform, every account included, so only a superuser manages these lists, in the Django admin.
 
-    :attr:`last_sent_month` makes sending idempotent: a list receives each month's report once, however often the
-    task or the command runs, unless the command is told to send it again.
+    :attr:`last_sent_month` makes sending idempotent: a list receives each month's report once, however often the task
+    or the command runs, unless the command is told to send it again.
     """
 
     name = models.CharField(max_length=255, unique=True, help_text="The list's name, e.g. finance.")
@@ -83,11 +84,20 @@ class ProxyReportDistributionList(TimestampedModel):
         verbose_name_plural = "Proxy report distribution lists"
 
     def __str__(self) -> str:
+        """
+        Return the list's name.
+
+        :returns: The name.
+        """
         return str(self.name)
 
     @property
     def recipient_list(self) -> list[str]:
-        """The recipients' addresses, in order, without blanks or repeats."""
+        """
+        Return the recipients' addresses, in order, without blanks or repeats.
+
+        :returns: The addresses, which are personal data, so they never belong in a log entry.
+        """
         return split_recipients(str(self.recipients))
 
     def clean(self) -> None:
@@ -109,7 +119,7 @@ class ProxyReportDistributionList(TimestampedModel):
 
     def was_sent(self, month: date) -> bool:
         """
-        Whether this list already received a month's report.
+        Return whether this list already received a month's report, or a later one.
 
         :param month: The month's first day.
         :returns: True if it did.

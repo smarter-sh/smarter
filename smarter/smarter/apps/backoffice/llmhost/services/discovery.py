@@ -281,6 +281,14 @@ class HuggingFaceCatalog(ModelCatalog):
         session: Optional[HubSession] = None,
         timeout: float = 15,
     ):
+        """
+        Initialize the client of the Hub.
+
+        :param token: An access token, with which the details of gated models can be read, or None.
+        :param base_url: The Hub's URL, with or without a trailing slash.
+        :param session: The session that sends the requests, or None for a new one.
+        :param timeout: Seconds to wait for each response.
+        """
         self.token = token
         self.base_url = base_url.rstrip("/")
         self.session: HubSession = session or requests.Session()

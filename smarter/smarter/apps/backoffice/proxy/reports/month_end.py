@@ -1,13 +1,13 @@
 """
-The Proxies' month-end usage report: one month of every Proxy's requests, tokens and cost, for one account or the.
+The Proxies' month-end usage report, for one account or the whole platform.
 
-whole platform.
+It lists the requests, tokens and cost of every Proxy in one month.
 
-It is the report that :class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList` receives on the 1st of each
-month, as a PDF (:mod:`smarter.apps.backoffice.proxy.reports.month_end_pdf`), sent by
-:mod:`smarter.apps.backoffice.proxy.reports.month_end_delivery`. It is built
-from the Proxies' journal entries and charges, with the helpers of the web console's usage reports
-(:mod:`smarter.apps.backoffice.proxy.reports.usage`), so that both report the same numbers.
+It is the report that :class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList` receives on the 1st of
+each month, as a PDF (:mod:`smarter.apps.backoffice.proxy.reports.month_end_pdf`), sent by
+:mod:`smarter.apps.backoffice.proxy.reports.month_end_delivery`. It is built from the Proxies' journal entries and
+charges, with the helpers of the web console's usage reports (:mod:`smarter.apps.backoffice.proxy.reports.usage`), so
+that both report the same numbers.
 
 Months are in UTC, the platform's time zone.
 """
@@ -96,7 +96,7 @@ class MonthEndReport(ProxyUsageModel):
 
     @property
     def title(self) -> str:
-        """The report's title, e.g. ``Proxy usage, November 2026``."""
+        """Return the report's title, e.g. ``Proxy usage, November 2026``."""
         month_name = self.month.strftime("%B %Y")
         retval = f"Proxy usage, {month_name}"
         return retval
@@ -104,7 +104,7 @@ class MonthEndReport(ProxyUsageModel):
 
 def format_count(value: int) -> str:
     """
-    A count with thousands separators, e.g. ``12,345``.
+    Return a count with thousands separators, e.g. ``12,345``.
 
     :param value: The count.
     :returns: The count, formatted.
@@ -115,7 +115,7 @@ def format_count(value: int) -> str:
 
 def format_cost(value: float) -> str:
     """
-    A cost in USD, in cents, or in hundredths of a cent when it is less than one cent.
+    Return a cost in USD, in cents, or in hundredths of a cent when it is less than one cent.
 
     :param value: The cost.
     :returns: The cost, formatted, e.g. ``$1,234.50`` or ``$0.0042``.
@@ -129,7 +129,7 @@ def format_cost(value: float) -> str:
 
 def first_day_of_month(day: date) -> date:
     """
-    The first day of a day's month.
+    Return the first day of a day's month.
 
     :param day: Any day.
     :returns: The first day of its month.
@@ -140,7 +140,7 @@ def first_day_of_month(day: date) -> date:
 
 def previous_month(today: date) -> date:
     """
-    The first day of the month before today's: the month that a report sent today is about.
+    Return the first day of the month before today's: the month that a report sent today is about.
 
     :param today: Today, in UTC.
     :returns: The first day of the previous month.
@@ -153,7 +153,7 @@ def previous_month(today: date) -> date:
 
 def last_day_of_month(month: date) -> date:
     """
-    The last day of a month.
+    Return the last day of a month.
 
     :param month: The month's first day.
     :returns: Its last day.
@@ -165,7 +165,7 @@ def last_day_of_month(month: date) -> date:
 
 def parse_month(text: str) -> date:
     """
-    A month written as ``YYYY-MM``, e.g. ``2026-11``.
+    Parse a month written as ``YYYY-MM``, e.g. ``2026-11``.
 
     :param text: The month.
     :returns: Its first day.
@@ -182,7 +182,7 @@ PROXY_PREFIX = "proxy-"
 
 def month_bounds(month: date) -> tuple[datetime, datetime]:
     """
-    The times that a month covers.
+    Return the times that a month covers.
 
     :param month: The month's first day.
     :returns: Its first time, and the first time of the next month, in UTC.
@@ -195,7 +195,7 @@ def month_bounds(month: date) -> tuple[datetime, datetime]:
 
 def month_entries(month: date, account: Optional[Account]) -> QuerySet[SAMJournal]:
     """
-    The journal entries of every Proxy's requests in a month, of one account or of the whole platform.
+    Return the journal entries of every Proxy's requests in a month, of one account or of the whole platform.
 
     :param month: The month's first day.
     :param account: The account, or None for every account.
@@ -217,7 +217,7 @@ def month_entries(month: date, account: Optional[Account]) -> QuerySet[SAMJourna
 
 def month_charges(month: date, account: Optional[Account]) -> QuerySet[Charge]:
     """
-    Every Proxy's charges for model calls in a month, of one account or of the whole platform.
+    Return every Proxy's charges for model calls in a month, of one account or of the whole platform.
 
     :param month: The month's first day.
     :param account: The account, or None for every account.
@@ -238,7 +238,7 @@ def month_charges(month: date, account: Optional[Account]) -> QuerySet[Charge]:
 
 def report_proxies(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> list[MonthEndProxy]:
     """
-    Each Proxy's usage, the costliest first.
+    Return each Proxy's usage, the costliest first.
 
     :param entries: The entries.
     :param charges: The charges.
@@ -269,7 +269,7 @@ def report_proxies(entries: QuerySet[SAMJournal], charges: QuerySet[Charge]) -> 
 
 def build_month_end_report(month: date, account: Optional[Account]) -> MonthEndReport:
     """
-    The month-end report of one account, or of the whole platform.
+    Build the month-end report of one account, or of the whole platform.
 
     :param month: The month's first day.
     :param account: The account, or None for the whole platform.

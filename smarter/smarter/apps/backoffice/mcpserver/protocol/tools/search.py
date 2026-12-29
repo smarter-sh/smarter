@@ -7,12 +7,6 @@ endpoint (:mod:`smarter.apps.backoffice.mcpserver.protocol.public`). ``search_bl
 argument, and only the endpoint of every repository serves it. Every tool is read-only, so
 :meth:`~smarter.apps.backoffice.mcpserver.protocol.tools.public.PublicTool.call` caches its results until an
 index changes.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from abc import abstractmethod
@@ -197,7 +191,9 @@ class SearchCodeTool(SearchTool):
 
     def search(self, arguments: SearchArguments, repositories: Sequence[ProjectRepository]) -> SearchResults:
         """
-        Search the code, under the folder that the arguments name, if any, with :func:`~smarter.apps.backoffice.mcpserver.services.search.search_code`.
+        Search the code, under the folder that the arguments name, if any.
+
+        See :func:`~smarter.apps.backoffice.mcpserver.services.search.search_code`.
 
         :param arguments: The validated arguments, a :class:`SearchCodeArguments`.
         :param repositories: The repositories to search.

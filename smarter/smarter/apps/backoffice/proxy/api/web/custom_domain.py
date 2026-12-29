@@ -3,15 +3,15 @@
 Set a Proxy's custom domain from the web console: the Custom domain of a Proxy's Details.
 
 ``POST /api/web/proxy/custom-domain/<proxy id>/``, with ``{"customDomain": "<name>"}`` to serve the Proxy on a
-CustomDomain of the user's account too, at ``<name of the Proxy>.<domain>``, or ``{"customDomain": null}`` to stop.
-It applies the same rules as a manifest's ``spec.customDomain`` (see :mod:`smarter.apps.backoffice.proxy.custom_domains`), and
-only the Proxy's owner may change it. Saving the Proxy serves it on its new custom host, once the domain is
+CustomDomain of the user's account too, at ``<name of the Proxy>.<domain>``, or ``{"customDomain": null}`` to stop. It
+applies the same rules as a manifest's ``spec.customDomain`` (see :mod:`smarter.apps.backoffice.proxy.custom_domains`),
+and only the Proxy's owner may change it. Saving the Proxy serves it on its new custom host, once the domain is
 verified, and stops serving it on the old one: see :mod:`smarter.apps.backoffice.proxy.receivers`.
 
 The response is the Proxy, as the Proxy list api serializes it, so that the page shows its new URL.
 
-``GET`` on the same url lists the CustomDomains that the Proxy may have, the account's, and whether the user may
-change it, so that the page offers a choice, or says to clone a Proxy that isn't theirs.
+``GET`` on the same url lists the CustomDomains that the Proxy may have, the account's, and whether the user may change
+it, so that the page offers a choice, or says to clone a Proxy that isn't theirs.
 """
 
 from http import HTTPStatus
@@ -48,7 +48,7 @@ CUSTOM_DOMAIN_KEY = "customDomain"
 
 def requested_custom_domain(body: bytes) -> tuple[Optional[str], str]:
     """
-    The CustomDomain name in a request's body.
+    Return the name of the CustomDomain in a request's body.
 
     :param body: The request body, e.g. ``{"customDomain": "llm_example_com"}``.
     :returns: The name, or None to remove the custom domain; and an error message for an invalid body, else "".
@@ -79,7 +79,12 @@ class CustomDomainChoice(BaseModel):
 
     @classmethod
     def of(cls, custom_domain: CustomDomain) -> "CustomDomainChoice":
-        """The choice of a CustomDomain."""
+        """
+        Return a CustomDomain, as the api describes it.
+
+        :param custom_domain: The CustomDomain.
+        :returns: The choice.
+        """
         return cls(
             id=custom_domain.pk,
             name=custom_domain.name,

@@ -1,4 +1,4 @@
-"""Django Config for the Doodle app."""
+"""The Django configuration of the Doodle app."""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -10,7 +10,8 @@ from .const import namespace, presentation_app_name
 
 
 class DoodleConfig(SmarterAppConfig):
-    """Django app configuration of the Doodle app.
+    """
+    The Django configuration of the Doodle app, which has no signal receivers.
 
     See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """

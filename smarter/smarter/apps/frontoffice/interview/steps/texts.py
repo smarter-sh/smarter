@@ -95,9 +95,9 @@ def format_hint(step: SAMInterviewSpecStep) -> str:
     Return what a field asks for, in words.
 
     :param step: The field.
-    :returns: Its format's hint, from :data:`~smarter.apps.frontoffice.interview.steps.const.FORMAT_HINTS`, and for a date and time, the time zone in which Smarter
-        reads it, e.g. "a date and time, as year-month-day hour:minute, in the time zone America/Toronto". Empty
-        for a text field.
+    :returns: Its format's hint, from :data:`~smarter.apps.frontoffice.interview.steps.const.FORMAT_HINTS`, and for a
+        date and time, the time zone in which Smarter reads it, e.g. "a date and time, as year-month-day hour:minute, in
+        the time zone America/Toronto". Empty for a text field.
     """
     hint = FORMAT_HINTS.get(step.field_format, "")
     if step.field_format == SAMInterviewFieldFormat.DATETIME.value:

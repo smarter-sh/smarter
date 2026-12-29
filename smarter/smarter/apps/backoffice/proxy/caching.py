@@ -1,32 +1,10 @@
 # pylint: disable=W0613,W0212
 """
-Cache management utilities for Proxy objects.
+Cached lists of a user's Proxies, and their invalidation.
 
-This module provides functions for efficient type-annotated retrieval and
-caching of Proxy querysets. It includes utilities to:
-
-- Retrieve and cache Proxies owned by a user profile
-- Retrieve and cache Proxies shared with a user profile
-- Retrieve and cache Proxies available to a user profile (owned or shared)
-- Invalidate caches for owned, shared, and available Proxies
-- Invalidate all Proxy-related caches for a user profile
-
-Functions:
-
-    - get_cached_proxies_owned_by_user_profile(user_profile)
-    - invalidate_cached_proxies_owned_by_user_profile(user_profile)
-    - get_cached_proxies_shared_with_user_profile(user_profile)
-    - invalidate_cached_proxies_shared_with_user_profile(user_profile)
-    - get_cached_proxies_available_to_user_profile(user_profile)
-    - invalidate_cached_proxies_available_to_user_profile(user_profile)
-    - invalidate_all_cached_proxies_for_user_profile(user_profile)
-
-Dependencies:
-
-    - Django ORM
-    - cache_results.cache_results
-    - smarter.apps.core.account.models.user_profile.UserProfile
-    - smarter.apps.backoffice.proxy.models.Proxy
+There are three lists per user profile: the Proxies that the user owns, those that are shared with them, and those that
+they may read, which are both. The receivers of :mod:`smarter.apps.backoffice.proxy.receivers`, the broker and the list
+api clear them when a Proxy changes. The Redis entries expire after the default timeout of ``cache_results``.
 """
 
 from cache_results import cache_results
@@ -45,6 +23,13 @@ logger = logging.getSmarterLogger(
 
 @cache_results()
 def _get_cached_proxies_owned_by_user_profile(user_profile_id: int) -> models.QuerySet[Proxy]:
+    """
+    Return the Proxies that a user owns, cached by the id of the user's profile.
+
+    :param user_profile_id: The id of the user's profile.
+    :returns: The Proxies.
+    :raises UserProfile.DoesNotExist: If there is no such profile.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Proxy.objects.owned_by(user_profile.user)  # type: ignore
     return retval
@@ -52,28 +37,15 @@ def _get_cached_proxies_owned_by_user_profile(user_profile_id: int) -> models.Qu
 
 def get_cached_proxies_owned_by_user_profile(user_profile: UserProfile) -> models.QuerySet[Proxy]:
     """
-    Retrieve the Proxies owned by the given UserProfile, using caching to optimize performance.
-
-    This function returns a queryset of Proxy objects that are owned by the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose owned Proxies should be retrieved.
-    :type user_profile: UserProfile
-
-    :returns: A Django queryset containing the Proxy objects owned by the user.
-    :rtype: QuerySet[Proxy]
+    Return the Proxies that a user owns, from the cache if they are in it.
 
     .. code-block:: python
 
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> proxies = get_cached_proxies_owned_by_user_profile(user_profile)
-        >>> for proxy in proxies:
-        ...     print(proxy.name)
+        for proxy in get_cached_proxies_owned_by_user_profile(user_profile):
+            print(proxy.name)
 
-    .. seealso::
-
-        - :func:`invalidate_cached_proxies_owned_by_user_profile` - Invalidate the cache for owned Proxies of a user profile.
+    :param user_profile: The user's profile.
+    :returns: The Proxies.
     """
 
     return _get_cached_proxies_owned_by_user_profile(user_profile.id)  # type: ignore
@@ -81,17 +53,24 @@ def get_cached_proxies_owned_by_user_profile(user_profile: UserProfile) -> model
 
 def invalidate_cached_proxies_owned_by_user_profile(user_profile: UserProfile) -> None:
     """
-    Drop the cached queryset of Proxies owned by a user profile.
+    Remove the Proxies that a user owns from the cache.
 
-    The next :func:`get_cached_proxies_owned_by_user_profile` call queries the database again.
+    The next call of :func:`get_cached_proxies_owned_by_user_profile` queries the database.
 
-    :param user_profile: The user profile whose cached queryset is dropped.
+    :param user_profile: The user's profile.
     """
     _get_cached_proxies_owned_by_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_proxies_shared_with_user_profile(user_profile_id: int) -> models.QuerySet[Proxy]:
+    """
+    Return the Proxies that others share with a user, cached by the id of the user's profile.
+
+    :param user_profile_id: The id of the user's profile.
+    :returns: The Proxies.
+    :raises UserProfile.DoesNotExist: If there is no such profile.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Proxy.objects.shared_with(user_profile.user)  # type: ignore
     return retval
@@ -99,27 +78,15 @@ def _get_cached_proxies_shared_with_user_profile(user_profile_id: int) -> models
 
 def get_cached_proxies_shared_with_user_profile(user_profile: UserProfile) -> models.QuerySet[Proxy]:
     """
-    Retrieve the Proxies shared with the given UserProfile, using caching to optimize performance.
-
-    This function returns a queryset of Proxy objects that are shared with the specified user profile.
-    The results are cached to reduce database queries and improve performance. If the cache is invalidated,
-    the queryset is fetched from the database again and re-cached.
-
-    :param user_profile: The user profile whose shared Proxies should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the Proxy objects shared with the user.
-    :rtype: QuerySet[Proxy]
+    Return the Proxies that others share with a user, from the cache if they are in it.
 
     .. code-block:: python
 
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> shared_proxies = get_cached_proxies_shared_with_user_profile(user_profile)
-        >>> for proxy in shared_proxies:
-        ...     print(proxy.name)
+        for proxy in get_cached_proxies_shared_with_user_profile(user_profile):
+            print(proxy.name)
 
-    .. seealso::
-
-        - :func:`invalidate_cached_proxies_shared_with_user_profile` - Invalidate the cache for shared Proxies of a user profile.
+    :param user_profile: The user's profile.
+    :returns: The Proxies.
     """
 
     return _get_cached_proxies_shared_with_user_profile(user_profile.id)  # type: ignore
@@ -127,17 +94,24 @@ def get_cached_proxies_shared_with_user_profile(user_profile: UserProfile) -> mo
 
 def invalidate_cached_proxies_shared_with_user_profile(user_profile: UserProfile) -> None:
     """
-    Drop the cached queryset of Proxies shared with a user profile.
+    Remove the Proxies that others share with a user from the cache.
 
-    The next :func:`get_cached_proxies_shared_with_user_profile` call queries the database again.
+    The next call of :func:`get_cached_proxies_shared_with_user_profile` queries the database.
 
-    :param user_profile: The user profile whose cached queryset is dropped.
+    :param user_profile: The user's profile.
     """
     _get_cached_proxies_shared_with_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 @cache_results()
 def _get_cached_proxies_available_to_user_profile(user_profile_id) -> models.QuerySet[Proxy]:
+    """
+    Return the Proxies that a user may read, their own and those shared with them.
+
+    :param user_profile_id: The id of the user's profile.
+    :returns: The Proxies.
+    :raises UserProfile.DoesNotExist: If there is no such profile.
+    """
     user_profile = UserProfile.objects.get(id=user_profile_id)  # type: ignore
     retval = Proxy.objects.with_read_permission_for(user_profile.user)  # type: ignore
     return retval
@@ -145,28 +119,15 @@ def _get_cached_proxies_available_to_user_profile(user_profile_id) -> models.Que
 
 def get_cached_proxies_available_to_user_profile(user_profile: UserProfile) -> models.QuerySet[Proxy]:
     """
-    Retrieve the Proxies available to the given UserProfile, using caching to optimize performance.
-
-    This function returns a queryset of Proxy objects that are available to the specified user profile,
-    which may include both owned and shared Proxies. The results are cached to reduce database queries
-    and improve performance. If the cache is invalidated, the queryset is fetched from the database again
-    and re-cached.
-
-    :param user_profile: The user profile whose available Proxies should be retrieved.
-    :type user_profile: UserProfile
-    :returns: A Django queryset containing the Proxy objects available to the user.
-    :rtype: QuerySet[Proxy]
+    Return the Proxies that a user may read, their own and those shared with them, from the cache if they are in it.
 
     .. code-block:: python
 
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> available_proxies = get_cached_proxies_available_to_user_profile(user_profile)
-        >>> for proxy in available_proxies:
-        ...     print(proxy.name)
+        for proxy in get_cached_proxies_available_to_user_profile(user_profile):
+            print(proxy.name)
 
-    .. seealso::
-
-        - :func:`invalidate_cached_proxies_available_to_user_profile` - Invalidate the cache for available Proxies of a user profile.
+    :param user_profile: The user's profile.
+    :returns: The Proxies.
     """
 
     return _get_cached_proxies_available_to_user_profile(user_profile.id)  # type: ignore
@@ -174,38 +135,22 @@ def get_cached_proxies_available_to_user_profile(user_profile: UserProfile) -> m
 
 def invalidate_cached_proxies_available_to_user_profile(user_profile: UserProfile) -> None:
     """
-    Drop the cached queryset of Proxies available to (owned or shared) a user profile.
+    Remove the Proxies that a user may read, their own and those shared with them from the cache.
 
-    The next :func:`get_cached_proxies_available_to_user_profile` call queries the database again.
+    The next call of :func:`get_cached_proxies_available_to_user_profile` queries the database.
 
-    :param user_profile: The user profile whose cached queryset is dropped.
+    :param user_profile: The user's profile.
     """
     _get_cached_proxies_available_to_user_profile.invalidate(user_profile.id)  # type: ignore
 
 
 def invalidate_all_cached_proxies_for_user_profile(user_profile: UserProfile) -> None:
     """
-    Invalidate all cached Proxy querysets related to the given UserProfile.
+    Remove the three lists of a user's Proxies from the cache.
 
-    This function invalidates the caches for all Proxy querysets that are related to the specified user profile,
-    including owned, shared, and available Proxies. This is useful when a change occurs that may
-    affect any of these querysets, ensuring that subsequent calls will fetch fresh data from the database.
+    Call it after a change of a Proxy that the user owns or may read.
 
-    :param user_profile: The user profile for which to invalidate cached Proxy querysets.
-    :type user_profile: UserProfile
-    :returns: None
-    :rtype: None
-
-    .. code-block:: python
-
-        >>> user_profile = UserProfile.objects.get(pk=1)
-        >>> invalidate_all_cached_proxies_for_user_profile(user_profile)
-
-    .. seealso::
-
-        - :func:`invalidate_cached_proxies_owned_by_user_profile` - Invalidate the cache for owned Proxies of a user profile.
-        - :func:`invalidate_cached_proxies_shared_with_user_profile` - Invalidate the cache for shared Proxies of a user profile.
-        - :func:`invalidate_cached_proxies_available_to_user_profile` - Invalidate the cache for available Proxies of a user profile.
+    :param user_profile: The user's profile.
     """
     invalidate_cached_proxies_owned_by_user_profile(user_profile=user_profile)
     invalidate_cached_proxies_shared_with_user_profile(user_profile=user_profile)

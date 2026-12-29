@@ -1,4 +1,9 @@
-"""The prompt settings that answer a chat session: its LLMClient's, with its variant's changes."""
+"""
+The prompt settings that answer a chat session: its LLMClient's, with the changes of its variant.
+
+:func:`session_settings` is what the chat and the harness call. They never read the settings from the LLMClient, which
+would ignore a split experiment.
+"""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional

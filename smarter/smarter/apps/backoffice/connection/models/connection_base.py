@@ -148,6 +148,14 @@ class ConnectionBase(MetaDataWithOwnershipModel):
         # pylint: disable=W0613
         @cache_results()
         def _get_connections_for_user(username: str) -> list["ConnectionBase"]:
+            """
+            Read the connections of every kind that the user may read, without duplicates.
+
+            The result is cached.
+
+            :param username: The user's name, which is the cache key. The query itself uses the enclosing ``user``.
+            :returns: The connections.
+            """
             instances: list["ConnectionBase"] = []
             for subclass in ConnectionBase.__subclasses__():
                 instances.extend(subclass.objects.with_read_permission_for(user))

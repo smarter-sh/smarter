@@ -1,15 +1,16 @@
 """
 The ``semantic_router`` strategy's choice: the LLMClient whose example prompts mean most nearly what the objective does.
 
-Each harness's ``config`` describes its route (:class:`~smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.spec.SAMOrchestratorHarnessRoute`):
-the ``utterances`` that it answers, the ``threshold`` that an objective's similarity to one of them must reach, and
-whether it is the ``fallback`` for an objective that reaches no route's threshold. The ``router`` strategy asks an
-LLM to choose; this one makes one embeddings call, which takes a fraction of the time and the tokens, and chooses the
-same LLMClient for the same objective every time.
+Each harness's ``config`` describes its route
+(:class:`~smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.spec.SAMOrchestratorHarnessRoute`): the
+``utterances`` that it answers, the ``threshold`` that an objective's similarity to one of them must reach, and whether
+it is the ``fallback`` for an objective that reaches no route's threshold. The ``router`` strategy asks an LLM to
+choose; this one makes one embeddings call, which takes a fraction of the time and the tokens, and chooses the same
+LLMClient for the same objective every time.
 
 The embeddings come from the built-in OpenAI Provider, as the Orchestrator's owner may read it. The call is checked
-against the budgets, journaled as the Orchestrator's, and charged, like any other LLM provider call. The entry has
-each route's score, so that it can be shown later why an objective went where it did.
+against the budgets, journaled as the Orchestrator's, and charged, like any other LLM provider call. The entry has each
+route's score, so that it can be shown later why an objective went where it did.
 """
 
 from typing import Optional

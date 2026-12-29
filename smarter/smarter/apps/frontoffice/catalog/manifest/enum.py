@@ -1,4 +1,4 @@
-"""Enumerations of the keys and values in the manifests of Catalogs."""
+"""The enumeration of a Catalog manifest: how the option that a customer picks changes an item's price."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 

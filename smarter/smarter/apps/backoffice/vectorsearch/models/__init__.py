@@ -1,4 +1,4 @@
-"""All models for the Vectorsearch app."""
+"""Django models of the vectorsearch app."""
 
 from .vectorsearch import Vectorsearch, VectorsearchSearchType
 

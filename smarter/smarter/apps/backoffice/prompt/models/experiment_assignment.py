@@ -1,4 +1,9 @@
-"""ExperimentAssignment model for the prompt app."""
+"""
+The :class:`ExperimentAssignment` model: the variant of an A/B test that answers a chat session.
+
+:mod:`smarter.apps.backoffice.prompt.experiments.split` assigns the variants, and
+:mod:`smarter.apps.backoffice.prompt.experiments.sessions` applies them.
+"""
 
 from django.db import models
 
@@ -25,14 +30,20 @@ class ExperimentAssignment(TimestampedModel):
         ]
 
     prompt = models.ForeignKey(Prompt, on_delete=models.CASCADE, related_name="experiment_assignments")
+    """The chat session."""
 
-    #: The experiment's name, ``spec.config.experiment.name`` when the session was assigned.
     experiment = models.CharField(max_length=EXPERIMENT_NAME_MAX_LENGTH)
+    """The experiment's name, ``spec.config.experiment.name`` when the session was assigned."""
 
-    #: ``a``, the control, or the name of one of the experiment's variants.
     variant = models.CharField(max_length=EXPERIMENT_NAME_MAX_LENGTH)
+    """``a``, the control, or the name of one of the experiment's variants."""
 
     def __str__(self) -> str:
+        """
+        Return the assignment's session, experiment and variant.
+
+        :returns: The text, e.g. ``42 - shorter-answers - b``.
+        """
         return f"{self.prompt.pk} - {self.experiment} - {self.variant}"
 
 

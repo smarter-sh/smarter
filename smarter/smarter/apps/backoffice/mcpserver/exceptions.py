@@ -13,12 +13,6 @@ kinds that callers handle are:
 - :class:`SmarterMCPServerToolError`, when a tool cannot do what it was asked. The MCP server
   returns it to the LLM as the tool's result, rather than as a JSON-RPC error. The tools of
   :mod:`smarter.apps.backoffice.mcpserver.protocol.tools` turn a service error into one.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from smarter.common.exceptions import SmarterException

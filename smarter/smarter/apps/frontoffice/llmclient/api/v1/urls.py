@@ -1,4 +1,14 @@
-"""URL configuration for prompt app."""
+"""
+The urls of the LLMClients in the REST API, under ``/api/v1/llm-clients/``.
+
+- ``/``: the list of the LLMClients that the user may read.
+- ``<id>/``: an LLMClient, and its ``plugins``, ``apikeys``, ``customdomains`` and ``extensions``, for superusers.
+- ``<id>/config/``, ``prompt/``, ``feedback/``, ``transcription/`` and ``attachments/``: the chat APIs, which Smarter
+  Chat calls in the workbench. A deployed LLMClient has them at its own host too (:mod:`smarter.urls.llmclients`).
+
+An LLMClient is identified by its hashed id, e.g. ``rMTAwMDAyNwx``, or by its primary key. Its related resources have
+urls only by primary key.
+"""
 
 from django.urls import path
 
@@ -27,38 +37,27 @@ from .views.views import (
 
 app_name = namespace
 BY_ID = "by_id"
+"""The suffix of the names of the urls that identify the LLMClient by its primary key."""
+
 BY_HASHED_ID = "by_hashed_id"
+"""The suffix of the names of the urls that identify the LLMClient by its hashed id."""
 
 
 class LLMClientApiV1ReverseViews:
     """
-    Reverse views for the LLMClient CLI commands.
+    The names of the urls of this module, for ``reverse()``.
 
-    Provides named references for reversing CLI-related API endpoints.
+    Each name is the view's class name in snake case, with :data:`BY_ID` or :data:`BY_HASHED_ID` where a view has
+    several urls.
 
-    This class is used for reverse URL resolution in Django, where each attribute
-    corresponds to a CLI command endpoint. The names are derived from the actual
-    API view class names, ensuring consistency and reducing the risk of typos
-    when using Django's URL reversing features.
-
-    All CLI commands available in the Smarter platform are included as attributes
-    of this class. This centralizes the reverse URL names for all CLI endpoints,
-    making it easier to maintain and reference them throughout the codebase.
-
-    Usage
-    -----
-    Use these attributes with Django's ``reverse()`` function or in templates
-    to generate URLs for CLI API endpoints based on the view class names.
-
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
-        url = reverse(ApiV1CliReverseViews.deploy, kwargs={'kind': 'Plugin'})
 
-        str(ApiV1CliReverseViews.deploy)
-        returns 'api_v1_cli_deploy_api_view'
+        url = reverse(
+            f"{LLMClientApiV1ReverseViews.namespace}:{LLMClientApiV1ReverseViews.chat_config_view_by_hashed_id}",
+            kwargs={"hashed_id": llmclient.hashed_id},
+        )
     """
 
     namespace = f"api:{namespace}:llmclient"

@@ -23,12 +23,6 @@ Never cache them: every call writes. None of them writes a credential: see
 :func:`~smarter.apps.backoffice.mcpserver.services.github.client.refuse_secrets`. See
 :mod:`smarter.apps.backoffice.mcpserver.services.github.client` for how the token is checked and kept secret, and how
 GitHub's errors are explained.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Literal, Optional
@@ -47,6 +41,7 @@ from smarter.lib.typing import SmarterDictType
 
 from .client import (
     author_login,
+    describe_response_error,
     explain_failure,
     github_request,
     optional_token,
@@ -101,7 +96,7 @@ class GitHubIssueHit(BaseModel):
     @property
     def repository(self) -> str:
         """
-        The full name of the issue's repository, e.g. ``smarter-sh/smarter``.
+        Return the full name of the issue's repository, e.g. ``smarter-sh/smarter``.
 
         GitHub's search result names the repository only by its api url, e.g.
         ``https://api.github.com/repos/smarter-sh/smarter``, so the name is that url without its prefix.
@@ -112,11 +107,10 @@ class GitHubIssueHit(BaseModel):
     @property
     def excerpt(self) -> str:
         """
-        The start of the issue's body, on one line, at most :data:`MAX_EXCERPT_LENGTH` characters.
+        Return the start of the issue's body, on one line, at most :data:`MAX_EXCERPT_LENGTH` characters.
 
-        Runs of whitespace, including line breaks, become one space, so that the excerpt fits on one
-        line of the tool's result. A longer body is cut, and ends with ``...``. An issue without a
-        body has an empty excerpt.
+        Runs of whitespace, including line breaks, become one space, so that the excerpt fits on one line of the tool's
+        result. A longer body is cut, and ends with ``...``. An issue without a body has an empty excerpt.
         """
         body = self.body or ""
         words = body.split()
@@ -216,7 +210,7 @@ def search_issues(
     try:
         result = GitHubIssueSearchResult.model_validate(response.json())
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response is not a search result: %s", e)
+        logger.warning("GitHub's response is not a search result: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError("GitHub's search result could not be read. Try again later.") from e
     hits = [hit for hit in result.items if hit.repository in names]
     return hits[:limit]
@@ -345,7 +339,7 @@ def read_issue(repository: ProjectRepository, number: int, token: Optional[Secre
     try:
         issue = GitHubIssueDetail.model_validate(response.json())
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response is not an issue: %s", e)
+        logger.warning("GitHub's response is not an issue: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(f"GitHub's issue #{number} could not be read. Try again later.") from e
     if not issue.comments:
         return GitHubIssueThread(issue=issue)
@@ -364,7 +358,7 @@ def read_issue(repository: ProjectRepository, number: int, token: Optional[Secre
         data = response.json()
         comments = [GitHubIssueComment.model_validate(comment) for comment in data]
     except (ValueError, TypeError, ValidationError) as e:
-        logger.warning("GitHub's response is not a list of comments: %s", e)
+        logger.warning("GitHub's response is not a list of comments: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"The comments of issue #{number} could not be read. Try again later."
         ) from e
@@ -438,7 +432,7 @@ def created(response: requests.Response, repository: ProjectRepository, what: st
         description = {**data}
         description["author"] = author_login(data)
     except (ValueError, AttributeError) as e:
-        logger.warning("GitHub's response is not JSON: %s", e)
+        logger.warning("GitHub's response is not JSON: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"GitHub created {what} in {repository.full_name}, but its response could not be read. "
             f"See {repository.github_url}/issues."
@@ -498,7 +492,7 @@ def create_issue(
     try:
         issue = GitHubIssue.model_validate(description)
     except ValidationError as e:
-        logger.warning("GitHub's response is not an issue: %s", e)
+        logger.warning("GitHub's response is not an issue: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"GitHub opened an issue in {repository.full_name}, but its response could not be read. "
             f"See {repository.github_url}/issues."
@@ -549,7 +543,7 @@ def comment_on_issue(
     try:
         comment = GitHubComment.model_validate(description)
     except ValidationError as e:
-        logger.warning("GitHub's response is not a comment: %s", e)
+        logger.warning("GitHub's response is not a comment: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"GitHub added a comment to {repository.full_name}#{number}, but its response could not be read. "
             f"See {repository.github_url}/issues/{number}."
@@ -560,10 +554,12 @@ def comment_on_issue(
 
 class GitHubPullRequestState(BaseModel):
     """
-    A pull request, as ``GET /repos/{owner}/{repo}/pulls/{number}`` returns it, with the fields that ``close_issue`` reads.
+    The fields of a pull request that ``close_issue`` reads.
 
-    :func:`close_issue` closes an issue only if ``merged`` is true. GitHub's response has many
-    more fields, which are ignored.
+    GitHub returns them from ``GET /repos/{owner}/{repo}/pulls/{number}``.
+
+    :func:`close_issue` closes an issue only if ``merged`` is true. GitHub's response has many more fields, which are
+    ignored.
     """
 
     model_config = ConfigDict(frozen=True, extra="ignore")
@@ -638,7 +634,7 @@ def close_issue(
     try:
         pull_request = GitHubPullRequestState.model_validate(response.json())
     except (ValueError, ValidationError) as e:
-        logger.warning("GitHub's response is not a pull request: %s", e)
+        logger.warning("GitHub's response is not a pull request: %s", describe_response_error(e))
         raise SmarterMCPServerServiceError(
             f"Pull request #{pull_request_number} could not be read. Try again later."
         ) from e

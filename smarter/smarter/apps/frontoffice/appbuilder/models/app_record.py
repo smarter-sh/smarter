@@ -90,6 +90,7 @@ class AppRecord(TimestampedModel):
     withdrawn_reason = models.CharField(max_length=MAXIMUM_REASON_LENGTH, default="", blank=True)
 
     def __str__(self) -> str:
+        """Return the record's key and the id of its project, without its text, which is private."""
         return f"AppRecord {self.key} of project {self.project_id}"  # type: ignore[attr-defined]
 
 

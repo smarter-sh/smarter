@@ -1,22 +1,24 @@
 """
 The ``spec.config.compaction`` section of an LLMClient manifest.
 
-How a long conversation is kept within what the LLM may read. Every request sends the whole conversation again, so
-each prompt of a long chat costs more than the one before, and a long enough chat no longer fits in the model's
-context window. Before a request passes ``threshold`` of its budget, Smarter compacts the conversation, as a coding
-agent compacts its session: it first clears the results of old tool calls, which are usually the largest messages and
-the least needed later; if that isn't enough, it has the LLM summarize the older turns, and sends the summary in their
-place, with the latest ``keepRecentTurns`` turns word for word. The summary keeps the person's goals, the facts and
-numbers they gave, what was decided and what is still open, and the next summary builds on it, so a chat can go on
-for as long as the person wants. A request that the model rejects as too long anyway is compacted and sent again.
+It specifies how a long conversation is kept within the model's context window. Every request contains the entire
+conversation, so each prompt costs more than the one before, until the conversation no longer fits. When a request would
+exceed ``threshold`` of its token budget, Smarter compacts the conversation in two steps:
 
-The conversation's history is never changed: the chat, the journal and the workbench keep every message, and the
-compaction is a note in the history, which the prompt engineer sees in sandbox mode. Each summary is charged to the
-LLMClient, as a ``compaction`` charge, so its budgets apply to it. See
+1. The results of old tool calls are cleared, because they are usually the largest messages and the least needed later.
+2. If that is not sufficient, the LLM summarizes the older turns. The summary replaces them in the request, and the
+   latest ``keepRecentTurns`` turns are sent verbatim.
+
+The summary retains the person's goals, the facts and numbers that they gave, the decisions, and the open questions. The
+next summary builds on it, so the length of a chat is not limited. A request that the model nevertheless rejects as too
+long is compacted and sent again.
+
+The history of the conversation is not changed: the chat, the journal and the workbench retain every message. The
+compaction is recorded in the history, where prompt engineers see it in sandbox mode. Each summary is billed to the
+LLMClient as a ``compaction`` charge, to which its budgets apply. See
 :mod:`smarter.apps.backoffice.harness.base.compaction`.
 
-Without the block, compaction is on, with the defaults below and the platform's
-``SMARTER_LLM_MAX_CONTEXT_TOKENS``.
+Without the section, compaction is on, with the defaults below and the platform's ``SMARTER_LLM_MAX_CONTEXT_TOKENS``.
 """
 
 import os
@@ -31,36 +33,38 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 MINIMUM_CONTEXT_TOKENS = 2_000
-"""The smallest budget of tokens that a manifest may give a request: a system prompt, a summary and one turn."""
+"""The smallest value of ``maxContextTokens``, which leaves room for a system prompt, a summary and one turn."""
 
 MAXIMUM_CONTEXT_TOKENS = 10_000_000
-"""The largest budget of tokens that a manifest may give a request, beyond any model's window today."""
+"""The largest value of ``maxContextTokens``, which exceeds the context window of any current model."""
 
 DEFAULT_THRESHOLD = 0.8
-"""The share of the budget at which a conversation is compacted, unless the manifest says otherwise."""
+"""The default share of the token budget at which a conversation is compacted."""
 
 MINIMUM_THRESHOLD = 0.5
-"""The smallest share of the budget at which a manifest may compact a conversation."""
+"""The smallest value of ``threshold``."""
 
 MAXIMUM_THRESHOLD = 0.95
-"""The largest share of the budget at which a manifest may compact a conversation.
+"""
+The largest value of ``threshold``.
 
-Above it, a long answer, or one more large tool result, would pass the budget before the next compaction.
+With a higher one, a long answer or another large tool result could exceed the budget before the next compaction.
 """
 
 DEFAULT_KEEP_RECENT_TURNS = 2
-"""How many of the latest turns a compaction keeps word for word, unless the manifest says otherwise."""
+"""The default number of recent turns that a compaction keeps verbatim."""
 
 MAXIMUM_KEEP_RECENT_TURNS = 20
-"""The most of the latest turns that a manifest may keep word for word."""
+"""The largest value of ``keepRecentTurns``."""
 
 MAXIMUM_INSTRUCTIONS_LENGTH = 2_000
-"""The longest instructions that a manifest may add to the summary's."""
+"""The maximum length of ``instructions``, in characters."""
 
 MAXIMUM_MODEL_NAME_LENGTH = 255
-"""The longest name of the model that writes the summaries."""
+"""The maximum length of the name of the model that writes the summaries, in characters."""
 
 
 class SAMLLMClientSpecConfigCompaction(AbstractSAMSpecBase):

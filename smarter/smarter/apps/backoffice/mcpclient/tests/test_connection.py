@@ -244,6 +244,20 @@ class TestMCPServerConnection(MCPClientTestBase):
                 self.connection().discover()
         self.assertIn("connection refused", cm.exception.message)
 
+    def test_http_error_names_only_the_host(self):
+        """Test that an HTTP error's message, which is logged, leaves out the url's path and query."""
+        request = httpx2.Request("POST", "https://mcp.example.com/private/path?key=abc")
+
+        def broken_target(self, http_client):
+            raise httpx2.HTTPStatusError("refused", request=request, response=httpx2.Response(401, request=request))
+
+        with mock.patch(GUARD_PATCH), mock.patch.object(MCPServerConnection, "server_target", broken_target):
+            with self.assertRaises(SmarterMCPClientConnectionError) as cm:
+                self.connection().discover()
+        self.assertIn("HTTP 401 from https://mcp.example.com/...", cm.exception.message)
+        self.assertNotIn("private", cm.exception.message)
+        self.assertNotIn("abc", cm.exception.message)
+
     def test_timeout(self):
         """Test that a server that does not respond in time is reported as a connection error."""
         server = MCPServer(name="slow")

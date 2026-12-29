@@ -113,6 +113,15 @@ def account_number_from_url(url: Optional[str] = None, invalidate: Optional[bool
 
     @cache_results()
     def _account_number_from_url(url: str, class_name=Account.__name__) -> Optional[str]:
+        """
+        Search a URL for an account number.
+
+        The result is cached.
+
+        :param url: The URL.
+        :param class_name: The class's name, which is part of the cache key.
+        :returns: The account number, or None if the URL has none.
+        """
         match = SMARTER_ACCOUNT_NUMBER_PATTERN.search(url)
         retval = match.group(0) if match else None
         if retval is not None:

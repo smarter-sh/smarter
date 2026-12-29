@@ -1,15 +1,19 @@
 """
 The ``spec.config.media`` section of an LLMClient manifest.
 
-Images, speech, transcription and attachments. ``images`` lets the LLM create an image, or edit one that the person uploaded or
-that it created earlier; ``speech`` lets it read a text aloud; ``transcription`` adds a microphone to the chat,
-whose recording Smarter turns into the text of the person's message; and ``attachments`` lets the person attach files,
-which the LLM sees or reads. The manifest chooses each one's provider, model
-and settings, e.g. an image's size or the voice, and the LLM writes only what to draw or what to say. See
-:mod:`smarter.apps.backoffice.llmtool.media` and :mod:`smarter.apps.backoffice.llmtool.attachments`.
+It enables up to four features:
 
-The files are kept privately, with the conversation that made them, and the chat shows them through urls that
-Smarter answers. Each call is charged to the LLMClient, by its tokens, so the LLMClient's budgets apply to it.
+- ``images``: the LLM creates images, and edits those that the person uploaded or that it created.
+- ``speech``: the LLM creates a recording of a text that it writes.
+- ``transcription``: the chat has a microphone, and Smarter transcribes the recording into the person's message.
+- ``attachments``: the person attaches files, which the LLM sees or reads.
+
+The manifest determines the provider, the model and settings such as the size of an image or the voice, and the LLM
+writes only the description of the image or the text to speak. See :mod:`smarter.apps.backoffice.llmtool.media` and
+:mod:`smarter.apps.backoffice.llmtool.attachments`.
+
+The files are stored privately, with the conversation that they belong to, and Smarter serves them to the chat. Each
+call is billed to the LLMClient by its tokens, and its budgets apply.
 """
 
 import os
@@ -24,41 +28,46 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
-"""The model that creates and edits images, unless the manifest names another."""
+"""The default model that creates and edits images."""
 
 DEFAULT_SPEECH_MODEL = "gpt-audio-mini"
-"""The model that reads a text aloud, unless the manifest names another: a chat model that answers with audio."""
+"""The default model that converts text to speech, which is a chat model that answers with audio."""
 
 DEFAULT_TRANSCRIPTION_MODEL = "gpt-transcribe"
-"""The model that turns the person's recording into text, unless the manifest names another."""
+"""The default model that transcribes the person's recordings."""
 
 DEFAULT_VOICE = "alloy"
-"""The voice that reads a text aloud, unless the manifest names another."""
+"""The default voice of the speech model."""
 
 DEFAULT_MAXIMUM_PER_CONVERSATION = 3
-"""How many images and recordings the LLM may make in one conversation, unless the manifest says otherwise."""
+"""The default maximum number of images and recordings that the LLM may create in one conversation."""
 
 MAXIMUM_MAXIMUM_PER_CONVERSATION = 20
-"""The most images and recordings that a manifest may let the LLM make in one conversation."""
+"""The largest value that a manifest may set as ``maxPerConversation``."""
 
 DEFAULT_ATTACHMENTS_PER_CONVERSATION = 50
-"""How many files the person may attach in one conversation, unless the manifest says otherwise."""
+"""The default maximum number of files that the person may attach in one conversation."""
 
 MAXIMUM_ATTACHMENTS_PER_CONVERSATION = 200
-"""The most files that a manifest may let the person attach in one conversation."""
+"""The largest value that a manifest may set as ``attachments.maxPerConversation``."""
 
 MAXIMUM_NAME_LENGTH = 255
-"""The longest name of a provider, a model or a voice."""
+"""The maximum length of the name of a provider, a model or a voice, in characters."""
 
 ImageSize = Literal["auto", "1024x1024", "1536x1024", "1024x1536"]
-"""The sizes of an image: square, landscape, portrait, or the model's choice."""
+"""The sizes of an image, in pixels: square, landscape or portrait.
+
+The model chooses one if it is ``auto``.
+"""
 
 ImageQuality = Literal["auto", "low", "medium", "high"]
-"""The qualities of an image.
+"""
+The qualities of an image.
 
-A higher quality takes longer, and costs more tokens.
+An image of a higher quality takes longer to create, and uses more tokens. The model chooses one if it is ``auto``.
 """
 
 
@@ -262,9 +271,10 @@ class SAMLLMClientSpecConfigMedia(AbstractSAMSpecBase):
     @model_validator(mode="after")
     def validate_something(self) -> "SAMLLMClientSpecConfigMedia":
         """
-        Reject a media block that turns nothing on.
+        Reject a section that enables none of the features.
 
-        :raises ValueError: If it has none of ``images``, ``speech``, ``transcription`` and ``attachments``.
+        :returns: The section, unchanged.
+        :raises ValueError: If ``images``, ``speech``, ``transcription`` and ``attachments`` are all missing.
         """
         kinds = (self.images, self.speech, self.transcription, self.attachments)
         if all(kind is None for kind in kinds):

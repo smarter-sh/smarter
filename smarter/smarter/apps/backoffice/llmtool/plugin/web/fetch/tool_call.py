@@ -57,6 +57,12 @@ def make_redirect_policy(policy: DomainPolicy, respect_robots_txt: bool, timeout
     """
 
     def redirect_policy(url: str) -> None:
+        """
+        Check that a redirect may be followed.
+
+        :param url: The URL to which the page redirects.
+        :raises SafeHttpError: If the domain policy or the website's robots.txt doesn't permit it.
+        """
         if not policy.permits_url(url):
             raise safe_http.SafeHttpError(f"the page redirected to {url_host(url)}, which is not permitted.")
         if respect_robots_txt and not robots_permit(url, timeout):

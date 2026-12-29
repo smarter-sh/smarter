@@ -1,11 +1,11 @@
 """
-Django URL patterns for the vectorsearch app's web console pages.
+URL configuration of the vectorsearch app's web console pages.
 
-- ``/vectorsearch/``
-- ``/vectorsearch/vectorsearchs/<hashed_id>/``
+- ``/vectorsearch/``: the list of Vectorsearches.
+- ``/vectorsearch/vectorsearchs/<hashed_id>/``: the manifest page of a Vectorsearch.
 
-The Vectorsearch api is at ``/api/v1/vectorsearches/`` (:mod:`smarter.apps.backoffice.vectorsearch.api.v1.urls`), and the
-endpoints that the console's React apps call are at ``/api/web/vectorsearch/``
+The REST api is at ``/api/v1/vectorsearches/`` (:mod:`smarter.apps.backoffice.vectorsearch.api.v1.urls`), and the
+endpoints that the console's React app calls are at ``/api/web/vectorsearch/``
 (:mod:`smarter.apps.backoffice.vectorsearch.api.web.urls`).
 """
 
@@ -24,16 +24,20 @@ app_name = namespace
 
 class VectorsearchReverseNames:
     """
-    Reverse view names for the Vectorsearch app's console pages.
+    The url names of the vectorsearch app's console pages.
 
-    The endpoints that the list page's React app calls are in the web console's api:
-    see :class:`smarter.apps.backoffice.vectorsearch.api.web.urls.VectorsearchApiWebReverseNames`.
+    The names of the list page's api are in
+    :class:`~smarter.apps.backoffice.vectorsearch.api.web.urls.VectorsearchApiWebReverseNames`.
     """
 
     namespace = namespace
+    """The namespace of the pages' urls."""
 
     detailview = to_snake_case(VectorsearchDetailView.__name__)
+    """The manifest page of a Vectorsearch, by its hashed id."""
+
     listview = to_snake_case(VectorsearchListView.__name__)
+    """The list page."""
 
 
 urlpatterns = [

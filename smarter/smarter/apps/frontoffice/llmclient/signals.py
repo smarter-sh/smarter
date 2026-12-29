@@ -1,320 +1,336 @@
-"""Signals for llmclient app.
+"""
+The signals of the llmclient app: the events of an LLMClient's deployment, its DNS records and its use.
 
-These signals are used to notify various events in the llmclient lifecycle,
-such as deployment, DNS verification, and API management.
+They let the code that causes an event stay independent of what must follow from it. For example, saving an LLMClient as
+deployed only sends :data:`llmclient_deploy`; the receiver queues the Celery task that creates the DNS record and the
+ingress. The receivers in :mod:`smarter.apps.frontoffice.llmclient.receivers` handle every signal: a few queue a task,
+and the others write to the log.
+
+**What it provides**
+
+- **State changes of an LLMClient**, which ``LLMClient.save()`` sends: :data:`llmclient_deploy`,
+  :data:`llmclient_undeploy`, :data:`llmclient_deploy_status_changed` and
+  :data:`llmclient_dns_verification_status_changed`.
+- **Results**, which the deployment tasks send: :data:`llmclient_deployed`, :data:`llmclient_deploy_failed`,
+  :data:`llmclient_dns_verification_initiated`, :data:`llmclient_dns_verified` and :data:`llmclient_dns_failed`.
+  ``LLMClient.save()`` sends the last four too, when the DNS verification status changes to the matching value.
+- **The start and the end of each Celery task**: the signals named ``pre_`` and ``post_``. Their sender is the task.
+- **Use**: :data:`llmclient_called`, sent for each request to the chat api.
+- **The manifest broker**: :data:`broker_ready`.
+
+``LLMClient.save(asynchronous=True)``, with which the tasks save an LLMClient, sends none of these signals.
+
+Receivers run in the process that sends the signal, so one that has slow work to do must queue a task.
 """
 
 from django.dispatch import Signal
 
 llmclient_called = Signal()
 """
-Signal triggered when an llmclient is called.
+Sent when the chat api receives an authorized request for an LLMClient.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
-    request (HttpRequest): The HTTP request object.
-    args: Positional arguments.
-    kwargs: Keyword arguments.
+The view sends it before Django dispatches the request to a method handler, so it is also sent for a request whose HTTP
+method the view then refuses. The receiver queues the task that records the request.
 
-Example::
+**Arguments**
 
-    llmclient_called.send(sender=self.__class__, llmclient=self.llmclient, request=request, args=args, kwargs=kwargs)
+- ``llmclient`` (LLMClient): the LLMClient that was called.
+- ``request`` (HttpRequest): the request.
+- ``data`` (dict): the request's body.
+- ``args`` and ``kwargs``: the view's positional and keyword arguments.
 """
 
 llmclient_dns_verification_initiated = Signal()
 """
-Signal triggered when DNS verification is initiated for an llmclient.
+Sent when the verification of a domain's DNS record starts.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+The deployment tasks send it before their first check, with all of the arguments. ``LLMClient.save()`` sends it when the
+DNS verification status changes to ``Verifying``, with ``llmclient`` only.
 
-Example::
+**Arguments**
 
-    llmclient_dns_verification_initiated.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient that the domain serves, or None.
+- ``domain_name`` (str): the domain.
+- ``record_type`` (str): the type of the DNS record, e.g. ``A``.
+- ``task_id`` (str): the id of the Celery task, which identifies it in the log.
 """
 
 llmclient_dns_verified = Signal()
 """
-Signal triggered when DNS verification is successful for an llmclient.
+Sent when a domain's DNS record exists and the domain resolves.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+:func:`~smarter.apps.frontoffice.llmclient.tasks.verify_domain.check_domain` sends it with all of the arguments.
+``LLMClient.save()`` sends it when the DNS verification status changes to ``Verified``, with ``llmclient`` only.
 
-Example::
+**Arguments**
 
-    llmclient_dns_verified.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient that the domain serves, or None.
+- ``domain_name`` (str): the domain.
+- ``record_type`` (str): the type of the DNS record, e.g. ``A``.
+- ``addresses`` (set[str]): the values to which the domain resolves.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 llmclient_dns_failed = Signal()
 """
-Signal triggered when DNS verification fails for an llmclient.
+Sent when a check finds that a domain does not resolve, and when its verification is abandoned.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+A new DNS record takes time to propagate, so the signal can be sent many times before the domain is verified.
+``LLMClient.save()`` also sends it when the DNS verification status changes to ``Failed``, with ``llmclient`` only.
 
-Example::
+**Arguments**
 
-    llmclient_dns_failed.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient that the domain serves, or None.
+- ``domain_name`` (str): the domain.
+- ``record_type`` (str): the type of the DNS record, e.g. ``A``.
+- ``reason`` (str): why the check failed, e.g. ``the DNS query timed out``.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 llmclient_dns_verification_status_changed = Signal()
 """
-Signal triggered when the DNS verification status changes for an llmclient.
+Sent by ``LLMClient.save()``, before it writes to the database, when the DNS verification status has changed.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+**Arguments**
 
-Example::
-
-    llmclient_dns_verification_status_changed.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient, with its new status.
 """
 
 llmclient_deploy = Signal()
 """
-Signal triggered when an llmclient deployment is initiated.
+Sent by ``LLMClient.save()`` when an LLMClient becomes deployed, or is created as deployed.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+The receiver queues the :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.deploy_default_api` task.
+The signal is sent after the LLMClient is saved, because the task needs its id.
 
-Example::
+**Arguments**
 
-    llmclient_deploy.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient to deploy.
 """
 
 
 llmclient_deployed = Signal()
 """
-Signal triggered when an llmclient is successfully deployed.
+Sent when an LLMClient is served on its default host.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+:func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.continue_default_api_deployment` sends it once,
+when the certificate is issued and the host resolves. A deployment that Celery retries can send it again, so a receiver
+must be idempotent. The receiver queues the deployment on the LLMClient's custom host, if it has one.
 
-Example::
+**Arguments**
 
-    llmclient_deployed.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient.
+- ``task_id`` (str): the id of the Celery task that started the deployment.
 """
 
 llmclient_deploy_failed = Signal()
 """
-Signal triggered when an llmclient deployment fails.
+Sent when an LLMClient cannot be deployed.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+The deployment tasks send it with every argument except ``llmclient``. ``LLMClient.save()`` sends it when the DNS
+verification status changes to ``Failed``, with ``llmclient`` only.
 
-Example::
+**Arguments**
 
-    llmclient_deploy_failed.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient.
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``with_domain_verification`` (bool): whether the deployment verifies the default host.
+- ``name`` (str): the LLMClient's name, if it was found.
+- ``reason`` (str): why the deployment failed.
+- ``task_id`` (str): the id of the Celery task that started the deployment.
 """
 
 llmclient_deploy_status_changed = Signal()
 """
-Signal triggered when the deployment status of an llmclient changes.
+Sent by ``LLMClient.save()``, with :data:`llmclient_dns_verification_status_changed`, for the same change.
 
-Arguments:
-    llmclient (LLMClient): The llmclient instance.
+**Arguments**
 
-Example::
-
-    llmclient_deploy_status_changed.send(sender=self.__class__, llmclient=self)
+- ``llmclient`` (LLMClient): the LLMClient, with its new DNS verification status.
 """
 llmclient_undeploy = Signal()
+"""
+Sent by ``LLMClient.save()`` when an LLMClient that was deployed no longer is.
+
+The receiver queues the :func:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api.undeploy_default_api`
+task.
+
+**Arguments**
+
+- ``llmclient`` (LLMClient): the LLMClient to undeploy.
+"""
 
 # tasks
 pre_create_llmclient_request = Signal()
 """
-Signal triggered before creating an llmclient request.
+Sent before the ``create_llmclient_request`` task records a request to an LLMClient.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
-    request_data (dict): The data for the llmclient request.
+**Arguments**
 
-Example::
-
-    pre_create_llmclient_request.send(sender=create_llmclient_request, llmclient_id=llmclient_id, request_data=request_data)
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``request_data`` (dict): the request's body. It contains the user's prompt, so a receiver must not log it.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 pre_verify_domain = Signal()
 """
-Signal triggered before verifying a domain.
+Sent before the first check of a domain's DNS record.
 
-Arguments:
-    domain_name (str): The name of the domain to be verified.
-    record_type (str): The type of DNS record used for verification.
+**Arguments**
 
-Example::
-
-    pre_verify_domain.send(sender=verify_domain, domain_name=domain_name, record_type=record_type)
+- ``domain_name`` (str): the domain.
+- ``record_type`` (str): the type of the DNS record, e.g. ``A``.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 pre_destroy_domain_A_record = Signal()
 """
-Signal triggered before destroying a domain's A record.
+Sent before the ``destroy_domain_A_record`` task deletes the A record of a host.
 
-Arguments:
-    hostname (str): The hostname of the domain.
-    api_host_domain (str): The API host domain associated with the A record.
+**Arguments**
 
-Example::
-
-    pre_destroy_domain_A_record.send(sender=destroy_domain_A_record, hostname=hostname, api_host_domain=api_host_domain)
+- ``hostname`` (str): the host.
+- ``api_host_domain`` (str): the domain whose DNS zone contains the record.
+- ``task_id`` (str): the id of the Celery task, or None if the caller passed none.
 """
 
 pre_deploy_default_api = Signal()
 """
-Signal triggered before deploying the default API.
+Sent when the ``deploy_default_api`` task starts, before it reads the LLMClient.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
-    with_domain_verification (bool): Flag indicating whether to include domain verification.
+**Arguments**
 
-Example::
-
-    pre_deploy_default_api.send(
-        sender=deploy_default_api, llmclient_id=llmclient_id, with_domain_verification=with_domain_verification
-    )
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``with_domain_verification`` (bool): whether the deployment verifies the default host.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 pre_undeploy_default_api = Signal()
 """
-Signal triggered before undeploying the default API.
+Sent when the ``undeploy_default_api`` task starts, before it reads the LLMClient.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
+**Arguments**
 
-Example::
-
-    pre_undeploy_default_api.send(sender=undeploy_default_api, llmclient_id=llmclient_id)
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 pre_delete_default_api = Signal()
 """
-Signal triggered before deleting the default API.
+Sent before the ``delete_default_api`` task deletes the DNS record and the ingress of a deleted LLMClient.
 
-Arguments:
-    url (str): The URL of the default API to be deleted.
-    account_number (str): The account number associated with the default API.
-    name (str): The name of the default API.
+**Arguments**
 
-Example::
-
-    pre_delete_default_api.send(sender=delete_default_api, url=url, account_number=account_number, name=name)
+- ``url`` (str): the URL of the LLMClient's default host.
+- ``account_number`` (str): the number of the account that owned the LLMClient.
+- ``name`` (str): the LLMClient's name.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 pre_deploy_custom_api = Signal()
 """
-Signal triggered before deploying a custom API.
+Sent before the ``deploy_custom_api`` task creates the DNS record and the ingress of a custom host.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
+**Arguments**
 
-Example::
-
-    pre_deploy_custom_api.send(sender=deploy_custom_api, llmclient_id=llmclient_id)
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``name`` (str): the LLMClient's name.
+- ``custom_host`` (str): the host, e.g. ``support.llmclients.example.com``.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 post_create_llmclient_request = Signal()
 """
-Signal triggered after creating an llmclient request.
+Sent after the ``create_llmclient_request`` task has recorded a request to an LLMClient.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
-    request_data (dict): The data for the llmclient request.
+**Arguments**
 
-Example::
-
-    post_create_llmclient_request.send(sender=create_llmclient_request, llmclient_id=llmclient_id, request_data=request_data)
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``request_data`` (dict): the request's body. It contains the user's prompt, so a receiver must not log it.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 post_verify_domain = Signal()
 """
-Signal triggered after verifying a domain.
+Sent after the last check of a domain's DNS record, whether or not the domain was verified.
 
-Arguments:
-    domain_name (str): The name of the domain to be verified.
-    record_type (str): The type of DNS record used for verification.
+**Arguments**
 
-Example::
-
-    post_verify_domain.send(sender=verify_domain, domain_name=domain_name, record_type=record_type)
+- ``domain_name`` (str): the domain.
+- ``record_type`` (str): the type of the DNS record, e.g. ``A``.
+- ``verified`` (bool): whether the domain was verified.
+- ``attempts`` (int): how many checks were made, if the deployment gave up.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 post_destroy_domain_A_record = Signal()
 """
-Signal triggered after destroying a domain's A record.
+Sent after the ``destroy_domain_A_record`` task has run, even if there was no record to delete.
 
-Arguments:
-    hostname (str): The hostname of the domain.
-    api_host_domain (str): The API host domain associated with the A record.
+**Arguments**
 
-Example::
-
-        post_destroy_domain_A_record.send(
-            sender=destroy_domain_A_record, hostname=hostname, api_host_domain=api_host_domain
-        )
+- ``hostname`` (str): the host, as it exists in DNS.
+- ``api_host_domain`` (str): the domain whose DNS zone contained the record.
+- ``task_id`` (str): the id of the Celery task, or None if the caller passed none.
 """
 
 post_deploy_default_api = Signal()
 """
-Signal triggered after deploying the default API.
+Sent when a deployment has its certificate, has failed, or has nothing to do.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
-    with_domain_verification (bool): Flag indicating whether domain verification was included.
+The verification of the default host, if requested, continues after the certificate is issued, and a failure there sends
+the signal a second time. If the platform does not create ingresses, a successful deployment does not send it, and
+neither does a ``deploy_default_api`` task that does not find its LLMClient.
 
-Example::
+**Arguments**
 
-        post_deploy_default_api.send(
-            sender=deploy_default_api, llmclient_id=llmclient_id, with_domain_verification=with_domain_verification
-        )
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``with_domain_verification`` (bool): whether the deployment verifies the default host.
+- ``outcome`` (str): what happened. It is omitted for most failures, which :data:`llmclient_deploy_failed` explains.
+- ``task_id`` (str): the id of the Celery task that started the deployment.
 """
 
 post_undeploy_default_api = Signal()
 """
-Signal triggered after undeploying the default API.
+Sent when the ``undeploy_default_api`` task ends, whether or not it undeployed the LLMClient.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
+**Arguments**
 
-Example::
-
-    post_undeploy_default_api.send(sender=undeploy_default_api, llmclient_id=llmclient_id)
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``success`` (bool): False if the LLMClient was not found, and otherwise omitted.
+- ``outcome`` (str): why nothing was undeployed, if so.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 post_delete_default_api = Signal()
 """
-Signal triggered after deleting the default API.
+Sent after the ``delete_default_api`` task has tried to delete the DNS record and the ingress of an LLMClient.
 
-Arguments:
-    url (str): The URL of the deleted default API.
-    account_number (str): The account number associated with the default API.
-    name (str): The name of the default API.
+It does not say whether every resource was deleted, which the task logs.
 
-Example::
+**Arguments**
 
-    post_delete_default_api.send(sender=delete_default_api, url=url, account_number=account_number, name=name)
+- ``url`` (str): the URL of the LLMClient's default host.
+- ``account_number`` (str): the number of the account that owned the LLMClient.
+- ``name`` (str): the LLMClient's name.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 post_deploy_custom_api = Signal()
 """
-Signal triggered after deploying a custom API.
+Sent after the ``deploy_custom_api`` task has created the DNS record and the ingress of a custom host.
 
-Arguments:
-    llmclient_id (int): The ID of the llmclient.
+**Arguments**
 
-Example::
-
-    post_deploy_custom_api.send(sender=deploy_custom_api, llmclient_id=llmclient_id)
+- ``llmclient_id`` (int): the LLMClient's id.
+- ``task_id`` (str): the id of the Celery task.
 """
 
 broker_ready = Signal()
 """
-Signal sent when a broker achieves a ready state.
+Sent once by each LLMClient manifest broker, the first time that it is ready to process commands.
 
-Arguments:
-    broker: The broker instance that is ready.
+**Arguments**
 
-Example::
-
-    # a broker sends it once, from its ready property
-    self.send_broker_ready(broker_ready)
+- ``broker`` (AbstractBroker): the broker.
 """

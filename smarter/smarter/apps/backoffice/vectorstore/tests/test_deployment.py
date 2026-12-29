@@ -83,6 +83,8 @@ class TestVectorstoreDeploymentState(VectorstoreTestBase):
         """Test that a deploy whose next check is long overdue has lost its task, and one that ended hasn't."""
         state = VectorstoreDeploymentState.start()
         now = timezone.now()
+        # a new deploy's first check is due at once, so a lost first task stalls it too.
+        self.assertTrue(state.is_stalled(now + DEPLOY_STALLED_AFTER + timedelta(seconds=60)))
         state.nextRetryAt = now
         self.assertFalse(state.is_stalled(now + DEPLOY_STALLED_AFTER))
         self.assertTrue(state.is_stalled(now + DEPLOY_STALLED_AFTER + timedelta(seconds=1)))

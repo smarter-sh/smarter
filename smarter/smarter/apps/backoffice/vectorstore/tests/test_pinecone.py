@@ -1,7 +1,8 @@
 """Test the Pinecone backend, with a mock Pinecone client: :mod:`smarter.apps.backoffice.vectorstore.backends.pinecone`."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+from langchain_core.vectorstores.utils import maximal_marginal_relevance
 from pinecone.exceptions import (
     ForbiddenException,
     PineconeApiException,
@@ -16,10 +17,12 @@ from smarter.apps.backoffice.vectorstore.backends import (
     VectorStoreBackendRejectedError,
     get_backend,
 )
+from smarter.apps.backoffice.vectorstore.backends.base import select_mmr
 from smarter.apps.backoffice.vectorstore.backends.pinecone import (
     DONT_WAIT,
     pinecone_error,
 )
+from smarter.lib.typing import SmarterDictType
 
 from .base_classes import VectorstoreTestBase
 
@@ -200,3 +203,57 @@ class TestPineconeBackend(VectorstoreTestBase):
             PineconeBackend(vectorstore).api_key()
         with self.assertRaises(VectorStoreBackendCredentialsError):
             PineconeBackend(vectorstore).exists()
+
+    def test_auth_secret(self):
+        """A backend's own Secret replaces the ApiConnection's API key, and one without a value is refused."""
+        vectorstore = self.new_vectorstore(
+            "test_pinecone_auth_secret", backend="pinecone", hosting="managed", selfHosted=None
+        )
+        backend = PineconeBackend(vectorstore)
+        self.assertEqual(backend.api_key(), "test-api-key")
+        secret = MagicMock()
+        secret.get_secret.return_value = "read-only-key"
+        backend.auth_secret = secret
+        self.assertEqual(backend.api_key(), "read-only-key")
+        secret.get_secret.return_value = None
+        with self.assertRaisesRegex(VectorStoreBackendCredentialsError, "has no value"):
+            backend.api_key()
+
+    def test_backup_in_progress(self):
+        """A backup that Pinecone is creating becomes ready, or failed, and an unknown one is None."""
+        backend, client = self.backend()
+        backup = client.describe_backup.return_value
+        backup.backup_id = "bk-1"
+        backup.size_bytes = 99
+        for status, expected in (
+            ("Initializing", (False, False)),
+            ("Ready", (True, False)),
+            ("InitializationFailed", (False, True)),
+        ):
+            with self.subTest(status=status):
+                backup.status = status
+                info = backend.snapshot_info("bk-1")
+                assert info is not None
+                self.assertEqual((info.ready, info.failed), expected)
+        client.describe_backup.assert_called_with(backup_id="bk-1")
+        client.describe_backup.side_effect = PineconeApiException("Not found", 404)
+        self.assertIsNone(backend.snapshot_info("bk-1"))
+        client.describe_backup.side_effect = PineconeApiException("Unavailable", 503)
+        with self.assertRaises(VectorStoreBackendConnectionError):
+            backend.snapshot_info("bk-1")
+
+    def test_mmr_without_relevance(self):
+        """A lambda_mult of 0 is the most diverse selection, and not the default."""
+        matches: list[SmarterDictType] = [
+            {"id": "best", "text": "a", "vector": [1.0, 0.0]},
+            {"id": "near", "text": "b", "vector": [0.9, 0.1]},
+            {"id": "far", "text": "c", "vector": [-1.0, 0.0]},
+        ]
+        with patch(
+            "langchain_core.vectorstores.utils.maximal_marginal_relevance", wraps=maximal_marginal_relevance
+        ) as mmr:
+            diverse = select_mmr([1.0, 0.0], matches, 2, 0)
+            self.assertEqual(mmr.call_args.kwargs["lambda_mult"], 0)
+            select_mmr([1.0, 0.0], matches, 2, None)
+            self.assertEqual(mmr.call_args.kwargs["lambda_mult"], 0.5)
+        self.assertEqual([result.id for result in diverse], ["best", "far"])

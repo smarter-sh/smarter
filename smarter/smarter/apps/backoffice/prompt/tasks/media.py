@@ -2,11 +2,12 @@
 The Celery tasks that record the file of an image or a recording that the LLM made, and delete it with its row.
 
 A media tool (:mod:`smarter.apps.backoffice.llmtool.media`) saves the file in the platform's storage, gives the LLM its
-link, and queues :func:`save_prompt_media` for its row, so the prompt doesn't wait for the database. A :class:`~smarter.apps.backoffice.prompt.models.PromptMedia` row is deleted with its chat session, e.g. when the
-history is purged, or a visitor asks to be forgotten. Its receiver
-(:mod:`smarter.apps.backoffice.prompt.receivers`) queues :func:`delete_prompt_media_object` with
-:func:`~smarter.apps.backoffice.prompt.tasks.queue.queue_delete_prompt_media_object`, so the object in the platform's
-storage goes too, and the request that deleted the session doesn't wait for the storage.
+link, and queues :func:`save_prompt_media` for its row, so the prompt doesn't wait for the database.
+
+A :class:`~smarter.apps.backoffice.prompt.models.PromptMedia` row is deleted with its chat session, e.g. when the
+history is purged, or a visitor asks to be forgotten. Its receiver (:mod:`smarter.apps.backoffice.prompt.receivers`)
+queues :func:`delete_prompt_media_object`, so the object in the platform's storage goes too, and the request that
+deleted the session doesn't wait for the storage.
 """
 
 from smarter.apps.backoffice.prompt.const import TASK_NAME_PREFIX

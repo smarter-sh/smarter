@@ -126,7 +126,7 @@ def passthrough_total_tokens(response: dict) -> Optional[int]:
     Return the tokens of a Proxy's journaled passthrough: its ``usage.totalTokens``.
 
     :param response: The journaled response's JSON, whose ``usage`` is
-        :meth:`smarter.apps.backoffice.proxy.services.Usage.as_dict`, or null.
+        :meth:`smarter.apps.backoffice.proxy.services.usage.Usage.as_dict`, or null.
     :returns: The total tokens, or None if the provider didn't report them.
     """
     usage = response.get("usage")

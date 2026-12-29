@@ -1,8 +1,8 @@
 """
-An llmclient's manifest: its page, which the single-page console renders, and its JSON, for the workbench.
+An LLMClient's manifest: its page, which the single-page console renders, and its JSON, for the workbench.
 
-:class:`LLMClientDetailView` is the page, and :class:`LLMClientManifestEditorView` returns the manifest as JSON for
-the Prompt Engineer's Workbench's Manifest tab.
+:class:`LLMClientDetailView` is the page, and :class:`LLMClientManifestEditorView` returns the manifest as JSON for the
+Prompt Engineer's Workbench's Manifest tab.
 """
 
 from http import HTTPStatus
@@ -21,7 +21,12 @@ from .prompt_deployment_view import (
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``PROMPT_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
@@ -29,20 +34,19 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 class LLMClientManifestEditorView(SmarterAuthenticatedNeverCachedWebView):
-    """
-    Returns an llmclient's manifest, as JSON, for the manifest editor of the Prompt Engineer's Workbench.
+    r"""
+    Return an LLMClient's manifest, as JSON, for the manifest editor of the workbench.
 
-    The workbench, ``@smarter/workbench``, renders the ``@smarter/manifest-editor`` component in its Console's
-    "Manifest" tab, and fetches the manifest from this view when the tab is first opened. The manifest is the one
-    that the resource api returns, the cli api's describe as the llmclient's owner
-    (:func:`smarter.apps.backoffice.console.resource_detail.manifest_yaml`). The editor saves it with the cli api, as the
-    signed-in user, and the workbench then reloads the llmclient's configuration.
+    The workbench, ``@smarter/workbench``, renders the ``@smarter/manifest-editor`` component in its Console's Manifest
+    tab, and fetches the manifest from this view when the tab is first opened. The manifest is the one that the resource
+    api returns, the cli api's describe as the LLMClient's owner
+    (:func:`smarter.apps.backoffice.console.resource_detail.manifest_yaml`). The editor saves it with the cli api, as
+    the signed-in user, and the workbench then reloads the LLMClient's configuration.
 
-    A user who may not read the llmclient gets the same 404 as for an unknown id, by the rule of the workbench's other
-    tabs (:func:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.readable_llmclient`): e.g. another
-    account's llmclient, or a staff-only one for a user who is not the platform's staff.
+    A user who may not read the LLMClient gets the same ``404`` as for an unknown id, by the rule of the workbench's
+    other tabs (:func:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.readable_llmclient`).
 
-    **Example usage**::
+    .. code-block:: text
 
         GET /api/web/prompt/llm-clients/<str:hashed_id>/manifest/
         {"manifest": "apiVersion: smarter.sh/v1\\nkind: LLMClient\\n..."}
@@ -50,21 +54,23 @@ class LLMClientManifestEditorView(SmarterAuthenticatedNeverCachedWebView):
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         class_name = f"{__name__}.{LLMClientManifestEditorView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
         """
-        Return the llmclient's manifest, as YAML in JSON: ``{"manifest": "<yaml>"}``.
+        Return the LLMClient's manifest, as YAML in JSON: ``{"manifest": "<yaml>"}``.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
-        :param args: Additional positional arguments.
+        :param args: Unused.
         :param kwargs: The url's keyword arguments: ``hashed_id``.
-        :returns: The manifest; ``{"error": ...}``, a 404, for an unknown llmclient or one that the user may not
-            read; or ``{"error": ...}``, a 500, if the llmclient can't be described.
-        :rtype: django.http.JsonResponse
+        :returns: The manifest; ``404`` for an unknown LLMClient or one that the user may not read; or ``500`` if the
+            LLMClient can't be described.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.resource_detail import manifest_yaml
@@ -72,9 +78,9 @@ class LLMClientManifestEditorView(SmarterAuthenticatedNeverCachedWebView):
         llmclient = readable_llmclient(request, kwargs.get("hashed_id"))
         if llmclient is None:
             logger.debug(
-                "no llmclient %s for %s",
+                "no llmclient %s for user %s",
                 kwargs.get("hashed_id"),
-                request.user,
+                request.user.pk,
             )
             return JsonResponse({"error": "LLMClient not found."}, status=HTTPStatus.NOT_FOUND)
         manifest, error = manifest_yaml(SAMKinds.LLM_CLIENT.value, llmclient)

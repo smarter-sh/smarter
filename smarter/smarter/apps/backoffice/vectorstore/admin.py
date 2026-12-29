@@ -1,4 +1,8 @@
-"""Admin configuration for the vectorstore app."""
+"""
+The Django admin of vectorstores, with their documents and snapshots.
+
+It is registered with the restricted admin site, where each user sees only the vectorstores that they may manage.
+"""
 
 from django.contrib import admin
 
@@ -12,7 +16,7 @@ from .models import VectorstoreDocument, VectorstoreMeta, VectorstoreSnapshot
 
 
 class VectorstoreDocumentInline(admin.TabularInline):
-    """A vectorstore's documents, without their content."""
+    """The documents of a vectorstore, read-only and without their content."""
 
     model = VectorstoreDocument
     extra = 0
@@ -23,7 +27,7 @@ class VectorstoreDocumentInline(admin.TabularInline):
 
 
 class VectorstoreSnapshotInline(admin.TabularInline):
-    """A vectorstore's snapshots, or backups."""
+    """The snapshots, or backups, of a vectorstore, read-only."""
 
     model = VectorstoreSnapshot
     extra = 0
@@ -34,11 +38,10 @@ class VectorstoreSnapshotInline(admin.TabularInline):
 
 class VectorstoreAdmin(SmarterCustomerModelAdmin):
     """
-    VectorstoreMeta model admin.
+    The admin of vectorstores.
 
-    Vectorstores are created with manifests, so state is read only here.
-
-    Visibility of Vectorstores is determined by ownership and role.
+    A manifest creates a vectorstore, and Smarter records its state, so the spec and the state are read-only here. A
+    user sees only the vectorstores that :meth:`get_queryset` returns.
     """
 
     model = VectorstoreMeta
@@ -76,10 +79,12 @@ class VectorstoreAdmin(SmarterCustomerModelAdmin):
 
     def get_queryset(self, request):
         """
-        Return the vectorstores that the admin's user owns, or none for a request without a user.
+        Return the vectorstores that the request's user may manage.
 
-        :param request: The admin request.
-        :returns: The vectorstores.
+        These are the user's own, those of the account that they administer, or, for a superuser, all of them.
+
+        :param request: The admin's request.
+        :returns: The vectorstores, or none for a request without a user.
         """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)

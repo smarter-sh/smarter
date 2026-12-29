@@ -41,6 +41,13 @@ def closing_connections(view: Callable[..., HttpResponse]) -> Callable[..., Http
 
     @wraps(view)
     def wrapper(*args, **kwargs) -> HttpResponse:
+        """
+        Call the error view, then close the database connections of the current thread.
+
+        :param args: The view's positional arguments.
+        :param kwargs: Its keyword arguments.
+        :returns: The view's response.
+        """
         try:
             return view(*args, **kwargs)
         finally:

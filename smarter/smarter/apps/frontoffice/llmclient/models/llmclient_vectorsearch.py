@@ -1,4 +1,4 @@
-"""LLMClientVectorsearches model."""
+"""The LLMClientVectorsearches model, which links an LLMClient to its Vectorsearches."""
 
 from django.db import models
 
@@ -10,20 +10,16 @@ from .llmclient import LLMClient
 
 class LLMClientVectorsearches(TimestampedModel):
     """
-    The Vectorsearches that an LLMClient offers the LLM, each as a tool that searches its documents.
+    A link from an LLMClient to a Vectorsearch, which it offers the LLM as a tool.
 
-    Each record links an LLMClient to a :class:`~smarter.apps.backoffice.vectorsearch.models.Vectorsearch`,
-    as listed in the LLMClient manifest's ``spec.vectorsearches``. On each prompt, every linked,
-    enabled Vectorsearch is offered to the LLM as a tool whose one argument is a search query, and
-    whose result is the chunks of the Vectorsearch's Vectorstore that are closest to it in meaning.
-    See :mod:`smarter.apps.backoffice.vectorsearch.toolkit`.
-
-    **Usage Example**
+    The links are the entries of the manifest's ``spec.vectorsearches``. The tool's only argument is a search query, and
+    its result is the chunks of the Vectorstore that are closest to the query in meaning. See
+    :mod:`smarter.apps.backoffice.vectorsearch.toolkit`.
 
     .. code-block:: python
 
-        LLMClientVectorsearches.objects.create(llmclient=my_llmclient, vectorsearch=my_vectorsearch)
-        vectorsearches = LLMClientVectorsearches.vectorsearches_for(my_llmclient)
+        LLMClientVectorsearches.objects.create(llmclient=llmclient, vectorsearch=vectorsearch)
+        vectorsearches = LLMClientVectorsearches.vectorsearches_for(llmclient)
     """
 
     # pylint: disable=C0115
@@ -35,7 +31,10 @@ class LLMClientVectorsearches(TimestampedModel):
             ),
         ]
 
+    #: The LLMClient that offers the tool.
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE)
+
+    #: The Vectorsearch that the tool runs.
     vectorsearch = models.ForeignKey(
         Vectorsearch,
         on_delete=models.CASCADE,
@@ -46,11 +45,10 @@ class LLMClientVectorsearches(TimestampedModel):
     @classmethod
     def vectorsearches_for(cls, llmclient: LLMClient) -> list[Vectorsearch]:
         """
-        Return the enabled Vectorsearches of a LLMClient, in order of name.
+        Return the enabled Vectorsearches of an LLMClient, in order of name.
 
         :param llmclient: The LLMClient.
-        :returns: The LLMClient's enabled Vectorsearches, with their Vectorstores.
-        :rtype: list[Vectorsearch]
+        :returns: The Vectorsearches, with their Vectorstores loaded.
         """
         links = (
             cls.objects.filter(llmclient=llmclient, vectorsearch__is_enabled=True)

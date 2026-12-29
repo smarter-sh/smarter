@@ -32,12 +32,6 @@ Import them from this package, which names the app's capabilities, rather than f
 A service raises :class:`~smarter.apps.backoffice.mcpserver.exceptions.SmarterMCPServerServiceError`, or its
 subclass :class:`~smarter.apps.backoffice.mcpserver.exceptions.SmarterMCPServerNotFoundError`, with a message
 written for the caller.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from smarter.apps.backoffice.mcpserver.exceptions import (

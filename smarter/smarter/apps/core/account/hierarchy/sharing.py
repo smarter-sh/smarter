@@ -310,6 +310,12 @@ def resolve_by_name(queryset: "SmarterQuerySetWithPermissions[_RT]", name: str, 
     # item: first the scope, 0 for the profile's own resource and 1 + the index of its account in readable
     # otherwise; then minus the time it was updated, so that among equals the newest has the lowest value.
     def precedence(resource: _RT) -> tuple[int, float]:
+        """
+        Return the sort key of a resource: the user's own first, then by its account's place in ``readable``.
+
+        :param resource: The resource.
+        :returns: The rank, and the time of the last change, negated, so that the newest of equals comes first.
+        """
         owner_account_id = resource.user_profile.account_id  # type: ignore[attr-defined]
         if resource.user_profile_id == user_profile.pk:  # type: ignore[attr-defined]
             rank = 0

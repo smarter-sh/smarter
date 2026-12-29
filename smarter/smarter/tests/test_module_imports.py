@@ -9,7 +9,6 @@ from smarter.lib.unittest.base_classes import SmarterTestBase
 
 ENUM_MODULES = [
     "smarter.apps.backoffice.connection.manifest.enum",
-    "smarter.apps.frontoffice.llmclient.manifest.enum",
     "smarter.apps.backoffice.llmtool.manifest.models.common.plugin.enum",
     "smarter.apps.backoffice.proxy.manifest.enum",
     "smarter.apps.backoffice.proxy.manifest.models.enum",

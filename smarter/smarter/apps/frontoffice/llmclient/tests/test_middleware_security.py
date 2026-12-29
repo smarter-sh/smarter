@@ -14,6 +14,7 @@ from smarter.apps.frontoffice.llmclient.middleware.security import (
 )
 from smarter.apps.frontoffice.llmclient.models import LLMClient
 from smarter.common.conf import smarter_settings
+from smarter.lib.django.validators import SmarterValidator
 
 MODULE = "smarter.apps.frontoffice.llmclient.middleware.security"
 
@@ -83,13 +84,26 @@ class TestSmarterSecurityMiddleware(TestAccountMixin):
         self.addCleanup(cache.delete_many, keys)
         return ip
 
+    def test_local_hosts(self):
+        """The local hosts and their subdomains are local.
+
+        Another ip address that ends in .1 isn't (it was once).
+        """
+        with patch(f"{MODULE}.SmarterValidator", SmarterValidator):
+            for host in ("localhost", "localhost:9357", "127.0.0.1:9357", "example.3141-5926-5359.api.localhost:9357"):
+                with self.subTest(host=host):
+                    self.assertTrue(self.middleware._is_local_host(host))
+            for host in ("8.8.4.1", "203.0.113.1:443", "notlocalhost", "localhost.example.com"):
+                with self.subTest(host=host):
+                    self.assertFalse(self.middleware._is_local_host(host))
+
     def test_the_deployed_hosts_paths_pass(self):
         """
         The endpoints page and its message catalog pass (issue #962).
 
         The page at ``/`` requests ``/jsi18n/`` from the same host, which used to receive 400.
         """
-        for path in ("/", "/config/", "/prompt/", "/jsi18n/"):
+        for path in ("/", "/config/", "/prompt/", "/feedback/", "/transcription/", "/attachments/", "/jsi18n/"):
             with self.subTest(path=path):
                 self.assertIsNone(self.process(path))
 

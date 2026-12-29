@@ -1,8 +1,9 @@
 # pylint: disable=W0613
 """
-This module contains views to implement the React.
+The api of the web console's Vectorsearch list: the list, and its clone, rename and delete actions.
 
-Vectorsearch list view in the Smarter Dashboard.
+The pages, search and sorting are those of every resource list: see :mod:`smarter.apps.core.account.api.web.listview`.
+This module says which model and columns they use.
 """
 
 from smarter.apps.backoffice.vectorsearch.caching import (
@@ -22,7 +23,7 @@ from smarter.apps.core.platform.pagination import DEFAULT_SORT_FIELDS
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROVIDER_LOGGING])
+logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.VECTORSEARCH_LOGGING])
 
 SORT_FIELDS = {
     **DEFAULT_SORT_FIELDS,
@@ -34,19 +35,11 @@ SORT_FIELDS = {
 
 class VectorsearchListApiView(SmarterListApiView):
     """
-    Render the vectorsearch list view for the Smarter Workbench web console.
+    Return the Vectorsearches that the signed-in user may read, as JSON, for the console's list page.
 
-    This view displays all vectorsearchs available to the authenticated user as cards, providing a quick overview and access to vectorsearch details.
-
-    :param request: Django HTTP request object.
-    :type request: ASGIRequest
-    :param args: Additional positional arguments.
-    :type args: tuple
-    :param kwargs: Additional keyword arguments.
-    :type kwargs: dict
-
-    :returns: Rendered HTML page with a card for each vectorsearch, or a 404 error page if the user is not authenticated.
-    :rtype: HttpResponse
+    ``GET /api/web/vectorsearch/listview/`` lists them all, and ``listview/owned/`` and ``listview/shared/`` those that
+    the user owns, or that are shared with them. The response is described at
+    :class:`~smarter.apps.core.account.api.web.listview.SmarterListApiView`.
     """
 
     model = Vectorsearch
@@ -56,14 +49,22 @@ class VectorsearchListApiView(SmarterListApiView):
 
 
 class VectorsearchListApiActionMixin(SmarterListApiActionView):
-    """The Vectorsearch list's resource, for its clone, rename and delete apis."""
+    """
+    The model, serializer and url argument that the actions of the Vectorsearch list share.
+
+    The clone, delete and rename views below derive from it.
+    """
 
     model = Vectorsearch
     serializer_class = VectorsearchSerializer
     id_kwarg = "vectorsearch_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached Vectorsearchs."""
+        """
+        Clear the user's cached lists of Vectorsearches, after an action changed one.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_vectorsearchs_for_user_profile(user_profile=user_profile)
 
 

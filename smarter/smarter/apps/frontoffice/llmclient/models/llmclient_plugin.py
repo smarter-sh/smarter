@@ -1,6 +1,6 @@
-"""LLMClientPlugin model."""
+"""The LLMClientPlugin model, which links an LLMClient to its plugins."""
 
-from typing import List, Optional, Type, overload
+from typing import List, Optional
 
 from cache_results import cache_results
 from django.db import models
@@ -15,8 +15,6 @@ from smarter.common.exceptions import SmarterValueError
 from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
 from smarter.lib.django.waffle import SmarterWaffleSwitches
-from smarter.lib.manifest.parsing import parse_manifest
-from smarter.lib.typing import SmarterDictType
 
 from .llmclient import LLMClient
 
@@ -25,37 +23,17 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 class LLMClientPlugin(TimestampedModel):
     """
-    Represents the association between a LLMClient instance and its enabled plugins within the Smarter platform.
+    A link from an LLMClient to a plugin, which it offers the LLM as a tool.
 
-    This model establishes a many-to-one relationship, where each plugin entry is linked to a specific LLMClient
-    and references metadata describing the plugin. By maintaining this mapping, the platform can manage which
-    plugins are available to each llmclient, enabling extensibility and customization of llmclient capabilities.
-
-    The LLMClientPlugin model supports use cases such as plugin activation, deactivation, and enumeration for
-    individual llmclients. It is essential for scenarios where llmclients require additional functionality
-    provided by external or internal plugins, such as integrations, enhanced processing, or custom behaviors.
-
-    **Model Relationships**
-
-    - Each LLMClientPlugin is linked to one :class:`LLMClient` instance.
-    - Each LLMClientPlugin references one :class:`PluginMeta` instance, which contains metadata about the plugin.
-
-    **Usage Example**
+    The links are the entries of the manifest's ``spec.plugins``. A row refers to the plugin's
+    :class:`~smarter.apps.backoffice.llmtool.models.PluginMeta`. The plugin itself, a
+    :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`, is loaded by
+    :class:`~smarter.apps.backoffice.llmtool.manifest.controller.PluginController`.
 
     .. code-block:: python
 
-        # Add a plugin to an llmclient
-        plugin_meta = PluginMeta.objects.get(name="weather")
-        llmclient_plugin = LLMClientPlugin.objects.create(llmclient=my_llmclient, plugin_meta=plugin_meta)
-
-        # List all plugins for an llmclient
-        plugins = LLMClientPlugin.objects.filter(llmclient=my_llmclient)
-
-    **Notes**
-
-    - Plugin management and loading are handled via the PluginController and related infrastructure.
-    - This model is intended for internal use to support dynamic extension of llmclient features.
-    - Uniqueness is enforced for each (llmclient, plugin_meta) pair to prevent duplicate plugin assignments.
+        LLMClientPlugin.objects.create(llmclient=llmclient, plugin_meta=plugin_meta)
+        plugins = LLMClientPlugin.plugins(llmclient)
     """
 
     # pylint: disable=C0115
@@ -65,15 +43,16 @@ class LLMClientPlugin(TimestampedModel):
             models.UniqueConstraint(fields=["llmclient", "plugin_meta"], name="llmclient_llmclientplugin_unique"),
         ]
 
-    #: The LLMClient instance associated with this plugin.
+    #: The LLMClient that offers the plugin.
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE)
     #: The LLMClient's id: the foreign key's column, which Django adds. Declared for type checkers.
     llmclient_id: int
 
-    #: The metadata for the plugin associated with the LLMClient.
+    #: The plugin's name, owner and other metadata.
     plugin_meta = models.ForeignKey(PluginMeta, on_delete=models.CASCADE)
 
     def __str__(self) -> str:
+        """Return the LLMClient's url and the plugin's name, with a placeholder for either one that is missing."""
         url = "undefined llmclient"
         plugin_name = "undefined plugin"
         try:
@@ -88,10 +67,12 @@ class LLMClientPlugin(TimestampedModel):
     @property
     def plugin(self) -> Optional[PluginBase]:
         """
-        Returns the Plugin instance associated with this LLMClientPlugin.
+        The plugin, loaded as the administrator of the LLMClient's account.
 
-        :returns: Plugin instance or None
-        :rtype: Optional[PluginBase]
+        The :class:`~smarter.apps.backoffice.llmtool.manifest.controller.PluginController` that loads it is cached.
+
+        :returns: The plugin, or None if the row has no LLMClient yet.
+        :raises SmarterValueError: If the account has no administrator.
         """
         # llmclient_id, because reading self.llmclient when it is not set raises RelatedObjectDoesNotExist.
         if not self.llmclient_id:
@@ -110,6 +91,20 @@ class LLMClientPlugin(TimestampedModel):
             user_profile_id: int,
             class_name: str = self.__class__.__name__,
         ) -> PluginController:
+            """
+            Load the plugin.
+
+            The controller, which holds it, is cached.
+
+            The parameters are the cache key. The enclosing ``user_profile`` and ``plugin_meta`` load the plugin.
+
+            :param account_id: The id of the LLMClient's account.
+            :param user_id: The id of the account's administrator.
+            :param plugin_meta_id: The id of the plugin's PluginMeta.
+            :param user_profile_id: The id of the administrator's profile.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The controller.
+            """
 
             retval = PluginController(
                 user_profile=user_profile,
@@ -132,62 +127,17 @@ class LLMClientPlugin(TimestampedModel):
         this_plugin = plugin_controller.plugin
         return this_plugin
 
-    @overload
-    @classmethod
-    def load(cls: Type["LLMClientPlugin"], llmclient: LLMClient, data) -> "LLMClientPlugin": ...
-
-    @overload
-    @classmethod
-    def load(cls: Type["LLMClientPlugin"], llmclient: None, data) -> None: ...
-
-    @classmethod
-    def load(cls: Type["LLMClientPlugin"], llmclient: Optional[LLMClient], data) -> Optional["LLMClientPlugin"]:
-        """
-        Load (aka import) a plugin from a data file in yaml or json format.
-
-        :param llmclient: The LLMClient instance to associate with the plugin.
-        :param data: The plugin manifest data in yaml or json format.
-        :returns: The created LLMClientPlugin instance, or None if there is no LLMClient.
-        :rtype: Optional[LLMClientPlugin]
-
-        See Also:
-
-        - :py:class:`smarter.apps.backoffice.llmtool.manifest.controller.PluginController`
-        - :py:func:`smarter.lib.manifest.parsing.parse_manifest`
-        """
-        if not llmclient:
-            return None
-        admin_user = UserProfile.admin_for_account(llmclient.user_profile.cached_account)
-        if admin_user is None:
-            raise SmarterValueError("LLMClientPlugin.plugin() failed to find admin user for llmclient account")
-        user_profile = UserProfile.get_cached_object(invalidate=False, user=admin_user)
-        manifest = parse_manifest(data)
-        # PluginController converts the manifest dict to the model of its kind, e.g. SAMStaticPlugin,
-        # which the plugin classes require, rather than the SAMPluginCommon base model.
-        plugin_controller = PluginController(user_profile=user_profile, manifest=manifest)
-        plugin = plugin_controller.plugin
-        if not plugin or plugin.plugin_meta is None:
-            raise SmarterValueError("LLMClientPlugin.load() failed to load plugin from data file")
-        return cls.objects.create(llmclient=llmclient, plugin_meta=plugin.plugin_meta)
-
     @classmethod
     def plugins(cls, llmclient: Optional[LLMClient]) -> List[PluginBase]:
         """
-        Returns a list of Plugin instances associated with the given LLMClient.
+        Return the plugins of an LLMClient, loaded as the administrator of its account.
 
-        :param llmclient: The LLMClient instance to retrieve plugins for.
-        :returns: List of Plugin instances.
-        :rtype: List[PluginBase]
+        A plugin that fails to load, e.g. a SQL plugin whose data was deleted along with its SqlConnection, is logged as
+        an error and skipped, so that it doesn't cause every prompt of the LLMClient to fail.
 
-        A plugin that fails to load, for example a Sql plugin whose PluginDataSql row was
-        cascade-deleted along with its SqlConnection, is logged and skipped, so that one
-        broken plugin does not take down every prompt sent to the LLMClient.
-
-        :raises SmarterValueError: If admin user for llmclient account is not found.
-
-        See Also:
-
-        - :py:class:`smarter.apps.backoffice.llmtool.controller.PluginController`
+        :param llmclient: The LLMClient, or None.
+        :returns: The plugins. The list is empty if there is no LLMClient.
+        :raises SmarterValueError: If the account has no administrator.
         """
         if not llmclient:
             return []
@@ -228,16 +178,12 @@ class LLMClientPlugin(TimestampedModel):
         cls, invalidate: Optional[bool] = False, llmclient: Optional[LLMClient] = None, **kwargs
     ) -> models.QuerySet["LLMClientPlugin"]:
         """
-        Retrieve a queryset of LLMClientPlugin instances associated with a LLMClient using caching.
+        Return an LLMClient's links to its plugins, from the cache if available.
 
-        :param invalidate: Whether to invalidate the cache for this retrieval.
-        :type invalidate: bool, optional
-        :param llmclient: The LLMClient instance for which to retrieve plugins.
-        :type llmclient: LLMClient, optional
-        :param kwargs: Unused. Accepted for the signature of the base class.
-
-        :returns: A queryset of LLMClientPlugin instances associated with the LLMClient.
-        :rtype: models.QuerySet["LLMClientPlugin"]
+        :param invalidate: Whether to clear the cached list first.
+        :param llmclient: The LLMClient. Without it, the links of every LLMClient are returned.
+        :param kwargs: Unused. Accepted for compatibility with the base class.
+        :returns: The links, with their plugins and owners loaded.
         """
 
         @cache_results()
@@ -245,12 +191,13 @@ class LLMClientPlugin(TimestampedModel):
             llmclient_id: int, class_name: str = cls.__name__
         ) -> models.QuerySet["LLMClientPlugin"]:
             """
-            Caches the plugins for an llmclient by llmclient_id to optimize performance and reduce database queries.
+            Query an LLMClient's links to its plugins.
 
-            :param llmclient_id: The ID of the LLMClient for which to retrieve plugins.
-            :param class_name: The name of the class for cache key purposes.
-            :returns: A queryset of LLMClientPlugin instances associated with the LLMClient.
-            :rtype: models.QuerySet["LLMClientPlugin"]
+            The result is cached.
+
+            :param llmclient_id: The LLMClient's id.
+            :param class_name: The model's name, which is part of the cache key.
+            :returns: The links, with their plugins and owners loaded.
             """
             logger.debug("called with llmclient=%s, invalidate=%s", llmclient, invalidate)
 
@@ -277,19 +224,6 @@ class LLMClientPlugin(TimestampedModel):
             return _get_plugins_for_llmclient_id(llmclient_id=llmclient.id, class_name=cls.__name__)  # type: ignore[return-value]
 
         return super().get_cached_objects(invalidate=invalidate)  # type: ignore[return-value]
-
-    @classmethod
-    def plugins_json(cls, llmclient: LLMClient) -> List[Optional[SmarterDictType]]:
-        """
-        Return the LLMClient's plugins as JSON-serializable dicts.
-
-        :param llmclient: The LLMClient whose plugins to return.
-        :returns: The ``to_json()`` of each plugin that :meth:`plugins` loads.
-        """
-        retval = []
-        for plugin in cls.plugins(llmclient):
-            retval.append(plugin.to_json())
-        return retval
 
 
 __all__ = [

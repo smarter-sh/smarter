@@ -17,7 +17,7 @@ installable tool calls whose JSON Schema definitions are generated from Pydantic
 rewrite the system prompt when a prompt matches them. API keys are `encrypted Secrets
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/core/secret/models.py>`__ and
 ``SecretStr`` settings, and its `Proxy
-<https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/proxy/services.py>`__ lets
+<https://github.com/smarter-sh/smarter/tree/main/smarter/smarter/apps/backoffice/proxy/services/>`__ lets
 any OpenAI SDK use a provider without ever seeing its key. The front end and the back end agree
 on a `chat contract
 <https://github.com/smarter-sh/smarter/blob/main/smarter/smarter/apps/backoffice/prompt/contract/models.py>`__

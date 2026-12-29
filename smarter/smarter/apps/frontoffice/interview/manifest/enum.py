@@ -1,4 +1,4 @@
-"""Enumerations of the keys and values in the manifests of Interviews."""
+"""The enumerations of an Interview manifest: its modes, step types, field formats, and the values of its settings."""
 
 from smarter.lib.manifest.enum import SmarterEnumAbstract
 

@@ -1,4 +1,4 @@
-"""Serializers for the Proxy app."""
+"""The serializer of the Proxies, for the web console's list and the cli's ``get proxies``."""
 
 from rest_framework import serializers
 
@@ -14,11 +14,10 @@ from .models import Proxy
 
 class ProxySerializer(MetaDataWithOwnershipModelSerializer):
     """
-    Serializer for the smarter.apps.backoffice.proxy.models.Proxy model.
+    Serializer of a :class:`~smarter.apps.backoffice.proxy.models.Proxy`.
 
-    Used by the web console's list view, whose list the Prompt Passthrough page reads too, and the
-    ``smarter get proxies`` CLI command. The API key
-    is rendered as its Secret's name, never its value.
+    The web console's list, which the Prompt Passthrough page reads too, and ``smarter get proxies`` use it. Every field
+    is read-only. The API key is rendered as its Secret's name, never its value.
     """
 
     provider_name = serializers.SerializerMethodField()
@@ -48,11 +47,21 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
         return fields
 
     def get_provider_name(self, obj: Proxy) -> str:
-        """The name of the Provider whose API the Proxy forwards to."""
+        """
+        Return the name of the Provider whose API the Proxy forwards to.
+
+        :param obj: The Proxy.
+        :returns: The name.
+        """
         return obj.provider.name
 
     def get_provider_default_model(self, obj: Proxy) -> str | None:
-        """The Provider's default model, for the Prompt Passthrough page's example requests, or None without one."""
+        """
+        Return the Provider's default model, for the example requests of the Prompt Passthrough page.
+
+        :param obj: The Proxy.
+        :returns: The model, or None without one.
+        """
         default_model = obj.provider.default_model
         if not default_model:
             return None
@@ -60,15 +69,15 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
 
     def get_provider_default_model_tools_reasoning_effort(self, obj: Proxy) -> str | None:
         """
-        The reasoning_effort that a request with tools must send to the Provider's default model, or None.
+        Return the ``reasoning_effort`` that a request with tools must send to the Provider's default model.
 
-        Some of OpenAI's reasoning models accept function tools in v1/chat/completions only with
-        reasoning_effort 'none', and older models reject the parameter altogether, so the Prompt
-        Passthrough page sends it only when this says so. See
+        Some of OpenAI's reasoning models accept function tools in ``v1/chat/completions`` only with the
+        ``reasoning_effort`` ``none``, and older models reject the parameter altogether, so the Prompt Passthrough page
+        sends it only when this field has a value. See
         :data:`~smarter.lib.openai.model_quirks.TOOLS_REQUIRE_NO_REASONING_MODELS`.
 
         :param obj: The Proxy.
-        :returns: ``"none"`` for such a model, else None.
+        :returns: ``"none"`` for such a model, or else None.
         """
         default_model = obj.provider.default_model
         if default_model not in TOOLS_REQUIRE_NO_REASONING_MODELS:
@@ -76,27 +85,57 @@ class ProxySerializer(MetaDataWithOwnershipModelSerializer):
         return REASONING_EFFORT_NONE
 
     def get_api_key_secret_name(self, obj: Proxy) -> str | None:
-        """The name of the Secret whose API key is added to requests: the Proxy's, else the Provider's."""
+        """
+        Return the name of the Secret whose API key is added to requests: the Proxy's, or else the Provider's.
+
+        :param obj: The Proxy.
+        :returns: The name, or None without a Secret.
+        """
         return obj.secret_name
 
     def get_upstream_url(self, obj: Proxy) -> str:
-        """The base URL of the provider's API, to which requests are forwarded."""
+        """
+        Return the base URL of the provider's API, to which requests are forwarded.
+
+        :param obj: The Proxy.
+        :returns: The base URL.
+        """
         return obj.upstream_base_url
 
     def get_url(self, obj: Proxy) -> str:
-        """The path of the Proxy's passthrough endpoint, e.g. /api/v1/proxy/openai/."""
+        """
+        Return the path of the Proxy's passthrough endpoint.
+
+        :param obj: The Proxy.
+        :returns: The path, e.g. ``/api/v1/proxy/openai/``.
+        """
         return obj.url
 
     def get_custom_url(self, obj: Proxy) -> str | None:
-        """The Proxy's url on its custom domain, e.g. https://openai.llm.example.com/, or None until one is verified."""
+        """
+        Return the Proxy's url on its custom domain.
+
+        :param obj: The Proxy.
+        :returns: The url, e.g. ``https://openai.llm.example.com/``, or None until a domain is verified.
+        """
         return obj.custom_url
 
     def get_manifest_url(self, obj: Proxy) -> str:
-        """The URL of the Proxy's detail view, which renders its manifest."""
+        """
+        Return the url of the Proxy's manifest page in the web console.
+
+        :param obj: The Proxy.
+        :returns: The url's path.
+        """
         return obj.manifest_url
 
     def get_record_locator(self, obj: Proxy) -> str:
-        """The Proxy's record locator, e.g. proxy-rc2x: the resource scope of the API keys that may call only it."""
+        """
+        Return the Proxy's record locator, which is the resource scope of the API keys that may call only it.
+
+        :param obj: The Proxy.
+        :returns: The record locator, e.g. ``proxy-rc2x``.
+        """
         return obj.record_locator
 
 

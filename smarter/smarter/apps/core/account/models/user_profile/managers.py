@@ -65,12 +65,23 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
         return self.get_queryset().none()
 
     def complex_filter(self, filter_obj) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Return the rows that match a ``Q`` object or a dict of lookups, given as ``filter_obj``."""
+        """
+        Return the rows that match a filter object.
+
+        :param filter_obj: A ``Q`` object, or a dictionary of lookups.
+        :returns: The rows.
+        """
         return self.get_queryset().complex_filter(filter_obj)
 
     # pylint: disable=W0622
     def union(self, *other_qs, all=False) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Return the rows of this queryset and the others, with duplicates only if ``all`` is True."""
+        """
+        Combine the rows of this queryset and others.
+
+        :param other_qs: The other querysets.
+        :param all: Whether to keep duplicates.
+        :returns: The rows.
+        """
         return self.get_queryset().union(*other_qs, all=all)
 
     def intersection(self, *other_qs) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
@@ -84,9 +95,16 @@ class SmarterBaseModelManager(Manager[_GenericTypeVar]):
     def select_for_update(
         self, nowait: bool = False, skip_locked: bool = False, of: Sequence[str] = (), no_key: bool = False
     ) -> SmarterBaseQuerySetWithPermissions[_GenericTypeVar]:
-        """Return a queryset that locks its rows until the end of the transaction.
+        """
+        Return a queryset that locks its rows until the end of the transaction.
 
-        See Django's ``select_for_update()``.
+        See Django's ``QuerySet.select_for_update()``.
+
+        :param nowait: Whether to raise an error, rather than wait, if another transaction has locked a row.
+        :param skip_locked: Whether to leave out the rows that another transaction has locked.
+        :param of: The related models whose rows are locked too, or none for all that are selected.
+        :param no_key: Whether to use the weaker lock ``FOR NO KEY UPDATE``, which only PostgreSQL has.
+        :returns: The queryset.
         """
         return self.get_queryset().select_for_update(nowait=nowait, skip_locked=skip_locked, of=of, no_key=no_key)
 

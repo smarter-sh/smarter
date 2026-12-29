@@ -45,7 +45,12 @@ def getSmarterLogger(
     """
 
     def eval_switches(level: int) -> bool:
-        """Return whether a message of the given level is emitted."""
+        """
+        Return whether a message of the given level is emitted.
+
+        :param level: The level, e.g. ``logging.DEBUG``.
+        :returns: True if one of the logger's conditions is met.
+        """
         result = _evaluate_switches(level, any_switches, all_switches, condition_func)
         return result
 

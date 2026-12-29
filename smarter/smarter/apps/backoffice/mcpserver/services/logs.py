@@ -25,12 +25,6 @@ rather than a thousand lines.
 
 **Side effects:** :func:`log_sources`, :func:`search_logs` and :func:`log_errors` make one or two
 HTTP GETs to Loki (in the tests, to the in-memory log service). Nothing is cached or written.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import re

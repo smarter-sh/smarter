@@ -1,8 +1,8 @@
 """
 URL configuration for the Interview reports in the web console's api.
 
-These are mounted at ``/api/web/interview/reports/``, from :mod:`smarter.apps.frontoffice.interview.api.web.urls`, and an
-Interview's Reports tab calls them:
+These are mounted at ``/api/web/interview/reports/``, from :mod:`smarter.apps.frontoffice.interview.api.web.urls`, and
+an Interview's Reports tab calls them:
 
 - ``report/<interview id>/``: what the Interview's runs add up to.
 - ``runs/<interview id>/``: a page of its runs, newest first.
@@ -32,10 +32,8 @@ app_name = namespace
 
 class InterviewReportsApiWebReverseNames:
     """
-    Reverse view names for the Interview reports in the web console's api.
+    The names of the urls of the Interview reports in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse

@@ -1,9 +1,9 @@
 # pylint: disable=C0115
 """
-Serializers of the vectorstore app.
+The Django REST framework serializers of vectorstores, their documents and their snapshots.
 
-Field names are camelCase in JSON. Related objects are given by name, and a Secret's value is
-never serialized.
+The field names are camelCase in JSON. Related resources are given by name, and a Secret's value is never serialized.
+The web console's list and the broker's ``get`` command use :class:`VectorstoreSerializer`.
 """
 
 from django.urls import reverse
@@ -22,10 +22,7 @@ from .models import VectorstoreDocument, VectorstoreMeta, VectorstoreSnapshot
 
 
 class VectorstoreSerializer(MetaDataWithOwnershipModelSerializer):
-    """A vectorstore, as the web console and the REST API show it.
-
-    Read only.
-    """
+    """A vectorstore, read-only, with the numbers of its documents and snapshots, and the url of its manifest page."""
 
     connection: "serializers.SlugRelatedField[ApiConnection]" = serializers.SlugRelatedField(
         slug_field="name", read_only=True
@@ -47,7 +44,11 @@ class VectorstoreSerializer(MetaDataWithOwnershipModelSerializer):
         exclude = ["deployment"]
 
     def get_fields(self):
-        """Return the serializer's fields, all read-only."""
+        """
+        Return the serializer's fields, all of them read-only.
+
+        :returns: The fields, by name.
+        """
         fields = super().get_fields()
         for field in fields.values():
             field.read_only = True
@@ -58,6 +59,7 @@ class VectorstoreSerializer(MetaDataWithOwnershipModelSerializer):
         Return the number of the vectorstore's documents.
 
         :param obj: The vectorstore.
+        :returns: The number, whatever the documents' status.
         """
         return obj.documents.count()  # type: ignore[attr-defined]
 
@@ -66,11 +68,17 @@ class VectorstoreSerializer(MetaDataWithOwnershipModelSerializer):
         Return the number of the vectorstore's snapshots.
 
         :param obj: The vectorstore.
+        :returns: The number, whatever the snapshots' status.
         """
         return obj.snapshots.count()  # type: ignore[attr-defined]
 
     def get_manifest_url(self, obj: VectorstoreMeta) -> str:
-        """The URL of the vectorstore's detail view, which renders its manifest."""
+        """
+        Return the url of the vectorstore's manifest page in the web console.
+
+        :param obj: The vectorstore.
+        :returns: The url's path.
+        """
         # pylint: disable=C0415
         from .urls import VectorstoreReverseNames
 
@@ -81,7 +89,7 @@ class VectorstoreSerializer(MetaDataWithOwnershipModelSerializer):
 
 
 class VectorstoreDocumentSerializer(SmarterCamelCaseSerializer):
-    """A document of a vectorstore, without its content."""
+    """A document of a vectorstore, read-only and without its content."""
 
     hashed_id = serializers.CharField(read_only=True)
 
@@ -92,7 +100,7 @@ class VectorstoreDocumentSerializer(SmarterCamelCaseSerializer):
 
 
 class VectorstoreSnapshotSerializer(SmarterCamelCaseSerializer):
-    """A Qdrant snapshot, or Pinecone backup, of a vectorstore."""
+    """A snapshot of a vectorstore, read-only."""
 
     hashed_id = serializers.CharField(read_only=True)
 

@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.core.management.base import CommandError
 
 from smarter.apps.core.account.management.tests.base import CommandTestBase
-from smarter.apps.core.account.models import UserProfile
+from smarter.apps.core.account.models import Account, UserProfile
 from smarter.apps.frontoffice.llmclient.const import (
     EXAMPLE_MANIFESTS_REPOSITORY_URL,
     STACKADEMY_REPOSITORY_URL,
@@ -116,25 +116,35 @@ class TestInitializeAccount(CommandTestBase):
         )
 
         command = Command()
-        self.assertFalse(
-            command.initialize_account(
-                required(self.account.account_number, "account_number"),
-                self.unique("nouser"),
-                "a@example.com",
-                None,
-                "Company",
-            )
-        )
-        self.assertTrue(
-            command.initialize_account(
-                required(self.account.account_number, "account_number"),
-                self.admin_user.username,
-                "a@example.com",
-                None,
-                "Company",
-            )
-        )
+        account_number = required(self.account.account_number, "account_number")
+        with self.assertRaises(CommandError):
+            command.initialize_account(account_number, self.unique("nouser"), "a@example.com", None, "Company")
+        self.assertNotIn("load_from_github", self.names())
+        command.initialize_account(account_number, self.admin_user.username, "a@example.com", None, "Company")
+        self.assertIn("load_from_github", self.names())
+
+    def test_admin_user_failure_fails_the_command(self):
+        """An admin user who can't be updated fails the command, and the examples aren't loaded."""
+        self.addCleanup(User.objects.filter(pk=self.non_admin_user.pk).update, is_superuser=False, is_staff=False)
+        with (
+            patch(f"{MODULE}.Command.make_account_admin", side_effect=RuntimeError("database down")),
+            patch(f"{MODULE}.Command.handle_completed_success") as success,
+            self.assertRaisesRegex(CommandError, "database down"),
+        ):
+            self.run_command("initialize_account", **self.options())
+        success.assert_not_called()
+        self.assertNotIn("load_from_github", self.names())
 
     def test_all(self):
         self.run_command("initialize_account", all=True)
         self.assertIn("create_account", self.names())
+
+    def test_all_continues_after_a_failure(self):
+        """With --all, an account that fails, or whose command exits, fails the command after the others have run."""
+        for error in (CommandError("no such user"), SystemExit(1)):
+            with self.subTest(error=error):
+                self.call.reset_mock()
+                self.call.side_effect = error
+                with self.assertRaises(CommandError):
+                    self.run_command("initialize_account", all=True)
+                self.assertEqual(self.names().count("create_account"), Account.objects.count())

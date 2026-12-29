@@ -1,8 +1,8 @@
 """
-URL configuration for the proxy app's web console pages.
+Url patterns of the Proxy app's web console pages, mounted at ``/proxy/``.
 
-These are mounted at ``/proxy/``: the Proxy list and manifest pages, and the Prompt Passthrough page. The Proxy
-passthrough itself is at ``/api/v1/proxy/``: see :mod:`smarter.apps.backoffice.proxy.api.v1.urls`.
+They are the Proxy list, a Proxy's manifest page, and the Prompt Passthrough page. The passthrough itself is at
+``/api/v1/proxy/``: see :mod:`smarter.apps.backoffice.proxy.api.v1.urls`.
 """
 
 from django.urls import path
@@ -19,19 +19,23 @@ app_name = namespace
 
 class ProxyReverseNames:
     """
-    Reverse view names for the Proxy app's console pages.
+    The url names of the Proxy app's web console pages.
 
-    The endpoints that the list page's React app calls are in the web console's api:
-    see :class:`smarter.apps.backoffice.proxy.api.web.urls.ProxyApiWebReverseNames`.
+    The endpoints that the pages call have names of their own:
+    :class:`smarter.apps.backoffice.proxy.api.web.urls.ProxyApiWebReverseNames`.
     """
 
     namespace = namespace
+    """The namespace of the urls."""
 
     detailview = to_snake_case(ProxyDetailView.__name__)
+    """A Proxy's manifest page."""
 
     listview = to_snake_case(ProxyListView.__name__)
+    """The Proxy list page."""
 
     passthrough = to_snake_case(ProxyPassthroughPageView.__name__)
+    """The Prompt Passthrough page."""
 
 
 urlpatterns = [

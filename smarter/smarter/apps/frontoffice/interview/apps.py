@@ -1,4 +1,4 @@
-"""Django Config for the Interview app."""
+"""The Django configuration of the Interview app."""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -11,9 +11,11 @@ from .const import namespace, presentation_app_name
 
 
 class InterviewConfig(SmarterAppConfig):
-    """Django app configuration of the Interview app.
+    """
+    The Django configuration of the Interview app: its name, the broker of its SAM kind, and its receivers.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    ``smarter_settings.app_interview_enable`` turns the app on and off. See
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """
 
     name = f"smarter.apps.frontoffice.{namespace}"

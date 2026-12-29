@@ -31,7 +31,6 @@ def absolute_url(path: str) -> str:
 
     :param path: e.g. ``/api/v1/doodles/artwork/<sha256>.svg``.
     :returns: e.g. ``https://platform.example.com/api/v1/doodles/artwork/<sha256>.svg``.
-    :rtype: str
     """
     url = f"{smarter_settings.environment_url}{path}"
     return url
@@ -43,7 +42,6 @@ def drawn_doodle_subject(doodle: Doodle) -> str:
 
     :param doodle: The doodle.
     :returns: e.g. ``The Smarter Doodle Artist drew Revolution Day for Mexico, 2035-11-19``.
-    :rtype: str
     """
     region = DoodleRegion(doodle.region).label
     subject = f"The Smarter Doodle Artist drew {doodle.title} for {region}, {doodle.date.isoformat()}"
@@ -58,7 +56,6 @@ def drawn_doodle_body(doodle: Doodle) -> str:
 
     :param doodle: The doodle.
     :returns: The HTML.
-    :rtype: str
     """
     region = DoodleRegion(doodle.region).label
     status = DoodleStatus(doodle.status).label
@@ -93,7 +90,6 @@ def email_drawn_doodle(doodle: Doodle) -> bool:
 
     :param doodle: The doodle, saved, with its drawn theme and artwork.
     :returns: True if the email was sent. False, e.g., when email isn't configured.
-    :rtype: bool
     """
     subject = drawn_doodle_subject(doodle)
     body = drawn_doodle_body(doodle)

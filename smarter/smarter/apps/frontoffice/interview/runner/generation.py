@@ -112,6 +112,11 @@ class InterviewGeneration:
     """Whether the LLMClient's tools are offered already, once for each prompt, which may fill in several steps."""
 
     def __init__(self, harness: SmarterHarness):
+        """
+        Start with no tokens used by the Interview.
+
+        :param harness: The harness that runs the prompt.
+        """
         self.harness = harness
 
     def append_note(self, content: str) -> None:

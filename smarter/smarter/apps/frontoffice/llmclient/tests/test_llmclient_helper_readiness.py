@@ -9,7 +9,6 @@ from smarter.apps.core.customdomain.models import CustomDomain
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
     LLMClientAPIKey,
-    LLMClientRequests,
 )
 from smarter.apps.frontoffice.llmclient.models.llmclient_helper import LLMClientHelper
 from smarter.common.exceptions import SmarterValueError
@@ -108,20 +107,27 @@ class TestLLMClientHelperLookups(TestAccountMixin):
         self.request = RequestFactory().get("/", HTTP_HOST=PLATFORM_HOST)
         self.request.user = self.admin_user
 
-    def test_init_with_custom_domain_and_requests(self):
-        """A custom domain and LLMClientRequests passed in are kept."""
+    def test_init_with_custom_domain(self):
+        """A custom domain passed in is kept."""
         custom_domain = MagicMock(spec=CustomDomain)
-        llmclient_requests = MagicMock(spec=LLMClientRequests)
         helper = LLMClientHelper(
             self.request,
             user=self.admin_user,
             user_profile=self.user_profile,
             account=self.account,
             llmclient_custom_domain=custom_domain,
-            llmclient_requests=llmclient_requests,
         )
         self.assertIs(helper._llmclient_custom_domain, custom_domain)
-        self.assertIs(helper._llmclient_requests, llmclient_requests)
+
+    def test_clearing_the_llmclient(self):
+        """Setting the LLMClient to None clears the LLMClient itself, its id and its name."""
+        helper = LLMClientHelper(
+            self.request, user=self.admin_user, user_profile=self.user_profile, llmclient=self.llmclient
+        )
+        helper.llmclient = None
+        self.assertIsNone(helper._llmclient)
+        self.assertIsNone(helper._llmclient_id)
+        self.assertIsNone(helper._name)
 
     def test_llmclient_id_from_the_name(self):
         """Without an id, an LLMClient or an id in the url, the id is found by the LLMClient's name."""
@@ -149,7 +155,6 @@ class TestLLMClientHelperWithoutAnLLMClient(LLMClientHelperTestBase):
     def test_without_an_llmclient(self):
         self.assertIsNone(self.helper.rfc1034_compliant_name)
         self.assertIsNone(self.helper.provider)
-        self.assertEqual(self.helper.llmclient_plugins_list, [])
         self.patch_property("is_llmclient_sandbox_url", False)
         self.helper.__dict__.pop("is_authentication_required", None)
         self.assertFalse(self.helper.is_authentication_required)

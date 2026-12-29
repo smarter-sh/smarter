@@ -38,10 +38,10 @@ app_name = namespace
 
 class PromptApiWebReverseNames:
     """
-    Reverse view names for the Prompt app's endpoints in the web console's api.
+    The url names of the prompt app's endpoints in the web console's api.
 
-    Example
-    -------
+    Each name is that of its view class in snake case.
+
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
@@ -50,19 +50,40 @@ class PromptApiWebReverseNames:
     """
 
     namespace = f"{path_namespace}:{namespace}"
+    """The full namespace of the urls."""
 
     listview = to_snake_case(PromptListApiView.__name__)
+    """The LLMClient list, filtered by ownership."""
+
     listview_all = to_snake_case(PromptListApiView.__name__) + "_all"
+    """The whole LLMClient list."""
+
     clone = to_snake_case(PromptListApiCloneView.__name__)
+    """Clone an LLMClient."""
+
     delete = to_snake_case(PromptListApiDeleteView.__name__)
+    """Delete an LLMClient."""
+
     rename = to_snake_case(PromptListApiRenameView.__name__)
+    """Rename an LLMClient."""
 
     manifest_editor_by_hashed_id = to_snake_case(LLMClientManifestEditorView.__name__)
+    """The manifest of the workbench's Manifest tab."""
+
     architecture_by_hashed_id = to_snake_case(LLMClientArchitectureView.__name__)
+    """The tree of the workbench's Architecture tab."""
+
     deployment_by_hashed_id = to_snake_case(LLMClientDeploymentView.__name__)
+    """The page of the workbench's Deployment tab."""
+
     deployment_api_key_create_by_hashed_id = to_snake_case(LLMClientDeploymentApiKeyCreateView.__name__)
+    """Create an API key, and optionally attach it to the LLMClient."""
+
     deployment_api_key_attach_by_hashed_id = to_snake_case(LLMClientDeploymentApiKeyAttachView.__name__)
+    """Attach an API key to the LLMClient."""
+
     deployment_api_key_detach_by_hashed_id = to_snake_case(LLMClientDeploymentApiKeyDetachView.__name__)
+    """Detach the LLMClient's API key."""
 
 
 urlpatterns = [

@@ -1,7 +1,8 @@
 """
-The names that the modules of an Interview's spec share: the step types, the modes and the conditions as strings,.
+The names that the modules of an Interview's spec share, and the base class of the spec's parts.
 
-the reading of answers as text, and the base class of the spec's parts.
+The names are the values of the step types, the modes and the conditions, as plain strings, because the fields of the
+manifest's models hold strings. :func:`answer_texts` reads the answers that a manifest's author wrote as text.
 """
 
 from typing import Any
@@ -21,6 +22,7 @@ from ..const import MANIFEST_KIND
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec"
 """The prefix of the spec's field descriptions, e.g. Interview.spec.quiz.passingScore."""
 
+# The types of a step.
 PAIR = SAMInterviewStepType.PAIR.value
 MULTIPLE_CHOICE = SAMInterviewStepType.MULTIPLE_CHOICE.value
 RATING = SAMInterviewStepType.RATING.value
@@ -32,6 +34,7 @@ OUTCOME = SAMInterviewStepType.OUTCOME.value
 ATTEST = SAMInterviewStepType.ATTEST.value
 CART = SAMInterviewStepType.CART.value
 
+# The modes of an Interview.
 ORDER = SAMInterviewMode.ORDER.value
 BOOKING = SAMInterviewMode.BOOKING.value
 APPLICATION = SAMInterviewMode.APPLICATION.value
@@ -52,6 +55,7 @@ MODES_OF_STEP_TYPE = {
 }
 """The step types that only some modes have."""
 
+# The conditions that the when of a rule may name.
 CORRECT = SAMInterviewCondition.CORRECT.value
 INCORRECT = SAMInterviewCondition.INCORRECT.value
 BOTH = SAMInterviewCondition.BOTH.value

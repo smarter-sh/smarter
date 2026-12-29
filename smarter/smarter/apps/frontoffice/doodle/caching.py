@@ -45,7 +45,6 @@ def artwork_url(sha256: str) -> str:
 
     :param sha256: The artwork's hash.
     :returns: Its path, e.g. ``/api/v1/doodles/artwork/<sha256>.svg``.
-    :rtype: str
     """
     # pylint: disable=import-outside-toplevel
     from .api.v1.urls import DoodleApiV1ReverseViews  # its views import this module
@@ -64,7 +63,6 @@ def doodle_from_row(doodle: Doodle, region: str) -> DoodleOfTheDay:
     :param doodle: The planned doodle.
     :param region: The visitor's region, which may be another than the doodle's (its fallback).
     :returns: The doodle of the day.
-    :rtype: DoodleOfTheDay
     """
     # the editor may choose the default too, so it is the theme, not the source, that says.
     is_default = doodle.theme.slug == DEFAULT_THEME_SLUG
@@ -91,7 +89,6 @@ def doodle_from_theme(theme: DoodleTheme, day: str, region: str, is_default: boo
     :param region: The visitor's region.
     :param is_default: Whether it is the default theme.
     :returns: The doodle of the day.
-    :rtype: DoodleOfTheDay
     """
     return DoodleOfTheDay(
         date=day,
@@ -118,7 +115,6 @@ def doodle_of_the_day(day: str, region: str) -> DoodleOfTheDay:
     :param day: The local date, as an ISO string.
     :param region: The region.
     :returns: The doodle of the day.
-    :rtype: DoodleOfTheDay
     """
     date = datetime.date.fromisoformat(day)
     doodle = Doodle.shown(date, region)
@@ -170,7 +166,6 @@ def approved_doodle(day: str, region: str) -> Optional[DoodleOfTheDay]:
     :param day: The local date, as an ISO string.
     :param region: The region.
     :returns: The doodle, or None if none was approved.
-    :rtype: Optional[DoodleOfTheDay]
     """
     date = datetime.date.fromisoformat(day)
     doodle = Doodle.shown(date, region)
@@ -191,7 +186,6 @@ def newest_drawn_doodles(today: str, limit: int) -> list[DrawnDoodle]:
         cache's key, so the list moves on every day.
     :param limit: How many doodles, at most.
     :returns: The doodles, the newest first, then by region.
-    :rtype: list[DrawnDoodle]
     """
     last_day = datetime.date.fromisoformat(today)
     rows = (
@@ -218,7 +212,6 @@ def artwork_svg(sha256: str) -> str:
 
     :param sha256: The artwork's hash.
     :returns: Its SVG.
-    :rtype: str
     :raises NotFound: If there is no such artwork. The failure isn't cached.
     """
     artwork = DoodleArtwork.objects.filter(sha256=sha256).first()

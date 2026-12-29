@@ -6,8 +6,7 @@ can't declare, e.g. the database that a SqlConnection connects to. The Stackadem
 https://github.com/smarter-sh/stackademy, is the reference: its ``scripts/create-course-database.sh``
 creates the course database that its SqlConnection and SqlPlugin use.
 
-The scheme
-----------
+**The scheme**
 
 - **The scripts folder.** A repository's scripts are in its top-level ``scripts/`` folder,
   :data:`SCRIPTS_FOLDER`. ``load_from_github`` never looks for manifests there.

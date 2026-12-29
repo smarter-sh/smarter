@@ -1,11 +1,10 @@
 """
-Markdown helpers of the public tools that show files: code fences, and numbered lines.
+The Markdown helpers that the public tools share to show the lines of a file.
 
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+:func:`code_fence_language` chooses the language of a code block from the file's extension, and
+:func:`numbered_excerpt` numbers the lines of a search hit. The search tools
+(:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.search`) and the reading tools
+(:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.reading`) use them.
 """
 
 import posixpath
@@ -56,7 +55,7 @@ def numbered_excerpt(lines: list[SearchLine]) -> str:
     Return a hit's lines, each after its line number, right-aligned, for a code block.
 
     :param lines: The hit's lines.
-    :returns: The lines, e.g. `` 9  text`` and ``10  text``.
+    :returns: The numbered lines, joined by newlines, e.g. ``10  text``. A shorter number is padded with spaces.
     """
     width = 1
     if lines:

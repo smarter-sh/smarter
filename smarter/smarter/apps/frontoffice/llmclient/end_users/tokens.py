@@ -1,4 +1,11 @@
-"""Verify a user's token, signed with the LLMClient's Secret or issued by its identity provider, and return its user."""
+"""
+The verification of a user's token, a JSON Web Token (JWT) in whose ``sub`` claim an application identifies its user.
+
+``spec.config.authentication`` of the LLMClient determines how a token is verified: with the public keys of an identity
+provider (:func:`verified_issuer_claims`), or with a Secret that the application and Smarter share
+(:func:`verified_secret_claims`). :func:`verify_end_user_token` selects the method, and converts every failure to an
+error for the chat. The log does not contain tokens or user ids.
+"""
 
 from typing import Any
 
@@ -28,13 +35,17 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def verified_secret_claims(llmclient: LLMClient, token: str) -> dict[str, Any]:
     """
-    Return the claims of a token that the application signed with the LLMClient's Secret.
+    Verify a token that the application signed with the LLMClient's Secret, and return its claims.
+
+    The token must expire within
+    :data:`~smarter.apps.frontoffice.llmclient.end_users.const.MAXIMUM_SECRET_TOKEN_LIFETIME` seconds. If the token has
+    an audience, the LLMClient must have the same one, and vice versa.
 
     :param llmclient: The LLMClient.
     :param token: The token.
-    :returns: The verified claims.
+    :returns: The claims.
     :raises ValueError: If the LLMClient's Secret is missing or too short.
-    :raises jwt.PyJWTError: If the token isn't valid.
+    :raises jwt.PyJWTError: If the token is invalid.
     """
     secret = llmclient.authentication_secret
     value = secret.get_secret() if secret else None
@@ -61,14 +72,14 @@ def verified_secret_claims(llmclient: LLMClient, token: str) -> dict[str, Any]:
 
 def verified_issuer_claims(llmclient: LLMClient, token: str) -> dict[str, Any]:
     """
-    Return the claims of a token that the LLMClient's identity provider issued.
+    Verify a token that the LLMClient's identity provider issued, and return its claims.
 
     :param llmclient: The LLMClient.
     :param token: The token.
-    :returns: The verified claims.
-    :raises ValueError: If the LLMClient has no audience, or the provider's response isn't what OpenID Connect says.
-    :raises SafeHttpError: If the provider can't be reached.
-    :raises jwt.PyJWTError: If the token isn't valid.
+    :returns: The claims.
+    :raises ValueError: If the LLMClient has no audience, or a response of the provider is invalid.
+    :raises SafeHttpError: If a request to the provider fails.
+    :raises jwt.PyJWTError: If the token is invalid.
     """
     issuer = llmclient.authentication_issuer
     audience = llmclient.authentication_audience
@@ -88,13 +99,13 @@ def verified_issuer_claims(llmclient: LLMClient, token: str) -> dict[str, Any]:
 
 def verify_end_user_token(llmclient: LLMClient, token: str) -> EndUser:
     """
-    Verify a user's token, and return its user.
+    Verify a token, and return the user that it identifies.
 
-    :param llmclient: The LLMClient, whose ``spec.config.authentication`` says how.
+    :param llmclient: The LLMClient, whose ``spec.config.authentication`` determines how the token is verified.
     :param token: The token.
     :returns: The user.
-    :raises PromptChatApiUnauthorizedError: If the token isn't valid, or can't be verified. The log says why, without
-        the token or the user's id.
+    :raises PromptChatApiUnauthorizedError: If the token is invalid or cannot be verified. The message is meant for the
+        user of the chat, and the log contains the cause.
     """
     try:
         if llmclient.authentication_issuer:

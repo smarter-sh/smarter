@@ -1,4 +1,9 @@
-"""Prompt an LLMClient in-process, through the provider's handler that the chat api calls, as the LLMClient's owner."""
+"""
+Functions that prompt an LLMClient in-process, with the same provider handler as the chat API.
+
+The prompt runs as the LLMClient's owner, without an API key or an HTTP request. The package's docstring,
+:mod:`smarter.apps.frontoffice.llmclient.prompting`, describes when to use them.
+"""
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Optional
@@ -32,14 +37,14 @@ logger = logging.getSmarterLogger(__name__)
 
 def new_session(llmclient: LLMClient, url: str, user_agent: str, is_permanent: bool = False) -> Prompt:
     """
-    Create a ``Prompt`` session of an LLMClient, owned by the LLMClient's owner.
+    Create a chat session of an LLMClient, which belongs to the LLMClient's owner.
 
     :param llmclient: The LLMClient.
-    :param url: Where the session comes from, e.g. the api url of an Orchestrator's run.
-    :param user_agent: Which feature of the platform opened it, e.g. ``smarter-orchestrator``.
-    :param is_permanent: Whether the prompt history's purge leaves the session alone, because the caller deletes it.
+    :param url: The url that the session is recorded with, e.g. the API url of an Orchestrator's run.
+    :param user_agent: The feature of the platform that creates the session, e.g. ``smarter-orchestrator``.
+    :param is_permanent: Whether to exempt the session from the purge of the prompt history, because the caller deletes
+        it.
     :returns: The session.
-    :rtype: Prompt
     """
     session_key = hash_factory(length=64)
     prompt = Prompt.objects.create(
@@ -62,26 +67,23 @@ def send_message(
     source: str = "",
 ) -> PromptChatApiPromptResult:
     """
-    Send one user message to a session's LLMClient, in-process, as the LLMClient's owner.
+    Send a user message to the LLMClient of a session, as the LLMClient's owner, and return the result.
 
-    It calls the provider's handler that the chat api calls, so the LLMClient's system prompt,
-    plugins, guardrails, budgets and chat history apply. A session that is sent several messages
-    keeps its conversation.
+    The LLMClient's system prompt, plugins, guardrails, budgets and chat history apply. Several messages in the same
+    session form a conversation.
 
-    Any failure raises :class:`SmarterLLMClientPromptError`. An unexpected exception's message
-    isn't kept, only its class: it may quote the LLM provider.
+    If the handler raises an exception, the error contains only the name of its class, since its message may quote the
+    LLM provider.
 
     :param session: The session, from :func:`new_session`.
     :param message: The user message.
-    :param acting: The user on whose behalf the platform prompts, whom MCP servers learn of, or
-        None for nobody in particular.
-    :param prompting_user_profile: The profile that pays for the prompt, e.g. that of the signed-in person whose
+    :param acting: The user on whose behalf the platform sends the message, whom MCP servers are told of, or None.
+    :param prompting_user_profile: The profile that is charged for the prompt, e.g. that of the person whose
         conversation started an Orchestrator's run, or None for the LLMClient's owner.
-    :param source: What of the platform wrote the message, e.g. ``team``, which the chat then doesn't show as the
-        person's, or empty.
-    :returns: The prompt's result: the messages that it added, the completion, the tools.
-    :rtype: PromptChatApiPromptResult
-    :raises SmarterLLMClientPromptError: If the prompt failed.
+    :param source: The part of the platform that wrote the message, e.g. ``team``, so that the chat doesn't display it
+        as the person's own, or an empty string.
+    :returns: The result: the new messages, the completion and the tools.
+    :raises SmarterLLMClientPromptError: If the prompt fails.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.harness.providers import (
@@ -130,23 +132,25 @@ def send_decision(
     smarter_api_key: Optional[SmarterAuthToken] = None,
 ) -> SmarterDictType:
     """
-    Finish a session's prompt that waited for an approver, in-process, with the request's decision.
+    Complete a prompt that waited for a person's approval of a tool call, with their decision.
 
-    It sends the session's next prompt as the person's own client would answer a confirmation: no message, and the
-    decision, which runs the call or tells the LLM why it didn't. It is charged as the prompt that waited would have
-    been: to ``prompting_user_profile`` in the workbench, or the LLMClient's owner, and to ``smarter_api_key``. See
-    :func:`smarter.apps.backoffice.llmtool.approvals.decisions.finish_prompt`, which calls it inside the decision's
-    context.
+    It sends the session's next prompt in the form in which a chat client confirms a tool call: no message, only the
+    decision. If the call was approved, it runs, and otherwise the LLM is told that it was denied. The prompt is charged
+    as the original one would have been: to ``prompting_user_profile``, or else to the LLMClient's owner, and to
+    ``smarter_api_key``.
+
+    :func:`smarter.apps.backoffice.llmtool.approvals.decisions.finish_prompt` calls it, inside the decision's context.
 
     :param session: The session whose prompt waits.
-    :param decision: The request's decision.
+    :param decision: The decision.
     :param acting: The user who was chatting, or None for an anonymous visitor.
-    :param end_user: The chat's signed-in end user, or None.
-    :param shows_content_choices: Whether the session's client can display the LLM's questions.
+    :param end_user: The signed-in user of the application that embeds the chat, or None.
+    :param shows_content_choices: Whether the client can display the LLM's questions with options.
     :param prompting_user_profile: The profile of the person who prompted from the workbench, or None.
-    :param smarter_api_key: The Smarter API key that authenticated the prompt, or None.
-    :returns: The harness's response, as the chat api's view receives it.
-    :raises SmarterLLMClientPromptError: If the prompt failed, e.g. because the call no longer waits in the thread.
+    :param smarter_api_key: The Smarter API key that authenticated the original prompt, or None.
+    :returns: The handler's response, in the form in which the chat API's view receives it.
+    :raises SmarterLLMClientPromptError: If the response isn't a dictionary, or its status isn't ``200``, e.g. because
+        the tool call no longer waits. An exception of the handler itself is not converted.
     """
     # pylint: disable=import-outside-toplevel
     from smarter.apps.backoffice.harness.providers import (
@@ -181,15 +185,14 @@ def send_decision(
 
 def prompt_in_process(llmclient: LLMClient, message: str, url: str, user_agent: str) -> PromptChatApiPromptResult:
     """
-    Send one user message to an LLMClient, in a new session, in-process, as the LLMClient's owner.
+    Send one user message to an LLMClient in a new session, as the LLMClient's owner, and return the result.
 
     :param llmclient: The LLMClient.
     :param message: The user message.
-    :param url: Where the session comes from. See :func:`new_session`.
-    :param user_agent: Which feature of the platform prompts. See :func:`new_session`.
-    :returns: The prompt's result.
-    :rtype: PromptChatApiPromptResult
-    :raises SmarterLLMClientPromptError: If the prompt failed.
+    :param url: The url that the session is recorded with. See :func:`new_session`.
+    :param user_agent: The feature of the platform that sends the message. See :func:`new_session`.
+    :returns: The result: the new messages, the completion and the tools.
+    :raises SmarterLLMClientPromptError: If the prompt fails.
     """
     session = new_session(llmclient, url, user_agent)
     result = send_message(session, message)

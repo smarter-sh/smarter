@@ -50,7 +50,7 @@ Here are some example URL patterns for a Smarter installation hosted at `platfor
        - The REST API (cloud development)
    * - `https://platform.example.com/api/v1/llm-clients/1/chat/`
      - REST API endpoints for sandbox LLMClients/Agents.
-   * - `https://stackademy-api.3141-5926-5359.api.example.com/`
+   * - `https://stackademy-api.3141-5926-5359.api.platform.example.com/`
      - REST API endpoints for deployed LLMClients/Agents.
 
 LLMClient/Agents are served by the same Django view logic, regardless of whether they are sandbox or deployed. The difference
