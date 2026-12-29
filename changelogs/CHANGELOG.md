@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 
 
+## [1.15.3](https://github.com/smarter-sh/smarter/compare/v1.15.2...v1.15.3) (2026-12-29)
+
+### Bug Fixes
+
+* **llmtool:** retry an extension download when the connection fails ([e305d52](https://github.com/smarter-sh/smarter/commit/e305d5276e9f6ee999b8c99a81efca823470935b))
+
 ## [1.15.2](https://github.com/smarter-sh/smarter/compare/v1.15.1...v1.15.2) (2026-12-29)
 
 ### Bug Fixes
