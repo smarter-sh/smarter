@@ -1,7 +1,8 @@
 """
-The LLM's media: built-in tools with which it draws an image, changes one, or reads a text aloud, and the.
+The LLM's media: the images that it draws or changes, the texts that it reads aloud, and the speech that it hears.
 
-transcription of what a person says into Smarter Chat's microphone.
+The LLM makes images and recordings with built-in tools. The speech is what a person says into Smarter Chat's
+microphone, which is transcribed to text.
 
 - :mod:`~smarter.apps.backoffice.llmtool.media.toolkit`: the tools that the harness offers, and their answers.
 - :mod:`~smarter.apps.backoffice.llmtool.media.calls`: the calls to the Provider that make each file.

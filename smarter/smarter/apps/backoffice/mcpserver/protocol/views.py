@@ -42,12 +42,6 @@ Both views count each request against a rate limit bucket, by api key, by the us
 platform signed, or else by client address, with a lower limit for ``tools/call``, and answer
 ``429 Too Many Requests`` beyond it. Every response that a bucket counted carries the IETF
 RateLimit header fields: see :mod:`smarter.apps.backoffice.mcpserver.protocol.ratelimit`.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from http import HTTPStatus
@@ -271,16 +265,15 @@ class StaffEndpointView(SmarterView):
     """
     The view of the MCPServer's staff-only endpoint, over MCP's Streamable HTTP transport, for staff only.
 
-    It checks the caller first: the signed ``X-Smarter-Acting-User`` header that the platform sends
-    for the user who is chatting with an LLMClient, or else the api key of the
-    ``Authorization: Token`` header, with :func:`staff_user`. A request counts against the acting
-    user's rate limit, or the key's, and one without a credential against its address. A wrong
-    ``Token`` key never reaches the view: the platform's
-    :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` answers it
-    ``401 Unauthorized`` first, as it does on every route. It reads the JSON-RPC only for one of the platform's staff, or for a request
-    that the platform signed itself, so that nobody else learns even which tools the server has.
-    The server's tools record each call in the audit trail,
-    :class:`~smarter.apps.backoffice.mcpserver.models.OperationsToolCall`, under that user.
+    It checks the caller first: the signed ``X-Smarter-Acting-User`` header that the platform sends for the user who is
+    chatting with an LLMClient, or else the api key of the ``Authorization: Token`` header, with :func:`staff_user`. A
+    request counts against the acting user's rate limit, or the key's, and one without a credential against its address.
+    A wrong ``Token`` key never reaches the view: the platform's
+    :class:`~smarter.apps.core.drf.middleware.SmarterTokenAuthenticationMiddleware` answers it ``401 Unauthorized``
+    first, as it does on every route. It reads the JSON-RPC only for one of the platform's staff, or for a request that
+    the platform signed itself, so that nobody else learns even which tools the server has. The server's tools record
+    each call in the audit trail, :class:`~smarter.apps.backoffice.mcpserver.models.OperationsToolCall`, under that
+    user.
     """
 
     http_method_names = ["post", "options"]

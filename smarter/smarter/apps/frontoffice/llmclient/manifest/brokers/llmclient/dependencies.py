@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""The resources that use an LLMClient, and those that it uses."""
+"""The fourth part of the LLMClient broker: the resources that use an LLMClient, and those that it uses."""
 
 from typing import List
 
@@ -34,13 +34,14 @@ from .relations import (
 
 def experiment_provider_names(llmclient: LLMClient) -> List[str]:
     """
-    Return the Providers that the variants of an LLMClient's experiment name.
+    Return the names of the Providers that the variants of an LLMClient's experiment use.
 
-    It reads the stored JSON rather than validating it, so that an LLMClient whose settings are no longer valid still
-    keeps its Providers from being deleted.
+    The stored JSON is read without validation, so that an LLMClient whose settings are no longer valid still prevents
+    the deletion of its Providers.
 
     :param llmclient: The LLMClient.
-    :returns: The names in ``spec.config.experiment.variants[].prompt.provider``.
+    :returns: The names in ``spec.config.experiment.variants[].prompt.provider``. A variant without one uses the
+        LLMClient's own Provider, and is left out.
     """
     names = []
     experiment = llmclient.experiment or {}
@@ -54,10 +55,11 @@ def experiment_provider_names(llmclient: LLMClient) -> List[str]:
 
 def media_provider_names(llmclient: LLMClient) -> List[str]:
     """
-    Return the Providers that an LLMClient's images, speech and transcription name.
+    Return the names of the Providers that an LLMClient's images, speech and transcription use.
 
     :param llmclient: The LLMClient.
-    :returns: The names in ``spec.config.media``. A kind of media without one uses the LLMClient's own Provider.
+    :returns: The names in ``spec.config.media``. A medium without one uses the LLMClient's own Provider, and is left
+        out.
     """
     names = []
     media = llmclient.media or {}
@@ -71,29 +73,27 @@ def media_provider_names(llmclient: LLMClient) -> List[str]:
 
 class LLMClientBrokerDependencies(LLMClientBrokerRelations):
     """
-    The fourth part of :class:`SAMLLMClientBroker`: what depends on an LLMClient, and what it depends on.
+    The dependents of an LLMClient, which prevent its deletion, and the resources that it uses.
 
-    :meth:`dependents` returns the Orchestrators that use an LLMClient, and the LLMClients that may ask it a question
-    (``spec.config.agents``), which keep it from being deleted: the web console's lists call it for every row, so it
-    runs queries and builds no brokers. :meth:`dependencies` returns brokers for the same resources, which ``delete``
-    checks first. :meth:`references` goes the other way: the resources that the LLMClient uses (its Providers, plugins,
-    MCP clients, guardrails, vectorsearches and extensions, the LLMClients that it may ask, its Custom Domain, its api
-    key, and the Secret that its users' tokens are signed with), for the dependency tree that the web console draws.
+    - :meth:`dependents` returns the Orchestrators that use an LLMClient, and the LLMClients that list it in
+      ``spec.config.agents``. The web console's lists call it for every row, so it returns querysets and creates no
+      brokers.
+    - :meth:`dependencies` returns a broker for each of them.
+    - :meth:`references` returns the resources that the LLMClient uses, for the dependency tree of the web console.
 
     It extends :class:`LLMClientBrokerRelations`, and :class:`LLMClientBrokerCommands` extends it.
     """
 
     @classmethod
     def dependents(cls, instance: LLMClient) -> SAMDependents:
-        """Return the Orchestrators that use an LLMClient, and the LLMClients that may ask it a question.
+        """
+        Return the Orchestrators that use an LLMClient, and the LLMClients that may ask it a question.
 
-        An LLMClient's Prompts are its chat history, not dependencies, so they are deleted with it.
+        Its chat sessions are its history rather than dependents, and are deleted with it.
 
         :param instance: The LLMClient.
-        :type instance: LLMClient
-        :return: The Orchestrators that list the LLMClient as a harness, and the LLMClients that list it in their
+        :returns: The Orchestrators that list the LLMClient as a harness, and the LLMClients that list it in
             ``spec.config.agents``.
-        :rtype: SAMDependents
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.orchestrator.models import (
@@ -110,18 +110,20 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
 
     @classmethod
     def references(cls, instance: LLMClient) -> SAMDependents:
-        """Return the resources that an LLMClient uses.
+        """
+        Return the resources that an LLMClient uses.
 
-        Its Provider, which ``spec.config.provider`` names, or the default Provider; the Providers that its media and
-        its experiment's variants name; the plugins, MCPClients,
-        Guardrails, Vectorsearches and Extensions that it lists; the LLMClients that it may ask; its Custom Domain; the api key that its url requires; and the
-        Secret that its users' tokens are signed with.
-        An Extension is not a SAM kind, so it is a leaf of :meth:`dependency_tree`.
+        These are:
+
+        - the Providers of its prompts, its media and the variants of its experiment. An LLMClient that names none uses
+          the default Provider;
+        - the Plugins, MCPClients, Guardrails, Vectorsearches and Extensions that are linked to it;
+        - the LLMClients that it may ask a question;
+        - its CustomDomain, its API keys, the Secret with which its users' tokens are signed, and its Interview.
 
         :param instance: The LLMClient.
-        :type instance: LLMClient
-        :return: The resources that it uses. The plugins have their own kinds.
-        :rtype: SAMDependents
+        :returns: The resources, by kind. The kind of the Plugins is None, because each Plugin has a kind of its own. An
+            Extension is not a SAM kind, so it is a leaf of the dependency tree.
         """
         # The models that this module already imports are used as they are. These are imported here,
         # where they are used.
@@ -140,6 +142,13 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
             provider_pks.update(providers.values_list("pk", flat=True))
 
         def linked(link_model, field: str):
+            """
+            Return the ids of the resources that a many-to-many model links to the LLMClient.
+
+            :param link_model: The model, e.g. ``LLMClientPlugin``.
+            :param field: The name of its field that holds the id of the resource, e.g. ``plugin_meta_id``.
+            :returns: The ids, as a subquery.
+            """
             return link_model.objects.filter(llmclient=instance).values(field)
 
         return [
@@ -174,12 +183,11 @@ class LLMClientBrokerDependencies(LLMClientBrokerRelations):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the Orchestrators and the LLMClients that use this LLMClient.
+        """
+        Return a broker for each Orchestrator and LLMClient that uses this LLMClient.
 
-        An LLMClient's Prompts are its chat history, not dependencies, so they are deleted with it.
+        ``delete`` is refused while there are any. See :meth:`dependents`.
 
-        :return: A broker for each Orchestrator that lists this LLMClient as a harness, and each LLMClient that may
-            ask it a question.
-        :rtype: List[SAMDependency]
+        :returns: The brokers, or an empty list if the LLMClient doesn't exist.
         """
         return self.dependency_brokers_for(self.llmclient)

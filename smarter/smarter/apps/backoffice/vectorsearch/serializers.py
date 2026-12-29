@@ -1,5 +1,5 @@
 # pylint: disable=missing-class-docstring,W0212
-"""Vectorsearch serializers."""
+"""Django REST Framework serializers of the vectorsearch app."""
 
 from django.urls import reverse
 from rest_framework import serializers
@@ -11,7 +11,11 @@ from .models import Vectorsearch
 
 
 class VectorsearchSerializer(MetaDataWithOwnershipModelSerializer):
-    """Serializer for the smarter.apps.backoffice.vectorsearch.models.Vectorsearch model."""
+    """
+    Serializer for the Vectorsearch model, for the web console's list and the REST api.
+
+    All of its fields are read only.
+    """
 
     manifest_url = serializers.SerializerMethodField()
 
@@ -32,7 +36,12 @@ class VectorsearchSerializer(MetaDataWithOwnershipModelSerializer):
         return fields
 
     def get_manifest_url(self, obj: Vectorsearch) -> str:
-        """The URL of the Vectorsearch's detail view, which renders its manifest."""
+        """
+        Return the URL of the Vectorsearch's manifest page in the web console.
+
+        :param obj: The Vectorsearch.
+        :returns: The path of the page, without a scheme or host.
+        """
         # pylint: disable=C0415
         from .urls import VectorsearchReverseNames
 

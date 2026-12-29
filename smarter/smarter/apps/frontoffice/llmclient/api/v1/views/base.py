@@ -1,5 +1,15 @@
 # pylint: disable=W0611
-"""LLMClient api/v1/llmclients base view, for invoking a LLMClient."""
+"""
+The base class of the prompt API's views, which send a prompt to an LLMClient and return its result.
+
+:class:`LLMClientApiBaseViewSet` finds the LLMClient that a request is for, checks that the client may prompt it, opens
+the chat session, and runs the prompt with the handler of the LLMClient's provider.
+:class:`~smarter.apps.frontoffice.llmclient.api.v1.views.default.DefaultLLMClientApiView` is the view that the urls use:
+it adds the error handling.
+
+The configuration API, which a client calls first, is
+:class:`~smarter.apps.backoffice.prompt.views.detailviews.PromptConfigView`.
+"""
 
 import traceback
 from functools import cached_property
@@ -24,7 +34,10 @@ from smarter.apps.backoffice.prompt.contract.builders import (
     requested_contract,
     without_diagnostics,
 )
-from smarter.apps.backoffice.prompt.contract.const import CHAT_CONTRACT_V2
+from smarter.apps.backoffice.prompt.contract.const import (
+    API_KEY_REQUIRED_MESSAGE,
+    CHAT_CONTRACT_V2,
+)
 from smarter.apps.backoffice.prompt.models import PromptHelper
 from smarter.apps.backoffice.prompt.progress import (
     prompt_event_stream_response,
@@ -52,6 +65,7 @@ from smarter.apps.frontoffice.llmclient.end_users import (
 from smarter.apps.frontoffice.llmclient.exceptions import SmarterLLMClientException
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAPIKey,
     LLMClientHelper,
     LLMClientPlugin,
 )
@@ -59,7 +73,7 @@ from smarter.apps.frontoffice.llmclient.prompting import prompt_context
 from smarter.apps.frontoffice.llmclient.signals import llmclient_called
 from smarter.common.conf import smarter_settings
 from smarter.common.const import SmarterHttpMethods
-from smarter.common.utils import is_authenticated_request
+from smarter.common.utils import is_authenticated_request, mask_url_query
 from smarter.lib import logging
 from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
@@ -76,94 +90,88 @@ logger = base_logger
 # pylint: disable=too-many-instance-attributes
 class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     """
-    Base viewset for all LLMClient API endpoints.
+    The base class of the prompt API: a ``POST`` sends messages to an LLMClient, and returns the LLM's answer.
 
-    This class serves as the foundational viewset for all llmclient-related APIs in the Smarter platform,
-    including prompt completions that leverage the Smarter LLM Tool Call Plugin architecture.
+    The same view serves an LLMClient at each of its urls:
 
-    **Key Responsibilities:**
+    - its default host, once it is deployed, e.g. ``https://customer-support.3141-5926-5359.api.example.com/prompt/``;
+    - its verified custom domain, e.g. ``https://support.example.com/prompt/``;
+    - the platform's own API, by hashed id or by id, e.g. ``https://platform.example.com/api/v1/llm-clients/1/prompt/``,
+      which the web console's workbench calls;
+    - the ``smarter prompt`` command, whose view (:mod:`smarter.apps.backoffice.api.v1.cli.views.nonbrokered.prompt`)
+      calls this one in the same process.
 
-    - **API Key Authentication and Request Validation:**
-      Enforces authentication for all API requests, rejecting those without a valid API key.
+    **How a prompt is handled**
 
-    - **Lifecycle Management:**
-      Handles initialization of Account, LLMClient, LLMClientHelper, and PromptHelper objects, and manages request dispatching
-      and routing to the appropriate handler methods.
+    1. :meth:`dispatch` applies the rate limit, before any other work.
+    2. It finds the LLMClient (:attr:`llmclient_helper`), and answers ``404`` if there is none.
+    3. :meth:`authorize` checks that the client may prompt it, and identifies the application's signed-in user, if any.
+    4. For a ``POST``, :attr:`chat_helper` opens the chat session, and the ``llmclient_called`` signal records the
+       request.
+    5. The superclass calls :meth:`post`, which runs the prompt.
 
-    - **Plugin Discovery and Extensibility:**
-      Discovers and initializes plugins for llmclient extensibility, supporting the Smarter LLM Tool Call Plugin architecture.
+    **Who the prompt runs as**
 
-    - **Logging and Observability:**
-      Provides robust logging and observability for all major lifecycle events, including error handling.
+    A prompt runs as the LLMClient's owner, with the owner's provider, plugins and secrets, whoever sends it. It is also
+    charged to the owner, except in the workbench: see :meth:`get_workbench_user_profile`.
 
-    **Django Integration:**
-
-    - Subclasses Django's view-template system (not DRF), participating in the standard request/response lifecycle.
-    - Overrides and extends methods such as ``setup()``, ``dispatch()``, ``get()``, and ``post()`` to provide llmclient-specific logic.
-    - CSRF-exempt to support API clients.
-
-    **Prompt Completion & LLM Tool Call Plugins:**
-
-    - This base view is designed to support prompt completion endpoints that utilize Smarter's LLM Tool Call Plugin architecture.
-    - Plugins can be discovered and invoked as part of the llmclient's response generation, enabling extensible and dynamic tool use.
-
-    **Examples:**
-
-        - ``https://customer-support.3141-5926-5359.api.example.com/``
-        - ``https://platform.smarter/workbench/example/``
-        - ``https://platform.smarter/api/v1/workbench/1/prompt/``
-
-    **Notes:**
-
-    - Intended to be subclassed by concrete llmclient API views.
-    - Provides robust error handling and logging for all major operations.
-    - Authentication is enforced by default.
-    - CSRF-exempt for API compatibility.
-
-    **See Also:**
-        - Django REST Framework View lifecycle: https://www.django-rest-framework.org/api-guide/views/#view-initialization
-        - SmarterRequestMixin for request context management.
-        - LLMClientHelper and PromptHelper for llmclient and prompt session logic.
-        - Smarter LLM Tool Call Plugin architecture documentation.
+    It is a Django view, not a Django REST Framework view. From
+    :class:`~smarter.apps.core.account.views.base.SmarterOptionallyAuthenticatedApiView` it inherits the CSRF exemption,
+    the rate limit, and the request's user, account and session key.
     """
 
     _llmclient_id: Optional[int] = None
+    """The LLMClient's primary key, from the url or from :attr:`llmclient_helper`."""
+
     _llmclient_helper: Optional[LLMClientHelper] = None
+    """The cached value of :attr:`llmclient_helper`."""
+
     _chat_helper: Optional[PromptHelper] = None
+    """The cached value of :attr:`chat_helper`."""
+
     _name: Optional[str] = None
+    """The LLMClient's name, from the url or from :attr:`llmclient_helper`."""
 
     http_method_names: list[str] = ["get", "post", "options"]
+    """The methods that Django dispatches.
+
+    :meth:`get` answers ``405``.
+    """
+
     plugins: Optional[List[PluginBase]] = None
+    """The LLMClient's plugins, which :meth:`dispatch` loads, and whose tools :meth:`post` offers to the LLM."""
+
     end_user: Optional[EndUser] = None
-    """The user of the application that embeds the chat, or None for an anonymous session."""
+    """
+    The signed-in user of the application that embeds the chat, or None for an anonymous session.
+
+    :meth:`authorize` sets it.
+    """
     include_diagnostics: bool = False
     """
-    Return the complete requests to and responses from the LLM, and the stack traces of errors.
+    Whether responses contain the complete requests to and responses from the LLM, and the stack traces of errors.
 
-    The cli passes ``as_view(include_diagnostics=True)``. A browser never receives them. See
-    :func:`smarter.apps.backoffice.prompt.contract.builders.without_diagnostics`.
+    The view of the cli's ``prompt`` command sets it, with ``as_view(include_diagnostics=True)``. They are never sent to
+    a browser. See :func:`smarter.apps.backoffice.prompt.contract.builders.without_diagnostics`.
     """
 
     forced_contract: Optional[int] = None
     """
-    The version of the contract to return, whatever the request asks for.
+    The version of the chat contract to return, whichever one the request asks for, or None to let the request choose.
 
-    The cli passes
-    ``as_view(forced_contract=CHAT_CONTRACT_V1)``, because its clients parse version 1.
+    The view of the cli's ``prompt`` command sets it, with ``as_view(forced_contract=CHAT_CONTRACT_V1)``, because the
+    cli's clients parse version 1.
     """
 
     def error_response(self, request, error: PromptChatApiError) -> SmarterJournaledJsonErrorResponse:
         """
-        The prompt api's error response, the same shape for every error.
+        Return the prompt API's error response, which has the same shape for every error.
 
         See :func:`~smarter.apps.backoffice.prompt.contract.builders.chat_error_response`.
 
         :param request: The request.
-        :type request: ASGIRequest
-        :param error: The error.
-        :type error: PromptChatApiError
+        :param error: The error, which determines the response's status and message.
         :returns: The error response, without a stack trace.
-        :rtype: SmarterJournaledJsonErrorResponse
         """
         return chat_error_response(
             request,
@@ -175,26 +183,26 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     @property
     def llmclient_id(self):
         """
-        Returns the llmclient ID.
+        Return the primary key of the LLMClient.
 
-        :return: The llmclient ID.
-        :rtype: Optional[int]
+        :returns: The id, or None if the url contains none and :attr:`llmclient_helper` hasn't found the LLMClient yet.
         """
         return self._llmclient_id
 
     @property
     def chat_helper(self) -> Optional[PromptHelper]:
         """
-        Returns the PromptHelper instance.
+        Return the helper that holds the prompt's chat session, which the first access opens.
 
-        Lazily initializes the PromptHelper if it hasn't been created yet.
+        If the request's session key belongs to a session of another LLMClient, the helper starts a new session, and the
+        view adopts its key. The session is also linked to the visitor who sent the request.
 
-        The helpers are tested with ``is not None``, never by truthiness: PromptHelper and
-        LLMClientHelper are SmarterRequestMixins, whose ``__bool__`` is their readiness, and a
-        helper for an anonymous request on a deployed LLMClient's host is never ready.
+        The helpers are compared with ``is not None``, never by truthiness: PromptHelper and LLMClientHelper are
+        SmarterRequestMixins, whose ``__bool__`` is their readiness, and a helper for an anonymous request on a deployed
+        LLMClient's host is never ready.
 
-        :return: The PromptHelper instance.
-        :rtype: Optional[PromptHelper]
+        :returns: The helper.
+        :raises SmarterLLMClientException: If there is neither a session key nor an LLMClient.
         """
         if self._chat_helper is not None:
             return self._chat_helper
@@ -212,7 +220,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 link_visitor(self.request, self._chat_helper.prompt)
         else:
             raise SmarterLLMClientException(
-                f"PromptHelper not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
+                f"PromptHelper not found. name={self.name}, llmclient_id={self.llmclient_id}"
             )
 
         return self._chat_helper
@@ -220,12 +228,12 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     @property
     def llmclient_helper(self) -> Optional[LLMClientHelper]:
         """
-        Returns the LLMClientHelper instance.
+        Return the helper that finds the LLMClient by the request's url, id or name, which the first access creates.
 
-        Lazily initializes the LLMClientHelper if it hasn't been created yet.
+        The view then adopts the helper's id, url, user, account and user profile.
 
-        :return: The LLMClientHelper instance.
-        :rtype: Optional[LLMClientHelper]
+        :returns: The helper, or None if the request has no url, no id, and no user profile with a name.
+        :raises LLMClient.DoesNotExist: If no LLMClient has the id.
         """
         if self._llmclient_helper is not None:
             return self._llmclient_helper
@@ -247,7 +255,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # smarter.apps.frontoffice.llmclient.models.LLMClient.DoesNotExist: LLMClient matching query does not exist.
         except LLMClient.DoesNotExist as e:
             raise LLMClient.DoesNotExist(
-                f"LLMClient not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
+                f"LLMClient not found. name={self.name}, llmclient_id={self.llmclient_id}"
             ) from e
 
         self._llmclient_id = self._llmclient_helper.llmclient_id
@@ -260,10 +268,10 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     @property
     def name(self):
         """
-        Returns the name of the llmclient.
+        Return the name of the LLMClient.
 
-        :return: The name of the llmclient.
-        :rtype: Optional[str]
+        :returns: The name from the url, or else that of the LLMClient, or None if :attr:`llmclient_helper` hasn't been
+            created.
         """
         if self._name:
             return self._name
@@ -273,22 +281,20 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     @property
     def llmclient(self):
         """
-        Returns the LLMClient instance.
+        Return the LLMClient that the request is for.
 
-        :return: The LLMClient instance.
-        :rtype: Optional[LLMClient]
+        :returns: The LLMClient, or None if :attr:`llmclient_helper` found none.
         """
         return self.llmclient_helper.llmclient if self.llmclient_helper is not None else None
 
     @cached_property
     def formatted_class_name(self) -> str:
         """
-        Returns the class name in a formatted string along with the name of this mixin.
+        Return the dotted name of this class and the instance's id, formatted for log messages.
 
-        It depends only on the instance's identity, so it is formatted once.
+        It depends only on the instance's identity, so it is computed once.
 
-        :return: Formatted class name string.
-        :rtype: str
+        :returns: The formatted name.
         """
         class_name = f"{__name__}.{LLMClientApiBaseViewSet.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
@@ -296,29 +302,24 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     @property
     def is_web_platform(self):
         """
-        Determine if the request is from the web platform domain.
+        Return whether the request was sent to the platform's own host, rather than to an LLMClient's.
 
-        :return: True if the request is from the web platform domain, False otherwise.
-        :rtype: bool
+        :returns: True if the request's host is ``smarter_settings.environment_platform_domain``.
         """
         host = self.smarter_request.get_host() if self.smarter_request else ""
-        if host in smarter_settings.environment_platform_domain:
-            return True
-        return False
+        return host == smarter_settings.environment_platform_domain
 
     def is_workbench_request(self, request: HttpRequest, prompting_user) -> bool:
         """
-        Whether the prompt comes from the web console's workbench.
+        Return whether the prompt comes from the web console's workbench.
 
-        The workbench prompts on the platform's own host, as the user who is logged in to the web
-        console: its session's user is the request's user. A deployed LLMClient is prompted on its
-        own host or custom domain, and the cli and the SDKs authenticate with an api key, which
-        never logs a user in to a session.
+        The workbench sends its prompts to the platform's own host, as the user who is signed in to the web console, so
+        the session's user is the request's user. A deployed LLMClient is prompted at its own host or custom domain. The
+        cli and the SDKs authenticate with an API key, which never signs a user in to a session.
 
         :param request: The prompt's request.
         :param prompting_user: The request's user, resolved by ``get_resolved_user()``.
         :returns: True for a prompt from the workbench.
-        :rtype: bool
         """
         if not self.is_web_platform:
             return False
@@ -336,19 +337,16 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
 
     def get_workbench_user_profile(self, request: HttpRequest, prompting_user) -> Optional[UserProfile]:
         """
-        Return the profile of the person who prompts from the workbench, who is charged for it.
+        Return the profile that is charged for a prompt from the workbench: that of the person who prompts.
 
-        A prompt is charged to the LLMClient's owner, once it is deployed, except in the web
-        console's workbench, where the person who is developing or trying the LLMClient pays for
-        their own prompts. Either way, the prompt runs with the owner's provider, plugins and
-        secrets. The profile is the one that the person chose in the web console's user menu, else
-        their newest.
+        A prompt is charged to the LLMClient's owner, except in the workbench, where the person who develops or tries
+        out the LLMClient pays for their own prompts. In both cases, the prompt runs with the owner's provider, plugins
+        and secrets. The profile is the one that the person chose in the web console's user menu, or else their newest.
 
         :param request: The prompt's request.
         :param prompting_user: The request's user, resolved by ``get_resolved_user()``.
-        :returns: The workbench user's profile, or None for any other prompt, or a user without a
-            profile. The prompt is then charged to the LLMClient's owner.
-        :rtype: Optional[UserProfile]
+        :returns: The workbench user's profile, or None if the prompt doesn't come from the workbench or the user has no
+            profile, in which case the prompt is charged to the LLMClient's owner.
         """
         if not self.is_workbench_request(request, prompting_user):
             return None
@@ -363,174 +361,86 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
             return None
         return user_profile
 
-    def helper_logger(self, message: str):
-        """
-        Create a log entry.
-
-        :param message: The message to log.
-        :type message: str
-        """
-        logger.debug("%s", message)
-
-    def setup(self, request: HttpRequest, *args, **kwargs):
-        """
-        Set up the LLMClient API base viewset for request processing.
-
-        This method is called as part of the Django REST Framework (DRF) view lifecycle,
-        immediately after the view instance is created and before the request is dispatched
-        to the appropriate handler method (such as ``get()`` or ``post()``).
-
-        The primary responsibilities of this method are to:
-
-        - Initialize the :class:`SmarterRequestMixin` with the current request and any additional arguments.
-        - Prepare and set up the :class:`LLMClientHelper` and :class:`PromptHelper` instances, which are used
-          throughout the request lifecycle for llmclient-specific logic and prompt session management.
-        - Log key setup events for observability and debugging.
-
-        Parameters
-        ----------
-        request : HttpRequest
-            The HTTP request object provided by Django, containing all request data, headers, and user context.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including URL parameters.
-
-        Notes
-        -----
-        - This method is a critical integration point with DRF's request/response lifecycle.
-        - It ensures that all necessary context and helper objects are available before
-          the main handler methods are called.
-        - Subclasses may override this method to provide additional setup logic, but should
-          always call ``super().setup()`` to preserve base functionality.
-
-        See Also
-        --------
-        - Django REST Framework View lifecycle: https://www.django-rest-framework.org/api-guide/views/#view-initialization
-        - SmarterRequestMixin for request context management.
-        - LLMClientHelper and PromptHelper for llmclient and prompt session logic.
-        """
-        super().setup(request, *args, **kwargs)
-
     def authorize(
         self, request: HttpRequest, llmclient: LLMClient, llmclient_helper: LLMClientHelper, is_platform_url: bool
     ) -> None:
         """
-        Check that the request may prompt the LLMClient, and set :attr:`end_user`, whose chat session it is.
+        Check that the client may prompt the LLMClient, and set :attr:`end_user`, whose chat session it is.
 
-        It must run before :attr:`chat_helper`, which opens the session.
+        - An anonymous client may prompt only a deployed LLMClient, and only if it has no active API key.
+        - An LLMClient that is hidden from the user is reported as not found, so that its existence isn't disclosed.
+        - An LLMClient with an active API key accepts only that key, and its owner's own login. See
+          :meth:`~smarter.apps.frontoffice.llmclient.models.LLMClientAPIKey.accepts_request`.
+        - The LLMClient's authentication mode determines whether the application that embeds the chat must identify its
+          user. See :func:`~smarter.apps.frontoffice.llmclient.end_users.authenticate_end_user`.
+
+        Call it before the first access to :attr:`chat_helper`, which opens the session.
 
         :param request: The prompt's request.
         :param llmclient: The LLMClient.
         :param llmclient_helper: Its helper.
-        :param is_platform_url: Whether the request is to the platform's own api, rather than a deployed LLMClient's host.
-        :raises PromptChatApiError: If it may not: the error response to return.
+        :param is_platform_url: Whether the request was sent to the platform's own API, rather than to a deployed
+            LLMClient's host.
+        :raises PromptChatApiError: If the client may not prompt it. The exception describes the error response to
+            return.
         """
         is_authenticated = is_authenticated_request(request)
         if not is_authenticated and not llmclient.deployed:
             # anonymous clients may prompt deployed LLMClients only. Their prompts run, and are
             # charged, as the LLMClient's owner. See dispatch()'s first lines.
             raise PromptChatApiNotFoundError("LLMClient not found.")
-        if llmclient_helper.is_authentication_required and not is_authenticated:
-            raise PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
         if llmclient.is_hidden_from(get_resolved_user(request.user)):
             # a 404, as for an LLMClient that doesn't exist, so that a private or staff-only one can't be discovered.
             raise PromptChatApiNotFoundError("LLMClient not found.")
+        if llmclient_helper.is_authentication_required and not is_authenticated:
+            raise PromptChatApiForbiddenError("Forbidden. Please provide a valid API key.")
+        if not LLMClientAPIKey.accepts_request(llmclient, request):
+            raise PromptChatApiForbiddenError(API_KEY_REQUIRED_MESSAGE)
         is_platform_request = is_platform_url and is_authenticated
         self.end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
 
-    def dispatch(self, request: HttpRequest, *args, name: Optional[str] = None, **kwargs):
+    def _find_llmclient(self, name: Optional[str]) -> bool:
         """
-        Dispatch method for the LLMClient API base viewset.
+        Find the LLMClient of the request, and act as its owner.
 
-        This method is invoked as part of the Django REST Framework (DRF) view lifecycle.
-        It is responsible for preparing the viewset for request processing, including
-        initializing the LLMClientHelper and PromptHelper instances, setting up the request context,
-        and logging relevant information for observability and debugging.
-
-        The dispatch method performs the following key actions:
-
-        - Extracts and sets the llmclient ID from the URL parameters, if present.
-        - Initializes the LLMClient and Account context for the request.
-        - Validates the existence and readiness of the LLMClientHelper and LLMClient instances.
-        - Handles error conditions such as missing or invalid llmclient configuration, returning
-          appropriate HTTP error responses.
-        - Loads and attaches plugins for the llmclient, if available.
-        - Emits signals and logs key request metadata for auditing and debugging.
-        - Calls the parent class's dispatch method to continue the DRF request/response lifecycle.
-
-        Parameters
-        ----------
-        request : HttpRequest
-            The HTTP request object provided by Django, containing all request data, headers, and user context.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        name : Optional[str]
-            The name of the llmclient, if provided as a URL parameter.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including URL parameters.
-
-        Returns
-        -------
-        JsonResponse or HttpResponse
-            A Django JsonResponse or HttpResponse object representing the result of the request,
-            or an error response if initialization fails.
-
-        Notes
-        -----
-        - This method is a critical integration point with DRF's request/response lifecycle.
-        - It ensures that all necessary context, helpers, and plugins are available before
-          the main handler methods are called.
-        - Subclasses may override this method to provide additional dispatch logic, but should
-          always call ``super().dispatch()`` to preserve base functionality.
-
-        See Also
-        --------
-        - Django REST Framework View dispatch: https://www.django-rest-framework.org/api-guide/views/#view-methods
-        - LLMClientHelper and PromptHelper for llmclient and prompt session logic.
+        :param name: The LLMClient's name, if the url contains it. It is used only if the LLMClient isn't found by id or
+            host.
+        :returns: False if there is no such LLMClient.
         """
-        self._llmclient_id = kwargs.get("llmclient_id")
-        # a url with an id is the platform's own api. A deployed LLMClient's host finds it by its host name.
-        is_platform_url = bool(self._llmclient_id) or self.include_diagnostics
-        if self._llmclient_id:
-            kwargs.pop("llmclient_id")
-        if self.llmclient and self.llmclient.user_profile:
-            if self._user_profile != self.llmclient.user_profile:
-                self._user_profile = self.llmclient.user_profile
-                self._account = self.llmclient.user_profile.account
-                self._user = self.llmclient.user_profile.user
+        try:
+            llmclient = self.llmclient
+        except LLMClient.DoesNotExist:
+            # the client's error, e.g. a chat that is still configured for a deleted LLMClient.
+            logger.info("LLMClient %s does not exist.", self.llmclient_id)
+            return False
+        if llmclient and llmclient.user_profile:
+            if self._user_profile != llmclient.user_profile:
+                self._user_profile = llmclient.user_profile
+                self._account = llmclient.user_profile.account
+                self._user = llmclient.user_profile.user
         else:
             self._name = self._name or name
-        if not self.llmclient:
-            logger.warning(
-                "Could not initialize LLMClientHelper url: %s, name: %s, user: %s, account: %s, id: %s",
-                self.url,
-                self.name,
-                self.user,
-                self.account,
-                self.llmclient_id,
-            )
-            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
+        if self.llmclient:
+            return True
+        logger.warning(
+            "Could not initialize LLMClientHelper url: %s, name: %s, user_profile_id: %s, id: %s",
+            mask_url_query(self.url),
+            self.name,
+            self.user_profile.pk if self.user_profile else None,
+            self.llmclient_id,
+        )
+        return False
 
-        if self.llmclient_helper is None:
-            raise SmarterLLMClientException(
-                f"LLMClientHelper not found. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
-            )
-        if not self.llmclient_helper.ready:
-            return self.error_response(request, PromptChatApiNotReadyError("Could not initialize LLMClient object."))
-        try:
-            self.authorize(request, self.llmclient, self.llmclient_helper, is_platform_url=is_platform_url)
-        except PromptChatApiError as e:
-            return self.error_response(request, e)
+    def _prepare_prompt(self, request: HttpRequest, *args, **kwargs) -> None:
+        """
+        Load the LLMClient's plugins, open the chat session, and send the ``llmclient_called`` signal.
 
+        :param request: The request.
+        :param args: The url's positional arguments, for the signal.
+        :param kwargs: The url's keyword arguments, for the signal.
+        """
         self.plugins = LLMClientPlugin().plugins(llmclient=self.llmclient)
-
-        if self.llmclient_helper.is_llmclient and self.chat_helper is not None:
+        if self.llmclient_helper.is_llmclient and self.chat_helper is not None:  # type: ignore[union-attr]
             llmclient_called.send(
                 sender=self.__class__,
                 llmclient=self.llmclient,
@@ -540,20 +450,61 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 kwargs=kwargs,
             )
 
+    def dispatch(self, request: HttpRequest, *args, name: Optional[str] = None, **kwargs):
+        """
+        Find the LLMClient, authorize the client, open the chat session, and pass the request to its handler.
+
+        The rate limit is checked first, so that a throttled request neither opens a chat session nor is recorded. The
+        view's user profile, account and user become those of the LLMClient's owner. Only a ``POST`` opens a session,
+        loads the plugins and sends the ``llmclient_called`` signal.
+
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param name: The LLMClient's name, if the url contains it. It is used only if the LLMClient isn't found by id or
+            host.
+        :param kwargs: The url's keyword arguments, e.g. ``llmclient_id``.
+        :returns: The handler's response, a ``429`` response if the request exceeds its rate limit, or a JSON error
+            response if the LLMClient isn't found or ready, or the client may not prompt it.
+        :raises SmarterLLMClientException: If the LLMClient was found, but its helper is missing.
+        """
+        # super().dispatch() doesn't count the request again.
+        throttled = self.throttle(request)
+        if throttled is not None:
+            return throttled
+        # DefaultLLMClientApiView has already read the id of a url that it handles.
+        self._llmclient_id = kwargs.pop("llmclient_id", None) or self._llmclient_id
+        # a url with an id is the platform's own api. A deployed LLMClient's host finds it by its host name.
+        is_platform_url = bool(self._llmclient_id) or self.include_diagnostics
+        if not self._find_llmclient(name) or self.llmclient is None:
+            return self.error_response(request, PromptChatApiNotFoundError("LLMClient not found."))
+
+        if self.llmclient_helper is None:
+            raise SmarterLLMClientException(
+                f"LLMClientHelper not found. name={self.name}, llmclient_id={self.llmclient_id}"
+            )
+        if not self.llmclient_helper.ready:
+            return self.error_response(request, PromptChatApiNotReadyError("Could not initialize LLMClient object."))
+        try:
+            self.authorize(request, self.llmclient, self.llmclient_helper, is_platform_url=is_platform_url)
+        except PromptChatApiError as e:
+            return self.error_response(request, e)
+
+        logger.info("%s", self.llmclient)
+        if request.method == SmarterHttpMethods.POST:
+            self._prepare_prompt(request, *args, **kwargs)
+
         return super().dispatch(request, *args, **kwargs)
 
     # pylint: disable=W0613
     def get(self, request, *args, name: Optional[str] = None, **kwargs):
         """
-        GET request handler for the Smarter Prompt API.
+        Refuse the request, because a prompt must be sent with ``POST``.
 
-        Currently, GET requests are not supported and will return a message indicating that POST should be used
-        instead.
-
-        :param request: The HTTP request object.
-        :type request: ASGIRequest
-        :return: A JsonResponse indicating that GET is not supported.
-        :rtype: JsonResponse
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param name: The LLMClient's name, if the url contains it.
+        :param kwargs: The url's keyword arguments.
+        :returns: A ``405`` response, whose ``Allow`` header is ``POST``.
         """
 
         return HttpResponseNotAllowed(permitted_methods=[SmarterHttpMethods.POST])
@@ -561,75 +512,24 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
     # pylint: disable=W0613
     def post(self, request, *args, name: Optional[str] = None, **kwargs):
         """
-        POST request handler for the Smarter Prompt API.
+        Send the request's messages to the LLMClient, and return the LLM's answer.
 
-        This method processes POST requests to the llmclient API endpoint. It determines which
-        LLMClient instance to use based on the request's host, supporting both default API domains
-        and custom domains. The logic ensures that the correct LLMClient is selected for each request,
-        and that all necessary context and helpers are available for downstream processing.
+        The body is a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiPromptRequest`. The handler
+        of the session's provider runs the prompt, inside
+        :func:`~smarter.apps.frontoffice.llmclient.prompting.context.prompt_context`, and the response is journaled.
 
-        Hostname Resolution
-        -------------------
-        The LLMClient instance is determined by parsing the request host. There are two supported formats:
+        A client whose ``Accept`` header includes ``text/event-stream`` receives the prompt's progress, e.g. its LLM
+        requests and tool calls, as Server-Sent Events while the prompt runs, and then the same JSON response in a final
+        ``result`` event. See :mod:`smarter.apps.backoffice.prompt.progress`.
 
-        1. **URL with default API domain**
-            Example: ``https://customer-support.3141-5926-5359.api.example.com/llm-client/``
-            - ``customer-support``: The llmclient's name.
-            - ``3141-5926-5359``: The llmclient's account number.
-            - ``api.example.com``: The default API domain.
-
-        2. **URL with custom domain**
-            Example: ``https://api.example.com/llm-client/``
-            - ``api.example.com``: The llmclient's custom domain.
-            - The custom domain must be verified (``CustomDomain.verification_status == "Verified"``).
-
-        The LLMClient instance hostname is determined by:
-        ``llmclient.hostname == llmclient.custom_domain or llmclient.default_host``
-
-        Processing Steps
-        ----------------
-        - Logs key request and context information for observability.
-        - Validates that a LLMClient instance is available; returns an error response if not found.
-        - Retrieves the appropriate prompt provider handler for the LLMClient.
-        - Ensures a valid PromptHelper instance is available; returns an error response if not found.
-        - Invokes the prompt provider handler with the prompt session, request data, plugins, and user context.
-        - Wraps the response in a ``SmarterJournaledJsonResponse`` for consistent API output.
-
-        Parameters
-        ----------
-        request : ASGIRequest
-            The HTTP request object provided by Django, containing all request data, headers, and user context.
-
-        *args
-            Additional positional arguments passed to the view.
-
-        name : Optional[str]
-            The name of the llmclient, if provided as a URL parameter.
-
-        **kwargs
-            Additional keyword arguments passed to the view, often including URL parameters.
-
-        Returns
-        -------
-        SmarterJournaledJsonResponse
-            A structured JSON response containing the result of the prompt operation, or an error response
-            if the LLMClient or PromptHelper could not be initialized.
-
-        Notes
-        -----
-        - This method is a critical integration point for llmclient conversations in the Smarter platform.
-        - It enforces domain-based routing and robust error handling for missing or invalid llmclient context.
-        - The response format is standardized for journaling and auditing purposes.
-        - A client whose Accept header includes ``text/event-stream`` receives the prompt's
-          progress (LLM requests, tool, plugin and MCP server calls) as Server-Sent Events while
-          it runs, and then the same JSON response in a final ``result`` event. See
-          :mod:`smarter.apps.backoffice.prompt.progress`.
-
-        See Also
-        --------
-        - Django REST Framework APIView: https://www.django-rest-framework.org/api-guide/views/
-        - SmarterJournaledJsonResponse for response structure.
-        - LLMClientHelper and PromptHelper for llmclient and prompt session logic.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param name: The LLMClient's name, if the url contains it.
+        :param kwargs: The url's keyword arguments.
+        :returns: The JSON response, or a stream of events. The status is ``404`` if there is no LLMClient or session,
+            ``400`` if the body is empty or isn't JSON, and otherwise the prompt's own, e.g. that of the LLM provider's
+            error.
+        :raises SmarterLLMClientException: If the session, or the LLMClient's owner, is missing, which is a bug.
         """
 
         # pylint: disable=C0415
@@ -658,7 +558,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         prompt = self.chat_helper.prompt
         if not prompt:
             raise SmarterLLMClientException(
-                f"Prompt not found. This is a bug. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}"
+                f"Prompt not found. This is a bug. name={self.name}, llmclient_id={self.llmclient_id}"
             )
         # the provider of the session's settings: the LLMClient's, or that of the variant of its A/B test that
         # answers the session. See smarter.apps.backoffice.prompt.experiments.
@@ -682,7 +582,7 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         # likewise, AccountMixin.user can accept AnonymousUser, but providers expect a real User
         if not isinstance(self.user, User):
             raise SmarterLLMClientException(
-                f"User is not a valid User instance. request={self.smarter_request} name={self.name}, llmclient_id={self.llmclient_id}, session_key={self.session_key}, user_profile={self.user_profile}, user_type={type(self.user)}"
+                f"User is not a valid User instance. name={self.name}, llmclient_id={self.llmclient_id}, user_type={type(self.user)}"
             )
         user_profile = self.user_profile
         if not isinstance(user_profile, UserProfile):
@@ -706,6 +606,11 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         shows_content_choices = displays_content_choices(request)
 
         def complete() -> HttpResponse:
+            """
+            Run the prompt, and journal the result.
+
+            :returns: The LLM's answer, as the version of the chat contract that the client requested describes it.
+            """
             # the prompt's charges carry the key of its journal entry, and the entry the LLMClient's locator, which the
             # usage reports of its Provider join them by. See smarter.apps.core.journal.context.
             with journal_context(llmclient_locator):
@@ -737,6 +642,13 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
                 return response
 
         def on_error(e: Exception) -> HttpResponse:
+            """
+            Journal an exception that the prompt raised.
+
+            :param e: The exception.
+            :returns: A ``500`` response. Only the cli receives the exception's text and stack trace. Other clients
+                receive a generic message.
+            """
             return SmarterJournaledJsonErrorResponse(
                 request=request,
                 e=e,
@@ -760,11 +672,11 @@ class LLMClientApiBaseViewSet(SmarterOptionallyAuthenticatedApiView):
         self, response: "SmarterChatCompletionResponseType", contract: int
     ) -> tuple[SmarterDictType, int]:
         """
-        Shape a prompt's result into the body of the chat api's response, in the requested contract.
+        Convert a prompt's result to the body of the API's response, in the requested version of the chat contract.
 
-        :param response: The prompt's result, from the LLM provider's harness.
-        :param contract: The chat contract that the client requested, e.g. :data:`CHAT_CONTRACT_V2`.
-        :returns: The response's body, and its HTTP status.
+        :param response: The prompt's result, from the handler of the LLM provider.
+        :param contract: The version of the contract, e.g. :data:`CHAT_CONTRACT_V2`.
+        :returns: The body, and the HTTP status.
         """
         if not self.include_diagnostics:
             response = without_diagnostics(response)

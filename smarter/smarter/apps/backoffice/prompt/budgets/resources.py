@@ -1,4 +1,8 @@
-"""The resources that a prompt to an LLMClient is charged to: :func:`prompt_budget_resources`."""
+"""
+The resources that a prompt to an LLMClient is charged to.
+
+See :mod:`smarter.apps.backoffice.prompt.budgets` for who reads the list, and why there is only one.
+"""
 
 from typing import Optional
 

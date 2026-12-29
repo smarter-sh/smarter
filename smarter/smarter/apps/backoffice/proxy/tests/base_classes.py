@@ -4,10 +4,10 @@ Test harness for the proxy app.
 The tests never call a real LLM provider, DNS, or Celery:
 
 - :class:`FakeProvider` answers the Proxies' requests, with an :class:`httpx.MockTransport`
-  that :func:`~smarter.apps.backoffice.proxy.services.configure_transport` installs. Without it, the
+  that :func:`~smarter.apps.backoffice.proxy.services.transport.configure_transport` installs. Without it, the
   forwarder refuses to call a provider from the unit tests.
-- :func:`~smarter.apps.backoffice.proxy.services.host_addresses` is patched to return a public address.
-- :func:`~smarter.apps.backoffice.proxy.services.record_charges`,
+- :func:`~smarter.apps.backoffice.proxy.services.upstream_host.host_addresses` is patched to return a public address.
+- :func:`~smarter.apps.backoffice.proxy.services.charges.record_charges`,
   :func:`~smarter.apps.backoffice.proxy.journal.journal_proxy_request` and
   :func:`~smarter.apps.backoffice.guardrail.services.charges.charge_guardrail_usage`, as the forwarder calls them, are
   patched, so that no Celery task is queued.
@@ -109,10 +109,10 @@ def create_charges(
     journal_key: Optional[str] = None,
 ) -> list[int]:
     """
-    Charge a request's tokens, as :func:`~smarter.apps.backoffice.proxy.services.record_charges` does, at a time in UTC.
+    Charge a request's tokens, as :func:`~smarter.apps.backoffice.proxy.services.charges.record_charges` does, at a time in UTC.
 
     One :class:`~smarter.apps.core.account.models.Charge` for each resource of
-    :func:`~smarter.apps.backoffice.proxy.services.budget_resource_locators`, written by the task that the worker runs,
+    :func:`~smarter.apps.backoffice.proxy.services.charges.budget_resource_locators`, written by the task that the worker runs,
     :func:`~smarter.apps.core.account.tasks.billing.create_charge`, with the request's journal key, or none for a
     request that wasn't journaled. The caller deletes them.
 
@@ -168,7 +168,7 @@ def create_request(
     A request of a Proxy, at a time in UTC, as the forwarder leaves it: its journal entry and its charges.
 
     The entry is the one that :func:`~smarter.apps.backoffice.proxy.journal.journal_proxy_request` queues, with the response
-    document of :class:`~smarter.apps.backoffice.proxy.services.ProxyForwarder`, saved by the journal's task,
+    document of :class:`~smarter.apps.backoffice.proxy.services.forwarder.ProxyForwarder`, saved by the journal's task,
     :func:`~smarter.apps.core.journal.tasks.entries.write_journal_entry`. A request with tokens is charged, with the entry's
     key: :func:`create_charges`. The caller deletes both, e.g. with :func:`delete_requests`.
 
@@ -415,11 +415,13 @@ class ProxyTestBase(TestAccountMixin, TestProxyQueuedTasksMixin):
         cls.charge_guardrail_usage = MagicMock()
         cls.journal_enabled = MagicMock(return_value=False)
         cls._patchers = [
-            patch("smarter.apps.backoffice.proxy.services.host_addresses", return_value=[PUBLIC_ADDRESS]),
-            patch("smarter.apps.backoffice.proxy.services.record_charges", cls.record_charges),
-            patch("smarter.apps.backoffice.proxy.services.journal_proxy_request", cls.journal),
-            patch("smarter.apps.backoffice.proxy.services.charge_guardrail_usage", cls.charge_guardrail_usage),
-            patch("smarter.apps.backoffice.proxy.services.journal_is_enabled", cls.journal_enabled),
+            patch("smarter.apps.backoffice.proxy.services.upstream_host.host_addresses", return_value=[PUBLIC_ADDRESS]),
+            patch("smarter.apps.backoffice.proxy.services.forwarder.record_charges", cls.record_charges),
+            patch("smarter.apps.backoffice.proxy.services.forwarder.journal_proxy_request", cls.journal),
+            patch(
+                "smarter.apps.backoffice.proxy.services.forwarder.charge_guardrail_usage", cls.charge_guardrail_usage
+            ),
+            patch("smarter.apps.backoffice.proxy.services.forwarder.journal_is_enabled", cls.journal_enabled),
         ]
         for patcher in cls._patchers:
             patcher.start()

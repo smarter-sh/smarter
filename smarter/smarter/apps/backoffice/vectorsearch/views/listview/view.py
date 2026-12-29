@@ -1,13 +1,16 @@
 """
-The Vectorsearch list page, ``/vectorsearch/``, which the single-page console serves (ADR-035).
+The web console's list page of Vectorsearches, ``/vectorsearch/``.
 
-The console renders ``@smarter/vectorsearch-list``'s list at the page's path, and the list calls its list api,
-:mod:`smarter.apps.backoffice.vectorsearch.views.listview.api`. The page keeps its view class, named after the list api's, which
-:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry` pairs it with, so that the dashboard's global search links to it.
+The single-page console serves it (ADR-035), and reads the rows from
+:mod:`smarter.apps.backoffice.vectorsearch.views.listview.api`.
+
+The view's name must correspond to that of the api's view, ``VectorsearchListApiView``, because
+:func:`smarter.apps.core.account.api.web.listview.registry.listview_registry` uses the names to pair them for the global
+search.
 """
 
 from smarter.apps.core.platform.console.app import ConsoleAppView
 
 
 class VectorsearchListView(ConsoleAppView):
-    """The Vectorsearch list page: the single-page console's, at the path that Django served it at."""
+    """The list page of Vectorsearches."""

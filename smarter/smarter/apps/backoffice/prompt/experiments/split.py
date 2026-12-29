@@ -1,4 +1,10 @@
-"""Assigning a chat session to a variant of a split experiment, by the variants' weights."""
+"""
+The assignment of a chat session to a variant of a split experiment, by the variants' weights.
+
+:func:`assign` decides once per session, and records the decision as an
+:class:`~smarter.apps.backoffice.prompt.models.ExperimentAssignment`. A signed-in person gets the same variant in each
+of their sessions, because :func:`roll` derives the choice from their key.
+"""
 
 import hashlib
 import secrets

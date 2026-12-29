@@ -1,4 +1,9 @@
-"""Utility functions for the LLMClient app, including caching and validation helpers."""
+"""
+The cached lookup of the LLMClient that serves a request, and the cached counts of an LLMClient's tools.
+
+The security middleware, the CORS receiver and the prompt helper call :func:`get_cached_llmclient_by_request` to
+determine whether a url belongs to an LLMClient.
+"""
 
 from typing import Callable, NamedTuple, Optional
 
@@ -20,47 +25,48 @@ from .llmclient_vectorsearch import LLMClientVectorsearches
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.LLM_CLIENT_LOGGING])
 
 LLMCLIENT_HOST_PATHS = tuple(f"{path}/" for path in NAMED_URL_PATHS)
-"""The paths that a deployed LLMClient's own host serves, with their trailing slash.
+"""
+The paths of a deployed LLMClient's own host that are resolved without regard to the user, with a trailing slash.
 
-They are :data:`smarter.apps.core.account.mixins.request.NAMED_URL_PATHS`. See ``smarter.urls.llmclients``.
+They are the paths of :data:`smarter.apps.core.account.mixins.request.NAMED_URL_PATHS`.
 """
 
 
 class LLMClientNotResolvedError(Exception):
-    """No LLMClient serves the request's host and path.
+    """
+    No LLMClient serves the request's host and path.
 
-    Raised inside the cache, so that a miss is never cached.
+    The cached function raises it, so that a failed lookup is never cached. It doesn't leave this module.
     """
 
 
 def _llmclient_id_resolver(request: Optional[HttpRequest] = None) -> Callable[[str, str, str], int]:
     """
-    The cached resolution of a host and path to the id of the LLMClient that serves them.
+    Return the cached function that resolves a host and path to the id of the LLMClient that serves them.
 
-    The function is rebuilt for each request, because it resolves with the request, but its cache key
-    depends only on its module, name and arguments, so every instance shares the same cache, and
-    :func:`invalidate_cached_llmclient_by_hosts` can invalidate it.
+    A new function is created for each request, because it needs the request. Its cache key depends only on its module,
+    name and arguments, so all instances share one cache, which :func:`invalidate_cached_llmclient_by_hosts` can clear.
 
-    :param request: The request, which LLMClientHelper resolves. None for invalidation only.
-    :type request: Optional[django.http.HttpRequest]
-    :returns: The cached function, ``(host, path, username) -> LLMClient id``.
+    :param request: The request that LLMClientHelper resolves, or None for a function that only clears the cache.
+    :returns: The function, which takes the host, path and username.
     """
 
     # pylint: disable=W0613
     @cache_results()
     def resolve_llmclient_id(host: str, path: str, username: str) -> int:
         """
-        The id of the LLMClient that serves the host and path, for the user.
+        Return the id of the LLMClient that serves a host and path.
 
-        ``username`` is part of the key because LLMClientHelper resolves some urls, e.g. the cli's
-        ``/api/v1/cli/prompt/<name>/``, by the user's LLMClients. It is empty for a deployed LLMClient's
-        own host, whose resolution doesn't depend on the user.
+        Only the id is cached, so that the LLMClient's fields, e.g. ``deployed``, are always read from the database. A
+        failed lookup raises an exception and is therefore not cached, so a new host resolves as soon as it is deployed.
 
-        The id, not the LLMClient, is cached, so that its fields, e.g. ``deployed``, are always read fresh.
-        A miss raises, so that it is never cached: a host that is not yet deployed resolves as soon as
-        it is.
-
-        :raises LLMClientNotResolvedError: If no LLMClient serves them.
+        :param host: The request's host. It is part of the cache key, and otherwise unused.
+        :param path: The request's path. It is part of the cache key, and otherwise unused.
+        :param username: The user's name, because LLMClientHelper resolves some urls, e.g.
+            ``/api/v1/cli/prompt/<name>/``, among the user's own LLMClients. It is empty for the host of a deployed
+            LLMClient, which doesn't depend on the user.
+        :returns: The LLMClient's id.
+        :raises LLMClientNotResolvedError: If no LLMClient serves the host and path.
         """
         llmclient = LLMClientHelper(request).llmclient if request is not None else None
         if llmclient is None:
@@ -77,9 +83,13 @@ def _llmclient_id_resolver(request: Optional[HttpRequest] = None) -> Callable[[s
 
 
 def _request_host(request: HttpRequest) -> str:
-    """The request's host, as the client sent it, lowercased.
+    """
+    Return the request's host as the client sent it, in lower case.
 
-    ``get_host()`` would raise for a disallowed host.
+    It doesn't call ``request.get_host()``, which raises an exception for a host that isn't allowed.
+
+    :param request: The request.
+    :returns: The host, with its port if it has one, or an empty string if the request has none.
     """
     host = request.META.get("HTTP_HOST")
     if not host:
@@ -91,7 +101,13 @@ def _request_host(request: HttpRequest) -> str:
 
 
 def _cache_args(request: HttpRequest) -> tuple[str, str, str]:
-    """The resolution's cache key: the host and path, and the user unless the path is a deployed LLMClient's."""
+    """
+    Return the arguments of the cached function for a request, which are its cache key.
+
+    :param request: The request.
+    :returns: The host, the path and the username. The username is empty for an anonymous user, and for a path in
+        :data:`LLMCLIENT_HOST_PATHS`.
+    """
     host = _request_host(request)
     path = request.path
     if path in LLMCLIENT_HOST_PATHS:
@@ -108,24 +124,24 @@ def _cache_args(request: HttpRequest) -> tuple[str, str, str]:
 
 def get_cached_llmclient_by_request(request: HttpRequest) -> Optional[LLMClient]:
     """
-    Returns the LLMClient that serves the request's host and path, or None.
+    Return the LLMClient that serves the request's host and path.
 
-    The resolution, by LLMClientHelper, is cached by host and path, without the scheme or the query
-    string, and by user, except on a deployed LLMClient's own paths, so that its cache keys are bounded
-    and can be invalidated (:func:`invalidate_cached_llmclient_by_hosts`). Only the LLMClient's id is
-    cached, and the LLMClient is read fresh, by its primary key, on each call; if it was deleted, the
-    request is resolved again. A host that resolves to no LLMClient is never cached, so it resolves as
-    soon as an LLMClient serves it.
+    :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientHelper` resolves it, and the LLMClient's id is cached by
+    host, path and user. The key omits the scheme and the query string, and also the user for a path in
+    :data:`LLMCLIENT_HOST_PATHS`, so that the entries of an LLMClient's own hosts can be cleared
+    (:func:`invalidate_cached_llmclient_by_hosts`).
+
+    The LLMClient itself is read from the database on each call. If it was deleted, the request is resolved again. A
+    failed lookup isn't cached.
 
     .. code-block:: python
 
         llmclient = get_cached_llmclient_by_request(request)
-        print(llmclient.url)
+        if llmclient is not None:
+            print(llmclient.url)
 
-    :param request: The Django HttpRequest object containing the URL and user context.
-    :type request: django.http.HttpRequest
-    :returns: The LLMClient instance associated with the request's host and path, or None if not found.
-    :rtype: Optional[LLMClient]
+    :param request: The request.
+    :returns: The LLMClient, with its owner loaded, or None if the request isn't for an LLMClient.
     """
     if not request:
         return None
@@ -151,13 +167,12 @@ def get_cached_llmclient_by_request(request: HttpRequest) -> Optional[LLMClient]
 
 def invalidate_cached_llmclient_by_hosts(llmclient: LLMClient) -> None:
     """
-    Invalidate the cached resolution of an LLMClient's own hosts, e.g. after it is renamed or deleted.
+    Clear the cached lookups of an LLMClient's own hosts, e.g. after it is saved or deleted.
 
-    Its hosts are its default host, its default url's host, which differs from the default host in
-    local Docker, and its custom domain's host.
+    The hosts are its default host, the host of its default url, which is different in local Docker, and its custom
+    host. A host that can't be determined is skipped.
 
     :param llmclient: The LLMClient.
-    :type llmclient: LLMClient
     """
     resolver = _llmclient_id_resolver()
     hosts = set()
@@ -175,29 +190,35 @@ def invalidate_cached_llmclient_by_hosts(llmclient: LLMClient) -> None:
 
 
 class LLMClientToolCounts(NamedTuple):
-    """The number of each kind of tool that an LLMClient offers the LLM."""
+    """The number of tools of each kind that an LLMClient offers the LLM."""
 
     extensions: int
+    """The number of Extensions."""
+
     plugins: int
+    """The number of plugins."""
+
     mcpclients: int
+    """The number of MCPClients."""
+
     vectorsearches: int = 0
+    """The number of Vectorsearches."""
 
     @property
     def total(self) -> int:
-        """All of the LLMClient's tools."""
+        """The sum of the counts."""
         return self.extensions + self.plugins + self.mcpclients + self.vectorsearches
 
 
 @cache_results(timeout=smarter_settings.subsystem_cache_llm_client_expiration)
 def get_cached_llmclient_tool_counts(llmclient_id: int) -> LLMClientToolCounts:
     """
-    Count an LLMClient's extensions, plugins, MCPClients and Vectorsearches, the tools that it offers the LLM.
+    Count the Extensions, plugins, MCPClients and Vectorsearches of an LLMClient.
 
-    Smarter Chat's configuration api reads these counts on every page load, for ``total_tools``,
-    ``plugins.meta_data.total_plugins`` and ``extensions.meta_data.total_extensions``. They are
-    counted, rather than loaded and serialized, and cached until a tool is added to or removed from
-    the LLMClient (see :func:`invalidate_cached_llmclient_tool_counts`). A tool with an empty name is
-    left out, as :meth:`smarter.apps.frontoffice.llmclient.serializers.LLMClientSerializer.get_tools` does.
+    Smarter Chat's configuration API returns these counts on every page load. They are therefore counted in the database
+    rather than from serialized tools, and cached until a tool is added or removed
+    (:func:`invalidate_cached_llmclient_tool_counts`). A tool with an empty name isn't counted, as in
+    :meth:`smarter.apps.frontoffice.llmclient.serializers.LLMClientSerializer.get_tools`.
 
     .. code-block:: python
 
@@ -205,9 +226,7 @@ def get_cached_llmclient_tool_counts(llmclient_id: int) -> LLMClientToolCounts:
         print(counts.total)
 
     :param llmclient_id: The LLMClient's id.
-    :type llmclient_id: int
     :returns: The counts.
-    :rtype: LLMClientToolCounts
     """
     return LLMClientToolCounts(
         extensions=LLMClientExtensions.objects.filter(llmclient_id=llmclient_id).exclude(extension__slug="").count(),
@@ -221,10 +240,9 @@ def get_cached_llmclient_tool_counts(llmclient_id: int) -> LLMClientToolCounts:
 
 def invalidate_cached_llmclient_tool_counts(llmclient_id: Optional[int]) -> None:
     """
-    Invalidate an LLMClient's cached tool counts, after one of its tools was added or removed.
+    Clear the cached tool counts of an LLMClient, after a tool was added or removed.
 
-    :param llmclient_id: The LLMClient's id, or None for a link row without one.
-    :type llmclient_id: Optional[int]
+    :param llmclient_id: The LLMClient's id. If it is None, nothing happens.
     """
     if llmclient_id is not None:
         get_cached_llmclient_tool_counts.invalidate(llmclient_id)  # type: ignore[attr-defined]

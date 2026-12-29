@@ -1,13 +1,13 @@
 """
 The ``spec.config.actions`` section of an LLMClient manifest.
 
-Things that the LLM may do outside the chat, through the channels that the platform's operator set up, e.g. send an
-email to the people who handle the requests that the LLMClient takes, or post to their Slack channel. The manifest says where each action goes, and
-the LLM writes only what it says, so a page or a tool's result that tries to steer the LLM can never send a message to
-anybody else. Smarter's worker sends it, and the LLM is told that it was queued. See
+It specifies the actions that the LLM may take outside the chat, through the channels that the platform's operator
+configured: sending an email, or posting to a Slack channel. The manifest determines the recipients, and the LLM writes
+only the content, so a web page or a tool result that attempts to manipulate the LLM can't redirect a message to anyone
+else. Smarter's worker sends the message, and the LLM is told that it was queued. See
 :mod:`smarter.apps.backoffice.llmtool.actions`.
 
-An action needs nobody's approval unless ``spec.config.approval.tools`` names its tool, as for any other tool.
+As for any other tool, an action requires approval only if ``spec.config.approval.tools`` names its tool.
 """
 
 import os
@@ -22,18 +22,19 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 DEFAULT_MAXIMUM_PER_CONVERSATION = 3
-"""How many actions the LLM may take in one conversation, unless the manifest says otherwise."""
+"""The default maximum number of actions that the LLM may take in one conversation."""
 
 MAXIMUM_MAXIMUM_PER_CONVERSATION = 20
-"""The most actions that a manifest may let the LLM take in one conversation."""
+"""The largest value that a manifest may set as ``maxPerConversation``."""
 
 MAXIMUM_SUBJECT_PREFIX_LENGTH = 60
-"""The longest subject prefix that a manifest may give its emails."""
+"""The maximum length of ``email.subjectPrefix``, in characters."""
 
 MAXIMUM_CHANNEL_NAME_LENGTH = 80
-"""The longest name of a Slack channel, as Slack allows it."""
+"""The maximum length of the name of a Slack channel, in characters, which is Slack's own limit."""
 
 
 class SAMLLMClientSpecConfigActionsEmail(AbstractSAMSpecBase):
@@ -95,11 +96,11 @@ class SAMLLMClientSpecConfigActionsSlack(AbstractSAMSpecBase):
     @classmethod
     def validate_channel(cls, v: str) -> str:
         """
-        Return the channel's name as Slack writes it: without its ``#``, in lower case.
+        Normalize the name of the channel as Slack writes it: without its ``#``, in lower case.
 
         :param v: The name, e.g. ``#Registrar``.
-        :returns: The name, e.g. ``registrar``.
-        :raises ValueError: If nothing is left of it.
+        :returns: The normalized name, e.g. ``registrar``.
+        :raises ValueError: If the normalized name is empty.
         """
         channel = v.strip().lstrip("#").lower()
         if not channel:

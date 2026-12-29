@@ -23,8 +23,6 @@ NOTHING_SENDS = frozenset(
     {
         # llmtool: a plugin call's charge, which is not implemented yet.
         "smarter.apps.llmtool.tasks.create_plugin_charge",
-        # vectorstore: a snapshot on request, which no request makes yet.
-        "smarter.apps.vectorstore.tasks.snapshot_vectorstore",
     }
 )
 """The tasks that no queue module queues and Celery Beat doesn't send: each one is waiting for its caller."""
@@ -151,8 +149,9 @@ class TestTaskQueues(SmarterTestBase):
         Each task is defined in its app's tasks package, and named with its app's ``TASK_NAME_PREFIX``.
 
         E.g. ``smarter.apps.llmtool.tasks.run_tool_call``, defined in ``smarter.apps.backoffice.llmtool.tasks.tool_calls``,
-        or ``smarter.apps.llmclient.tasks.verify_domain.verify_domain``. A task named that way can move within the package,
-        and its app to another folder, and keep its name, which Beat's schedule and the messages waiting in Redis use.
+        or ``smarter.apps.llmclient.tasks.deploy_default_api.deploy_default_api``. A task named that way can move within
+        the package, and its app to another folder, and keep its name, which Beat's schedule and the messages waiting in
+        Redis use.
         """
         for name, task in smarter_tasks().items():
             with self.subTest(task=name):

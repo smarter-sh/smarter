@@ -1,16 +1,16 @@
 """
-Import celery, load its settings from the django settings.
+The Celery app, as the workers load it.
 
-and auto discover tasks in all installed django apps.
+.. code-block:: console
 
-Taken from: https://celery.readthedocs.org/en/latest/django/first-steps-with-django.html
+    celery -A smarter.workers.celery.app worker --loglevel=info -Q default_celery_task_queue
 
-NOTE: the official documentation suggests naming this file celery.py, but that
-causes a circular reference with the celery package itself because of how the smarter
-package is added to the Docker file system. The short story is that Python doesn't distinguish
-between the celery PyPi package and the smarter module because of the PYTHONPATH.
-Both resolve to just 'celery', and so it tries to import the package instead
-of the module. Thus, we have to name it something else.
+The app itself is :data:`smarter.lib.celery_conf.APP`, which reads the Django settings and finds the tasks of the
+installed apps. A worker is started by the ``celery`` command, not by ``manage.py``, so nothing has selected its
+settings yet. This module does so before it imports the app. It uses the environment that ``SMARTER_ENVIRONMENT`` names,
+unless ``DJANGO_SETTINGS_MODULE`` is set.
+
+Celery Beat loads :mod:`smarter.workers.celerybeat` instead, which adds the schedule.
 """
 
 import os

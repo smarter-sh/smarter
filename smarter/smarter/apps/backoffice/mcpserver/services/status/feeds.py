@@ -1,34 +1,27 @@
 """
 The public status of the services that the platform depends on: the AI providers, and AWS in the platform's region.
 
-Many problems that users report start upstream: an AI provider that is slow or down makes prompts fail,
-and an AWS outage in the platform's region can stop its nodes or its cluster. The MCPServer's staff-only
-``platform_status`` and ``eks_status`` tools
-(:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.status`) use this module to check the providers' own public status
-pages, so that a help desk answer can say "the problem is upstream" with evidence. It reads:
+Many problems that users report start upstream: an AI provider that is slow or down makes prompts fail, and an AWS
+outage in the platform's region can stop its nodes or its cluster. The MCPServer's staff-only ``platform_status`` and
+``eks_status`` tools (:mod:`smarter.apps.backoffice.mcpserver.protocol.tools.status`) use this module to check the
+providers' own public status pages, so that a help desk answer can say "the problem is upstream" with evidence. It
+reads:
 
 - **the AI providers' status pages** of :data:`STATUS_PAGES`. Each is an `Atlassian Statuspage
-  <https://developer.statuspage.io/>`__, whose ``/api/v2/status.json`` gives an overall indicator,
-  ``none``, ``minor``, ``major`` or ``critical``, and a description, e.g. "All Systems Operational".
-  :func:`provider_statuses` reads them.
-- **the AWS service status feeds** of :data:`AWS_SERVICES` in the platform's region, e.g. EKS in
-  ``ca-central-1``. Each is an RSS feed at ``https://status.aws.amazon.com/rss/<service>-<region>.rss``,
-  whose items are the service's recent events. :func:`aws_service_events` reads them. They need no AWS
-  account, unlike the AWS Health api, which requires a paid support plan, and they cost nothing.
+  <https://developer.statuspage.io/>`__, whose ``/api/v2/status.json`` gives an overall indicator, ``none``, ``minor``,
+  ``major`` or ``critical``, and a description, e.g. "All Systems Operational". :func:`provider_statuses` reads them.
+- **the AWS service status feeds** of :data:`AWS_SERVICES` in the platform's region, e.g. EKS in ``ca-central-1``. Each
+  is an RSS feed at ``https://status.aws.amazon.com/rss/<service>-<region>.rss``, whose items are the service's recent
+  events. :func:`aws_service_events` reads them. They need no AWS account, unlike the AWS Health api, which requires a
+  paid support plan, and they cost nothing.
 
-Every feed is fetched with :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, the platform's guarded
-HTTP client, which refuses private addresses and limits the size of a response. A feed is cached for
-:data:`FEED_CACHE_TTL` seconds, so that several tool calls in a row fetch it once. A feed that cannot be
-read is reported as unknown, never as healthy, and the failure is not cached.
+Every feed is fetched with :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, the platform's guarded HTTP
+client, which refuses private addresses and limits the size of a response. A feed is cached for :data:`FEED_CACHE_TTL`
+seconds, so that several tool calls in a row fetch it once. A feed that cannot be read is reported as unknown, never as
+healthy, and the failure is not cached.
 
-The text of a feed is written by its provider, and is passed to an LLM: the tools mark their results as
-data, not instructions.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+The text of a feed is written by its provider, and is passed to an LLM: the tools mark their results as data, not
+instructions.
 """
 
 from dataclasses import dataclass
@@ -137,7 +130,7 @@ class ProviderStatus:
     @property
     def operational(self) -> bool:
         """
-        Whether the provider reports that everything works.
+        Return whether the provider reports that everything works.
 
         :returns: True only for the indicator ``none``. A page that could not be read is not operational.
         """

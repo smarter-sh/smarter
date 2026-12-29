@@ -164,6 +164,7 @@ class AppFile(TimestampedModel):
         self.generated_content = self.template_text
 
     def __str__(self) -> str:
+        """Return the ids of the file and its project, without its path, which is private."""
         return f"AppFile {self.pk} of project {self.project_id}"  # type: ignore[attr-defined]
 
 

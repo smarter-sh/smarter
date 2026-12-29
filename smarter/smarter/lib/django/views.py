@@ -100,9 +100,26 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
     """
 
     def decorator(view_func):
+        """
+        Wrap a view so that its response is cached for each user.
+
+        :param view_func: The view function.
+        :returns: The wrapped view, which has an ``invalidate()`` function.
+        """
 
         @wraps(view_func)
         def wrapper(request, *args, **kwargs):
+            """
+            Return the cached response for the user and the path, or call the view and cache its response.
+
+            The view is always called while the page caching switch is inactive. Anonymous visitors share one entry per
+            path.
+
+            :param request: The request.
+            :param args: The view's positional arguments.
+            :param kwargs: The view's keyword arguments.
+            :returns: The response.
+            """
             if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_SMARTER_PAGE_CACHING):
                 return view_func(request, *args, **kwargs)
             path = str(request.path).replace("/", ".").strip(".")
@@ -113,6 +130,15 @@ def smarter_cache_page_by_user(timeout: int) -> Callable[[Callable], Callable]:
             return cache_page(timeout, key_prefix=key_prefix)(view_func)(request, *args, **kwargs)
 
         def invalidate(request: HttpRequest, *args, **kwargs):
+            """
+            Delete the cache entry whose key is the prefix for the request's user and path.
+
+            It does nothing while the page caching switch is inactive.
+
+            :param request: The request.
+            :param args: Unused.
+            :param kwargs: Unused.
+            """
             if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_SMARTER_PAGE_CACHING):
                 return
             if request:

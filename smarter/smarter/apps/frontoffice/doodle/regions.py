@@ -20,7 +20,12 @@ from django.utils import timezone
 
 
 class DoodleRegion(models.TextChoices):
-    """A region that sees its own doodle."""
+    """
+    A region of the world, whose visitors see the same doodle on a day.
+
+    ``GLOBAL`` is the region of a visitor whose time zone belongs to no other one, and of every visitor while the
+    ``enable_doodle_regional`` switch is off.
+    """
 
     GLOBAL = "global", "Global"
     US = "us", "United States"
@@ -116,7 +121,6 @@ def load_zone_countries() -> dict[str, str]:
     Read the tz database's ``zone.tab``: the country of each canonical time zone.
 
     :returns: The country code of each time zone, e.g. ``{"America/Vancouver": "CA"}``.
-    :rtype: dict[str, str]
     """
     zoneinfo_folder = importlib.resources.files("tzdata").joinpath("zoneinfo")
     text = zoneinfo_folder.joinpath("zone.tab").read_text(encoding="utf-8")
@@ -143,7 +147,6 @@ def valid_timezone(tz: Optional[str]) -> Optional[ZoneInfo]:
 
     :param tz: An IANA time zone name, e.g. ``Europe/Paris``, from the browser.
     :returns: The time zone, or ``None``.
-    :rtype: Optional[ZoneInfo]
     """
     if not tz:
         return None
@@ -162,7 +165,6 @@ def country_for_timezone(tz: Optional[str]) -> Optional[str]:
     :param tz: An IANA time zone name, e.g. ``America/Mexico_City``.
     :returns: The ISO 3166 country code, e.g. ``MX``, or ``None`` for a time zone that belongs to
         no country, such as ``UTC``, or to none in ``zone.tab``, such as the alias ``US/Pacific``.
-    :rtype: Optional[str]
     """
     if not tz:
         return None
@@ -175,7 +177,6 @@ def region_for_timezone(tz: Optional[str]) -> DoodleRegion:
 
     :param tz: An IANA time zone name, e.g. ``Asia/Kolkata``.
     :returns: The region, e.g. :attr:`DoodleRegion.SOUTH_ASIA`, or :attr:`DoodleRegion.GLOBAL`.
-    :rtype: DoodleRegion
     """
     if valid_timezone(tz) is None:
         return DoodleRegion.GLOBAL
@@ -194,7 +195,6 @@ def local_date(tz: Optional[str], now: Optional[datetime.datetime] = None) -> da
     :param tz: An IANA time zone name. An invalid name is UTC.
     :param now: The moment. Now, by default.
     :returns: The date in that time zone at that moment.
-    :rtype: datetime.date
     """
     if now is None:
         now = timezone.now()
@@ -216,7 +216,6 @@ def region_countries(region: str) -> tuple[str, ...]:
     :param region: The region.
     :returns: The ISO 3166 country codes whose time zones belong to the region, sorted. Empty for
         :attr:`DoodleRegion.GLOBAL`, which is no country's.
-    :rtype: tuple[str, ...]
     """
     countries = set()
     if region == DoodleRegion.GLOBAL:
@@ -231,12 +230,11 @@ def region_countries(region: str) -> tuple[str, ...]:
 
 def theme_applies_to(regions: list[str], region: str) -> bool:
     """
-    Whether a theme whose ``regions`` are these is shown in a region.
+    Return whether a theme whose ``regions`` are these is shown in a region.
 
     :param regions: The theme's regions, or ``["*"]`` for all of them.
     :param region: The region.
     :returns: True if the theme applies to the region.
-    :rtype: bool
     """
     if ALL_REGIONS in regions:
         return True

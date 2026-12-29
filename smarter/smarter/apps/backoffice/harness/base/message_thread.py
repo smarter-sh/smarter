@@ -152,6 +152,13 @@ class MessageThread(AttachmentsMixin):
         }
 
         def is_expected(message: SmarterThreadMessage) -> bool:
+            """
+            Return whether a dropped message is one that clients routinely send at the start of a session.
+
+            :param message: The message.
+            :returns: True if its text is empty, or a copy of the system role, the welcome message or the example
+                prompts. False if its content isn't text.
+            """
             content = content_of(message)
             if not isinstance(content, str):
                 return False

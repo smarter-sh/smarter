@@ -205,6 +205,13 @@ def carry_tool_call_label(function: Callable[P, R]) -> Callable[P, R]:
     label = current_tool_call_label()
 
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        """
+        Call the function, with the label that was current when the wrapper was made.
+
+        :param args: The function's positional arguments.
+        :param kwargs: Its keyword arguments.
+        :returns: The function's result.
+        """
         if label is None:
             return function(*args, **kwargs)
         with labeled_tool_calls(label):

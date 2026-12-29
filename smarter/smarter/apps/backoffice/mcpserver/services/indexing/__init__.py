@@ -10,10 +10,4 @@ The search and reading services answer from this copy, stored in the database as
 - :mod:`~smarter.apps.backoffice.mcpserver.services.indexing.blog`: indexes the blog from its WordPress REST api.
 - :mod:`~smarter.apps.backoffice.mcpserver.services.indexing.indexes`: which indexes are ready to read, and
   queues the others for indexing.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """

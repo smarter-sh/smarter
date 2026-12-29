@@ -50,7 +50,12 @@ class StoredDataSerializer(MetaDataWithOwnershipModelSerializer):
         raise NotImplementedError
 
     def get_manifest_url(self, obj: StoredData) -> str:
-        """Return the URL of the resource's manifest page in the web console."""
+        """
+        Return the URL of the resource's manifest page in the web console.
+
+        :param obj: The Database or FileStore.
+        :returns: The path of the page, without a scheme or host.
+        """
         # pylint: disable=C0415
         from .urls import StorageReverseNames
 
@@ -75,18 +80,32 @@ class DatabaseSerializer(StoredDataSerializer):
         exclude = ["connection", "owner_password"]
 
     def detail_view_name(self) -> str:
-        """Return the URL name of the Database manifest page."""
+        """
+        Return the URL name of the Database manifest page.
+
+        :returns: The URL name, without its namespace.
+        """
         # pylint: disable=C0415
         from .urls import StorageReverseNames
 
         return StorageReverseNames.database_detailview
 
     def get_connection_name(self, obj: Database) -> str:
-        """Return the name of the SqlConnection that holds the app's login, or an empty string if there is none."""
+        """
+        Return the name of the SqlConnection that holds the app's login.
+
+        :param obj: The Database.
+        :returns: The name, or an empty string if the Database has no SqlConnection.
+        """
         return obj.connection.name if obj.connection else ""
 
     def get_owner_password_secret(self, obj: Database) -> str:
-        """Return the name of the Secret that holds the owner's password, or an empty string if there is none."""
+        """
+        Return the name of the Secret that holds the owner's password.
+
+        :param obj: The Database.
+        :returns: The name, or an empty string if the Database has no such Secret.
+        """
         return obj.owner_password.name if obj.owner_password else ""
 
 
@@ -99,7 +118,11 @@ class FileStoreSerializer(StoredDataSerializer):
         exclude = ["folder"]
 
     def detail_view_name(self) -> str:
-        """Return the URL name of the FileStore manifest page."""
+        """
+        Return the URL name of the FileStore manifest page.
+
+        :returns: The URL name, without its namespace.
+        """
         # pylint: disable=C0415
         from .urls import StorageReverseNames
 

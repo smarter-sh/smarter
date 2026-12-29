@@ -1,44 +1,10 @@
 """
-Celery tasks for destroying llmclient domain A records.
+The task that deletes the A record of a host.
 
-This module defines tasks for destroying A records in the cloud provider's DNS for llmclient domains, including signal handling and logging.
-
-Main Tasks
-----------
-
-- destroy_domain_A_record(hostname, api_host_domain):
-    Destroys the A record for a given domain name in the cloud provider's DNS.
-
-Signals
--------
-
-- pre_destroy_domain_A_record: Sent before the A record is destroyed.
-- post_destroy_domain_A_record: Sent after the A record is destroyed.
-
-Configuration
--------------
-
-Task behavior and logging are controlled by `smarter_settings` and waffle switches.
-
-Logging
--------
-
-Task execution and resource destruction are logged using the smarter logging library.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.frontoffice.llmclient.tasks.queue.queue_destroy_domain_A_record`, never with ``.delay()`` (issue #1098), or call
-it directly to run it synchronously:
-
-    queue_destroy_domain_A_record(hostname)
-    destroy_domain_A_record(hostname, api_host_domain)
-
-Raises
-------
-
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+:mod:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api` and
+:mod:`~smarter.apps.frontoffice.llmclient.tasks.delete_default_api`, which are tasks themselves, call
+:func:`destroy_domain_A_record` directly, so that it runs synchronously. Other code queues it with
+:func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_destroy_domain_A_record`.
 """
 
 from typing import Optional
@@ -68,34 +34,15 @@ logger = logging.getSmarterLogger(
 )
 def destroy_domain_A_record(hostname: str, api_host_domain: str, task_id: Optional[str] = None) -> None:
     """
-    Destroy the A record for a given domain name in the cloud provider's DNS.
+    Delete the A record of a host from the DNS zone of its parent domain.
 
-    A Celery task, queued with :func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_destroy_domain_A_record`, which can also be called directly, to
-    run synchronously, as delete_default_api does. This function locates the DNS zone of the specified parent domain, and deletes the A record of the given
-    hostname from it. It sends pre- and post-destroy signals and logs all actions.
+    A record that does not exist is not an error, so the task can be repeated. If the zone does not exist, an error is
+    logged. In both cases, ``post_destroy_domain_A_record`` is still sent. The task does nothing if the DNS service is
+    not ready.
 
-    Parameters
-    ----------
-    hostname : str
-        The domain name whose A record should be destroyed.
-    api_host_domain : str
-        The parent domain used to locate the DNS zone.
-
-    Signals
-    -------
-    pre_destroy_domain_A_record : django.dispatch.Signal
-        Sent before the A record is destroyed.
-    post_destroy_domain_A_record : django.dispatch.Signal
-        Sent after the A record is destroyed.
-
-    Returns
-    -------
-    None
-
-    Raises
-    ------
-    Exception
-        Any exception raised during the destruction process will be logged and may be handled by the caller.
+    :param hostname: The host.
+    :param api_host_domain: The domain whose DNS zone contains the record, e.g. the environment's api domain.
+    :param task_id: The id of the calling Celery task, for the log and the signals.
     """
     if not is_taskable():
         return

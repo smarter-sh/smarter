@@ -1,8 +1,8 @@
 """
 The ``spec.config.feedback`` section of an LLMClient manifest.
 
-How the people who chat with an LLMClient say whether they like an answer: with buttons beneath it, by swiping it,
-or both. Without these settings, the chat doesn't ask, and the platform accepts no likes or dislikes.
+It specifies how the people who chat with an LLMClient rate its answers: with buttons below each answer, by swiping it,
+or both. Without the section, the chat doesn't ask for feedback, and the platform doesn't accept any.
 """
 
 import os
@@ -17,6 +17,7 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMLLMClientSpecConfigFeedback(AbstractSAMSpecBase):

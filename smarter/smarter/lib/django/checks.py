@@ -60,10 +60,10 @@ def middleware_subclass(base_path: str) -> Optional[str]:
     """
     Return the first entry of ``MIDDLEWARE`` that is a given class or a subclass of it.
 
-    **Example:**
+    .. code-block:: python
 
-    >>> middleware_subclass("django.middleware.csrf.CsrfViewMiddleware")
-    'smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware'
+        middleware_subclass("django.middleware.csrf.CsrfViewMiddleware")
+        # "smarter.apps.core.account.middleware.csrf.SmarterCsrfViewMiddleware"
 
     :param base_path: The dotted path of the middleware class.
     :returns: The dotted path of the entry, or None if there is no such entry.

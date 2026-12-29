@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""The broker of the kind Interview, which applies and describes its manifests."""
+"""The broker of the Interview kind, which runs the ``smarter`` cli's commands on Interviews and their manifests."""
 
 import datetime
 from typing import List, Optional, Type
@@ -65,25 +65,24 @@ from smarter.lib.typing import SmarterDictType, required
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MANIFEST_LOGGING])
 
 MAX_RESULTS = 1000
+"""The most Interviews that :meth:`SAMInterviewBroker.get` returns."""
 
 
 class SAMInterviewBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Interview Broker handling."""
+    """Raised when a command on an Interview fails, e.g. because the database refuses its row."""
 
     @property
     def get_formatted_err_message(self):
-        """The heading of this error's message."""
+        """The heading of the error in the api's response."""
         return "Smarter API Interview Manifest Broker Error"
 
 
 class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
     """
-    Broker for :py:class:`SAM <smarter.apps.core.manifest.models.AbstractSAMMetadataBase>` Interview manifests.
+    Run the cli's commands on Interviews, and convert between their manifests and their Django model.
 
-    The broker converts between Interview manifests and the :class:`~smarter.apps.frontoffice.interview.models.Interview` Django
-    ORM model, and implements the ``smarter`` CLI commands for Interviews: ``apply``, ``describe``, ``get``,
-    ``delete`` and ``example_manifest``. Interviews are not deployed, so ``deploy`` and ``undeploy`` are not
-    implemented.
+    It implements ``apply``, ``describe``, ``get``, ``delete`` and ``example_manifest``. An Interview runs inside an
+    LLMClient's chat, so ``prompt``, ``deploy`` and ``undeploy`` are refused, and ``logs`` returns no logs.
     """
 
     _manifest: Optional[SAMInterview] = None
@@ -93,17 +92,27 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
     _ready: bool = False
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker from a manifest, or from the name of an Interview, and log whether it is ready.
+
+        :param args: Passed to :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Passed to the base class, e.g. ``manifest`` or ``name``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug("broker for %s %s is %s.", self.kind, self.name, self.ready_state)
 
     @property
     def SerializerClass(self) -> Type[ModelSerializer]:
-        """The Django ORM model serializer class for the Interview."""
+        """The Interview's serializer: :class:`~smarter.apps.frontoffice.interview.serializers.InterviewSerializer`."""
         return InterviewSerializer
 
     @property
     def ready(self) -> bool:
-        """A broker is ready if it has a manifest, or an account."""
+        """
+        Whether the broker can run a command: its base class is ready, and it has a manifest or an account.
+
+        The first time that it is ready, it sends the ``broker_ready`` signal.
+        """
         if self._ready:
             return self._ready
         if not super().ready:
@@ -128,13 +137,15 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Convert the manifest into a dict of Django ORM Interview fields.
+        Convert the manifest into the fields of an Interview's row.
 
-        ``quiz``, ``order``, ``poll``, ``submit``, ``quote`` and ``steps`` are stored with their manifest names, and only with the fields that the manifest sets, so
-        that :meth:`django_orm_to_manifest_dict` returns the manifest as it was written, and a field that was left out
-        follows its default, even one that a later release changes.
+        ``quiz``, ``order``, ``poll``, ``submit``, ``quote`` and ``steps`` are stored with their manifest names, and
+        only with the fields that the manifest sets. So :meth:`django_orm_to_manifest_dict` returns the manifest as it
+        was written, and a field that was left out follows its default, even one that a later release changes.
 
+        :returns: The values of the fields, by name, and the tags.
         :raises SAMBrokerNotReadyError: If the manifest is not loaded.
+        :raises SAMBrokerNotFoundError: If ``spec.order.catalog`` names a Catalog that the user may not use.
         """
         if not self.manifest:
             raise SAMBrokerNotReadyError(f"Manifest not loaded for {self.kind} broker.", thing=self.kind)
@@ -192,7 +203,12 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         return catalog
 
     def django_orm_to_manifest_dict(self) -> Optional[SmarterDictType]:
-        """Convert the Interview into a manifest dict, with its status."""
+        """
+        Convert the user's Interview into its manifest, with its read-only ``status``.
+
+        :returns: The manifest as a dict, or None if there is no such Interview.
+        :raises SAMBrokerNotReadyError: If the broker has no account or user profile.
+        """
         if not self.account or not self.user_profile:
             raise SAMBrokerNotReadyError(
                 f"Account and user profile are required to describe a {self.kind}.", thing=self.kind
@@ -246,7 +262,11 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     @property
     def manifest(self) -> Optional[SAMInterview]:
-        """The Interview manifest, as a Pydantic model, from the client's manifest data."""
+        """
+        The Interview's manifest as a Pydantic model, or None if the broker was created without one.
+
+        :raises SAMInterviewBrokerError: If the manifest that it already loaded is of another kind.
+        """
         if self._manifest:
             if not isinstance(self._manifest, SAMInterview):
                 raise SAMInterviewBrokerError("Cached manifest is not a SAMInterview instance", thing=self.kind)
@@ -259,7 +279,7 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
     # Smarter manifest abstract method implementations
     ###########################################################################
     def cache_invalidations(self) -> None:
-        """Invalidate the cached Interview, and the user's cached Interview lists."""
+        """Remove the Interview, and its owner's list of Interviews, from the cache."""
         if self.interview:
             Interview.get_cached_object(pk=self.interview.pk, invalidate=True)
         if self.user_profile:
@@ -275,7 +295,14 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         return Interview
 
     def example_manifest(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an example Interview manifest: a short quiz that asks an easier question after a wrong answer."""
+        """
+        Return an example Interview manifest: a short quiz that asks an easier question after a wrong answer.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest, in a journaled response.
+        """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         meta_data = SAMInterviewMetadata(
             name="example_interview",
@@ -337,7 +364,16 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
         return self.json_response_ok(command=command, data=model.model_dump())
 
     def get(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the Interviews that the user may read, optionally filtered by name."""
+        """
+        Return the Interviews that the user may read, sorted by name.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: The command's options: ``name`` returns only the Interview of that name, and an annotation
+            selector only those that match it.
+        :returns: At most :data:`MAX_RESULTS` Interviews, and the titles of their columns.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
+        """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
             param=kwargs.get(SAMMetadataKeys.NAME.value, None),
@@ -369,12 +405,18 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Create or update the Interview from the manifest.
+        Create or update the user's Interview from the manifest.
 
-        .. note::
+        An Interview that the manifest doesn't change isn't saved again. The tags are set after the Interview is saved,
+        because they are rows of another table.
 
-            tags are handled separately because they are of type TaggableManager and
-            require a different method to set them.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The result of the command.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMBrokerNotFoundError: If ``spec.order.catalog`` names a Catalog that the user may not use.
+        :raises SAMInterviewBrokerError: If the Interview can't be saved.
         """
         command = SmarterJournalCliCommands(self.apply.__name__)
         if not self.ready or not self.manifest:
@@ -409,18 +451,28 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     def prompt(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``prompt`` command: Interviews cannot be prompted.
+        Refuse the ``prompt`` command: a person takes an Interview by chatting with an LLMClient that uses it.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.prompt.__name__)
         raise SAMBrokerNotImplementedError(message="Prompt not implemented", thing=self.kind, command=command)
 
     def describe(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return the Interview as a manifest, with its status."""
+        """
+        Return the manifest of an Interview that the user may read, with its read-only ``status``.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The manifest, in a journaled response.
+        :raises SAMBrokerNotReadyError: If the broker has no name.
+        :raises SAMBrokerNotFoundError: If the user may read no Interview of that name.
+        :raises SAMInterviewBrokerError: If its row can't be converted into a manifest.
+        """
         command = SmarterJournalCliCommands(self.describe.__name__)
         if self.name is None:
             raise SAMBrokerNotReadyError(f"{self.kind} name property is not set.", thing=self.kind, command=command)
@@ -437,12 +489,11 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     @classmethod
     def dependents(cls, instance: Interview) -> SAMDependents:
-        """Return the resources that use an Interview: the LLMClients whose ``spec.config.interview`` names it.
+        """
+        Return the resources that use an Interview: the LLMClients whose ``spec.config.interview`` names it.
 
         :param instance: The Interview.
-        :type instance: Interview
-        :return: The LLMClients.
-        :rtype: SAMDependents
+        :returns: The kind LLMClient, with the queryset of the LLMClients.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -452,12 +503,11 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     @classmethod
     def references(cls, instance: Interview) -> SAMDependents:
-        """Return the resources that an Interview uses: the Catalog that an order's ``order.catalog`` names.
+        """
+        Return the resources that an Interview uses: the Catalog that an order's ``order.catalog`` names.
 
         :param instance: The Interview.
-        :type instance: Interview
-        :return: The Catalog, or an empty queryset for an Interview without one.
-        :rtype: SAMDependents
+        :returns: The kind Catalog, with a queryset of the Catalog, which is empty for an Interview without one.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -468,17 +518,24 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     @memoized_dependencies
     def dependencies(self) -> List[SAMDependency]:
-        """Return brokers for the resources that use this Interview.
+        """
+        Return the resources that use this Interview, which ``describe`` reports, and which prevent its deletion.
 
-        :return: A broker for each of :meth:`dependents`.
-        :rtype: List[SAMDependency]
+        :returns: One for each resource of :meth:`dependents`.
         """
         return self.dependency_brokers_for(self.interview)
 
     def delete(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Delete the Interview.
+        """
+        Delete the user's Interview, with its runs and their answers.
 
-        Refused while other resources use it.
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: An empty result.
+        :raises SAMBrokerNotFoundError: If the user has no Interview of that name.
+        :raises SAMBrokerDependenciesError: If an LLMClient uses the Interview.
+        :raises SAMInterviewBrokerError: If the database refuses to delete it.
         """
         command = SmarterJournalCliCommands(self.delete.__name__)
         if self.name is None or not self.interview:
@@ -496,12 +553,12 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     def deploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``deploy`` command: Interviews are not deployed.
+        Refuse the ``deploy`` command: an Interview is available wherever an LLMClient that uses it is deployed.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.deploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -510,12 +567,12 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     def undeploy(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Refuse the ``undeploy`` command: Interviews are not deployed.
+        Refuse the ``undeploy`` command: an Interview isn't deployed on its own.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :raises SAMBrokerNotImplementedError: always.
+        :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(self.undeploy.__name__)
         raise SAMBrokerNotImplementedError(
@@ -524,11 +581,11 @@ class SAMInterviewBroker(AbstractBroker[Interview, Interview]):
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
         """
-        Return a ``logs`` response whose logs are empty: Interviews have no logs.
+        Return an empty ``logs`` response: Smarter keeps no log for each Interview.
 
-        :param request: The request.
+        :param request: Unused.
         :param args: Unused.
         :param kwargs: Unused.
-        :returns: An ok response with empty logs.
+        :returns: The response, without logs.
         """
         return self.json_response_logs()

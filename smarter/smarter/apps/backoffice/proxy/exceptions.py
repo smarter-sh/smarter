@@ -13,17 +13,35 @@ from smarter.lib.typing import SmarterDictType
 
 
 class ProxyError(Exception):
-    """Base class of the Proxy passthrough's errors: a 502 Bad Gateway, unless a subclass says otherwise."""
+    """
+    The base class of the Proxy passthrough's errors, each of which is an HTTP error response to the caller.
+
+    It is a ``502 Bad Gateway``, unless a subclass has another :attr:`status`.
+
+    :param message: What went wrong, for the caller.
+    """
 
     status: int = HTTPStatus.BAD_GATEWAY
+    """The HTTP status of the response."""
+
     code: str = "proxy_error"
+    """The error's code, in the response's body."""
 
     def __init__(self, message: str):
+        """
+        Initialize the error.
+
+        :param message: What went wrong, for the caller.
+        """
         self.message = message
         super().__init__(message)
 
     def to_dict(self) -> SmarterDictType:
-        """The error, in the shape that the OpenAI and Anthropic SDKs report: ``{"error": {...}}``."""
+        """
+        Return the body of the response, in the form that the OpenAI and Anthropic SDKs report.
+
+        :returns: ``{"error": {...}}``, with the message, a type and the code.
+        """
         return {"error": {"message": self.message, "type": "smarter_proxy_error", "code": self.code}}
 
 
@@ -81,7 +99,8 @@ class ProxyGuardrailBlockedError(ProxyError):
     A guardrail of the Proxy blocked the caller's request, or the provider's answer.
 
     Its body is in the provider API's own error format, e.g. Anthropic's for ``messages``, so that the caller's SDK
-    raises it like any request that the provider refuses. See :func:`smarter.apps.backoffice.proxy.guardrails.formats.vendor_error`.
+    raises it like any request that the provider refuses. See
+    :func:`smarter.apps.backoffice.proxy.guardrails.formats.vendor_error`.
 
     :param message: The guardrail's message, for the caller.
     :param body: The error response's body, in the provider API's format.
@@ -92,12 +111,23 @@ class ProxyGuardrailBlockedError(ProxyError):
     code = "content_filter"
 
     def __init__(self, message: str, body: SmarterDictType, guardrail_stage: str = "input"):
+        """
+        Initialize the error.
+
+        :param message: The guardrail's message, for the caller.
+        :param body: The error response's body, in the provider API's format.
+        :param guardrail_stage: Where the guardrail blocked: ``input`` for the request, ``output`` for the answer.
+        """
         super().__init__(message)
         self.body = body
         self.guardrail_stage = guardrail_stage
 
     def to_dict(self) -> SmarterDictType:
-        """The error, in the provider API's own format."""
+        """
+        Return the body of the response, in the provider API's own format.
+
+        :returns: The body.
+        """
         return self.body
 
 

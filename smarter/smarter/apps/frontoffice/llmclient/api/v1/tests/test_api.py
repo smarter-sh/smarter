@@ -148,7 +148,7 @@ class TestLLMClientApi(
         self.llmclient_tasks["deploy_custom_api"].delay.assert_called_once_with(llmclient_id=llmclient.pk)
 
     def test_plugin_view(self):
-        """Test that an LLMClient's plugin is returned, refuses invalid data, and is removed."""
+        """Test that an LLMClient's plugin is returned and removed."""
         plugin_meta = PluginMeta.objects.create(
             name=f"test_llmclient_api_plugin_{self.hash_suffix}", user_profile=self.user_profile, plugin_class="static"
         )
@@ -159,14 +159,9 @@ class TestLLMClientApi(
         response = self.api_client.get(url)
         self.assertEqual(response.status_code, HTTPStatus.OK, response.content[:300])
 
-        response = self.api_client.patch(url, data="not json", content_type="application/json")
-        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, response.content[:300])
-        response = self.api_client.patch(url, data={"kind": "NotAPlugin"}, format="json")
-        self.assertEqual(response.status_code, HTTPStatus.BAD_REQUEST, response.content[:300])
-
-        list_url = self.url(Names.llmclient_plugin_list_view_by_id, llmclient_id=self.resource.pk)
-        response = self.api_client.post(list_url, data={"kind": "NotAPlugin"}, format="json")
-        self.assertIn(response.status_code, (HTTPStatus.BAD_REQUEST, HTTPStatus.METHOD_NOT_ALLOWED))
+        # the manifest's spec.plugins adds plugins.
+        response = self.api_client.patch(url, data={}, format="json")
+        self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED, response.content[:300])
 
         response = self.api_client.delete(url)
         self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:300])
@@ -181,7 +176,6 @@ class TestLLMClientApi(
             description="test llmclient api key",
         )
         self.addCleanup(SmarterAuthToken.objects.filter(pk=token.pk).delete)
-        # the post route takes an int apikey_id, which can't address a token, whose key is a digest.
         llmclient_api_key = LLMClientAPIKey.objects.create(llmclient=self.resource, api_key=token)
 
         url = self.url(
@@ -231,7 +225,8 @@ class TestLLMClientApi(
             url, data={"name": name, "user_profile_id": self.user_profile.pk}, format="json"
         )
         self.assertEqual(response.status_code, HTTPStatus.FOUND, response.content[:300])
-        self.assertTrue(LLMClient.objects.filter(name=name, user_profile=self.user_profile).exists())
+        llmclient = LLMClient.objects.get(name=name, user_profile=self.user_profile)
+        self.assertEqual(response["Location"], self.url(Names.llmclient_view_by_id, llmclient_id=llmclient.pk))
 
     def test_extension_patch_not_allowed(self):
         """Test that an LLMClient's extension can't be patched: the manifest's spec.extensions links them."""

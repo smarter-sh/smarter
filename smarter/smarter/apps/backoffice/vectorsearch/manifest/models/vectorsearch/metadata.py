@@ -5,13 +5,13 @@ from typing import ClassVar
 
 from smarter.apps.core.manifest.models import AbstractSAMMetadataBase
 
-# Vectorsearch
 from .const import (
     MANIFEST_KIND,
 )
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMVectorsearchMetadata(AbstractSAMMetadataBase):

@@ -6,6 +6,10 @@ import time
 from django.core.management import call_command
 from django.test import tag
 
+from smarter.apps.core.account.tests.factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.core.drf.models import SmarterAuthToken
 from smarter.apps.core.infrastructure.providers.aws import AWSProvider
@@ -98,6 +102,26 @@ class ManageCommandCreatePluginTestCase(TestAccountMixin):
 
         llmclient_api_key = LLMClientAPIKey.objects.get(api_key=self.auth_token)
         self.assertEqual(llmclient_api_key.llmclient, self.llmclient)
+
+    def test_add_api_key_of_another_account(self):
+        """The API key of another account is refused."""
+        user, account, user_profile = mortal_user_factory()
+        self.addCleanup(factory_account_teardown, user=user, account=account, user_profile=user_profile)
+        foreign_key, _ = SmarterAuthToken.objects.create(  # type: ignore[misc]
+            user_profile=user_profile, name="foreignKey", user=user, description="unit test"
+        )
+        self.addCleanup(SmarterAuthToken.objects.filter(pk=foreign_key.pk).delete)
+        with self.assertRaises(SystemExit):
+            call_command(
+                "add_api_key",
+                "--account_number",
+                f"{self.account.account_number}",
+                "--key_id",
+                foreign_key.key_id,
+                "--name",
+                self.llmclient.name,
+            )
+        self.assertFalse(LLMClientAPIKey.objects.filter(llmclient=self.llmclient).exists())
 
     def test_llmclient_dns_status_signals(self):
         llmclient_dns_verification_status_changed.connect(

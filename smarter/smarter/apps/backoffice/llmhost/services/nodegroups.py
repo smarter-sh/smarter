@@ -418,6 +418,11 @@ class InMemoryNodeGroupBackend(NodeGroupBackend):
     """
 
     def __init__(self, ready: bool = True):
+        """
+        Initialize a cloud without node groups.
+
+        :param ready: Whether the simulated cloud is reachable.
+        """
         self._ready = ready
         self.nodegroups: dict[str, NodeGroup] = {}
         self.created: list[str] = []

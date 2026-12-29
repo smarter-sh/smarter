@@ -199,6 +199,18 @@ class TestMCPToolkit(MCPClientTestBase):
             self.assertEqual(toolkit.call(name, {"text": "x"}), "x")
         succeeded.run.assert_called_once()
 
+    def test_failed_resource_read_reports_no_uri(self):
+        """Test that the signal of a failed resource read, which is logged, doesn't name the resource."""
+        toolkit = self.load()
+        # a URI that no other test reads, so that no cached result answers the call.
+        uri = "docs://test/refused"
+        name = f"mcp{self.mcpclient.id}_read_resource"
+        failure = self.fake_runner(ToolCallResult(failure=f"Unknown resource: {uri}"))
+        with mock.patch(RUNNER_PATCH, return_value=failure), capture_signal(mcpclient_tool_failed) as failed:
+            result = toolkit.call(name, {"uri": uri})
+        self.assertIn(uri, result)
+        self.assertEqual(failed[0]["error"], "Unknown resource: <uri>")
+
     def test_refused_resource_is_never_resolved(self):
         """Test that a resource URI that the MCPClient doesn't allow is refused before its credential is read."""
         toolkit = self.load()

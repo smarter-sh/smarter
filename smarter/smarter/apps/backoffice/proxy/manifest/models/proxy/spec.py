@@ -56,13 +56,17 @@ from smarter.lib.manifest.exceptions import SAMValidationError
 from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The module's name, without its extension."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 HEADER_NAME = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 """An HTTP header name: an RFC 9110 token."""
 RESOURCE_NAME = re.compile(r"^[A-Za-z0-9_\-]+$")
 """The name of a Provider or Secret."""
 PATH_PATTERN = re.compile(r"^[A-Za-z0-9_\-.:/*?\[\]{}]+$")
+"""A pattern of ``spec.allowedPaths``: the characters of a path, and those of glob patterns."""
 
 
 class ProxyBaseModel(AbstractSAMSpecBase):

@@ -1,31 +1,25 @@
-"""LLMClientGuardrails model."""
+"""The LLMClientGuardrails model, which links an LLMClient to its Guardrails."""
 
 from django.db import models
 
 from smarter.apps.backoffice.guardrail.models import Guardrail
-from smarter.lib import logging
 from smarter.lib.django.models import TimestampedModel
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 
 from .llmclient import LLMClient
-
-logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.GUARDRAIL_LOGGING])
 
 
 class LLMClientGuardrails(TimestampedModel):
     """
-    The Guardrails that protect a LLMClient's prompts.
+    A link from an LLMClient to a Guardrail, which screens its prompts and their answers.
 
-    Each record links an LLMClient to a :class:`~smarter.apps.backoffice.guardrail.models.Guardrail`, as
-    listed in the LLMClient manifest's ``spec.guardrails``. On each prompt, the linked, active
-    guardrails run on the user's message and the LLM's reply, in order of their priority.
-
-    **Usage Example**
+    The links are the entries of the manifest's ``spec.guardrails``. For each prompt, a
+    :class:`~smarter.apps.backoffice.guardrail.services.pipeline.GuardrailPipeline` runs the active ones in order of
+    priority.
 
     .. code-block:: python
 
-        LLMClientGuardrails.objects.create(llmclient=my_llmclient, guardrail=my_guardrail)
-        guardrails = LLMClientGuardrails.guardrails_for(my_llmclient)
+        LLMClientGuardrails.objects.create(llmclient=llmclient, guardrail=guardrail)
+        guardrails = LLMClientGuardrails.guardrails_for(llmclient)
     """
 
     # pylint: disable=C0115
@@ -35,9 +29,10 @@ class LLMClientGuardrails(TimestampedModel):
             models.UniqueConstraint(fields=["llmclient", "guardrail"], name="llmclient_llmclientguardrails_unique"),
         ]
 
-    #: The LLMClient that the guardrail protects.
+    #: The LLMClient that the Guardrail protects.
     llmclient = models.ForeignKey(LLMClient, on_delete=models.CASCADE)
 
+    #: The Guardrail.
     guardrail = models.ForeignKey(
         Guardrail,
         on_delete=models.CASCADE,
@@ -48,11 +43,10 @@ class LLMClientGuardrails(TimestampedModel):
     @classmethod
     def guardrails_for(cls, llmclient: LLMClient) -> list[Guardrail]:
         """
-        Return the active Guardrails of a LLMClient, in order of priority and then id.
+        Return the active Guardrails of an LLMClient, in order of priority, then id.
 
         :param llmclient: The LLMClient.
-        :returns: The LLMClient's active guardrails.
-        :rtype: list[Guardrail]
+        :returns: The Guardrails, with their owners loaded.
         """
         return [
             link.guardrail

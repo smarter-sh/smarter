@@ -1,4 +1,4 @@
-"""Django app configuration of the platform_admin app."""
+"""The Django configuration of the platform_admin app."""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -10,7 +10,8 @@ from .const import namespace, presentation_app_name
 
 
 class PlatformAdminConfig(SmarterAppConfig):
-    """Django app configuration of the platform_admin app.
+    """
+    The Django configuration of the platform_admin app, whose ``manage.py`` commands initialize the platform.
 
     See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """

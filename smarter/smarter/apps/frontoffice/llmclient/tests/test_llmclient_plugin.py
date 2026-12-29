@@ -1,11 +1,8 @@
 """Test :class:`smarter.apps.frontoffice.llmclient.models.LLMClientPlugin`, the plugins of an LLMClient."""
 
-import copy
 from unittest import mock
 
-import yaml
-
-from smarter.apps.backoffice.llmtool.models import PluginDataSql, PluginMeta
+from smarter.apps.backoffice.llmtool.models import PluginDataSql
 from smarter.apps.backoffice.llmtool.tests.base_classes import PluginAppTestBase
 from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientPlugin
 from smarter.lib.typing import required
@@ -40,9 +37,6 @@ class TestLLMClientPlugin(PluginAppTestBase):
         plugins = LLMClientPlugin.plugins(self.llmclient)
         self.assertEqual([plugin.name for plugin in plugins], [self.static_plugin.name])
         self.assertEqual(LLMClientPlugin.plugins(None), [])
-        data = LLMClientPlugin.plugins_json(self.llmclient)
-        self.assertEqual(len(data), 1)
-        self.assertIsInstance(data[0], dict)
 
     def test_plugins_skips_plugin_that_fails_to_load(self):
         """A plugin that raises while loading is logged and skipped rather than failing the LLMClient.
@@ -77,13 +71,3 @@ class TestLLMClientPlugin(PluginAppTestBase):
             plugins = LLMClientPlugin.get_cached_objects(invalidate=invalidate, llmclient=self.llmclient)
             self.assertEqual([p.pk for p in plugins], [self.llmclient_plugin.pk])
         self.assertIsNotNone(LLMClientPlugin.get_cached_objects())
-
-    def test_load(self):
-        """Test that a plugin manifest is loaded, which creates the plugin, and added to the LLMClient."""
-        name = f"test_llmclient_plugin_load_{self.hash_suffix}"
-        self.addCleanup(PluginMeta.objects.filter(name=name).delete)
-        manifest = copy.deepcopy(self.static_plugin_yaml)
-        manifest["metadata"]["name"] = name
-        llmclient_plugin = LLMClientPlugin.load(self.llmclient, yaml.dump(manifest))
-        self.assertEqual(llmclient_plugin.plugin_meta.name, name)
-        self.assertIsNone(LLMClientPlugin.load(None, yaml.dump(manifest)))

@@ -163,6 +163,18 @@ class PluginController(AbstractController):
         name: Optional[str] = None,
         **kwargs,
     ):
+        """
+        Initialize the controller from a manifest, or from a stored plugin's PluginMeta or name.
+
+        :param user_profile: The profile of the plugin's owner.
+        :param manifest: The plugin's manifest, as a dictionary or a Pydantic model. It can't be combined with
+            ``plugin_meta``.
+        :param plugin_meta: The stored plugin's PluginMeta.
+        :param name: The stored plugin's name.
+        :param kwargs: Passed to :class:`~smarter.apps.core.manifest.controller.AbstractController`.
+        :raises SAMPluginControllerError: If both a manifest and a PluginMeta are given, if neither they nor a name are,
+            or if the manifest's kind is not that of a plugin.
+        """
         super().__init__(user_profile, **kwargs)
         logger.debug(
             "called with user_profile: %s, has manifest: %s, plugin_meta: %s, name: %s",

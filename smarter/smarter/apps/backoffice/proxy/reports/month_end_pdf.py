@@ -1,9 +1,9 @@
 """
 The month-end usage report as a PDF, the one attachment of its email.
 
-:func:`render_pdf` lays out a :class:`~smarter.apps.backoffice.proxy.reports.month_end.MonthEndReport` on US Letter pages with
-fpdf2: the month's totals, then one table per breakdown (by Proxy, day, account, user, Smarter API key and model,
-and the errors by HTTP status), each under its own heading. The PDF's built-in fonts cover Latin-1 only, so other
+:func:`render_pdf` lays out a :class:`~smarter.apps.backoffice.proxy.reports.month_end.MonthEndReport` on US Letter
+pages with fpdf2: the month's totals, then one table per breakdown (by Proxy, day, account, user, Smarter API key and
+model, and the errors by HTTP status), each under its own heading. The PDF's built-in fonts cover Latin-1 only, so other
 characters, e.g. in a username, are printed as ``?``.
 """
 
@@ -31,22 +31,40 @@ Days are never cut: a month has at most 31.
 """
 
 FONT = "Helvetica"
+"""The report's font, one of the PDF's built-in ones."""
+
 TITLE_SIZE = 18
+"""The size of the report's title, in points."""
+
 HEADING_SIZE = 13
+"""The size of a table's heading, in points."""
+
 TEXT_SIZE = 9
+"""The size of the text and of the tables, in points."""
+
 LINE_HEIGHT = 6
-"""Millimeters."""
+"""The height of a line, in millimeters."""
 
 HEADINGS_STYLE = FontFace(emphasis="BOLD", fill_color=(230, 233, 238))
+"""The style of a table's row of headings: bold, on a gray background."""
+
 STRIPE_COLOR = (247, 248, 250)
+"""The background of a table's alternate rows, as red, green and blue."""
+
 MUTED_COLOR = (110, 115, 125)
+"""The color of secondary text, as red, green and blue."""
+
 TEXT_COLOR = (20, 20, 20)
+"""The color of the text, as red, green and blue."""
 
 METRIC_HEADINGS = ["Requests", "Errors", "Tokens", "Cost (USD)"]
 """The headings of the columns that every breakdown has, after its own."""
 
 NO_API_KEY_LABEL = "No API key"
+"""The row of the requests that were not sent with a Smarter API key."""
+
 NO_MODEL_LABEL = "No model"
+"""The row of the usage whose model the provider did not report."""
 
 
 def printable(text: str) -> str:
@@ -63,7 +81,7 @@ def printable(text: str) -> str:
 
 def metric_cells(totals: ProxyUsageTotals) -> list[str]:
     """
-    The cells of the columns that every breakdown has.
+    Return the cells of the columns that every breakdown has.
 
     :param totals: A row's totals.
     :returns: Its requests, errors, tokens and cost.
@@ -121,7 +139,7 @@ class MonthEndPdf(FPDF):
 
     def note(self, text: str) -> None:
         """
-        A line of muted text, e.g. under a table that was cut.
+        Write a line of muted text, e.g. under a table that was cut.
 
         :param text: The text.
         """
@@ -139,7 +157,7 @@ class MonthEndPdf(FPDF):
         label_width: float = 3,
     ) -> None:
         """
-        A table with striped rows: its label columns on the left, its numbers on the right.
+        Draw a table with striped rows: its label columns on the left, its numbers on the right.
 
         :param headings: The headings.
         :param rows: The rows' cells, as text.
@@ -182,7 +200,7 @@ class MonthEndPdf(FPDF):
         limit: Optional[int] = MAX_ROWS,
     ) -> None:
         """
-        A section of the report: a heading, then a table of the usage of each row, at most ``limit`` rows.
+        Write a section of the report: a heading, then a table of each row's usage, at most ``limit`` rows.
 
         :param heading: The section's heading.
         :param label_headings: The headings of the label columns, e.g. ``["User"]``.
@@ -206,7 +224,7 @@ class MonthEndPdf(FPDF):
             self.note(f"The {len(shown)} costliest of {len(rows)}.")
 
     def summary(self) -> None:
-        """The report's title, whose usage it is, and the month's totals."""
+        """Write the report's title, whose usage it is, and the month's totals."""
         report = self.report
         self.set_font(FONT, style="B", size=TITLE_SIZE)
         self.cell(0, 10, printable(report.title), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
@@ -240,7 +258,7 @@ Breakdown = list[tuple[Sequence[str], ProxyUsageTotals]]
 
 def where_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
     """
-    The sections of where the requests went: by Proxy and by day.
+    Write the sections of where the requests went: by Proxy and by day.
 
     :param pdf: The PDF.
     :param report: The report.
@@ -258,7 +276,7 @@ def where_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
 
 def who_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
     """
-    The sections of who sent the requests: by account (the whole platform's report only), user and API key.
+    Write the sections of who sent the requests: by account (the whole platform's report only), user and API key.
 
     :param pdf: The PDF.
     :param report: The report.
@@ -285,7 +303,7 @@ def who_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
 
 def what_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
     """
-    The sections of what was asked: by model, and the errors by HTTP status.
+    Write the sections of what was asked: by model, and the errors by HTTP status.
 
     :param pdf: The PDF.
     :param report: The report.
@@ -308,7 +326,7 @@ def what_sections(pdf: MonthEndPdf, report: MonthEndReport) -> None:
 
 def render_pdf(report: MonthEndReport) -> bytes:
     """
-    The month-end report as a PDF.
+    Render the month-end report as a PDF.
 
     :param report: The report.
     :returns: The PDF's bytes.

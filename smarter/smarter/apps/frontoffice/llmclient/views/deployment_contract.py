@@ -1,26 +1,23 @@
 """
-The contract of an LLMClient's deployment page: the JSON that its React app renders, as Pydantic models.
+The contract of an LLMClient's deployment page: the JSON that its React app displays, as Pydantic models.
 
-The ``@smarter/llmclient-deployment`` React package renders the page in two places:
+The ``@smarter/llmclient-deployment`` React package displays the page in two places:
 
-- **public**: the page at a deployed LLMClient's url, which anyone can open,
-  :class:`~smarter.apps.frontoffice.llmclient.views.endpoints.LLMClientEndpointsView`, which puts the page's data in
-  the page with Django's ``json_script``, so that the app renders without a request of its own;
-- **workbench**: the "Deployment" tab of the Prompt Engineer's Workbench's Console, which renders the
-  package's component, and fetches the page's data from
-  :class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView` when the
-  tab is first opened. It adds the LLMClient's owner and its api keys, and manages them in place.
+- **public**: at the url of a deployed LLMClient, which anyone can open.
+  :class:`~smarter.apps.frontoffice.llmclient.views.endpoints.LLMClientEndpointsView` includes the data in the page with
+  Django's ``json_script``, so the app sends no request of its own.
+- **workbench**: in the "Deployment" tab of the console of the Prompt Engineer's Workbench. The tab fetches the data
+  from :class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_deployment_view.LLMClientDeploymentView` when it
+  is first opened. This version also contains the LLMClient's owner and API keys, and the user can manage the API keys
+  there.
 
-Both views build a :class:`LLMClientDeploymentPage`. The workbench's api key actions are POSTs that answer
-with an :class:`ApiKeyActionResponse`, the page as it now is, or an :class:`ErrorResponse`. The JSON is
-camelCase.
+Both views build an :class:`LLMClientDeploymentPage`. The public version omits the owner and the API keys
+(:meth:`LLMClientDeploymentPage.public`). The workbench's API key actions are ``POST`` requests, whose response is an
+:class:`ApiKeyActionResponse`, with the updated page, or an :class:`ErrorResponse`. The JSON is camelCase.
 
-``manage.py export_llmclient_deployment_schema`` writes the models' JSON Schema to
-``llmclient-deployment.schema.json``, beside this module, from which ``@smarter/llmclient-deployment``
-generates its TypeScript types (``make llmclient-deployment-contract``). A test fails if the committed
-schema is out of date.
-
-The public page names no owner and has no api keys: :meth:`LLMClientDeploymentPage.public` leaves them out.
+``manage.py export_llmclient_deployment_schema`` writes the JSON Schema of the models to
+``llmclient-deployment.schema.json``, beside this module. ``@smarter/llmclient-deployment`` generates its TypeScript
+types from it (``make llmclient-deployment-contract``). A test fails if the committed schema is out of date.
 """
 
 from datetime import datetime
@@ -37,11 +34,12 @@ from smarter.lib.json_schema import smarter_schema_id
 from smarter.lib.typing import SmarterDictType
 
 SCHEMA_PATH = Path(__file__).parent / "llmclient-deployment.schema.json"
-"""The committed JSON Schema of the contract."""
+"""The path of the committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("llmclient-deployment.schema.json")
+"""The ``$id`` of the JSON Schema."""
 
 PageMode = Literal["public", "workbench"]
-"""Where the page is: at the deployed LLMClient's url, or in the workbench's "Deployment" tab."""
+"""Where the page is displayed: at the url of the deployed LLMClient, or in the workbench's "Deployment" tab."""
 
 ErrorCode = Literal[
     "not_found",
@@ -53,7 +51,7 @@ ErrorCode = Literal[
     "duplicate_name",
     "api_key_not_found",
 ]
-"""Why an api key action failed, which the React app explains in the user's language."""
+"""The reasons why an API key action can fail, which the React app explains in the user's language."""
 
 
 class LLMClientDeploymentModel(BaseModel):
@@ -71,7 +69,11 @@ class LLMClientDeploymentModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the page and the api send it."""
+        """
+        Return the model as the JSON that the page and the API send.
+
+        :returns: The JSON object, with camelCase keys.
+        """
         return self.model_dump(mode="json")
 
 
@@ -196,10 +198,9 @@ class LLMClientDeploymentPage(LLMClientDeploymentModel):
 
     def public(self) -> "LLMClientDeploymentPage":
         """
-        The page at the deployed LLMClient's url, which anyone can open: without its owner or api keys.
+        Return the version of the page for the url of the deployed LLMClient, without its owner and its API keys.
 
-        :returns: A copy of the page.
-        :rtype: LLMClientDeploymentPage
+        :returns: A copy of the page, whose mode is ``public``.
         """
         return self.model_copy(update={"mode": "public", "ownership": None, "api_keys": None})
 
@@ -246,14 +247,24 @@ class ErrorResponse(LLMClientDeploymentModel):
 
 
 RESPONSE_MODELS: tuple[type[BaseModel], ...] = (LLMClientDeploymentPage, ApiKeyActionResponse, ErrorResponse)
-"""What the views send: every field, always."""
+"""The models that the views send.
+
+The schema describes their serialization, in which every field is present.
+"""
 
 REQUEST_MODELS: tuple[type[BaseModel], ...] = (CreateApiKeyRequest, AttachApiKeyRequest)
-"""What the api accepts: fields with defaults may be left out."""
+"""The models that the API accepts.
+
+The schema describes their validation: fields with defaults may be omitted.
+"""
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the JSON Schema of the contract (draft 2020-12), with one definition per model, in ``$defs``.
+
+    :returns: The schema.
+    """
     # what the views send is the models' serialization, and what the api accepts, their validation.
     responses: list[tuple[type[BaseModel], JsonSchemaMode]] = [(model, "serialization") for model in RESPONSE_MODELS]
     requests: list[tuple[type[BaseModel], JsonSchemaMode]] = [(model, "validation") for model in REQUEST_MODELS]
@@ -269,7 +280,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``llmclient-deployment.schema.json``."""
+    """
+    Return the JSON Schema of the contract as the text of ``llmclient-deployment.schema.json``.
+
+    :returns: The indented JSON, with sorted keys and a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

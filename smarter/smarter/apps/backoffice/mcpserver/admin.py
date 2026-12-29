@@ -10,12 +10,6 @@ ticket, and whether it failed. The rows are evidence, so they cannot be added or
 The repository indexes, :class:`~smarter.apps.backoffice.mcpserver.models.RepositoryIndex` and
 :class:`~smarter.apps.backoffice.mcpserver.models.RepositoryFile`, are not registered: they are rebuilt by the
 indexing tasks, and are not edited by hand.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from smarter.apps.core.account.admin.site import (
@@ -36,20 +30,20 @@ class OperationsToolCallAdmin(SmarterSuperUserOnlyModelAdmin):
     delete rows, e.g. when they are no longer needed.
     """
 
-    #: The columns of the list of tool calls.
     list_display = ["created_at", "username", "tool", "ticket", "is_error", "characters"]
+    """The columns of the list of tool calls."""
 
-    #: The filters in the list's sidebar.
     list_filter = ["tool", "is_error"]
+    """The filters in the list's sidebar."""
 
-    #: The fields that the list's search box searches.
     search_fields = ["ticket", "tool", "username"]
+    """The fields that the list's search box searches."""
 
-    #: Browse the tool calls by day.
     date_hierarchy = "created_at"
+    """Browse the tool calls by day."""
 
-    #: Every field of the model, so that a tool call can be read but not edited.
     readonly_fields = [field.name for field in OperationsToolCall._meta.fields]  # pylint: disable=W0212
+    """Every field of the model, so that a tool call can be read but not edited."""
 
     def has_add_permission(self, request, obj=None) -> bool:
         """

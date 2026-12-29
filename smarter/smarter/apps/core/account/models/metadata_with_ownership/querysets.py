@@ -119,6 +119,13 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
         )
 
         def _get_for_user_profile(user_profile: UserProfile) -> models.QuerySet[_MT]:
+            """
+            Return the resources that a user may read through one of their profiles.
+
+            :param user_profile: The profile.
+            :returns: Every resource for a superuser, otherwise those of the profile's account and of the accounts that
+                share theirs with it.
+            """
             logger.debug(
                 "checking permissions for user_profile: %s",
                 user_profile,
@@ -198,6 +205,13 @@ class SmarterQuerySetWithPermissions(SmarterBaseQuerySetWithPermissions[_MT]):
             return self.none()
 
         def _get_for_user_profile(user_profile: UserProfile) -> models.QuerySet[_MT]:
+            """
+            Return the resources that a user may manage through one of their profiles.
+
+            :param user_profile: The profile.
+            :returns: Every resource for a superuser, those of the account for its administrator, and otherwise the
+                profile's own.
+            """
             # superusers have ownership permission for all resources
             if user_profile.user.is_superuser:
                 logger.debug(

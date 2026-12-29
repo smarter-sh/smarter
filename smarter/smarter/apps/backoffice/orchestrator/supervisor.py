@@ -16,8 +16,8 @@ worker between tasks:
 :mod:`smarter.apps.backoffice.orchestrator.runtime`.
 
 When the planner asks a question of the user who started the run, the run's status is ``waiting`` until
-:func:`answer_run` resumes it. Because several workers may process the same run, its row is locked for every change to its
-plan or status.
+:func:`answer_run` resumes it. Because several workers may process the same run, its row is locked for every change to
+its plan or status.
 """
 
 from typing import Optional

@@ -198,6 +198,12 @@ class SmarterAnonymousUser(AnonymousUser):
     """
 
     def __init__(self, *args, **kwargs):
+        """
+        Initialize the user, and set :attr:`smarter`.
+
+        :param args: The positional arguments of Django's ``AnonymousUser``.
+        :param kwargs: Its keyword arguments.
+        """
         super().__init__(*args, **kwargs)
         self.smarter = f"{__name__}.{SmarterAnonymousUser.__name__}"
 

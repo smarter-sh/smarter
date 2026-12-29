@@ -1,21 +1,27 @@
 """
-Hold the LLMClient's Interview, a survey or a quiz, with each person, before the LLM chats with them.
+Hold the LLMClient's Interview with each person, one step per prompt, before the LLM chats with them.
 
 An LLMClient whose manifest names an Interview (``spec.config.interview``) starts it with the first message of each chat
 session. From then on, Smarter answers each prompt itself, without calling the LLM: it saves the answer to the step that
 waits, decides which step follows (:mod:`smarter.apps.frontoffice.interview.engine`), and replies with that step, which
-the chat shows as a question (:mod:`smarter.apps.frontoffice.interview.steps`). The LLM is called only to grade the
-answer to a quiz's ``text`` step against its rubric (:mod:`smarter.apps.frontoffice.interview.llm.grading`), and to fill
-in a step with ``generate`` when the person reaches it (:mod:`~smarter.apps.frontoffice.interview.runner.generation`).
-Its tokens are charged as the prompt.
+the chat shows as a question (:mod:`smarter.apps.frontoffice.interview.steps`). The LLM is called only for the work that
+needs a reader of words, and its tokens are charged as the prompt:
+
+- to grade the answer to a quiz's ``text`` step against its rubric
+  (:mod:`smarter.apps.frontoffice.interview.llm.grading`);
+- to fill in a step with ``generate`` when the person reaches it
+  (:mod:`~smarter.apps.frontoffice.interview.runner.generation`);
+- to sort an address into its parts (:mod:`~smarter.apps.frontoffice.interview.runner.fields`);
+- to take an order in a ``cart`` step, whose messages the LLM answers
+  (:mod:`smarter.apps.frontoffice.interview.llm.cart`).
 
 Once the run is over, finished or out of time, the chat is the LLMClient's ordinary chat: the LLM reads the steps, the
 answers and the result in the thread. In a survey, a message that doesn't answer the step that waits goes to the LLM
 too, and the step still waits. A quiz asks for the answer again.
 
-Each prompt of the run raises :class:`InterviewTurn` with Smarter's reply, which the harness answers as it does a
-cached prompt. It then saves the step that the reply shows, with :meth:`InterviewRunner.record_step`, once
-the reply has its message id.
+Each prompt of the run raises :class:`InterviewTurn` with Smarter's reply, which the harness answers as it does a cached
+prompt. It then saves the step that the reply shows, with :meth:`InterviewRunner.record_step`, once the reply has its
+message id.
 
 A prompt that another LLMClient asked (:mod:`smarter.apps.backoffice.llmtool.agents`) skips the Interview: nobody is
 there to answer its steps, so the LLM answers the question at once.
@@ -274,11 +280,11 @@ class InterviewRunner(InterviewModes):
 
     def personalization_paused(self) -> bool:
         """
-        Whether the visitor's profile is left out of the prompt: while the LLMClient's Interview waits or is under way.
+        Whether the visitor's profile is left out of the prompt: until the LLMClient's Interview is over.
 
-        An Interview asks every person the same questions, and grades them alike, so nothing about one person may
-        change them. A visitor's profile applies again once their run is over. A prompt that hasn't loaded the session's
-        run, e.g. one that resumes a paused tool call, is treated as under way.
+        An Interview asks every person the same questions, and grades them alike, so nothing about one person may change
+        them. A visitor's profile applies again once their run is over. A prompt that hasn't loaded the session's run,
+        e.g. one that resumes a paused tool call, is treated as under way.
 
         :returns: True if the LLMClient has an Interview whose run in this session isn't over.
         """
@@ -516,7 +522,7 @@ class InterviewRunner(InterviewModes):
 
     def after_tool_calls(self) -> None:
         """
-        After a round of tool calls: end the cart step if one checked the cart out, or show the cart as it is now.
+        End the cart step if a round of tool calls checked the cart out, or show the cart as it is now.
 
         :raises InterviewTurn: With the step that follows the cart, or the order's confirmation, after a checkout.
         """
@@ -779,9 +785,9 @@ class InterviewRunner(InterviewModes):
         outcome: Optional[SAMInterviewSpecStep] = None,
     ) -> None:
         """
-        End a run, save its record, send it to the Interview's ``submit.tool`` if it finished, and reply with its.
+        End a run, save its record, submit it if the run finished, and reply with its result.
 
-        result.
+        The record is sent to the Interview's ``submit.tool``, if it names one.
 
         :param run: The run.
         :param status: ``finished``, or ``timed_out``.

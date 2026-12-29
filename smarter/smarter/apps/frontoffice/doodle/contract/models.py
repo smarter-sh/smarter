@@ -26,7 +26,11 @@ class DoodleApiModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the api returns it."""
+        """
+        Return the model as the api returns it.
+
+        :returns: The model's fields, with JSON values.
+        """
         return self.model_dump(mode="json")
 
 
@@ -89,7 +93,6 @@ class DoodleApiResponse(DoodleOfTheDay):
         :param show_caption: Whether the caption may be shown.
         :param show_ai_credit: Whether the credit of a Smarter AI application may be shown.
         :returns: The response.
-        :rtype: DoodleApiResponse
         """
         image_url = doodle.image_url
         if not animated:
@@ -110,7 +113,6 @@ def with_query(url: str, query: Optional[str]) -> str:
     :param url: The url.
     :param query: The query, e.g. ``still=1``.
     :returns: The url with the query.
-    :rtype: str
     """
     if not query:
         return url

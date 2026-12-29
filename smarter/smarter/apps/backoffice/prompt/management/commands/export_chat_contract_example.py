@@ -1,4 +1,8 @@
-"""Write an example JSON of each model of the Smarter Chat api contract."""
+"""
+The ``export_chat_contract_example`` command, which writes an example of each model of the Smarter Chat api contract.
+
+A test fails when the committed file differs from what this command writes.
+"""
 
 from smarter.apps.backoffice.prompt.contract.const import EXAMPLE_PATH
 from smarter.apps.backoffice.prompt.contract.example import write_chat_contract_example
@@ -7,11 +11,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py export_chat_contract_example command.
+    Write an example of each of the Smarter Chat api contract's models.
 
-    Writes an example JSON of each of :data:`smarter.apps.backoffice.prompt.contract.models.CONTRACT_MODELS`,
-    generated from the contract's JSON Schema, to ``chat-contract.example.json``, or to ``--output``.
-    Run it after changing the models, and commit the file.
+    The examples of :data:`smarter.apps.backoffice.prompt.contract.models.CONTRACT_MODELS` are generated from the
+    contract's JSON Schema, and written to ``chat-contract.example.json``, or to ``--output``. Run the command after
+    changing the models, and commit the file.
     """
 
     help = "Write an example JSON of each model of the Smarter Chat api contract."

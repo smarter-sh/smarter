@@ -1,9 +1,9 @@
 """
-Django template tags for the LLMClient deployment React app, ``@smarter/llmclient-deployment``.
+The template tag that loads ``@smarter/llmclient-deployment``, the React app of a deployed LLMClient's page.
 
-The app renders the page at a deployed LLMClient's url, ``llmclient/endpoints.html``, whose root element
-and ``json_script`` these ids name. The "Deployment" tab of the Prompt Engineer's Workbench renders the same
-page, with the package's component, in the ``@smarter/workbench`` app.
+The template ``llmclient/endpoints.html`` displays the page at the url of a deployed LLMClient. This module also defines
+the ids of its two elements that the app reads. The "Deployment" tab of the Prompt Engineer's Workbench displays the
+same content with the package's component, and doesn't use this tag.
 """
 
 from django import template
@@ -16,24 +16,23 @@ from smarter.lib.django.templatetags.smarter_react_templatetag_manager import (
 register = template.Library()
 
 DEPLOYMENT_ROOT_ID = "smarter-llmclient-deployment-root"
-"""The id of the app's root element."""
+"""The id of the element in which the app is rendered."""
 
 DEPLOYMENT_DATA_ID = "smarter-llmclient-deployment-data"
-"""The id of the ``json_script`` that holds the page's data, an ``LLMClientDeploymentPage``."""
+"""The id of the ``json_script`` element with the page's data, an ``LLMClientDeploymentPage``."""
 
 
 templatetag_manager = SmarterReactTemplateTagManager(
     app_name="@smarter/llmclient-deployment", templatetag_name=__name__
 )
-"""
-Manages integration of Vite-built React assets into Django templates.
-
-Expects to find a Vite-generated manifest.json in the file path
-static/react/@smarter/llmclient-deployment/.
-"""
+"""The manager that reads the app's Vite manifest, ``static/react/@smarter/llmclient-deployment/manifest.json``."""
 
 
 @register.simple_tag
 def llmclient_deployment_react_assets() -> ReactAppAssets:
-    """Load CSS and JS files for a React app entry point based on its manifest.json."""
+    """
+    Return the JavaScript and CSS files of the app, for the template's ``<script>`` and ``<link>`` elements.
+
+    :returns: The files. Both lists are empty if the app's manifest couldn't be loaded.
+    """
     return templatetag_manager.reactapp_build_assets

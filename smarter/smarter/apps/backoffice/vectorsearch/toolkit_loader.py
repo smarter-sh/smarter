@@ -1,4 +1,5 @@
-"""Load a search tool for each of an LLMClient's Vectorsearches.
+"""
+Load a search tool for each of an LLMClient's Vectorsearches.
 
 :mod:`smarter.apps.backoffice.llmtool.toolkit_loaders` lists this loader (ADR-050).
 """

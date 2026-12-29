@@ -1,8 +1,7 @@
 """
 Where a request to an LLM Provider's API is sent from: the app, or the tool worker (ADR-038, decision 1).
 
-Why this exists
----------------
+**Why this exists**
 
 A Provider's ``base_url`` is the host that Smarter calls for its LLMClients' prompts, its guardrails, its vectorstores'
 embeddings, its model checks and its Proxies. A superuser applies a Provider, but its ``base_url`` may be any host, and
@@ -21,8 +20,7 @@ An LLMHost, the model server that Smarter runs in the cluster, is the exception:
 ``.svc.cluster.local`` address that the tool worker can't reach, by design, and that the platform itself created. A
 request to it stays in the app (:func:`llmhost_hosts`).
 
-How
----
+**How it works**
 
 Every caller uses an ``httpx`` client, through the OpenAI SDK, LangChain or directly, and every such client is built
 with :class:`ProviderTransport`, which decides for each request, by its url's host (:func:`runs_in_process`). One rule,

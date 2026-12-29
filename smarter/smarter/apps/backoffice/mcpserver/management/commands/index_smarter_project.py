@@ -5,12 +5,6 @@ The MCPServer's public endpoint searches an index of each repository's files, an
 posts. This command brings those indexes up to date, either in the foreground, which shows
 each outcome, or by queueing the Celery tasks of :mod:`smarter.apps.backoffice.mcpserver.tasks`, which is
 how ``manage.py initialize_platform`` runs it.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Optional
@@ -44,7 +38,7 @@ class Command(SmarterCommand):
     **Side effects:** requests to the GitHub api and the blog, and the replacement of the
     indexed files in the database. With ``--queue``, Celery tasks are queued instead.
 
-    **Example usage**::
+    .. code-block:: console
 
         python manage.py index_smarter_project
         python manage.py index_smarter_project --repository smarter-cli --force
@@ -74,9 +68,9 @@ class Command(SmarterCommand):
         """
         Index the repositories and the blog that the options name, or queue their indexing.
 
-        Without ``--repository`` or ``--blog``, every repository and the blog are indexed. With
-        ``--queue`` and neither of them, one :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repositories`
-        task is queued, which queues the others.
+        Without ``--repository`` or ``--blog``, every repository and the blog are indexed. With ``--queue`` and neither
+        of them, one :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repositories` task is queued, which
+        queues the others.
 
         :param args: Unused.
         :param options: The parsed options.

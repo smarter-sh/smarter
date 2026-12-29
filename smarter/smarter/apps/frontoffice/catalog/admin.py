@@ -1,4 +1,4 @@
-"""Admin configuration for the catalog app."""
+"""The Catalogs' page in the Django admin, on the site that an account's own staff may use."""
 
 from django.contrib import admin
 
@@ -13,10 +13,10 @@ from .models import Catalog
 
 class CatalogAdmin(SmarterCustomerModelAdmin):
     """
-    Catalog model admin.
+    The Django admin's page of the Catalogs that the signed-in user may manage.
 
-    This is a primary Smarter resource, that descends directly from MetaDataWithOwnershipModel. Visibility of
-    Catalogs is determined by ownership and role. Catalogs are configured with manifests.
+    A Catalog is a SAM resource, which people normally create and change with a manifest. This page lists them by name,
+    and filters them by currency.
     """
 
     model = Catalog
@@ -28,7 +28,12 @@ class CatalogAdmin(SmarterCustomerModelAdmin):
     ordering = ["name"]
 
     def get_queryset(self, request):
-        """Visibility is determined by ownership and role."""
+        """
+        Return the Catalogs that the signed-in user has ownership permission for.
+
+        :param request: The request, whose user decides which Catalogs are listed.
+        :returns: The Catalogs, or none for a user that isn't a :class:`~smarter.apps.core.account.models.User`.
+        """
         user = get_resolved_user(request.user)  # type: ignore
         qs = super().get_queryset(request)
         if not isinstance(user, User):

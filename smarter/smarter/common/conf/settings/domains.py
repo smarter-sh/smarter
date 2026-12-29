@@ -325,28 +325,16 @@ class DomainSettings(PlatformSettings):
 
         :type: List[str]
         """
-        environments = [
-            None,  # for root domains (no environment prefix)
-            SmarterEnvironments.ALPHA,
-            SmarterEnvironments.BETA,
-            SmarterEnvironments.NEXT,
-        ]
-        subdomains = [
-            self.platform_host_subdomain,
-            self.api_subdomain,
-        ]
-        domains = set()
-        # Add root domains
-        domains.add(self.platform_root_domain)
-        domains.add(self.root_api_domain)
-        domains.add(self.root_platform_domain)
-        # Add environment/subdomain combinations
-        for subdomain in subdomains:
-            # example: platform.example.com, api.platform.example.com
-            domains.add(f"{subdomain}.{self.platform_root_domain}")
-            for environment in environments[1:]:  # skip None for env-prefixed
-                # example: alpha.platform.example.com, alpha.api.platform.example.com
-                domains.add(f"{environment}.{subdomain}.{self.platform_root_domain}")
+        domains = {
+            self.platform_root_domain,
+            self.root_platform_domain,
+            self.root_api_domain,
+        }
+        for environment in (SmarterEnvironments.ALPHA, SmarterEnvironments.BETA, SmarterEnvironments.NEXT):
+            # e.g. alpha.platform.example.com
+            domains.add(f"{environment}.{self.root_platform_domain}")
+            # e.g. alpha.api.platform.example.com
+            domains.add(f"{environment}.{self.root_api_domain}")
         return sorted(domains)
 
     @cached_property

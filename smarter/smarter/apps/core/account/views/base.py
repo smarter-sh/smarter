@@ -73,6 +73,13 @@ class SmarterAuthenticatedWebView(SmarterWebHtmlView, SmarterRequestMixin):
     """
 
     def __init__(self, **kwargs):
+        """
+        Initialize both base classes.
+
+        The user isn't known until :meth:`setup`, because the view has no request yet.
+
+        :param kwargs: The keyword arguments of Django's ``View.as_view()``.
+        """
         super().__init__(**kwargs)
         SmarterRequestMixin.__init__(self, **kwargs)
 
@@ -259,6 +266,11 @@ class SmarterOptionallyAuthenticatedApiView(SmarterView, SmarterRequestMixin):
     """
 
     def __init__(self, **kwargs):
+        """
+        Initialize both base classes, and the state of the rate limit check.
+
+        :param kwargs: The keyword arguments of Django's ``View.as_view()``.
+        """
         super().__init__(**kwargs)
         SmarterRequestMixin.__init__(self, **kwargs)
         self._throttle_checked: bool = False

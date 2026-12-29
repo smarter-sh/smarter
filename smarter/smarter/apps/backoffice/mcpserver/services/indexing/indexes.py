@@ -5,12 +5,6 @@ Every service that reads the index (:mod:`~smarter.apps.backoffice.mcpserver.ser
 :mod:`~smarter.apps.backoffice.mcpserver.services.reading`) asks here first. A repository, or the blog, that
 is not indexed yet is queued for indexing, with a Celery task, at most once every
 :data:`INDEX_QUEUE_TIMEOUT` seconds, and the caller is told to try again in a few minutes.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import Sequence

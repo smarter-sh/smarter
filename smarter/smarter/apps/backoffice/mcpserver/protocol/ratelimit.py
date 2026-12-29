@@ -38,12 +38,6 @@ the address or the key itself, and neither is ever logged.
 The client's address is found as :class:`~smarter.common.mixins.SmarterMiddlewareMixin`
 finds it, from ``X-Forwarded-For``, ``X-Real-IP``, ``CF-Connecting-IP`` or the connection
 itself, ignoring private addresses, which are the platform's own proxies.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import time
@@ -106,13 +100,26 @@ DIGEST_LENGTH = 32
 
 
 class BucketKind(str, Enum):
-    """What a rate limit bucket counts: see the module's docstring."""
+    """
+    What identifies the client of a rate limit bucket.
+
+    The module's docstring says which one a request gets.
+    """
 
     KEY = "key"
+    """The api key that the request was authenticated with."""
+
     USER = "user"
+    """The signed-in user."""
+
     PLATFORM = "platform"
+    """This platform itself, whose requests are signed."""
+
     ADDRESS = "address"
+    """The client's IP address."""
+
     UNKNOWN = "unknown"
+    """Every client whose address is not known, which share one bucket."""
 
 
 @dataclass(frozen=True)
@@ -134,11 +141,11 @@ class Bucket:
 
     def digest(self) -> str:
         """
-        Return an HMAC of the bucket's kind and identity, made with the platform's ``SECRET_KEY`` and.
+        Return an HMAC of the bucket's kind and identity, for its cache keys.
 
-        :data:`BUCKET_SALT`, by :func:`django.utils.crypto.salted_hmac`, as the login audit does.
-
-        Unlike a plain hash, it can't be reversed by hashing every IPv4 address.
+        It is made with the platform's ``SECRET_KEY`` and :data:`BUCKET_SALT`, by
+        :func:`django.utils.crypto.salted_hmac`, as the login audit does. Unlike a plain hash, it can't be reversed by
+        hashing every IPv4 address.
 
         :returns: :data:`DIGEST_LENGTH` hex digits.
         """
@@ -184,19 +191,19 @@ class PolicyState:
 
     @property
     def is_on(self) -> bool:
-        """Whether the policy limits anything: a limit of 0 turns it off."""
+        """Return whether the policy limits anything: a limit of 0 turns it off."""
         return self.limit > 0
 
     @property
     def is_over(self) -> bool:
-        """Whether the bucket has used more than the limit."""
+        """Return whether the bucket has used more than the limit."""
         if not self.is_on:
             return False
         return self.count > self.limit
 
     @property
     def available(self) -> int:
-        """What is left of the limit in the current window, at least 0."""
+        """Return what is left of the limit in the current window, at least 0."""
         left = self.limit - self.count
         return max(0, left)
 
@@ -222,10 +229,10 @@ class RateLimitState:
     @property
     def is_over(self) -> bool:
         """
-        Whether the request must be refused.
+        Return whether the request must be refused.
 
-        It is over the request limit, or it calls tools and the bucket is over the tool call limit.
-        A client that has used up its tool calls may still list the tools and ping.
+        It is over the request limit, or it calls tools and the bucket is over the tool call limit. A client that has
+        used up its tool calls may still list the tools and ping.
         """
         if self.requests.is_over:
             return True

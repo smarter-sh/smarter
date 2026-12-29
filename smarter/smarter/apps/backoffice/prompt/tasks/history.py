@@ -2,14 +2,15 @@
 """
 Celery tasks that record and purge the prompt history.
 
-These tasks are i/o intensive operations for creating prompt and plugin history records with
-Celery workers in order to avoid blocking the main app thread. Each is queued by a function of
-:mod:`smarter.apps.backoffice.prompt.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by Celery Beat.
+Writing the history in a worker means that a person's answer never waits for the database. Each task is queued by a
+function of :mod:`smarter.apps.backoffice.prompt.tasks.queue`, never with ``.delay()`` (ADR-030, rule 10), or sent by
+Celery Beat:
 
-- :func:`save_prompt_message` inserts one message of a chat session's thread.
-- :func:`purge_prompt_history` deletes the prompt history (PromptMessage, PromptToolCall,
-  PromptPluginUsage, Feedback, ContentChoice, and idle Prompts) older than ``smarter_settings.prompt_history_max_age``
-  days. Celery Beat runs it daily.
+- :func:`save_prompt_message` saves one message of a chat session's thread.
+- :func:`create_prompt_tool_call_history` records a tool call, and :func:`create_prompt_plugin_usage` a use of a plugin.
+- :func:`purge_prompt_history` deletes the history that is older than ``smarter_settings.prompt_history_max_age`` days.
+  Celery Beat runs it daily.
+- :func:`aggregate_prompt_history` is a placeholder, which does nothing.
 """
 
 import datetime
@@ -40,7 +41,12 @@ from smarter.workers.celery import app
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the tasks' DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``TASK_LOGGING`` or ``PROMPT_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.TASK_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PROMPT_LOGGING
     )
@@ -49,8 +55,8 @@ def should_log(level):
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 logger_level = logger.getEffectiveLevel()
 
-# Errors that fail the same way on every retry, e.g. a value too long for its column.
 NOT_RETRYABLE = (DataError,)
+"""The errors that fail the same way on every retry, e.g. a value too long for its column."""
 
 PROMPT_HISTORY_PURGE_BATCH_SIZE = 1000
 """The most rows that :func:`purge_prompt_history` deletes from a table in one statement."""
@@ -101,7 +107,11 @@ def save_prompt_message(prompt_id: int, sequence: int, message: SmarterThreadMes
     queue=smarter_settings.app_llmclient_tasks_celery_task_queue,
 )
 def aggregate_prompt_history():
-    """Summarize detail llmclient history into aggregate records."""
+    """
+    Summarize the prompt history into aggregate records.
+
+    It is a placeholder: it logs that it was called, and does nothing else.
+    """
     logger.debug("called")
 
 
@@ -175,7 +185,14 @@ def create_prompt_tool_call_history(  # pylint: disable=too-many-arguments,too-m
     queue=smarter_settings.app_llmclient_tasks_celery_task_queue,
 )
 def create_prompt_plugin_usage(*args, **kwargs):
-    """Create plugin usage record."""
+    """
+    Celery task: save a PromptPluginUsage row for a use of a plugin during a prompt.
+
+    :param args: Unused.
+    :param kwargs: ``prompt_id``, the id of the Prompt; ``plugin_id``, the id of the plugin's PluginMeta; and
+        ``input_text``, what the plugin was called with. All three are required.
+    :raises SmarterValueError: If one of them is missing, or the Prompt or the PluginMeta does not exist.
+    """
     prompt_id = kwargs.get("prompt_id", None)
     plugin_id = kwargs.get("plugin_id", None)
 
@@ -212,14 +229,13 @@ def create_prompt_plugin_usage(*args, **kwargs):
 
 def delete_in_batches(queryset: QuerySet) -> int:
     """
-    Delete the rows of ``queryset`` in batches of :data:`PROMPT_HISTORY_PURGE_BATCH_SIZE`.
+    Delete the rows of a queryset in batches of :data:`PROMPT_HISTORY_PURGE_BATCH_SIZE`.
 
-    A large table isn't locked in one long delete, e.g. on the first purge of a platform that
-    has kept its prompt history for years.
+    A large table isn't locked in one long delete, e.g. on the first purge of a platform that has kept its prompt
+    history for years.
 
     :param queryset: The rows to delete.
     :returns: The number of rows deleted, including those deleted by a cascade.
-    :rtype: int
     """
     model = queryset.model
     ordered = queryset.order_by("pk")
@@ -238,19 +254,23 @@ def delete_in_batches(queryset: QuerySet) -> int:
 @app.task(name=f"{TASK_NAME_PREFIX}.purge_prompt_history", queue=smarter_settings.app_llmclient_tasks_celery_task_queue)
 def purge_prompt_history(days: Optional[int] = None) -> dict[str, int]:
     """
-    Delete the prompt history older than ``days``.
+    Delete the prompt history that is older than a number of days.
 
-    Celery Beat runs it daily. It deletes the thread of each session whose newest message is older than ``days``,
-    the PromptToolCall, PromptPluginUsage, Feedback and ContentChoice rows (with their answers) older than ``days``, then the Prompts
-    (the chat sessions) that are older than ``days`` and have none of these rows left. A session
-    that is still in use is kept, with its recent rows. A Prompt is deleted with :meth:`Prompt.delete`, which
-    clears its cached lookup, and its OrchestrationSteps are deleted with it. A session that is
-    :attr:`Prompt.is_permanent` is left alone, with all of its rows.
+    Celery Beat runs it daily.
 
-    :param days: The number of days of prompt history to keep. Defaults to
-        ``smarter_settings.prompt_history_max_age``.
+    It deletes, in this order:
+
+    1. The thread of each session whose newest message is older. A thread is deleted whole, so a session that is still
+       in use never starts in the middle.
+    2. The PromptToolCall, PromptPluginUsage, Feedback and ContentChoice rows that are older, with the questions'
+       answers.
+    3. The Prompts, i.e. the chat sessions, that are older and have none of these rows left. Each is deleted with
+       :meth:`Prompt.delete`, which clears its cached lookup, and its OrchestrationSteps are deleted with it.
+
+    A session that is :attr:`Prompt.is_permanent` is left alone, with all of its rows.
+
+    :param days: The number of days of prompt history to keep. Defaults to ``smarter_settings.prompt_history_max_age``.
     :returns: The number of rows deleted, by model name.
-    :rtype: dict[str, int]
     """
     if days is None:
         days = smarter_settings.prompt_history_max_age

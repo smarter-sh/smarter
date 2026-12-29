@@ -61,6 +61,17 @@ def history_paths() -> dict[str, OpenApiPathItem]:
     row_id = integer_id("id", "The row's id.")
 
     def read(action, summary, description, item, parameters, many=False):
+        """
+        Return a read of the prompt history, with the note on who may call it.
+
+        :param action: The part of the operation id after the family's name.
+        :param summary: The summary.
+        :param description: The description.
+        :param item: The name of the response's schema.
+        :param parameters: The parameters.
+        :param many: Whether the response is a list of items.
+        :returns: The operation.
+        """
         return rest_read(
             family.operation_id(action),
             summary,

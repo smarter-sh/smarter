@@ -1,4 +1,8 @@
-"""Write the JSON Schema of the Smarter Chat api contract."""
+"""
+The ``export_chat_contract_schema`` command, which writes the JSON Schema of the Smarter Chat api contract.
+
+A test fails when the committed file differs from what this command writes.
+"""
 
 from smarter.apps.backoffice.prompt.contract.const import SCHEMA_PATH
 from smarter.apps.backoffice.prompt.contract.schema import write_chat_contract_schema
@@ -7,12 +11,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 class Command(SmarterCommand):
     """
-    Django manage.py export_chat_contract_schema command.
+    Write the JSON Schema of the Smarter Chat api contract.
 
-    Writes the JSON Schema of the Smarter Chat api contract, generated from
-    :mod:`smarter.apps.backoffice.prompt.contract.models`, to ``chat-contract.schema.json``, or to ``--output``.
-    Run it after changing the models, commit the file, and copy it into Smarter Chat with
-    ``make chat-contract``.
+    The schema is generated from :mod:`smarter.apps.backoffice.prompt.contract.models`, and written to
+    ``chat-contract.schema.json``, or to ``--output``. Run the command after changing the models, commit the file, and
+    copy it into Smarter Chat with ``make chat-contract``.
     """
 
     help = "Write the JSON Schema of the Smarter Chat api contract."

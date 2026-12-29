@@ -123,7 +123,7 @@ Decision
    (``LLMClientPlugin``, ``LLMClientGuardrails``, ...), a SqlPlugin's Connection and a Vectorsearch's Vectorstore
    are foreign keys, set by ``apply``. A nearer resource of the same name created later takes effect the next time
    the manifest is applied. The one exception is a Proxy, whose name arrives in each request's url, so
-   ``smarter.apps.backoffice.proxy.services.resolve_proxy`` resolves it on every call. There the name belongs to
+   ``smarter.apps.backoffice.proxy.services.lookup.resolve_proxy`` resolves it on every call. There the name belongs to
    the request, not to a stored resource, so it is resolved in the scopes of the user who sends the request.
 
 Reading the code

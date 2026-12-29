@@ -49,11 +49,11 @@ In ``<img>``, as the sign-in page shows it, an SVG can't run scripts anyway.
 
 class DoodleTodayView(SmarterUnauthenticatedAPIView):
     """
-    The doodle of the day, for the sign-in page.
+    Serve the doodle of the day, which the sign-in page shows.
 
-    ``GET`` with the query parameter ``tz``, the browser's IANA time zone, e.g. ``Asia/Kolkata``.
-    It picks the visitor's region and local date. Without it, or while the
-    ``enable_doodle_regional`` switch is off, the doodle is the global one.
+    ``GET`` with the query parameter ``tz``, the browser's IANA time zone, e.g. ``Asia/Kolkata``. It picks the visitor's
+    region and local date. Without it, or while the ``enable_doodle_regional`` switch is off, the doodle is the global
+    one.
     """
 
     def get(self, request: Request, *args, **kwargs) -> Response:
@@ -62,7 +62,6 @@ class DoodleTodayView(SmarterUnauthenticatedAPIView):
 
         :param request: The request.
         :returns: A :class:`~smarter.apps.frontoffice.doodle.contract.models.DoodleApiResponse`.
-        :rtype: Response
         """
         tz = request.query_params.get("tz")
         region = DoodleRegion.GLOBAL
@@ -85,12 +84,11 @@ class DoodleTodayView(SmarterUnauthenticatedAPIView):
 
 class DoodleOfDayView(SmarterUnauthenticatedAPIView):
     """
-    The approved doodle of one day in one region, e.g. ``2026-11-03/latam/``, as the sign-in page showed it.
+    Serve the approved doodle of one day in one region, e.g. ``2026-11-03/latam/``, as the sign-in page showed it.
 
-    ``GET`` returns the same response as :class:`DoodleTodayView`, for the web console's page of one
-    doodle. Only a day up to tomorrow, in UTC, which is already today east of UTC, so that a planned
-    doodle isn't shown before its day. Its query string, e.g. the ``tz`` that ``@smarter/doodle`` sends,
-    is ignored.
+    ``GET`` returns the same response as :class:`DoodleTodayView`, for the web console's page of one doodle. Only a day
+    up to tomorrow, in UTC, which is already today east of UTC, so that a planned doodle isn't shown before its day. Its
+    query string, e.g. the ``tz`` that ``@smarter/doodle`` sends, is ignored.
     """
 
     def get(self, request: Request, *args, day: str = "", region: str = "", **kwargs) -> Response:
@@ -101,7 +99,6 @@ class DoodleOfDayView(SmarterUnauthenticatedAPIView):
         :param day: The local date, e.g. ``2026-11-03``.
         :param region: The region, e.g. ``latam``.
         :returns: A :class:`~smarter.apps.frontoffice.doodle.contract.models.DoodleApiResponse`.
-        :rtype: Response
         :raises NotFound: If the day or region isn't valid, the day is after tomorrow, or no doodle was approved.
         """
         try:
@@ -129,10 +126,9 @@ class DoodleOfDayView(SmarterUnauthenticatedAPIView):
 
 class DoodleArtworkView(SmarterUnauthenticatedAPIView):
     """
-    An artwork of a doodle, ``image/svg+xml``.
+    Serve a doodle's artwork, as ``image/svg+xml``.
 
-    Its url names its content's hash, so browsers may cache it forever. With ``?still=1``, it has
-    no animations.
+    Its url names its content's hash, so browsers may cache it forever. With ``?still=1``, it has no animations.
     """
 
     def get(self, request: Request, sha256: str, *args, **kwargs) -> HttpResponse:
@@ -142,7 +138,6 @@ class DoodleArtworkView(SmarterUnauthenticatedAPIView):
         :param request: The request.
         :param sha256: The artwork's hash.
         :returns: The SVG.
-        :rtype: HttpResponse
         :raises NotFound: If there is no such artwork.
         """
         svg = artwork_svg(sha256.lower())

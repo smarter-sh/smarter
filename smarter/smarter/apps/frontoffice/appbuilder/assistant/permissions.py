@@ -49,6 +49,7 @@ FileTool = Literal["Read", "Edit"]
 
 # group 1 is the tool's name, and group 2 is the pattern in parentheses: "Edit" and "skills/**" in "Edit(skills/**)".
 RULE = re.compile(r"^(\w+)\((.*)\)$")
+"""The syntax of a rule: the name of a tool, followed by a pattern in parentheses."""
 
 
 class PermissionRules(BaseModel):

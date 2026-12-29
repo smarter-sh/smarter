@@ -2,8 +2,9 @@
 How far a person is through a run, which the chat shows with the Interview.
 
 :func:`progress_of` gives the Interview's name, mode and status, how many of its steps the person has answered and how
-many there are, a quiz's deadline, and once it ends, its score and whether it passed, for the chat's progress bar. An order's cart step adds the cart (:func:`cart_progress`): its lines, each with its options and
-price, and the subtotal, so that the chat shows what the person has ordered so far while the LLM takes the order.
+many there are, a quiz's deadline, and once it ends, its score and whether it passed, for the chat's progress bar. An
+order's cart step adds the cart (:func:`cart_progress`): its lines, each with its options and price, and the subtotal,
+so that the chat shows what the person has ordered so far while the LLM takes the order.
 """
 
 from typing import Optional

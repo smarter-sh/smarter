@@ -87,12 +87,12 @@ class BodyCapture:
 
     @property
     def body(self) -> bytes:
-        """The body, or empty bytes if it was larger than the journal keeps."""
+        """Return the body, or empty bytes if it was larger than the journal keeps."""
         return b"".join(self._chunks)
 
     @property
     def is_too_large(self) -> bool:
-        """Whether the body is larger than the journal keeps."""
+        """Return whether the body is larger than the journal keeps."""
         return self.size > MAX_SERIALIZED_BODY_SIZE
 
 

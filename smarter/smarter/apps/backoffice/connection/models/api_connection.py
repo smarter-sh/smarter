@@ -312,7 +312,7 @@ class ApiConnection(ConnectionBase):
         :param method: The HTTP method to use. One of :py:class:`smarter.common.const.SmarterHttpMethods`. Defaults to ``GET``.
         :param headers: Optional HTTP request headers to include in the API request.
         :param body: Optional JSON request body. Only sent for ``POST``, ``PUT`` and ``PATCH`` requests.
-        :return: The API response as a JSON object or False if the request fails.
+        :returns: The API response as a JSON object or False if the request fails.
         """
         method = (method or SmarterHttpMethods.GET).upper()
         json_body: Optional[Union[SmarterDictType, list[Any]]] = None

@@ -1,7 +1,9 @@
 """
-The views of the usage reports of an LLMClient, in the web console's api.
+The views of the usage reports of the LLMClients in the web console's API.
 
-Each is a :mod:`smarter.apps.core.account.reports.engine.views` view, with its kind of resource: see that module for their query strings and answers.
+Each view applies one of the generic views of :mod:`smarter.apps.core.account.reports.engine.views` to
+:data:`~smarter.apps.frontoffice.llmclient.reports.usage.LLMCLIENT_REPORTS`. That module documents their query strings
+and responses.
 """
 
 from smarter.apps.core.account.reports.engine.views import (
@@ -13,21 +15,21 @@ from smarter.apps.frontoffice.llmclient.reports.usage import LLMCLIENT_REPORTS
 
 
 class LLMClientSummaryView(ResourceSummaryViewBase):
-    """The usage of every one of the LLMClients that the user may read."""
+    """Return the usage of each LLMClient that the user may read."""
 
     report_kind = LLMCLIENT_REPORTS
     url_kwarg = "llmclient_id"
 
 
 class LLMClientUsageView(ResourceUsageViewBase):
-    """The usage report of an LLMClient."""
+    """Return the usage report of one LLMClient."""
 
     report_kind = LLMCLIENT_REPORTS
     url_kwarg = "llmclient_id"
 
 
 class LLMClientHistoryView(ResourceHistoryViewBase):
-    """A page of the history of an LLMClient: its requests, newest first."""
+    """Return a page of the requests of one LLMClient, newest first."""
 
     report_kind = LLMCLIENT_REPORTS
     url_kwarg = "llmclient_id"

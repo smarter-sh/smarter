@@ -1,22 +1,23 @@
 """
-Point the ingresses of deployed LLMClients at the api's renamed Kubernetes Service.
+The update of LLMClients' ingresses after the api's Kubernetes Service was renamed.
 
-The api's Service was renamed from :data:`~smarter.apps.frontoffice.llmclient.tasks.utils.LEGACY_API_SERVICE_NAME`,
-``smarter``, to :data:`~smarter.apps.frontoffice.llmclient.tasks.utils.API_SERVICE_NAME`, ``smarter-api``. New ingresses
-name the new Service. Each LLMClient's existing ingress, which its deployment created, still names the old one,
-which the Helm chart keeps as an alias for one release. ``manage.py initialize_platform`` calls this, through
-``manage.py retarget_llmclient_ingresses``, so that every deployment rewrites the ingresses that still need it.
+The Service was renamed from ``smarter``
+(:data:`~smarter.apps.frontoffice.llmclient.tasks.utils.LEGACY_API_SERVICE_NAME`) to ``smarter-api``
+(:data:`~smarter.apps.frontoffice.llmclient.tasks.utils.API_SERVICE_NAME`). An ingress that was created before still
+refers to the old name, which the Helm chart keeps as an alias for one release. ``manage.py initialize_platform`` runs
+``manage.py retarget_llmclient_ingresses``, so that each installation updates these ingresses before the alias is
+removed.
 
-Safety
-------
+**Safeguards**
 
-- It finds the ingresses from the database, by the default and custom hosts of the deployed LLMClients, never by
-  a label search, which would also find the platform's own ingresses that smarter-infrastructure manages.
-- It rewrites an ingress only if it exists and still names the old Service, so a second run changes nothing.
-- It re-applies the same template that deploying an LLMClient applies, :func:`apply_ingress_manifest`, so a
-  rewritten ingress is exactly what a new deployment would create.
-- It does nothing where the platform doesn't create ingresses (``llmclient_tasks_create_ingress_manifest``), or
-  where Kubernetes isn't configured, e.g. a developer's machine.
+- The ingresses are found by the default and custom hosts of the deployed LLMClients in the database. A search by label
+  would also find the platform's own ingresses, which smarter-infrastructure manages.
+- An ingress is updated only if it exists and refers to the old Service, so a second run changes nothing.
+- The update applies the same template as a deployment
+  (:func:`~smarter.apps.frontoffice.llmclient.tasks.utils.apply_ingress_manifest`), so the result is the same as that of
+  a new deployment.
+- Nothing is done on a platform that does not create ingresses (``app_llmclient_tasks_create_ingress_manifest``), or
+  where Kubernetes is not configured, e.g. on a developer's computer.
 """
 
 from typing import Optional
@@ -38,10 +39,10 @@ logger = logging.getSmarterLogger(
 
 def deployed_hosts() -> dict[str, Optional[str]]:
     """
-    The hosts that deployed LLMClients' ingresses serve: each one's default host, and its custom host, if any.
+    Return the hosts of all deployed LLMClients: the default host of each, and its custom host, if it has one.
 
-    :returns: The ClusterIssuer of each host, in a stable order: None for a default host, whose issuer is the
-        platform's, and the custom domain's for a custom host.
+    :returns: The ClusterIssuer of each host, keyed by host. It is None for a default host, whose certificate the
+        platform's ClusterIssuer issues.
     """
     hosts: dict[str, Optional[str]] = {}
     for llmclient in LLMClient.objects.filter(deployed=True).select_related("user_profile__account", "custom_domain"):
@@ -56,10 +57,10 @@ def deployed_hosts() -> dict[str, Optional[str]]:
 
 def backend_service_name(ingress: SmarterDictType) -> Optional[str]:
     """
-    The name of the Service that an ingress sends its requests to, from its first rule's first path.
+    Return the name of the Service to which an ingress sends its requests.
 
     :param ingress: The ingress, as the Kubernetes api returns it.
-    :returns: The Service's name, or None if the ingress has no such backend.
+    :returns: The Service of the first path of the first rule, or None if there is none.
     """
     spec = ingress.get("spec") or {}
     rules = spec.get("rules") or []
@@ -76,10 +77,10 @@ def backend_service_name(ingress: SmarterDictType) -> Optional[str]:
 
 def retarget_llmclient_ingresses(dry_run: bool = False) -> list[str]:
     """
-    Re-apply the ingress of each deployed LLMClient host whose ingress still names the old Service.
+    Update the ingress of each deployed LLMClient's hosts that still refers to the old Service.
 
-    :param dry_run: Find the ingresses, and log them, but change nothing.
-    :returns: The hosts whose ingresses were rewritten, or that a dry run would rewrite.
+    :param dry_run: Whether only to find and log the ingresses, without changing them.
+    :returns: The hosts whose ingresses were updated, or would be updated if it is a dry run.
     """
     if not smarter_settings.app_llmclient_tasks_create_ingress_manifest:
         logger.info("skipped: this platform doesn't create LLMClient ingresses.")

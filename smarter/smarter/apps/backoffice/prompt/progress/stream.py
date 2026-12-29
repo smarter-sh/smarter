@@ -1,4 +1,10 @@
-"""The prompt api's response as Server-Sent Events."""
+"""
+The prompt api's response as Server-Sent Events.
+
+The prompt api calls :func:`wants_event_stream` to learn whether the client streams, and
+:func:`prompt_event_stream_response` to answer it. The format of the stream is described in
+:mod:`smarter.apps.backoffice.prompt.progress`.
+"""
 
 import asyncio
 import json as std_json  # one-line JSON: smarter.lib.json.dumps always indents
@@ -21,32 +27,43 @@ logger = logging.getSmarterLogger(__name__)
 
 
 EVENT_STREAM_CONTENT_TYPE = "text/event-stream"
+"""The MIME type of Server-Sent Events, in the client's ``Accept`` header and the response's ``Content-Type``."""
+
 KEEPALIVE_SECONDS = 15.0
+"""How long the stream may be silent before it sends a comment, so that no proxy closes an idle connection."""
 
 
 def wants_event_stream(request: HttpRequest) -> bool:
     """
-    True if the client asked for the prompt api's response as Server-Sent Events.
+    Return whether the client asked for the prompt api's response as Server-Sent Events.
 
     :param request: The prompt api's request.
-    :type request: django.http.HttpRequest
-    :returns: True if the request's Accept header includes ``text/event-stream``.
-    :rtype: bool
+    :returns: True if the request's ``Accept`` header includes ``text/event-stream``.
     """
     return EVENT_STREAM_CONTENT_TYPE in request.META.get("HTTP_ACCEPT", "")
 
 
 def _sse(event: Optional[str], data: JsonValue) -> str:
-    """One SSE frame.
+    """
+    Return one SSE frame.
 
     Its JSON data has no newlines, so it fits on one ``data:`` line.
+
+    :param event: The event's name, or None for a frame without one.
+    :param data: The event's data.
+    :returns: The frame, with the empty line that ends it.
     """
     prefix = f"event: {event}\n" if event else ""
     return f"{prefix}data: {std_json.dumps(data, default=str)}\n\n"
 
 
 def _response_json(response: HttpResponse) -> JsonValue:
-    """The JSON content of the prompt api's response, or its text if it isn't JSON."""
+    """
+    Return the JSON content of the prompt api's response.
+
+    :param response: The response.
+    :returns: The parsed content. Content that isn't JSON is returned as the ``error`` of a dictionary.
+    """
     content = response.content.decode(response.charset or "utf-8")
     try:
         return std_json.loads(content)
@@ -60,21 +77,31 @@ async def prompt_event_stream(
     """
     Run a prompt in a thread of :func:`prompt_executor`, and yield its progress, then its result, as SSE frames.
 
+    A client that disconnects doesn't stop the prompt, which finishes in its thread, and is saved in the chat session.
+
     :param complete: Runs the prompt synchronously, and returns the prompt api's JSON response.
-    :type complete: Callable[[], django.http.HttpResponse]
-    :param on_error: Returns the prompt api's JSON error response for an exception that
-        ``complete`` raised.
-    :type on_error: Callable[[Exception], django.http.HttpResponse]
-    :yields: SSE frames: progress events and keepalives, then the result.
-    :rtype: AsyncIterator[str]
+    :param on_error: Returns the prompt api's JSON error response for an exception that ``complete`` raised.
+    :returns: An iterator over the frames: progress events and keepalives, then the result.
     """
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[SmarterDictType] = asyncio.Queue()
 
     def sink(event: SmarterDictType) -> None:
+        """
+        Queue a progress event for the stream.
+
+        The prompt's thread calls it, so it goes through the event loop.
+
+        :param event: The event.
+        """
         loop.call_soon_threadsafe(queue.put_nowait, event)
 
     def run() -> HttpResponse:
+        """
+        Run the prompt in a worker thread, and close the thread's database connections afterwards.
+
+        :returns: The prompt api's response, or that of ``on_error`` if the prompt raised an exception.
+        """
         try:
             with progress_sink(sink):
                 try:
@@ -114,20 +141,15 @@ def prompt_event_stream_response(
     complete: Callable[[], HttpResponse], on_error: Callable[[Exception], HttpResponse]
 ) -> StreamingHttpResponse:
     """
-    The prompt api's response as Server-Sent Events.
+    Return the prompt api's response as Server-Sent Events: see :func:`prompt_event_stream`.
 
-    See :func:`prompt_event_stream`. ``complete`` and ``on_error`` run in the request's log
-    context, so that the prompt's log records reach the user's server log stream, tagged with the
-    request's id. See :func:`smarter.lib.logging.redis_log_handler.bind_log_context`.
+    ``complete`` and ``on_error`` run in the request's log context, so that the prompt's log records reach the user's
+    server log stream, tagged with the request's id. See :func:`smarter.lib.logging.redis_log_handler.bind_log_context`.
 
     :param complete: Runs the prompt synchronously, and returns the prompt api's JSON response.
-    :type complete: Callable[[], django.http.HttpResponse]
-    :param on_error: Returns the prompt api's JSON error response for an exception that
-        ``complete`` raised.
-    :type on_error: Callable[[Exception], django.http.HttpResponse]
-    :returns: A streaming ``text/event-stream`` response, whose http status is always 200. The
-        prompt's own status is in its ``result`` event.
-    :rtype: django.http.StreamingHttpResponse
+    :param on_error: Returns the prompt api's JSON error response for an exception that ``complete`` raised.
+    :returns: A streaming ``text/event-stream`` response, whose HTTP status is always 200. The prompt's own status is in
+        its ``result`` event.
     """
     # the prompt runs while the response streams, after the request's log context is reset.
     response = StreamingHttpResponse(

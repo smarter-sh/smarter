@@ -46,6 +46,15 @@ def get_cached_connection_detail_view_and_kind(
 
     @cache_results()
     def cached_sqlconnection_by_id_and_name(account_id: int, name: str) -> Union["SqlConnection", None]:
+        """
+        Read a SqlConnection from the database, with its tags and its owner.
+
+        The result is cached, None included.
+
+        :param account_id: The id of the account that owns it.
+        :param name: The connection's name.
+        :returns: The SqlConnection, or None if the account has none by that name.
+        """
         try:
             retval = (
                 SqlConnection.objects.prefetch_related("tags")
@@ -63,6 +72,15 @@ def get_cached_connection_detail_view_and_kind(
 
     @cache_results()
     def cached_apiconnection_by_id_and_name(account_id: int, name: str) -> Union["ApiConnection", None]:
+        """
+        Read an ApiConnection from the database, with its tags and its owner.
+
+        The result is cached, None included.
+
+        :param account_id: The id of the account that owns it.
+        :param name: The connection's name.
+        :returns: The ApiConnection, or None if the account has none by that name.
+        """
         try:
             retval = (
                 ApiConnection.objects.prefetch_related("tags")

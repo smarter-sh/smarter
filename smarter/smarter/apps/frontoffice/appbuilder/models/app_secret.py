@@ -43,6 +43,7 @@ class AppSecret(TimestampedModel):
     description = models.CharField(max_length=MAXIMUM_SECRET_DESCRIPTION_LENGTH, default="", blank=True)
 
     def __str__(self) -> str:
+        """Return the ids of the requirement and its project, without the Secret's name, which is private."""
         return f"AppSecret {self.pk} of project {self.project_id}"  # type: ignore[attr-defined]
 
 

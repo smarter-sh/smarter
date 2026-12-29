@@ -34,9 +34,11 @@ TRANSCRIPTION_KIND = "transcription"
 """What the journal and the charges call a transcription."""
 
 MAX_RECORDING_BYTES = 1_500_000
-"""The largest recording, about three minutes of a browser's speech, which fits Django's limit on a request body.
+"""
+The size of the largest recording that is accepted, in bytes.
 
-once it is base64-encoded.
+It is about three minutes of speech, as a browser records it. Once base64-encoded, it still fits Django's limit on a
+request body.
 """
 
 

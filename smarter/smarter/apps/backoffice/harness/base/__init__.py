@@ -110,6 +110,12 @@ class SmarterHarnessBase(ProviderValidation, MessageThread, MessageNotes, Provid
             raise SmarterValueError(f"{self.formatted_class_name}: data must be a dictionary")
 
         def _prune(obj: object) -> object:
+            """
+            Remove the None values of a dictionary or list, at every depth.
+
+            :param obj: A dictionary, a list or any other value.
+            :returns: A new dictionary or list. Any other value is returned unchanged.
+            """
             if isinstance(obj, dict):
                 return {k: _prune(v) for k, v in obj.items() if v is not None}
             if isinstance(obj, list):

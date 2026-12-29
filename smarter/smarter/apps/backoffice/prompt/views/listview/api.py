@@ -1,46 +1,20 @@
 # pylint: disable=W0613,C0302
 """
-Smarter.apps.prompt.views.listview.api
-======================================
+The api of the web console's LLMClient list, which the ``@smarter/llmclient-list`` React package calls.
 
-Django class-based API views for managing LLMClients in the Smarter workbench web console.
+- :class:`PromptListApiView`: the LLMClients that the user may read, filtered by ownership, and paged, searched and
+  sorted.
+- :class:`PromptListApiCloneView`, :class:`PromptListApiRenameView` and :class:`PromptListApiDeleteView`: the actions of
+  a card of the list.
 
-This module provides API endpoints for listing, cloning, deleting, and renaming LLMClients
-associated with the authenticated user, as well as any shared LLMClients. All views require
-user authentication and leverage caching for responsiveness.
+Every endpoint requires a signed-in user. The base classes, in :mod:`smarter.apps.core.account.api.web.listview`,
+implement the paging, the caching and the permissions.
 
-Classes
--------
+.. code-block:: text
 
-- PromptListApiView
-    Returns a paginated list of LLMClients accessible to the authenticated user, supporting
-    filters for owned, shared, or all LLMClients. Supports cache invalidation and pagination.
-
-- PromptListApiCloneView
-    API endpoint for cloning an existing LLMClient. Requires the user to provide a new name.
-
-- PromptListApiDeleteView
-    API endpoint for deleting a LLMClient owned by the user.
-
-- PromptListApiRenameView
-    API endpoint for renaming a LLMClient owned by the user.
-
-Features
---------
-
-- Requires user authentication for all endpoints.
-- Supports filtering LLMClients by ownership (owned, shared, or all).
-- Provides pagination, search, sorting and cache invalidation options.
-- Returns results as JSON responses.
-- Uses Django's class-based views and serializers.
-
-Example Endpoints
------------------
-
-- ``POST /api/web/prompt/listview/``
-- ``POST /api/web/prompt/listview/all/?page=1&page_size=50&invalidate_cache=false``
-- ``POST /api/web/prompt/listview/owned/?page=1&page_size=25&invalidate_cache=true``
-- ``POST /api/web/prompt/listview/shared/?page=2&page_size=10&invalidate_cache=false``
+    POST /api/web/prompt/listview/all/?page=1&page_size=50
+    POST /api/web/prompt/listview/owned/?page=1&page_size=25&invalidate_cache=true
+    POST /api/web/prompt/listview/shared/?page=2&page_size=10
 """
 
 from django.db.models import Q
@@ -87,7 +61,12 @@ deployments link opens.
 
 
 def should_log_verbose(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's verbose messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if ``smarter_settings.verbose_logging`` is on.
+    """
     return smarter_settings.verbose_logging
 
 
@@ -98,17 +77,16 @@ verbose_logger = logging.getSmarterLogger(
 
 class PromptListApiView(SmarterListApiView):
     """
-    List API view of the LLMClients, for the Smarter workbench web console.
+    Return a page of the LLMClients that the signed-in user may read.
 
-    It returns a page of the LLMClients that the authenticated user owns, that are shared with
-    them, or both, cached per user. See :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`.
+    The url's last part filters them by ownership: ``owned``, ``shared``, or ``all``, the default. The query string
+    pages, searches and sorts them, and ``?filter=pending`` lists those that aren't deployed yet. The result is cached
+    per user. See :class:`~smarter.apps.core.account.api.web.listview.views.SmarterListApiView`.
 
-    Example URL Paths:
-        /api/web/prompt/listview/
-        /api/web/prompt/listview/all/?page=1&page_size=50&invalidate_cache=false
-        /api/web/prompt/listview/owned/?page=1&page_size=25&invalidate_cache=true
-        /api/web/prompt/listview/shared/?page=2&page_size=10&search=support&ordering=-name
-        /api/web/prompt/listview/all/?filter=pending
+    .. code-block:: text
+
+        POST /api/web/prompt/listview/shared/?page=2&page_size=10&search=support&ordering=-name
+        POST /api/web/prompt/listview/all/?filter=pending
     """
 
     model = LLMClient
@@ -128,14 +106,18 @@ class PromptListApiView(SmarterListApiView):
 
 
 class PromptListApiActionMixin(SmarterListApiActionView):
-    """The LLMClient list's resource, for its clone, rename and delete apis."""
+    """The LLMClient list's model and caches, for the views that clone, rename and delete an LLMClient."""
 
     model = LLMClient
     serializer_class = LLMClientSerializer
     id_kwarg = "llmclient_id"
 
     def invalidate_caches(self, user_profile: "UserProfile") -> None:
-        """Invalidate the user's cached LLMClients."""
+        """
+        Clear the cached LLMClients of a user, so that the list shows the change.
+
+        :param user_profile: The user's profile.
+        """
         invalidate_all_cached_llmclients_for_user_profile(user_profile=user_profile)
 
 

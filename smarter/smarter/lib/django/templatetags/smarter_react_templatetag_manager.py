@@ -164,9 +164,9 @@ class SmarterReactTemplateTagManager(SmarterHelperMixin):
     @cached_property
     def reactapp_build_assets(self) -> ReactAppAssets:
         """
-        The JavaScript and CSS files of the entry point and all of its imports, in the order in which they must be.
+        The JavaScript and CSS files of the entry point and all of its imports.
 
-        included.
+        They are in the order in which the page must include them.
 
         :returns: The assets. Both lists are empty if the manifest couldn't be loaded.
         """

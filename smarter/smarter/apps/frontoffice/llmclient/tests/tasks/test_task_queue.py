@@ -24,12 +24,12 @@ TASK_PREFIX = f"{TASK_NAME_PREFIX}."
 QUEUED_TASKS = {
     "continue_default_api_deployment": (f"{TASK_PREFIX}deploy_default_api.continue_default_api_deployment"),
     "create_llmclient_request": f"{TASK_PREFIX}create_llmclient_request.create_llmclient_request",
+    "delete_custom_api": f"{TASK_PREFIX}delete_custom_api.delete_custom_api",
     "delete_default_api": f"{TASK_PREFIX}delete_default_api.delete_default_api",
     "deploy_custom_api": f"{TASK_PREFIX}deploy_custom_api.deploy_custom_api",
     "deploy_default_api": f"{TASK_PREFIX}deploy_default_api.deploy_default_api",
     "destroy_domain_A_record": f"{TASK_PREFIX}destroy_domain_a_record.destroy_domain_A_record",
     "undeploy_default_api": f"{TASK_PREFIX}undeploy_default_api.undeploy_default_api",
-    "verify_domain": f"{TASK_PREFIX}verify_domain.verify_domain",
 }
 """The Celery name of each task that the queue module queues, which messages already waiting in Redis use."""
 
@@ -118,6 +118,12 @@ class TestQueue(SmarterTestBase):
             task.delay.assert_not_called()
             logger.debug.assert_called_once()
 
+    def test_delete_custom_api(self):
+        with run_on_commit_now() as on_commit, patch.object(queue, "delete_custom_api") as task:
+            queue.queue_delete_custom_api("example.example.com", "ZTESTQUEUE", keep_ingress=True)
+        on_commit.assert_called_once()
+        task.delay.assert_called_once_with(hostname="example.example.com", zone_id="ZTESTQUEUE", keep_ingress=True)
+
     def test_continue_default_api_deployment(self):
         with run_on_commit_now() as on_commit, patch.object(queue, "continue_default_api_deployment") as task:
             queue.queue_continue_default_api_deployment(42, True, "task-1", "certificate", countdown=30, attempt=2)
@@ -130,21 +136,6 @@ class TestQueue(SmarterTestBase):
             "attempt": 2,
         }
         task.apply_async.assert_called_once_with(kwargs=expected, countdown=30)
-
-    def test_verify_domain(self):
-        with run_on_commit_now() as on_commit, patch.object(queue, "verify_domain") as task:
-            queue.queue_verify_domain("example.com", "A", 42, True, "ZTESTQUEUE", "task-1", attempt=3, countdown=20)
-        on_commit.assert_called_once()
-        expected = {
-            "domain_name": "example.com",
-            "record_type": "A",
-            "llmclient_id": 42,
-            "activate_llmclient": True,
-            "hosted_zone_id": "ZTESTQUEUE",
-            "task_id": "task-1",
-            "attempt": 3,
-        }
-        task.apply_async.assert_called_once_with(kwargs=expected, countdown=20)
 
     def test_llmclient_request(self):
         data = {"messages": [user_message("hello")]}

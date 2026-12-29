@@ -39,7 +39,11 @@ class AppBuilderModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """Return the model as a JSON-serializable dictionary with camelCase keys, as the API returns it."""
+        """
+        Return the model as a JSON-serializable dictionary with camelCase keys, as the API returns it.
+
+        :returns: The model's fields, with JSON values.
+        """
         return self.model_dump(mode="json")
 
 

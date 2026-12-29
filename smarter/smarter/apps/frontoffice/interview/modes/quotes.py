@@ -5,20 +5,20 @@ An order may name a quote tool: any of the LLMClient's tools, e.g. an Extension 
 the taxes of the customer's region (ADR-039). Once the person has answered the last step, the harness calls the tool
 with the order's record so far, and :func:`quote_of` reads its result, a JSON object whose ``status`` is one of:
 
-- ``quoted``: the tool priced the order. Its ``charges`` are what it adds, each a ``label`` and an ``amount``, a
-  decimal number or string in the order's currency, negative for a discount. Its ``message``, if any, is shown with
-  them, e.g. the time of delivery.
+- ``quoted``: the tool priced the order. Its ``charges`` are what it adds, each a ``label`` and an ``amount``, a decimal
+  number or string in the order's currency, negative for a discount. Its ``message``, if any, is shown with them, e.g.
+  the time of delivery.
 - ``rejected``: the tool refuses the order, for its ``reason``, e.g. an address outside the delivery area. The person
   changes the order, or tries again.
 
 Smarter adds the charges to the order's total itself, in decimals (:func:`amount_due`): a total in the result is
 ignored, as ADR-039 has Smarter, never a service or the LLM, do the arithmetic. The run keeps the quote in
-:attr:`InterviewSession.quote <smarter.apps.frontoffice.interview.models.InterviewSession.quote>` (:func:`save_quote`), from the
-confirmation to the person's choice, and forgets it when they change the order.
+:attr:`InterviewSession.quote <smarter.apps.frontoffice.interview.models.InterviewSession.quote>` (:func:`save_quote`),
+from the confirmation to the person's choice, and forgets it when they change the order.
 
-Any other result is a failure: the tool isn't one of the LLMClient's, a Guardrail blocked the call, the tool failed,
-or its result has no status that Smarter knows. An order is never placed without its quote, so the confirmation says
-that Smarter couldn't price it yet, and Confirm calls the tool again.
+Any other result is a failure: the tool isn't one of the LLMClient's, a Guardrail blocked the call, the tool failed, or
+its result has no status that Smarter knows. An order is never placed without its quote, so the confirmation says that
+Smarter couldn't price it yet, and Confirm calls the tool again.
 """
 
 import json

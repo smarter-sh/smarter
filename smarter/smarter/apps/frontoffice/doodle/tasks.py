@@ -1,9 +1,9 @@
 """
-Celery tasks for the doodle app.
+The Doodle app's Celery task, which plans the doodles and asks the Smarter Doodle Editor about new days.
 
-- :func:`plan_doodles` plans the doodles of every region a week ahead, from the calendar, asks the
-  Smarter Doodle Editor about each new day (:mod:`smarter.apps.frontoffice.doodle.editor`), and deletes the old
-  ones. Celery Beat runs it every six hours.
+:func:`plan_doodles` plans the doodles of every region a week ahead, from the calendar, asks the Smarter Doodle Editor
+about each new day (:mod:`smarter.apps.frontoffice.doodle.editor`), and deletes the old ones. Celery Beat runs it every
+six hours.
 """
 
 from smarter.common.conf import smarter_settings
@@ -26,7 +26,6 @@ def plan_doodles(days: int = PLANNING_DAYS) -> int:
 
     :param days: How many days ahead to plan.
     :returns: The number of doodles planned.
-    :rtype: int
     """
     logger.info("planning the doodles %s days ahead.", days)
     planned = planner.plan_doodles(days=days)

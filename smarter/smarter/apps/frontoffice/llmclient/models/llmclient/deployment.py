@@ -1,4 +1,4 @@
-"""The deployment of an LLMClient: its DNS record, its TLS certificate, and the signals that start each step."""
+"""The part of the LLMClient model that tracks its deployment: its DNS record, TLS certificate and signals."""
 
 from typing import Optional
 
@@ -24,7 +24,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class LLMClientDeployment(LLMClientUrls):
-    """The state of the LLMClient's deployment, and the signals that saving it sends."""
+    """
+    The status of the LLMClient's deployment, and the signals that are sent when a saved change affects it.
+
+    The deployment itself is carried out by the Celery tasks of :mod:`smarter.apps.frontoffice.llmclient.tasks`, which
+    record their progress in :attr:`dns_verification_status` and :attr:`tls_certificate_issuance_status`.
+    """
 
     # pylint: disable=C0115
     class Meta:
@@ -32,31 +37,50 @@ class LLMClientDeployment(LLMClientUrls):
 
     class DnsVerificationStatusChoices(models.TextChoices):
         """
-        DNS Verification Status Choices for LLMClient Custom Domains.
+        The status of the verification that the LLMClient's domain resolves.
 
-        This is managed by the asynchronous LLMClient deployment process.
+        The deployment tasks set it.
         """
 
         VERIFYING = "Verifying", "Verifying"
+        """The deployment has begun to check whether the domain resolves."""
+
         NOT_VERIFIED = "Not Verified", "Not Verified"
+        """The domain hasn't been checked, or the LLMClient was undeployed.
+
+        This is the default.
+        """
+
         VERIFIED = "Verified", "Verified"
+        """The domain resolves."""
+
         FAILED = "Failed", "Failed"
+        """The domain didn't resolve, and the deployment stopped."""
 
     class TlsCertificateIssuanceStatusChoices(models.TextChoices):
         """
-        TLS Certificate Issuance Status Choices for LLMClient Custom Domains.
+        The status of the TLS certificate of the LLMClient's host.
 
-        This is managed by the asynchronous LLMClient deployment process.
+        The deployment tasks set it.
         """
 
         NO_CERTIFICATE = "No Certificate", "No Certificate"
-        REQUESTED = "Requested", "Requested"
-        ISSUED = "Issued", "Issued"
-        FAILED = "Failed", "Failed"
+        """No certificate has been requested.
 
-    # : The DNS verification status of the LLMClient's custom domain. This is part of the deployment process and is managed by
-    # : the asynchronous LLMClient deployment workflow.
-    # : Example: "Verified"
+        This is the default.
+        """
+
+        REQUESTED = "Requested", "Requested"
+        """The ingress was created, and its certificate hasn't been issued yet."""
+
+        ISSUED = "Issued", "Issued"
+        """The certificate was issued."""
+
+        FAILED = "Failed", "Failed"
+        """The ingress couldn't be created, or its resources weren't ready in time, and the deployment stopped."""
+
+    #: The status of the verification that the LLMClient's domain resolves, which the deployment tasks set.
+    #: Example: "Verified"
     dns_verification_status = models.CharField(
         max_length=255,
         default=DnsVerificationStatusChoices.NOT_VERIFIED,
@@ -65,9 +89,8 @@ class LLMClientDeployment(LLMClientUrls):
         choices=DnsVerificationStatusChoices,
     )
 
-    # : The TLS certificate issuance status of the LLMClient's custom domain. This is part of the deployment process and is managed by
-    # : the asynchronous LLMClient deployment workflow.
-    # : Example: "Issued"
+    #: The status of the TLS certificate of the LLMClient's host, which the deployment tasks set.
+    #: Example: "Issued"
     tls_certificate_issuance_status = models.CharField(
         max_length=255,
         default=TlsCertificateIssuanceStatusChoices.NO_CERTIFICATE,
@@ -79,20 +102,15 @@ class LLMClientDeployment(LLMClientUrls):
     @property
     def ready(self) -> bool:
         """
-        The readiness status of the LLMClient.
+        Whether the LLMClient can answer at its :attr:`url`.
 
-        A LLMClient is ready if it is its in sandbox mode, or, if it is:
+        An LLMClient whose url is that of its sandbox, i.e. one that isn't deployed, is always ready. A deployed one is
+        ready once its domain is verified and its TLS certificate is issued.
 
-        - deployed
-        - has a verified DNS A record
-        - has a valid, issued tls certificate.
+        Web console pages read the property on every request, so it logs why it is False at DEBUG only. A caller for
+        which that is a failure, e.g. a request to a deployed host, must log it at the appropriate level.
 
-        Reading it is not an event: a new LLMClient is never ready until it is deployed, and web console pages
-        read it on every request. So it logs why it is False at DEBUG only. A caller for whom "not ready" is a
-        failure, e.g. a request to a deployed host, logs it at the level that fits.
-
-        :returns: readiness status
-        :rtype: bool
+        :returns: True if the LLMClient is ready.
         """
         if isinstance(self.url, str) and self.mode(self.url) == self.Modes.SANDBOX:
             return True
@@ -113,15 +131,11 @@ class LLMClientDeployment(LLMClientUrls):
             )
             return False
 
-        if not self.deployed:
-            logger.debug("LLMClient %s is not ready. It is not deployed.", self.rfc1034_compliant_name)
-            return False
-
         return True
 
     def _send_dns_signals(self, previous_status: Optional[str]) -> None:
         """
-        Send the signals of a change of the DNS verification status.
+        Send the signals of a change of the DNS verification status, if it changed.
 
         :param previous_status: The status in the database, before this save.
         """
@@ -139,14 +153,16 @@ class LLMClientDeployment(LLMClientUrls):
 
     def save(self, *args, asynchronous=False, **kwargs):
         """
-        Override save() to validate domain and send signals on status changes.
+        Save the LLMClient, and send the signals that deploy or undeploy it if :attr:`deployed` changed.
 
-        :raises SmarterValueError: If invalid hostname is provided.
+        A change of the DNS verification status sends its own signals, before the save. The deployment signals follow
+        the save, because the task that they queue needs the LLMClient's id.
 
-        :args: Positional arguments for the save method.
-        :asynchronous: If True, skips signal sending for asynchronous operations.
-        :kwargs: Keyword arguments for the save method.
-        :returns: None
+        :param args: Passed to the base class's method.
+        :param asynchronous: Whether to save without validating the host or sending signals. The deployment tasks set
+            it, because they send the signals themselves.
+        :param kwargs: Passed to the base class's method.
+        :raises SmarterValueError: If :attr:`hostname` isn't a valid domain.
         """
         logger.debug("called for LLMClient id: %s %s", self.pk, self.default_host)
         if asynchronous:

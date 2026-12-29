@@ -225,7 +225,9 @@ def handle_mcpclient_resource_read(
     sender, mcpclient: MCPClient, uri: str, characters: int, cached: bool = False, **kwargs
 ):
     """
-    Log a resource read, without its content.
+    Log a resource read, with the scheme of its URI, but without the rest of the URI or the resource's content.
+
+    The path of a URI can say what a person asked for.
 
     :param sender: The signal's sender.
     :param mcpclient: The MCPClient.
@@ -233,10 +235,14 @@ def handle_mcpclient_resource_read(
     :param characters: The length of the resource's content.
     :param cached: True if the content came from the cache.
     """
+    # "docs://test/readme".partition(":") is ("docs", ":", "//test/readme"). Without a colon, the separator is empty.
+    scheme, separator, _ = uri.partition(":")
+    if not separator:
+        scheme = "schemeless"
     logger.info(
-        "%s %s characters: %s cached: %s",
+        "%s read a %s resource characters: %s cached: %s",
         mcpclient.name,
-        uri,
+        scheme,
         characters,
         cached,
     )

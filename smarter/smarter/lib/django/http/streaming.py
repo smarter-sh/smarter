@@ -32,7 +32,6 @@ async def stream_asynchronously(chunks: Iterator[bytes]) -> AsyncGenerator[bytes
 
     :param chunks: The synchronous iterator.
     :returns: An asynchronous iterator of the same chunks.
-    :rtype: AsyncGenerator[bytes, None]
     """
     read = sync_to_async(_next_chunk, thread_sensitive=True)
     try:

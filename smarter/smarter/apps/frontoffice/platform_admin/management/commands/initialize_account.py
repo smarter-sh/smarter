@@ -1,29 +1,13 @@
 """
-Management command to initialize the Smarter platform or accounts.
+The ``initialize_account`` command, which prepares an account for its users: its admin, and its own example resources.
 
-This module defines the Django management command ``initialize_account`` for the Smarter platform.
-It provides functionality to:
+It creates the account and its admin user, then loads the account's copies of the example plugins and LLMClients from
+GitHub, and deploys the LLMClients. With ``--all``, it updates the example resources of every account that exists.
 
-* Initialize the entire Smarter platform with minimal required resources.
-* Initialize a single account, including:
+.. code-block:: console
 
-  1. Creating an Account object.
-  2. Creating, updating, or validating an admin user for the Account.
-  3. Loading the example plugins and LLMClients from GitHub, and deploying the LLMClients.
-  4. Loading the Stackademy project from GitHub, and deploying its LLMClients.
-
-It also supports initializing all existing accounts to update their shared AI resources.
-
-Command-line Arguments
------------------------
-* ``--account_number``: The account number that will own the remote API connection.
-* ``--username``: Username for the admin account for this Account.
-* ``--email``: Email address of the account admin user (fallback is ``<username>@<root_domain>``).
-* ``--password``: Password for the account admin user (prompted if not supplied).
-* ``--company_name``: Name of the company for the Account.
-* ``--all``: If provided, initializes resources for all existing accounts.
-
-Typical usage is for system administrators to initialize platform resources or bootstrap new accounts on the Smarter platform.
+    python manage.py initialize_account --account_number 1234-5678-9012 --company_name "Example" --username alice --password secret
+    python manage.py initialize_account --all
 """
 
 from typing import Optional
@@ -61,10 +45,13 @@ EXAMPLE_KINDS_PER_ACCOUNT = [
 
 class Command(SmarterCommand):
     """
-    Django manage.py initialize_platform command.
+    Create an account with its admin user and its example resources, or update those of an existing account.
 
-    Initialize the Smarter
-    platform. Creates the minimal resources necessary to start using Smarter.
+    The resources come from two repositories, `smarter-sh/example-manifests
+    <https://github.com/smarter-sh/example-manifests>`__ and `smarter-sh/stackademy
+    <https://github.com/smarter-sh/stackademy>`__. Only the kinds of :data:`EXAMPLE_KINDS_PER_ACCOUNT` are copied to
+    each account. The other examples, such as the Guardrails, Connections and Secrets, belong to the Smarter admin, and
+    every account may use them.
     """
 
     @staticmethod
@@ -83,25 +70,27 @@ class Command(SmarterCommand):
 
     def initialize_account(
         self, account_number: str, username: str, email: str, password: Optional[str], company_name: Optional[str]
-    ) -> bool:
+    ) -> None:
         """
-        Initialize a single account with the provided information.
+        Create or update an account, its admin user, and its example resources.
 
-        Optionally
-        creates or updates an account admin user with the provided username, email, and password.
-        Creates a collection of shared AI resources that are owned by the account admin user.
-
-        1. Create the Account.
-        2. Create an admin user for the Account.
+        1. Create the account, if it doesn't exist.
+        2. Create the user as the account's admin. If the user exists and a password is given, set their password and
+           email address, and make them the account's admin.
         3. Load the example plugins and LLMClients from GitHub, and deploy the LLMClients.
-        4. Load the Stackademy project from GitHub, and deploy its LLMClients.
+        4. Load Stackademy's plugins and LLMClients from GitHub, and deploy the LLMClients.
 
-        .. note::
+        A repository that can't be loaded completely is logged as an error, and doesn't stop the others.
 
-            The typical use case is to pass the Smarter admin username (and no password) such
-            that the shared AI resources are owned by the Smarter admin user. This
-            removes some of the AI resource dependencies on the account, such as
-            Connections and Secrets for some of the shared AI resources.
+        :meth:`initialize_all_accounts` passes the Smarter admin's username, without a password, so that the Smarter
+        admin owns the resources, and stays the same user.
+
+        :param account_number: The account's number.
+        :param username: The user who is the account's admin, and owns the resources.
+        :param email: The user's email address, which is saved with the password.
+        :param password: The user's password, or None to leave an existing user as they are.
+        :param company_name: The name of the account's company.
+        :raises CommandError: If the account or its admin user couldn't be created or updated.
         """
         msg = f"Initializing account {account_number} {company_name} with admin user {username}..."
         self.stdout.write(self.style.NOTICE(msg))
@@ -136,7 +125,7 @@ class Command(SmarterCommand):
                 self.stdout.write(self.style.ERROR(msg))
                 logger.error(msg)
                 self.handle_completed_failure(msg=msg)
-                return False
+                raise CommandError(msg)  # pylint: disable=raise-missing-from
             call_command(
                 "create_user",
                 account_number=account_number,
@@ -153,7 +142,7 @@ class Command(SmarterCommand):
             self.stdout.write(self.style.ERROR(msg))
             logger.error(msg)
             self.handle_completed_failure(msg=msg)
-            return False
+            raise CommandError(msg) from e
 
         # 3. The account's own copies of the example plugins and LLMClients, deployed. The other examples,
         # e.g. the Guardrails, MCPClients and Proxies, belong to the Smarter admin, which initialize_platform
@@ -206,14 +195,14 @@ class Command(SmarterCommand):
             )
 
         logger.info("Account %s initialized successfully.", account_number)
-        return True
 
     def initialize_all_accounts(self) -> bool:
         """
-        Initialize all EXISTING accounts.
+        Update the example resources of every account that exists, so that each has their most recent versions.
 
-        This is useful for ensuring that all accounts
-        have the the most recent versions of shared AI resources.
+        An account that raises an error is logged, and doesn't stop the others.
+
+        :returns: True if no account raised an error.
         """
         retval = True
         accounts = Account.objects.all()
@@ -228,8 +217,9 @@ class Command(SmarterCommand):
                     password=None,
                     company_name=account.company_name,
                 )
+            # SystemExit: a command that fails exits, which must not stop the other accounts.
             # pylint: disable=broad-except
-            except Exception as e:
+            except (Exception, SystemExit) as e:
                 msg = f"Failed to initialize account {account.account_number}: {str(e)}"
                 self.stdout.write(self.style.ERROR(msg))
                 logger.error(msg)
@@ -238,20 +228,24 @@ class Command(SmarterCommand):
         return retval
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the options that describe the account and its admin user, and ``--all``.
+
+        :param parser: The command's parser.
+        """
         parser.add_argument(
             "--account_number",
             type=str,
-            help="The account number that will own the remote Api connection. Defaults to stackademy_catalog_api",
+            help="The account's number, e.g. 1234-5678-9012. Required, unless --all is given.",
         )
         parser.add_argument(
             "--username",
             type=str,
             help="The username for the admin account for this Account.",
         )
-        parser.add_argument("--email", type=str, help="The email address of the user to associate with this Secret.")
+        parser.add_argument("--email", type=str, help="The email address of the account's admin user.")
         parser.add_argument(
-            "--password", type=str, help="The value to encrypt and persist. If not provided, you will be prompted."
+            "--password", type=str, help="The password of the account's admin user. Required, unless --all is given."
         )
         parser.add_argument(
             "--company_name",
@@ -318,14 +312,12 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Initialize the Smarter platform.
+        Initialize the account that the options describe, or, with ``--all``, every account that exists.
 
-        Creates the minimal resources necessary to start using Smarter.
-
-        1. Create the Account.
-        2. Create an admin user for the Account.
-        3. Load the example plugins and LLMClients from GitHub, and deploy the LLMClients.
-        4. Load the Stackademy project from GitHub, and deploy its LLMClients.
+        :param args: Unused.
+        :param options: The command's options. Without ``--all``, the account number, username, password and company
+            name are required. The default email address is ``<username>@<platform root domain>``.
+        :raises CommandError: If a required option is missing or not valid, or an account couldn't be initialized.
         """
         self.handle_begin()
 

@@ -34,6 +34,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "proxy-usage.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("proxy-usage.schema.json")
+"""The schema's ``$id``, the url that identifies it."""
 
 
 class ProxyUsageModel(UsageReportModel):
@@ -234,7 +235,11 @@ REQUEST_MODELS: tuple[type[BaseModel], ...] = (ProxyUsageQuery, ProxyHistoryQuer
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     models = [(model, "serialization") for model in RESPONSE_MODELS]
     models += [(model, "validation") for model in REQUEST_MODELS]
     _, schema = models_json_schema(
@@ -249,7 +254,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``proxy-usage.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``proxy-usage.schema.json``.
+
+    :returns: The schema, as indented JSON, with a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

@@ -18,10 +18,4 @@ from which its JSON Schema is generated. Its ``run`` validates the call, calls a
   :mod:`~smarter.apps.backoffice.mcpserver.protocol.tools.helpdesk` and
   :mod:`~smarter.apps.backoffice.mcpserver.protocol.tools.bug_reports`.
 - :mod:`~smarter.apps.backoffice.mcpserver.protocol.tools.markdown`: the Markdown helpers that they share.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """

@@ -176,6 +176,17 @@ class TestLLMClientTaskLogging(TestLLMClientQueuedTasksMixin):
         receivers.handle_llmclient_deploy_failed(sender=None, llmclient_id=7, name="sales", reason="DNS down")
         self.assertIn("cannot deploy llmclient sales: DNS down", self.capture.text(logging.ERROR))
 
+    def test_the_signals_of_a_save_log_the_llmclient(self):
+        """LLMClient.save() sends these signals with the LLMClient only, whose name or host is then logged."""
+        llmclient = MagicMock(default_host="sales.api.example.com")
+        llmclient.name = "sales"
+        receivers.handle_llmclient_deploy_failed(sender=None, llmclient=llmclient)
+        self.assertIn("cannot deploy llmclient sales: its DNS verification failed", self.capture.text(logging.ERROR))
+        receivers.handle_llmclient_dns_failed(sender=None, llmclient=llmclient)
+        self.assertIn("unable to verify domain sales.api.example.com", self.capture.text(logging.WARNING))
+        receivers.handle_llmclient_dns_verified(sender=None, llmclient=llmclient)
+        self.assertIn("resolved domain sales.api.example.com", self.capture.text(logging.INFO))
+
     def test_post_deploy_and_undeploy_log_the_outcome(self):
         receivers.handle_post_deploy_default_api(sender=None, llmclient_id=7, outcome="nothing to do", task_id="t")
         self.assertIn("llmclient 7: nothing to do", self.capture.text(logging.INFO))

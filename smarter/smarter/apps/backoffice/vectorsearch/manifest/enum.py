@@ -1,4 +1,4 @@
-"""Enumerations of the keys and values in the manifests of Vectorsearches."""
+"""Enumerations for the manifests of Vectorsearches, of which there are none yet."""
 
 # from smarter.lib.manifest.enum import SmarterEnumAbstract
 

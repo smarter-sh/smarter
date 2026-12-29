@@ -1,22 +1,21 @@
 """
 Screen the requests that a Proxy relays, and the provider's answers, with the Proxy's guardrails.
 
-:class:`ProxyGuardrailScreen` runs the :class:`~smarter.apps.backoffice.guardrail.services.GuardrailPipeline` of a Proxy's
-``spec.guardrails``, the same pipeline that screens an LLMClient's prompts, on the text that
+:class:`ProxyGuardrailScreen` runs the :class:`~smarter.apps.backoffice.guardrail.services.GuardrailPipeline` of a
+Proxy's ``spec.guardrails``, the same pipeline that screens an LLMClient's prompts, on the text that
 :mod:`smarter.apps.backoffice.proxy.guardrails.formats` finds in the provider's own JSON:
 
-- :meth:`~ProxyGuardrailScreen.screen_request` runs the input guardrails on the caller's latest user message, before
-  the request is sent. A block raises :class:`~smarter.apps.backoffice.proxy.exceptions.ProxyGuardrailBlockedError`, so the
+- :meth:`~ProxyGuardrailScreen.screen_request` runs the input guardrails on the caller's latest user message, before the
+  request is sent. A block raises :class:`~smarter.apps.backoffice.proxy.exceptions.ProxyGuardrailBlockedError`, so the
   provider is never called, and the request costs nothing. A redaction is written into the request that is sent.
-- :meth:`~ProxyGuardrailScreen.screen_response` runs the output guardrails on the answer, before it is returned. A
-  block replaces the answer with the error; a redaction is written into the answer. A streamed answer is screened
-  whole: the forwarder reads the provider's stream to its end before it returns any of it, because a guardrail can
-  only judge, and redact, text that it has seen. See :ref:`the Proxy's documentation <smarter-proxy-guardrails>`
-  for the latency that this costs.
+- :meth:`~ProxyGuardrailScreen.screen_response` runs the output guardrails on the answer, before it is returned. A block
+  replaces the answer with the error; a redaction is written into the answer. A streamed answer is screened whole: the
+  forwarder reads the provider's stream to its end before it returns any of it, because a guardrail can only judge, and
+  redact, text that it has seen. See :ref:`the Proxy's documentation <smarter-proxy-guardrails>` for the latency that
+  this costs.
 
-The pipeline only understands an OpenAI chat completion's request and response, so the screen hands it one, with
-each piece of the provider's text as a content part, and writes what the pipeline changed back to where each piece
-came from.
+The pipeline only understands an OpenAI chat completion's request and response, so the screen hands it one, with each
+piece of the provider's text as a content part, and writes what the pipeline changed back to where each piece came from.
 
 The tokens of the guardrails' own LLM calls, e.g. an LLM judge's, are collected in :attr:`ProxyGuardrailScreen.usage`,
 so that the forwarder charges them like the relayed request.
@@ -79,7 +78,7 @@ DEFAULT_BLOCKED_MESSAGE = "A guardrail blocked this content."
 
 def canonical_request(texts: list[str]) -> list[ChatCompletionMessageParam]:
     """
-    A chat completion request's messages, for the guardrail pipeline: one user message with one text part per text.
+    Return a chat completion request for the guardrail pipeline: one user message with one text part per text.
 
     :param texts: The texts.
     :returns: The messages.
@@ -91,7 +90,7 @@ def canonical_request(texts: list[str]) -> list[ChatCompletionMessageParam]:
 
 def canonical_response(texts: list[str]) -> ChatCompletion:
     """
-    A chat completion, for the guardrail pipeline, with one choice per text.
+    Return a chat completion for the guardrail pipeline, with one choice per text.
 
     :param texts: The texts.
     :returns: The chat completion.
@@ -102,10 +101,10 @@ def canonical_response(texts: list[str]) -> ChatCompletion:
 
 def screened_texts(result: PipelineResult, texts: list[str], stage: GuardrailStage) -> list[str]:
     """
-    The texts, as the pipeline left them, e.g. redacted.
+    Return the texts as the pipeline left them, e.g. redacted.
 
-    :param result: The pipeline's result, of :func:`canonical_request`'s messages or :func:`canonical_response`'s
-        chat completion.
+    :param result: The pipeline's result, of :func:`canonical_request`'s messages or :func:`canonical_response`'s chat
+        completion.
     :param texts: The texts, as they were.
     :param stage: The pipeline's stage.
     :returns: Each text, as the pipeline left it.
@@ -165,18 +164,23 @@ class ProxyGuardrailScreen:
         self.pipeline = GuardrailPipeline.for_proxy(proxy, account=user_profile.account, key_id=key_id)
 
     def __repr__(self) -> str:
+        """
+        Return the class, the Proxy's name and the API family, for debugging.
+
+        :returns: The text, e.g. ``<ProxyGuardrailScreen proxy=openai family=openai_chat>``.
+        """
         family = self.family.value if self.family else None
         return f"<{self.__class__.__name__} proxy={self.proxy.name} family={family}>"
 
     @property
     def screens_requests(self) -> bool:
-        """Whether the Proxy has input guardrails for the request's API family."""
+        """Return whether the Proxy has input guardrails for the request's API family."""
         guardrails = self.pipeline.guardrails_for(GuardrailStage.PRE)
         return bool(guardrails)
 
     def screens_response(self, status: int) -> bool:
         """
-        Whether the Proxy has output guardrails that screen an answer of this status.
+        Return whether the Proxy has output guardrails that screen an answer of this status.
 
         Only successful answers are screened: a provider's error carries no answer.
 
@@ -190,7 +194,7 @@ class ProxyGuardrailScreen:
 
     def take_usage(self) -> list[GuardrailUsage]:
         """
-        The tokens of the guardrails' LLM calls since the last call, which the caller charges.
+        Return the tokens of the guardrails' LLM calls since the last call, which the caller charges.
 
         :returns: The usage of each call.
         """
@@ -200,7 +204,7 @@ class ProxyGuardrailScreen:
 
     def blocked_error(self, result: PipelineResult, guardrail_stage: str) -> ProxyGuardrailBlockedError:
         """
-        The error to return for a block, in the provider API's own format.
+        Return the error for a block, in the provider API's own format.
 
         :param result: The pipeline's result.
         :param guardrail_stage: ``input`` or ``output``.

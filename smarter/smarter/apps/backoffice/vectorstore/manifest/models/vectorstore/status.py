@@ -1,4 +1,9 @@
-"""The read-only ``status`` section of a Vectorstore manifest."""
+"""
+The Pydantic model of the read-only ``status`` section of a Vectorstore manifest.
+
+``describe`` returns it, with the progress of the last deploy, which
+:class:`smarter.apps.backoffice.vectorstore.deployment.VectorstoreDeploymentState` records with the same conditions.
+"""
 
 import datetime
 import os
@@ -12,9 +17,16 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 VectorstoreConditionTypeValue = Literal["Credentials", "Volume", "Server", "Index"]
+"""The types of the conditions of a deploy.
+
+See :class:`SAMVectorstoreCondition`.
+"""
+
 VectorstoreConditionStatusValue = Literal["True", "False", "Unknown"]
+"""The statuses of a condition: met, not met, or not known."""
 
 
 class SAMVectorstoreCondition(BaseModel):

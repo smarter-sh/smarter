@@ -2,14 +2,14 @@
 Email the Proxies' month-end usage report to its distribution lists, as one PDF attachment.
 
 :func:`deliver_month_end_reports` sends a month's report to every active
-:class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList`, or to one list by name. Each list receives the
-report of its account, or of the whole platform if it has none, built by
+:class:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList`, or to one list by name. Each list receives
+the report of its account, or of the whole platform if it has none, built by
 :func:`~smarter.apps.backoffice.proxy.reports.month_end.build_month_end_report` and laid out by
 :func:`~smarter.apps.backoffice.proxy.reports.month_end_pdf.render_pdf`, once per account however many lists share it.
 
 A list receives each month once: it remembers the last month that it received
-(:attr:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList.last_sent_month`), and is skipped for that month
-unless ``force`` is set. So the Celery Beat task, and the ``send_month_end_reports`` management command, may run
+(:attr:`~smarter.apps.backoffice.proxy.models.ProxyReportDistributionList.last_sent_month`), and is skipped for that
+month unless ``force`` is set. So the Celery Beat task, and the ``send_month_end_reports`` management command, may run
 again after a failure without sending anyone a second copy.
 
 The email is sent with :data:`~smarter.apps.core.infrastructure.services.infrastructure` ``.email``, without a blind
@@ -42,16 +42,30 @@ from .month_end import (
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.PROXY_LOGGING])
 
 PDF_CONTENT_TYPE = "application/pdf"
+"""The content type of the email's attachment."""
 
 
 class MonthEndOutcome(str, Enum):
-    """What became of one list's report."""
+    """
+    What became of one list's report.
+
+    The ``send_month_end_reports`` command prints the value.
+    """
 
     SENT = "sent"
+    """The report was emailed to the list."""
+
     ALREADY_SENT = "already sent"
+    """The list received the month's report before, so it was skipped."""
+
     NO_RECIPIENTS = "no recipients"
+    """The list has no recipients, so nothing was sent."""
+
     NOT_SENT = "not sent"
+    """The email could not be sent."""
+
     DRY_RUN = "dry run"
+    """A dry run: the report would have been sent."""
 
 
 @dataclass
@@ -86,7 +100,7 @@ class MonthEndPackage:
 
 def distribution_lists(name: Optional[str]) -> QuerySet[ProxyReportDistributionList]:
     """
-    The lists that receive the report: every active list, or the one named, active or not.
+    Return the lists that receive the report: every active list, or the one named, active or not.
 
     :param name: A list's name, or None for every active list.
     :returns: The lists, by name.
@@ -104,7 +118,7 @@ def distribution_lists(name: Optional[str]) -> QuerySet[ProxyReportDistributionL
 
 def attachment_filename(distribution_list: ProxyReportDistributionList, month: date) -> str:
     """
-    The PDF's file name, e.g. ``proxy-usage-2026-11-finance.pdf``.
+    Return the PDF's file name, e.g. ``proxy-usage-2026-11-finance.pdf``.
 
     :param distribution_list: The list.
     :param month: The month's first day.
@@ -117,7 +131,7 @@ def attachment_filename(distribution_list: ProxyReportDistributionList, month: d
 
 def email_subject(report: MonthEndReport) -> str:
     """
-    The email's subject, e.g. ``[platform.example.com] Proxy usage, November 2026: All accounts``.
+    Return the email's subject, e.g. ``[platform.example.com] Proxy usage, November 2026: All accounts``.
 
     :param report: The report.
     :returns: The subject.
@@ -129,7 +143,7 @@ def email_subject(report: MonthEndReport) -> str:
 
 def email_body(report: MonthEndReport, filename: str) -> str:
     """
-    The email's HTML body: the month's totals, and the name of the attached PDF.
+    Return the email's HTML body: the month's totals, and the name of the attached PDF.
 
     :param report: The report.
     :param filename: The PDF's file name.
@@ -165,7 +179,7 @@ def email_body(report: MonthEndReport, filename: str) -> str:
 
 def build_package(month: date, account: Optional[Account]) -> MonthEndPackage:
     """
-    The month's report of one account, or of the whole platform, and its PDF.
+    Build the month's report of one account, or of the whole platform, and its PDF.
 
     :param month: The month's first day.
     :param account: The account, or None for the whole platform.
@@ -186,7 +200,7 @@ def package_of(
     packages: dict[Optional[int], MonthEndPackage], month: date, account: Optional[Account]
 ) -> MonthEndPackage:
     """
-    The month's package of an account, or of the whole platform, built the first time that it is needed.
+    Return the month's package of an account, or of the whole platform, built when it is first needed.
 
     :param packages: The packages built so far, by account id, None for the whole platform. Updated.
     :param month: The month's first day.

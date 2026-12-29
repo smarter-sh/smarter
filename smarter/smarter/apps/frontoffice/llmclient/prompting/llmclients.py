@@ -1,4 +1,4 @@
-"""Find the Smarter account's own LLMClients, which the platform prompts."""
+"""The lookup of the Smarter account's own LLMClients, which features of the platform prompt."""
 
 from typing import Optional
 
@@ -8,12 +8,13 @@ from smarter.apps.frontoffice.llmclient.models import LLMClient
 
 def smarter_llmclient(name: str) -> Optional[LLMClient]:
     """
-    Return an LLMClient of the Smarter account, by name, e.g. a staff-only one that the platform prompts.
+    Return the LLMClient of the Smarter account that has a name.
 
-    :param name: e.g. :data:`~smarter.apps.frontoffice.doodle.const.EDITOR_LLMCLIENT`.
-    :returns: The LLMClient, or ``None`` if the example manifests that declare it aren't loaded.
-        A missing LLMClient isn't cached, so it is found as soon as they are.
-    :rtype: Optional[LLMClient]
+    The example manifests that ``manage.py initialize_platform`` loads declare these LLMClients. A missing LLMClient
+    isn't cached, so it is found as soon as it is loaded.
+
+    :param name: The name, e.g. :data:`~smarter.apps.frontoffice.doodle.const.EDITOR_LLMCLIENT`.
+    :returns: The LLMClient, or None if the Smarter account has none with the name.
     """
     account = smarter_cached_objects.smarter_account
     try:

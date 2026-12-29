@@ -1,4 +1,4 @@
-"""Constants for the doodle app."""
+"""The Doodle app's constants: its files, periods and cache lifetimes, and the names and limits of its LLMClients."""
 
 import os
 from typing import Literal
@@ -6,6 +6,8 @@ from typing import Literal
 from django.utils.translation import gettext_noop
 
 namespace = "doodle"
+"""The app's label, which is also the namespace of its urls."""
+
 presentation_app_name = gettext_noop("Doodle")
 """The app's name as people read it, e.g. in the Django admin.
 
@@ -13,6 +15,7 @@ Translated where it is shown.
 """
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The app's folder."""
 
 THEMES_PATH = os.path.join(HERE, "data", "themes")
 """The folder of the theme catalog: one ``<slug>.yaml`` per theme, and the ``.svg`` of its props."""
@@ -51,6 +54,7 @@ TODAY_CACHE_MAX_AGE = 300
 """Seconds that a browser may cache the response of the doodle of the day."""
 
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+"""The XML namespace of SVG elements."""
 
 VIEWBOX = "0 0 520 340"
 """The coordinate system of the base scene, which every theme's props must share."""

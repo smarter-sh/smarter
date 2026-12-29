@@ -1,8 +1,9 @@
 """
-Run the parts of an Interview that its mode adds, besides a survey's and a quiz's: who may start it, what a field, a.
+Run the parts of an Interview that its mode adds, besides the steps that a survey and a quiz have.
 
-check or a signature must be, the confirmation of an order or a booking, the quote of an order's fees and taxes by its
-``quote.tool``, a poll's totals, and the submission of the run's record to the Interview's ``submit.tool``.
+These are who may start it; what the answer to a field, a check or an attest step must be; the confirmation of an order
+or a booking; the price of an order's fees and taxes, from its ``quote.tool``; a poll's totals; and the submission of
+the run's record to the Interview's ``submit.tool``.
 
 The record is sent to each tool as the arguments of a call of the tool, as though the LLM had made it, so that it takes
 the path of every tool call: the arguments Guardrails screen it, the tool's charges are recorded and journaled, and the
@@ -213,9 +214,9 @@ class InterviewModes(InterviewFields):
 
     def result_lines(self, run: InterviewSession, record: InterviewRecord) -> list[str]:
         """
-        Return what the reply that ends a run says, besides.
+        Return what a run's mode adds to the reply that ends it.
 
-        :func:`~smarter.apps.frontoffice.interview.steps.results.result_text`.
+        The reply starts with :func:`~smarter.apps.frontoffice.interview.steps.results.result_text`.
 
         :param run: The run, which is over.
         :param record: Its record.

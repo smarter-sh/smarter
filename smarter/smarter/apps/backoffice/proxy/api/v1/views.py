@@ -111,7 +111,7 @@ class ProxyPassthroughView(ProxyApiViewBase):
 
     def get_proxy(self, request: Request, name: str, user_profile: UserProfile) -> Proxy:
         """
-        The Proxy that the request is for: the one named in the url, of those that the caller may use.
+        Return the Proxy that the url names, of those that the caller may use.
 
         :param request: The authenticated request.
         :param name: The Proxy's name, from the url.
@@ -231,7 +231,7 @@ class ProxyCustomHostPassthroughView(ProxyPassthroughView):
 
     def get_proxy(self, request: Request, name: str, user_profile: UserProfile) -> Proxy:
         """
-        The Proxy whose custom host the request is for, if the caller may use it.
+        Return the Proxy whose custom host the request is for, if the caller may use it.
 
         :param request: The authenticated request, for a Proxy's custom host.
         :param name: Unused: the url has no name.

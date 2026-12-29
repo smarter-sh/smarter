@@ -255,13 +255,13 @@ class BrokerCommands(BrokerResponses[ModelT, MetaModelT]):
         """
         Clean a cli parameter: strip a string's whitespace, and turn an empty string into None.
 
-        A parameter that is not a string is logged as a warning. A list becomes its first element,
-        and any other value is returned unchanged.
+        A parameter that is not a string is logged as a warning. A list becomes its first element, and any other value
+        is returned unchanged.
 
-        :param param: The param to clean.
-        :param param_name: The name of the param, for logging purposes.
-        :param url: The url from which the param was extracted, for logging purposes.
-        :return: The cleaned param.
+        :param param: The parameter.
+        :param param_name: The parameter's name, for the log message.
+        :param url: The url that contained the parameter, for the log message.
+        :returns: The cleaned parameter.
         """
         if isinstance(param, str):
             retval: Optional[str] = param.strip()

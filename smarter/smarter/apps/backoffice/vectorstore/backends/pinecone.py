@@ -1,12 +1,13 @@
 """
-The Pinecone backend: a managed service.
+The Pinecone backend, for vectorstores that `Pinecone <https://www.pinecone.io/>`__, a managed service, hosts.
 
-See https://www.pinecone.io/. A vectorstore is one serverless Pinecone index. Its API key is
-the Secret of the vectorstore's ApiConnection. The backend embeds the chunks itself, here, in the app, and sends each
-operation, one of :mod:`smarter.apps.backoffice.vectorstore.execution`'s, through the tool runner, which calls Pinecone from the
-tool worker (ADR-038). The chunks' text is in the metadata's ``text``, where LangChain's
-PineconeVectorStore stores it, so indexes that it wrote stay searchable. Dumps are Pinecone backups, which Pinecone keeps,
-and which require a paid Pinecone plan.
+A vectorstore is one serverless Pinecone index. Its API key is the Secret of the vectorstore's ApiConnection. The app
+embeds the chunks, and sends each operation, one of
+:data:`~smarter.apps.backoffice.vectorstore.execution.PINECONE_OPERATIONS`, through the tool runner, which calls
+Pinecone from the tool worker (ADR-038).
+
+Each chunk's text is in its metadata's ``text``, where LangChain's PineconeVectorStore stores it, so that indexes that
+it wrote stay searchable. Snapshots are Pinecone backups, which Pinecone keeps, and which require a paid Pinecone plan.
 """
 
 from typing import Any, Optional
@@ -40,14 +41,20 @@ from .base import (
 )
 
 RESTORE_TIMEOUT_SECONDS = 600.0
-"""How long restoring a backup may take: Pinecone deletes the index, then creates it again."""
+"""The timeout, in seconds, of restoring a backup: Pinecone deletes the index, then creates it again."""
+
+
+BACKUP_FAILED = "initializationfailed"
+"""The status, in lowercase, of a backup that Pinecone could not create."""
 
 
 class PineconeBackend(SmarterVectorstoreBackend):
     """
-    The Pinecone backend.
+    The operations of a vectorstore that is a Pinecone index.
 
-    :param client: A Pinecone client, e.g. a mock in tests, which the operations run on in this process. By default
+    :param vectorstore: The vectorstore.
+    :param embeddings: Its embeddings model. Required for :meth:`upsert` and :meth:`search`.
+    :param client: A Pinecone client, e.g. a mock in tests, on which the operations run in this process. By default
         there is none, and each operation goes through the tool runner, with the API key of the vectorstore's
         ApiConnection.
     """
@@ -63,10 +70,17 @@ class PineconeBackend(SmarterVectorstoreBackend):
 
     def api_key(self) -> str:
         """
-        The API key of the vectorstore's ApiConnection, read here, in the app.
+        Return the API key of the vectorstore's ApiConnection, or that of the backend's own Secret, if it has one.
 
-        :raises VectorStoreBackendCredentialsError: If the vectorstore has no ApiConnection with an API key.
+        The app reads the Secret, because the tool worker, which uses the key, can't reach Smarter's database.
+
+        :returns: The API key.
+        :raises VectorStoreBackendCredentialsError: If the backend's Secret has no value, or the vectorstore has no
+            ApiConnection with an API key.
         """
+        own_api_key = self.auth_secret_api_key()
+        if own_api_key:
+            return own_api_key
         connection = self.vectorstore.connection
         api_key = None
         if connection and connection.api_key:
@@ -79,13 +93,15 @@ class PineconeBackend(SmarterVectorstoreBackend):
 
     def operation(self, name: str, params: Optional[SmarterDictType] = None, timeout: float = 30.0):
         """
-        Run one of the index's operations: through the tool runner, or in process on an injected client.
+        Run one of the index's operations: through the tool runner, or in this process on an injected client.
 
-        :param name: The operation, e.g. ``exists``.
+        :param name: The operation, a key of :data:`~smarter.apps.backoffice.vectorstore.execution.PINECONE_OPERATIONS`,
+            e.g. ``exists``.
         :param params: Its parameters, as JSON.
-        :param timeout: Seconds that it may take.
+        :param timeout: The seconds that it may take.
         :returns: Its result.
-        :raises VectorStoreBackendError: If it fails, classified as credentials, rejected or connection.
+        :raises VectorStoreBackendError: If it fails. The subclass says whether Pinecone refused the api key, refused
+            the request, or couldn't be reached.
         """
         if self._client is not None:
             return run_vectorstore_operation(
@@ -96,7 +112,11 @@ class PineconeBackend(SmarterVectorstoreBackend):
         )
 
     def deletion_protection(self) -> str:
-        """Pinecone's deletion protection of the index: ``enabled`` if the vectorstore has it."""
+        """
+        Return the value of Pinecone's deletion protection for the index.
+
+        :returns: ``enabled`` if the vectorstore has deletion protection, otherwise ``disabled``.
+        """
         return "enabled" if self.vectorstore.deletion_protection else "disabled"
 
     # --- lifecycle --------------------------------------------------------------
@@ -112,9 +132,12 @@ class PineconeBackend(SmarterVectorstoreBackend):
         return "Pinecone accepted the api key."
 
     def index_ready(self) -> tuple[bool, str]:
-        """Whether the index, which exists, is ready.
+        """
+        Return whether the index, which must exist, is ready, and why not.
 
-        Pinecone takes a minute or two to initialize a new one.
+        Pinecone takes a minute or two to initialize a new index.
+
+        :returns: Whether it is ready, and a message for a person, empty if it is.
         """
         if self.operation("index_ready"):
             return True, ""
@@ -122,22 +145,23 @@ class PineconeBackend(SmarterVectorstoreBackend):
 
     def exists(self) -> bool:
         """
-        Whether the Pinecone index exists.
+        Return whether the Pinecone index exists.
 
+        :returns: True if it exists.
         :raises VectorStoreBackendCredentialsError: If Pinecone refuses the api key.
-        :raises VectorStoreBackendConnectionError: If Pinecone is unreachable.
+        :raises VectorStoreBackendConnectionError: If Pinecone can't be reached.
         """
         return bool(self.operation("exists"))
 
     def create(self) -> None:
         """
-        Create a serverless Pinecone index, in the cloud and region of the spec's ``pinecone``.
+        Create a serverless Pinecone index, in the cloud and region of the manifest's ``spec.pinecone``.
 
-        It is tagged with the platform's name and the vectorstore's id, and has deletion protection if the
-        vectorstore has. It returns at once: Pinecone initializes the index for a minute or two, which
-        :meth:`index_ready` reports, rather than holding a request or a worker while it does.
+        The index is tagged with the platform's name and the vectorstore's id, and has deletion protection if the
+        vectorstore has. The method returns at once, rather than hold a worker while Pinecone initializes the index,
+        which takes a minute or two. :meth:`index_ready` reports when it is done.
 
-        :raises VectorStoreBackendError: If Pinecone did not create it, as :func:`pinecone_error` classifies it.
+        :raises VectorStoreBackendError: If Pinecone does not create it, as :func:`pinecone_error` classifies the error.
         """
         spec = self.vectorstore.spec or {}
         config = spec.get("pinecone") or {}
@@ -159,19 +183,25 @@ class PineconeBackend(SmarterVectorstoreBackend):
         self.operation("drop")
 
     def stats(self) -> SmarterDictType:
-        """The index's vector count, dimension and fullness, from Pinecone."""
+        """
+        Return the statistics that Pinecone reports about the index.
+
+        :returns: Its ``vector_count``, ``dimension`` and ``index_fullness``.
+        """
         stats = json_dict(self.operation("stats"))
         return stats
 
     # --- data -------------------------------------------------------------------
     def upsert(self, ids: list[str], texts: list[str], metadatas: list[SmarterDictType], batch_size: int = 64) -> None:
         """
-        Embed the texts, here, and upsert them in batches, with each text in its metadata's ``text``.
+        Embed chunks, and insert them in batches, replacing those with the same ids.
+
+        Each chunk's text is stored in its metadata's ``text``.
 
         :param ids: The chunks' ids.
         :param texts: The chunks' texts.
         :param metadatas: The chunks' metadata.
-        :param batch_size: How many chunks to embed and upsert at a time.
+        :param batch_size: The number of chunks to embed and write at a time.
         """
         for start in range(0, len(texts), batch_size):
             end = start + batch_size
@@ -187,11 +217,9 @@ class PineconeBackend(SmarterVectorstoreBackend):
 
     def delete(self, ids: list[str]) -> None:
         """
-        Delete chunks by id.
+        Delete chunks by id, ignoring the ids that do not exist.
 
-        Ids that do not exist are ignored.
-
-        :param ids: The chunks' ids.
+        :param ids: The chunks' ids. An empty list does nothing.
         """
         if ids:
             self.operation("delete", {"ids": ids})
@@ -207,20 +235,20 @@ class PineconeBackend(SmarterVectorstoreBackend):
         metadata_filter: Optional[SmarterDictType] = None,
     ) -> list[SearchResult]:
         """
-        Search the index with the query's embedding, computed here.
+        Embed a query, and find the chunks that are closest to it in meaning.
 
-        Scores are Pinecone's raw scores for the index's metric. MMR re-ranks ``fetch_k`` matches
-        for diversity, and its results have no score.
+        The scores are Pinecone's own, for the index's metric. MMR re-ranks ``fetch_k`` matches for diversity, and its
+        results have no score.
 
-        :param query: The text to search for.
-        :param k: How many results to return.
+        :param query: The query's text.
+        :param k: The maximum number of results.
         :param search_type: ``similarity``, ``similarity_score_threshold`` or ``mmr``.
-        :param score_threshold: For ``similarity_score_threshold``, the lowest score to keep. A result
-            without a score is dropped.
-        :param fetch_k: For ``mmr``, how many matches to re-rank. Defaults to ``max(20, k * 4)``.
-        :param lambda_mult: For ``mmr``, from 0 (most diverse) to 1 (most relevant). Defaults to 0.5.
+        :param score_threshold: The lowest score of a result, for ``similarity_score_threshold``. A result without a
+            score is then left out.
+        :param fetch_k: The number of matches that ``mmr`` re-ranks. By default, four times ``k``, and at least 20.
+        :param lambda_mult: The balance of ``mmr``, from 0, the most diverse, to 1, the most relevant. By default 0.5.
         :param metadata_filter: A Pinecone metadata filter.
-        :returns: The matching chunks, best first.
+        :returns: The results, best first.
         """
         vector = self.embeddings.embed_query(query)
         params: SmarterDictType = {"vector": vector, "filter": metadata_filter}
@@ -246,11 +274,11 @@ class PineconeBackend(SmarterVectorstoreBackend):
     # --- dumps ------------------------------------------------------------------
     def create_snapshot(self, name: str) -> SnapshotInfo:
         """
-        Back up the index, with Pinecone's backups.
+        Create a Pinecone backup of the index.
 
         :param name: The backup's name.
-        :returns: The backup's id, size, and whether it is ready.
-        :raises VectorStoreBackendError: If Pinecone did not back it up.
+        :returns: The backup's id and size, and whether it is ready.
+        :raises VectorStoreBackendError: If Pinecone does not create it.
         """
         params: SmarterDictType = {"name": name, "description": f"{smarter_settings.platform_name} backup"}
         try:
@@ -264,6 +292,26 @@ class PineconeBackend(SmarterVectorstoreBackend):
             ready=str(data.get("status", "Ready")).lower() == "ready",
         )
 
+    def snapshot_info(self, name: str) -> Optional[SnapshotInfo]:
+        """
+        Return what Pinecone now reports about a backup, which it creates in the background.
+
+        :param name: The backup's id.
+        :returns: The backup, or None if Pinecone doesn't have it.
+        :raises VectorStoreBackendError: If Pinecone can't be reached, or refuses the api key.
+        """
+        data = json_dict(self.operation("describe_snapshot", {"name": name}))
+        if not data:
+            return None
+        status = str(data.get("status")).lower()
+        info = SnapshotInfo(
+            name=name,
+            size_bytes=json_int(data.get("size_bytes")),
+            ready=status == "ready",
+            failed=status == BACKUP_FAILED,
+        )
+        return info
+
     def delete_snapshot(self, name: str) -> None:
         """
         Delete a Pinecone backup.
@@ -273,9 +321,12 @@ class PineconeBackend(SmarterVectorstoreBackend):
         self.operation("delete_snapshot", {"name": name})
 
     def restore_snapshot(self, name: str) -> None:
-        """Replace the index with a new one from the backup.
+        """
+        Replace the index with a new one, created from a backup.
 
-        Pinecone requires that the index is deleted first, so this waits until it is.
+        Pinecone requires that the index is deleted first, so the operation waits until it is.
+
+        :param name: The backup's id.
         """
         params: SmarterDictType = {"name": name, "deletion_protection": self.deletion_protection()}
         self.operation("restore_snapshot", params, timeout=RESTORE_TIMEOUT_SECONDS)

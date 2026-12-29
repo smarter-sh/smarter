@@ -1,4 +1,10 @@
-"""A prompt's progress events, and the sink that the prompt running in a context sends them to."""
+"""
+A prompt's progress events, and the sink that receives them.
+
+A streamed prompt runs inside :func:`progress_sink`, and anything that runs in its context reports a step with
+:func:`emit`. The sink is held in a :class:`contextvars.ContextVar`, so concurrent prompts never receive each other's
+events.
+"""
 
 import contextvars
 from contextlib import contextmanager
@@ -11,30 +17,51 @@ logger = logging.getSmarterLogger(__name__)
 
 
 ProgressSink = Callable[[SmarterDictType], None]
+"""A function that receives each progress event of a prompt, a dictionary that can be serialized as JSON."""
+
 _progress_sink: contextvars.ContextVar[Optional[ProgressSink]] = contextvars.ContextVar(
     "smarter_prompt_progress_sink", default=None
 )
+"""The sink of the prompt that runs in this context, or None if its client doesn't stream."""
 
 
 class PromptProgressEvents:
-    """The ``type`` of each progress event."""
+    """The value of a progress event's ``type``, which tells the client what step the prompt has reached."""
 
     LLM_REQUEST = "llm_request"
+    """The prompt, or the results of its tool calls, were sent to the LLM."""
+
     TOOL_REQUESTED = "tool_requested"
+    """The LLM called a tool."""
+
     TOOL_RESPONDED = "tool_responded"
+    """A tool returned its result."""
+
     PLUGIN_CALLED = "plugin_called"
+    """A plugin is answering a tool call."""
+
     MCP_TOOL_CALLED = "mcp_tool_called"
+    """A tool of an MCP server was called."""
+
     MCP_TOOL_RESPONDED = "mcp_tool_responded"
+    """A tool of an MCP server returned its result, which may be an error."""
+
     MCP_TOOL_FAILED = "mcp_tool_failed"
+    """A tool of an MCP server could not be called."""
 
 
 @contextmanager
 def progress_sink(sink: ProgressSink) -> Generator[None, None, None]:
     """
-    Send the progress events of the prompt that runs in this context to ``sink``.
+    Send the progress events of the prompt that runs in this context to a sink, for the length of the block.
 
-    :param sink: Called with each progress event, a JSON-serializable dict.
-    :type sink: ProgressSink
+    .. code-block:: python
+
+        with progress_sink(events.append):
+            emit(PromptProgressEvents.LLM_REQUEST, "Sending the prompt to the LLM")
+
+    :param sink: Called with each progress event.
+    :returns: A context manager, whose value is None.
     """
     token = _progress_sink.set(sink)
     try:
@@ -47,14 +74,12 @@ def emit(event_type: str, message: str, **detail: Any) -> None:
     """
     Send a progress event to the current prompt's sink, if it has one.
 
-    A prompt without a streaming client has no sink, so this does nothing. A failing sink is
-    logged, and never fails the prompt.
+    A prompt without a streaming client has no sink, so this does nothing. A failing sink is logged, and never fails the
+    prompt.
 
     :param event_type: One of :class:`PromptProgressEvents`.
-    :type event_type: str
-    :param message: A short, human-readable description of the step.
-    :type message: str
-    :param detail: Other JSON-serializable fields of the event.
+    :param message: A short description of the step, which the chat shows to the person.
+    :param detail: Other fields of the event, which can be serialized as JSON.
     """
     sink = _progress_sink.get()
     if sink is None:

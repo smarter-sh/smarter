@@ -1,17 +1,16 @@
 """
-Self-hosted Qdrant on Kubernetes.
+Run self-hosted Qdrant servers on Kubernetes.
 
-Each self-hosted vectorstore gets its own Qdrant server: a StatefulSet of one replica, with a
-persistent volume for its data and snapshots, a ClusterIP Service, and a Secret with its API
-key. They are applied, observed and deleted with
-:class:`~smarter.apps.core.infrastructure.services.kubernetes.KubernetesService`, and labeled
-``smarter.sh/vectorstore: <name>``, so that they can be selected together.
+Each self-hosted vectorstore has its own Qdrant server: a StatefulSet of one replica, with a persistent volume for its
+data and snapshots, a ClusterIP Service, and a Secret with its API key. :class:`QdrantKubernetes` applies, observes and
+deletes them with :class:`~smarter.apps.core.infrastructure.services.kubernetes.KubernetesService`, and labels them
+``smarter.sh/vectorstore: <name>``, so that they can be selected together:
 
 - :meth:`QdrantKubernetes.apply` creates or updates them.
 - :meth:`QdrantKubernetes.stop` deletes all but the volume, so that the data survives.
 - :meth:`QdrantKubernetes.destroy` deletes the volume too.
 
-The Qdrant image is the unprivileged variant, which runs as a non-root user.
+The server runs the unprivileged variant of the Qdrant image, as a non-root user.
 """
 
 from dataclasses import dataclass
@@ -33,17 +32,40 @@ from .manifest.models.vectorstore.const import (
 from .models import VectorstoreMeta
 
 LABEL = "smarter.sh/vectorstore"
+"""The label that selects the resources of one server.
+
+Its value is the vectorstore's ``kubernetes_name``.
+"""
+
 HTTP_PORT = 6333
+"""The port of Qdrant's REST API, which Smarter uses."""
+
 GRPC_PORT = 6334
+"""The port of Qdrant's gRPC API."""
+
 STORAGE_PATH = "/qdrant/storage"
+"""The path in the container at which the volume is mounted, where Qdrant keeps its data."""
+
 SNAPSHOTS_PATH = f"{STORAGE_PATH}/snapshots"
+"""The path in the container of Qdrant's snapshots, on the same volume."""
+
 API_KEY_ENV = "QDRANT__SERVICE__API_KEY"
+"""The environment variable from which Qdrant reads its api key."""
+
 UNPRIVILEGED_UID = 1000
+"""The user id of the server's process, and the group id of its volume's files."""
+
 VOLUME_CLAIM_TEMPLATE = "storage"
+"""The name of the StatefulSet's volume claim template, with which its claim's name begins."""
+
 STOP_KINDS = ["statefulset", "service", "secret"]
+"""The kinds of resources that stopping a server deletes: all but its volume claim."""
+
 DESTROY_KINDS = STOP_KINDS + ["persistentvolumeclaim"]
+"""The kinds of resources that destroying a server deletes."""
 
 _kubernetes_factory: Optional[Callable[[], KubernetesService]] = None
+"""Creates the Kubernetes service that :func:`get_kubernetes` returns, or None for the platform's own."""
 
 
 class VectorstoreKubernetesError(SmarterException):
@@ -51,21 +73,32 @@ class VectorstoreKubernetesError(SmarterException):
 
 
 def configure_kubernetes(factory: Optional[Callable[[], KubernetesService]]) -> None:
-    """Use another Kubernetes service, e.g. a fake in tests.
+    """
+    Replace the Kubernetes service that :func:`get_kubernetes` returns, e.g. with a fake in tests.
 
-    None restores the default.
+    :param factory: A function that creates the service, or None to restore the platform's own.
     """
     global _kubernetes_factory  # pylint: disable=global-statement
     _kubernetes_factory = factory
 
 
 def get_kubernetes() -> KubernetesService:
-    """Return the Kubernetes service: the one that :func:`configure_kubernetes` set, or the platform's."""
+    """
+    Return the Kubernetes service that manages the self-hosted servers.
+
+    :returns: The one from the factory that :func:`configure_kubernetes` set, or the platform's own.
+    """
     return _kubernetes_factory() if _kubernetes_factory else infrastructure.kubernetes
 
 
 def unprivileged(image: str) -> str:
-    """The unprivileged variant of a qdrant/qdrant image, which runs as a non-root user."""
+    """
+    Return the unprivileged variant of a ``qdrant/qdrant`` image, which runs as a non-root user.
+
+    :param image: The image, e.g. ``qdrant/qdrant:v1.19.1``.
+    :returns: The image with the suffix ``-unprivileged``. An image that has the suffix, is named by a digest, or is
+        from another repository is returned as it is.
+    """
     if image.startswith("qdrant/qdrant:") and not image.endswith("-unprivileged") and "@" not in image:
         return f"{image}-unprivileged"
     return image
@@ -73,7 +106,14 @@ def unprivileged(image: str) -> str:
 
 @dataclass(frozen=True)
 class QdrantObservation:
-    """The state of a self-hosted Qdrant server, or of its volume."""
+    """
+    The state of a self-hosted Qdrant server, or of its volume, as Kubernetes reports it.
+
+    :ivar exists: Whether the StatefulSet, or the volume claim, exists.
+    :ivar ready: Whether the server is ready, or the volume bound.
+    :ivar message: The state, as a sentence.
+    :ivar reason: The state, as one word, e.g. ``Bound`` or ``ImagePullBackOff``.
+    """
 
     exists: bool
     ready: bool
@@ -82,7 +122,12 @@ class QdrantObservation:
 
 
 class QdrantKubernetes:
-    """The Kubernetes resources of a self-hosted Qdrant server."""
+    """
+    The Kubernetes resources of a self-hosted vectorstore's Qdrant server.
+
+    :param vectorstore: The vectorstore.
+    :param kubernetes: The Kubernetes service, by default that of :func:`get_kubernetes`.
+    """
 
     def __init__(self, vectorstore: VectorstoreMeta, kubernetes: Optional[KubernetesService] = None):
         self.vectorstore = vectorstore
@@ -107,7 +152,14 @@ class QdrantKubernetes:
         }
 
     def render(self, api_key: str) -> list[SmarterDictType]:
-        """The Secret, Service and StatefulSet of the Qdrant server."""
+        """
+        Create the manifests of the Qdrant server's Secret, Service and StatefulSet.
+
+        The image, volume, cpu and memory are those of the vectorstore's ``spec.selfHosted``, or the defaults.
+
+        :param api_key: The server's api key, which the Secret's manifest has in plain text.
+        :returns: The three manifests, as dicts.
+        """
         spec = self.vectorstore.spec or {}
         config = spec.get("selfHosted") or {}
         metadata = {"name": self.name, "namespace": self.namespace, "labels": self.labels}
@@ -191,11 +243,21 @@ class QdrantKubernetes:
         return [secret, service, statefulset]
 
     def _require_cluster(self) -> None:
+        """
+        Require that the Kubernetes cluster is available.
+
+        :raises VectorstoreKubernetesError: If it is not.
+        """
         if not self.kubernetes.ready:
             raise VectorstoreKubernetesError("The Kubernetes cluster is not available.")
 
     def apply(self, api_key: str) -> None:
-        """Create or update the Qdrant server's resources."""
+        """
+        Create or update the Qdrant server's resources, without waiting for the server to start.
+
+        :param api_key: The server's api key.
+        :raises VectorstoreKubernetesError: If the cluster is not available, or rejects the resources.
+        """
         self._require_cluster()
         manifest = yaml.safe_dump_all(self.render(api_key), sort_keys=False)
         try:
@@ -205,15 +267,15 @@ class QdrantKubernetes:
 
     @property
     def volume_claim_name(self) -> str:
-        """The name of the server's PersistentVolumeClaim, which its StatefulSet creates: storage-<name>-0."""
+        """The name of the server's PersistentVolumeClaim, which its StatefulSet creates: ``storage-<name>-0``."""
         return f"{VOLUME_CLAIM_TEMPLATE}-{self.name}-0"
 
     def observe_volume(self) -> QdrantObservation:
         """
-        Whether the Qdrant server's volume exists, and is bound.
+        Return the state of the Qdrant server's volume claim.
 
-        A claim stays Pending while its storage class provisions a volume, e.g. an AWS EBS volume, or
-        forever if none can be provisioned.
+        A claim stays Pending while its storage class provisions a volume, e.g. an AWS EBS volume, or forever if none
+        can be provisioned.
 
         :returns: The volume's state, with its claim's phase as the reason.
         """
@@ -235,7 +297,14 @@ class QdrantKubernetes:
         )
 
     def observe(self) -> QdrantObservation:
-        """Whether the Qdrant server exists, and is ready, with the reason if it isn't."""
+        """
+        Return the state of the Qdrant server.
+
+        A server that isn't ready is starting, unless its container is waiting because it crashes, or its image can't be
+        pulled.
+
+        :returns: The server's state, with the reason if it isn't ready.
+        """
         statefulset = self.kubernetes.get_resource("statefulset", self.name, self.namespace)
         if not statefulset:
             return QdrantObservation(
@@ -257,14 +326,21 @@ class QdrantKubernetes:
         return QdrantObservation(exists=True, ready=False, reason="Starting", message="The Qdrant server is starting.")
 
     def stop(self) -> bool:
-        """Delete the Qdrant server, but not its volume, so that its data survives."""
+        """
+        Delete the Qdrant server's StatefulSet, Service and Secret, but not its volume, so that its data survives.
+
+        :returns: True if none of them remains.
+        :raises VectorstoreKubernetesError: If the cluster is not available.
+        """
         self._require_cluster()
         return self.kubernetes.delete_resources(STOP_KINDS, self.namespace, self.selector)
 
     def destroy(self) -> bool:
-        """Delete the Qdrant server and its volume.
+        """
+        Delete the Qdrant server and its volume, and so all of its data.
 
-        Its data is lost.
+        :returns: True if none of its resources remains.
+        :raises VectorstoreKubernetesError: If the cluster is not available.
         """
         self._require_cluster()
         return self.kubernetes.delete_resources(DESTROY_KINDS, self.namespace, self.selector)
@@ -273,8 +349,8 @@ class QdrantKubernetes:
         """
         Return the Qdrant server's recent logs.
 
-        :param tail: How many lines of each pod.
-        :returns: The logs, or None if they could not be read.
+        :param tail: The number of lines of each pod.
+        :returns: The logs, or None if they can't be read.
         """
         return self.kubernetes.get_pod_logs(self.namespace, self.selector, container="qdrant", tail=tail)
 

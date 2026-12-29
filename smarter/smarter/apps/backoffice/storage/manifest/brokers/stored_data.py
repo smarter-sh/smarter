@@ -50,6 +50,7 @@ from smarter.lib.typing import SmarterDictType, required
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.MANIFEST_LOGGING])
 
 MAX_RESULTS = 1000
+"""The maximum number of resources that :meth:`SAMStoredDataBroker.get` returns."""
 
 StoredT = TypeVar("StoredT", Database, FileStore)
 """The Django model of the broker's kind."""
@@ -121,6 +122,12 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
     _ready: bool = False
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker, and log at DEBUG whether it is ready.
+
+        :param args: The positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Its keyword arguments, e.g. ``name`` or ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug("broker for %s %s is %s.", self.kind, self.name, self.ready_state)
 
@@ -307,6 +314,11 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
         The example describes the storage of a clinic's appointment booking app, whose data is deleted after 180 days
         without use.
+
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The manifest, with placeholder status values.
         """
         command = SmarterJournalCliCommands(self.example_manifest.__name__)
         name = f"example_{self.model._meta.db_table.removeprefix('storage_')}"
@@ -326,6 +338,12 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         Return the resources that the user has permission to read, optionally filtered by name.
 
         At most :data:`MAX_RESULTS` resources are returned.
+
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: The command's parameters: optionally a ``name``, and a selector of annotations.
+        :returns: The resources, in order of name, and the titles of their columns.
+        :raises SAMBrokerNotReadyError: If the broker has no user profile.
         """
         command = SmarterJournalCliCommands(self.get.__name__)
         name = self.clean_cli_param(
@@ -396,6 +414,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
             Tags are set separately from the other fields, because they are managed by a ``TaggableManager``.
 
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The result of the command.
         :raises SAMBrokerNotReadyError: If the broker is not ready, or has no manifest.
         :raises SAMStoredDataBrokerError: If the manifest's limit or deletion date is not valid, or the resource cannot
             be saved.
@@ -447,6 +469,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         """
         Return the resource as a manifest, including its status.
 
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The manifest.
         :raises SAMBrokerNotReadyError: If the broker has no name.
         :raises SAMBrokerNotFoundError: If there is no resource with this name that the user has permission to read.
         :raises SAMStoredDataBrokerError: If the resource cannot be converted to a manifest.
@@ -480,6 +506,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
         The data is deleted asynchronously, and a final backup is retained for 30 days.
 
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: An empty response.
         :raises SAMBrokerNotFoundError: If the resource does not exist.
         :raises SAMBrokerDependenciesError: If other resources depend on it.
         :raises SAMStoredDataBrokerError: If the resource cannot be deleted.
@@ -503,6 +533,7 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         Reject a command that is not applicable to stored data.
 
         :param command_name: The name of the command.
+        :returns: Nothing, because it always raises an exception.
         :raises SAMBrokerNotImplementedError: Always.
         """
         command = SmarterJournalCliCommands(command_name)
@@ -514,6 +545,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         """
         Reject the ``prompt`` command, because stored data cannot be prompted.
 
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: Nothing, because it always raises an exception.
         :raises SAMBrokerNotImplementedError: Always.
         """
         return self.refuse(self.prompt.__name__)
@@ -522,6 +557,10 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
         """
         Reject the ``deploy`` command, because applying the manifest already provisions the storage.
 
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: Nothing, because it always raises an exception.
         :raises SAMBrokerNotImplementedError: Always.
         """
         return self.refuse(self.deploy.__name__)
@@ -532,12 +571,23 @@ class SAMStoredDataBroker(AbstractBroker[StoredT, StoredT], Generic[StoredT]):
 
         Stored data is retained until its lifecycle ends or the resource is deleted.
 
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: Nothing, because it always raises an exception.
         :raises SAMBrokerNotImplementedError: Always.
         """
         return self.refuse(self.undeploy.__name__)
 
     def logs(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Return an empty ``logs`` response, because stored data has no logs."""
+        """
+        Return an empty ``logs`` response, because stored data has no logs.
+
+        :param request: The request.
+        :param args: Not used.
+        :param kwargs: Not used.
+        :returns: The response.
+        """
         return self.json_response_logs()
 
 

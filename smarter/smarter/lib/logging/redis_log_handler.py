@@ -290,6 +290,13 @@ def bind_log_context(func: Callable[_P, _T]) -> Callable[_P, _T]:
     session_key = session_key_context.get()
 
     def bound(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        """
+        Call the function with the captured context, and restore the previous one afterwards.
+
+        :param args: The function's positional arguments.
+        :param kwargs: Its keyword arguments.
+        :returns: The function's result.
+        """
         user_token = user_id_context.set(user_id)
         request_token = request_id_context.set(request_id)
         session_token = session_key_context.set(session_key)

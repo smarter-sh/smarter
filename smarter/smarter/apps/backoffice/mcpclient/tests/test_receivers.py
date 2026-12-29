@@ -89,10 +89,12 @@ class TestMCPClientReceivers(MCPClientTestBase):
             sender=self.__class__, mcpclient=self.mcpclient, uri="docs://test/readme", characters=3
         )
         logged = self.logged()
-        for text in ("test-server", "refused", "echo", "characters: 7", "HTTP 500", "docs://test/readme"):
+        for text in ("test-server", "refused", "echo", "characters: 7", "HTTP 500", "a docs resource"):
             self.assertIn(text, logged)
         # tool arguments may contain user data, and are not logged
         self.assertNotIn("private", logged)
+        # neither is the path of a resource, which can say what a person asked for
+        self.assertNotIn("readme", logged)
 
     def test_connection_failed_warns_only_when_failing_begins(self):
         """Test that a first failure is a warning, and a repeated one is INFO (issue #1211)."""

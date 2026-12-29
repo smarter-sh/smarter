@@ -1,12 +1,13 @@
 """
-Models of the doodle app.
+The Doodle app's models: the artwork, the themes, the planned doodles and the editor's runs.
 
-- :class:`DoodleArtwork` is an SVG, stored once and named by its hash, so that its url never
-  changes and a browser may cache it forever.
-- :class:`DoodleTheme` is a theme of the catalog, ``data/themes/``: when it is due, where, its
-  caption and its artwork. ``manage.py load_doodle_themes`` keeps the table in step with the files.
-- :class:`Doodle` is the planned doodle of one day in one region, which the planner writes a week
-  ahead, and which a superuser can override in the admin.
+- :class:`DoodleArtwork` is an SVG, stored once and named by its hash, so that its url never changes and a browser may
+  cache it forever.
+- :class:`DoodleTheme` is a theme of the catalog, ``data/themes/``: when it is due, where, its caption and its artwork.
+  ``manage.py load_doodle_themes`` keeps the table in step with the files.
+- :class:`Doodle` is the planned doodle of one day in one region, which the planner writes a week ahead, and which a
+  superuser can override in the admin.
+- :class:`DoodleEditorRun` is one prompt of the Smarter Doodle Editor, and its answer.
 """
 
 from typing import Optional
@@ -33,6 +34,7 @@ class DoodleArtwork(TimestampedModel):
         verbose_name_plural = "Doodle Artworks"
 
     def __str__(self) -> str:
+        """Return the first 12 characters of the artwork's hash."""
         sha256 = str(self.sha256)
         return sha256[:12]
 
@@ -43,7 +45,6 @@ class DoodleArtwork(TimestampedModel):
 
         :param svg: The SVG.
         :returns: The artwork, existing or new.
-        :rtype: DoodleArtwork
         """
         sha256 = svg_sha256(svg)
         artwork, _ = cls.objects.get_or_create(sha256=sha256, defaults={"svg": svg})
@@ -57,13 +58,28 @@ class DoodleCategory(models.TextChoices):
     """
 
     EVERGREEN = "evergreen", "Evergreen"
+    """Shown on any day: the default theme."""
+
     CELEBRATION = "celebration", "Celebration"
+    """A holiday or a festival, e.g. Diwali."""
+
     NATIONAL = "national", "National day"
+    """A country's national day."""
+
     OBSERVANCE = "observance", "Day of recognition"
+    """A day that recognizes a group of people or a cause, e.g. Earth Day."""
+
     SCIENCE = "science", "Science and computing"
+    """A moment or a person of science or computing, e.g. Ada Lovelace Day."""
+
     CULTURE = "culture", "Culture"
+    """A cultural tradition, e.g. Día de Muertos."""
+
     SEASON = "season", "Season"
+    """A season, e.g. its first day."""
+
     SPORT = "sport", "Sport"
+    """A sports event."""
 
 
 class DoodleTheme(TimestampedModel):
@@ -100,15 +116,15 @@ class DoodleTheme(TimestampedModel):
         ordering = ["slug"]
 
     def __str__(self) -> str:
+        """Return the theme's slug."""
         return str(self.slug)
 
     @property
     def doodle_schedule(self) -> DoodleSchedule:
         """
-        The theme's schedule.
+        The theme's schedule, as a validated model.
 
         :returns: The schedule, validated.
-        :rtype: DoodleSchedule
         """
         return DoodleSchedule.model_validate(self.schedule)
 
@@ -117,17 +133,38 @@ class DoodleStatus(models.TextChoices):
     """Whether a planned doodle may be shown."""
 
     APPROVED = "approved", "Approved"
+    """Visitors see it, on its day."""
+
     PROPOSED = "proposed", "Proposed, awaiting approval"
+    """The artist drew it, and a superuser must approve it.
+
+    Until then, visitors see the calendar's choice.
+    """
+
     REJECTED = "rejected", "Rejected"
+    """A superuser refused it.
+
+    Visitors see the calendar's choice.
+    """
 
 
 class DoodleSource(models.TextChoices):
     """Who chose a planned doodle."""
 
     CALENDAR = "calendar", "The calendar"
+    """The planner, from the themes that are due that day."""
+
     DEFAULT = "default", "The default, nothing was due"
+    """The planner, which chose the default theme because no other was due."""
+
     HUMAN = "human", "A person, in the admin"
+    """A superuser, in the admin.
+
+    The planner and the editor never change it.
+    """
+
     LLM = "llm", "The Smarter Doodle Editor, an LLMClient"
+    """The Smarter Doodle Editor."""
 
 
 class Doodle(TimestampedModel):
@@ -153,6 +190,7 @@ class Doodle(TimestampedModel):
         constraints = [models.UniqueConstraint(fields=["date", "region"], name="doodle_unique_date_region")]
 
     def __str__(self) -> str:
+        """Return the doodle's day, region and theme."""
         return f"{self.date} {self.region} {self.theme}"
 
     @property
@@ -162,7 +200,6 @@ class Doodle(TimestampedModel):
 
         :returns: ``drawn`` if the Smarter Doodle Artist drew its artwork, ``chosen`` if the Smarter
             Doodle Editor chose its catalog theme, or an empty string. Never for the plain default.
-        :rtype: DoodleAiCredit
         """
         if self.source != DoodleSource.LLM:
             return ""
@@ -181,7 +218,6 @@ class Doodle(TimestampedModel):
         :param date: The local date.
         :param region: The region.
         :returns: The doodle, or ``None`` if none is planned and approved.
-        :rtype: Optional[Doodle]
         """
         doodles = cls.objects.filter(date=date, region=region, status=DoodleStatus.APPROVED)
         doodles = doodles.select_related("theme", "artwork")
@@ -195,7 +231,13 @@ class DoodleEditorRunStatus(models.TextChoices):
     """How a run of the Smarter Doodle Editor ended."""
 
     SUCCEEDED = "succeeded", "Succeeded"
+    """The editor gave a valid answer."""
+
     FAILED = "failed", "Failed"
+    """The prompt failed, or its answer wasn't valid.
+
+    The planner asks again, up to a limit.
+    """
 
 
 class DoodleEditorRun(TimestampedModel):
@@ -224,6 +266,7 @@ class DoodleEditorRun(TimestampedModel):
         indexes = [models.Index(fields=["date", "status"])]
 
     def __str__(self) -> str:
+        """Return the run's day and status."""
         return f"{self.date} {self.status}"
 
 

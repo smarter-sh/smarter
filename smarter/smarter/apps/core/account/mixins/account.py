@@ -237,21 +237,11 @@ class AccountMixin(SmarterHelperMixin):
         self._am_log_ready_status()
 
     def __str__(self) -> str:
-        """
-        Returns a string representation of the instance, naming its concrete class.
-
-        :return: String representation of the instance.
-        :rtype: str
-        """
+        """Return the name of the instance's class, its id, and the user profile."""
         return f"{self.__class__.__name__}[{id(self)}](user_profile={self.user_profile})"
 
     def __repr__(self) -> str:
-        """
-        Returns the developer representation of the instance, which is the same as :meth:`__str__`.
-
-        :return: Developer representation of the instance.
-        :rtype: str
-        """
+        """Return the same text as :meth:`__str__`."""
         return self.__str__()
 
     def __bool__(self) -> bool:
@@ -263,23 +253,15 @@ class AccountMixin(SmarterHelperMixin):
         return self.am_ready
 
     def __hash__(self) -> int:
-        """
-        Returns the hash of the user_profile.
-
-        :return: Hash of the user_profile.
-        :rtype: int
-        """
+        """Return the hash of the user profile, on which :meth:`__eq__` is based too."""
         return hash(self.user_profile)
 
     def __eq__(self, other: object) -> bool:
         """
-        Returns True if both instances have the same user_profile.
+        Return whether two instances have the same user profile.
 
-        :param other: The object to compare to.
-        :type other: object
-        :return: True if the user_profile is the same, or ``NotImplemented`` if
-            ``other`` is not an :class:`AccountMixin`.
-        :rtype: bool
+        :param other: The object to compare with.
+        :returns: True if they do, or ``NotImplemented`` if ``other`` is not an :class:`AccountMixin`.
         """
         if not isinstance(other, AccountMixin):
             return NotImplemented

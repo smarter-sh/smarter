@@ -1,8 +1,8 @@
 """
-Django URL patterns for the catalog app's web console pages.
+The urls of the Catalog app's pages in the web console, mounted at ``/catalog/``.
 
-- ``/catalog/``
-- ``/catalog/catalogs/<hashed_id>/``
+- ``/catalog/``: the list of Catalogs.
+- ``/catalog/catalogs/<hashed_id>/``: a Catalog's manifest.
 
 The endpoints that the list page's React app calls are at ``/api/web/catalog/``
 (:mod:`smarter.apps.frontoffice.catalog.api.web.urls`).
@@ -20,7 +20,7 @@ app_name = namespace
 
 
 class CatalogReverseNames:
-    """Reverse view names for the Catalog app's console pages."""
+    """The names of the urls of the Catalog app's pages, to pass to ``reverse()``."""
 
     namespace = namespace
 

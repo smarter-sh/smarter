@@ -275,6 +275,12 @@ class S3RemoteStorageService(RemoteStorageService):
             raise self.error_class(f"The private key of CDN {cdn.domain} is not an RSA key, which CloudFront requires.")
 
         def rsa_signer(message: bytes) -> bytes:
+            """
+            Sign the policy of a CloudFront URL.
+
+            :param message: The policy.
+            :returns: The signature.
+            """
             # CloudFront verifies a signed url's signature as RSA with SHA-1, and PKCS #1 v1.5 padding.
             return private_key.sign(message, padding.PKCS1v15(), hashes.SHA1())  # nosec B303
 

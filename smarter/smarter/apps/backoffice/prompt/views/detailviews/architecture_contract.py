@@ -1,19 +1,17 @@
 """
-The contract of the Prompt Engineer's Workbench's "Architecture" tab: the JSON that it draws, as Pydantic models.
+The contract of the workbench's Architecture tab: the JSON that it draws, as Pydantic models.
 
-The tab draws an LLMClient's architecture, an :class:`LLMClientArchitecture`: the tree of the SAM resources
-that it is built from, which :func:`smarter.apps.backoffice.console.dependency_tree.dependency_tree` returns as
-:class:`~smarter.apps.backoffice.console.dependency_tree.SAMDependencyTreeNode`, whether its chat is styled, and the web console
-pages where a user browses the Guardrails, tools and api keys that it could use. Beneath the tree, the tab
-suggests the next steps for an LLMClient that has no Guardrail, no tools, no styles or no api key. The JSON is camelCase. The
-``@smarter/llmclient-architecture`` React package draws it, and the workbench fetches it from
-:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_architecture_view.LLMClientArchitectureView` when the
-tab is first opened.
+The tab draws an :class:`LLMClientArchitecture`: the tree of the SAM resources that the LLMClient is built from, whether
+its chat is styled, and the web console pages where a user browses the Guardrails, tools and API keys that it could use.
+The nodes of the tree are :class:`~smarter.apps.backoffice.console.dependency_tree.SAMDependencyTreeNode` models. The
+JSON is camelCase.
+
+:class:`~smarter.apps.backoffice.prompt.views.detailviews.prompt_architecture_view.LLMClientArchitectureView` returns
+it, and the ``@smarter/llmclient-architecture`` React package draws it.
 
 ``manage.py export_llmclient_architecture_schema`` writes the models' JSON Schema to
-``llmclient-architecture.schema.json``, beside this module, from which ``@smarter/llmclient-architecture``
-generates its TypeScript types (``make llmclient-architecture-contract``). A test fails if the committed
-schema is out of date.
+``llmclient-architecture.schema.json``, beside this module, from which ``@smarter/llmclient-architecture`` generates its
+TypeScript types (``make llmclient-architecture-contract``). A test fails if the committed schema is out of date.
 """
 
 from pathlib import Path
@@ -30,6 +28,7 @@ from smarter.lib.typing import SmarterDictType
 SCHEMA_PATH = Path(__file__).parent / "llmclient-architecture.schema.json"
 """The committed JSON Schema of the contract."""
 SCHEMA_ID = smarter_schema_id("llmclient-architecture.schema.json")
+"""The schema's ``$id``, the url that identifies it."""
 
 
 class LLMClientArchitectureModel(BaseModel):
@@ -47,7 +46,11 @@ class LLMClientArchitectureModel(BaseModel):
     )
 
     def to_json(self) -> SmarterDictType:
-        """The model as the view sends it."""
+        """
+        Return the model as the view sends it.
+
+        :returns: The model's fields, by their camelCase names.
+        """
         return self.model_dump(mode="json")
 
 
@@ -78,7 +81,11 @@ RESPONSE_MODELS: tuple[type[BaseModel], ...] = (LLMClientArchitecture,)
 
 
 def contract_schema() -> SmarterDictType:
-    """The contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model."""
+    """
+    Return the contract's JSON Schema (draft 2020-12): one definition, in ``$defs``, per model.
+
+    :returns: The schema.
+    """
     _, schema = models_json_schema(
         [(model, "serialization") for model in RESPONSE_MODELS],
         title="Smarter LLMClient architecture contract",
@@ -93,7 +100,11 @@ def contract_schema() -> SmarterDictType:
 
 
 def contract_schema_json() -> str:
-    """The contract's JSON Schema, as the text of ``llmclient-architecture.schema.json``."""
+    """
+    Return the contract's JSON Schema, as the text of ``llmclient-architecture.schema.json``.
+
+    :returns: The schema, as indented JSON, with a final newline.
+    """
     return json.dumps(contract_schema(), indent=2, sort_keys=True) + "\n"
 
 

@@ -87,6 +87,15 @@ class PluginSelector(TimestampedModel):
 
         @cache_results()
         def selector_by_plugin_id(plugin_id: int) -> Union["PluginSelector", None]:
+            """
+            Read the PluginSelector of a plugin from the database.
+
+            The result is cached, by the plugin's id.
+
+            :param plugin_id: The id of the plugin's PluginMeta.
+            :returns: The PluginSelector, with its plugin.
+            :raises DoesNotExist: If the plugin has no PluginSelector, which isn't cached.
+            """
             try:
                 retval = cls.objects.prefetch_related("plugin").get(plugin_id=plugin_id)
                 logger.debug(

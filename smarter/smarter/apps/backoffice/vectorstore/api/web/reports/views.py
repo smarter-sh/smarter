@@ -1,7 +1,9 @@
 """
-The views of the usage reports of a Vectorstore, in the web console's api.
+The views of the usage reports of a Vectorstore, in the web console's API.
 
-Each is a :mod:`smarter.apps.core.account.reports.engine.views` view, with its kind of resource: see that module for their query strings and answers.
+Each is a view of :mod:`smarter.apps.core.account.reports.engine.views`, which describes its query string and answer,
+with the definition of the Vectorstore reports,
+:data:`~smarter.apps.backoffice.vectorstore.reports.usage.VECTORSTORE_REPORTS`.
 """
 
 from smarter.apps.backoffice.vectorstore.reports.usage import VECTORSTORE_REPORTS

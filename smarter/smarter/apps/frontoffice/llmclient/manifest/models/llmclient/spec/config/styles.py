@@ -1,20 +1,16 @@
 """
 The ``spec.config.styles`` section of an LLMClient manifest.
 
-The look of the chat in which an LLMClient's users talk to it: Smarter Chat, the
-``@smarter.sh/ui-chat`` React component, which the Smarter workbench and every page that embeds the
-LLMClient render. Smarter Chat is built on chatscope's ``@chatscope/chat-ui-kit-react`` components and
-their ``@chatscope/chat-ui-kit-styles`` theme, so these settings follow that theme's design: one
-section per chatscope component (the main container, the conversation header, the message list,
-incoming and outgoing messages, the message input, the buttons and the typing indicator), and in each
-section, the theme's own variables for it, such as ``$conversation-header-bg-color``.
+It specifies the appearance of Smarter Chat, the ``@smarter.sh/ui-chat`` React component that the workbench and every
+page that embeds the LLMClient render. Smarter Chat is based on the ``@chatscope/chat-ui-kit-react`` components and
+their ``@chatscope/chat-ui-kit-styles`` theme, and the section has the same structure: one subsection for each chatscope
+component, whose settings correspond to the variables of the theme, such as ``$conversation-header-bg-color``.
 
-Every setting is optional. A setting that is left out keeps chatscope's (or Smarter's) default, so
-a manifest needs only what it changes. Values are validated here, because they are written into the
-pages of every site that embeds the LLMClient: colors, lengths and font names must be plain css
-values, and images must be ``https`` urls. When a client sends a manifest, to apply or validate it,
-each image url is also requested, and must respond with an image: HTTP 200, directly or after
-redirects. See :func:`validate_image_url_is_available`.
+Every setting is optional, and one that is left out keeps the default of chatscope or Smarter.
+
+The values are written into the pages of every site that embeds the LLMClient, so they are validated strictly: colors,
+lengths and font names must be plain CSS values, and images must be ``https`` URLs. When a client applies or validates a
+manifest, each image URL is also requested, and must respond with an image: see :func:`validate_image_url_is_available`.
 """
 
 import os
@@ -31,6 +27,7 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 CSS_COLOR_PATTERN = re.compile(
     r"^(#[0-9a-fA-F]{3,4}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}"
@@ -38,44 +35,41 @@ CSS_COLOR_PATTERN = re.compile(
     r"|[a-zA-Z]{3,30})$"
 )
 """
-A css color: a hex color (``#ff5733``, ``#f53``, ``#ff573380``), an ``rgb()``, ``rgba()``,.
+A CSS color.
 
-``hsl()`` or ``hsla()`` color of plain numbers, or a color name (``tomato``, ``transparent``).
+It is a hexadecimal color (``#ff5733``, ``#f53``, ``#ff573380``), an ``rgb()``, ``rgba()``, ``hsl()`` or ``hsla()``
+color whose arguments are numbers, or a color name (``tomato``, ``transparent``). A name is not compared with the list
+of CSS colors.
 """
 
 CSS_LENGTH_PATTERN = re.compile(r"^(0|\d{1,4}(\.\d{1,3})?(px|em|rem|%))$")
-"""A css length: a number and a unit, ``px``, ``em``, ``rem`` or ``%`` (``16px``, ``1.1em``), or ``0``."""
+"""A CSS length: ``0``, or a number with the unit ``px``, ``em``, ``rem`` or ``%``, e.g. ``1.1em``."""
 
 CSS_FONT_FAMILY_PATTERN = re.compile(r"^[A-Za-z0-9 ,'\"_-]{1,200}$")
-"""A css font stack: font names separated by commas (``"Fredoka", system-ui, sans-serif``)."""
+"""A CSS font stack: font names, separated by commas, e.g. ``"Fredoka", system-ui, sans-serif``."""
 
 GOOGLE_FONT_PATTERN = re.compile(r"^[A-Za-z0-9 ]{1,64}$")
-"""The name of a font in the Google Fonts catalog (``Fredoka``, ``Space Grotesk``)."""
+"""The name of a font in the Google Fonts catalog, e.g. ``Space Grotesk``."""
 
 IMAGE_URL_PATTERN = re.compile(r"^https://[^\s\"'()<>\\]{1,2048}$")
-"""An ``https`` url, without the characters that could end a css ``url()``."""
+"""An ``https`` URL without the characters that could terminate a CSS ``url()``."""
 
 IMAGE_URL_TIMEOUT = 10
-"""Seconds to wait for an image url to respond."""
+"""The number of seconds to wait for an image URL to respond."""
 
 NOT_AN_IMAGE_CONTENT_TYPES = ("text/", "application/json", "application/xml")
-"""The Content-Types of responses that are not images, e.g. a web page that shows the image."""
+"""The prefixes of the Content-Types that are rejected, e.g. that of a web page which displays the image."""
 
 
 def _validate(value: Optional[str], pattern: re.Pattern, field: str, example: str) -> Optional[str]:
     """
-    Check a style value against its pattern.
+    Validate a style setting against a pattern.
 
-    :param value: The value, or ``None``.
-    :type value: Optional[str]
+    :param value: The value, or None.
     :param pattern: The pattern that a valid value matches.
-    :type pattern: re.Pattern
     :param field: The name of the setting, for the error message.
-    :type field: str
     :param example: Examples of valid values, for the error message.
-    :type example: str
-    :returns: The value, stripped of surrounding white space, or ``None``.
-    :rtype: Optional[str]
+    :returns: The value without surrounding whitespace, or None.
     :raises ValueError: If the value doesn't match the pattern.
     """
     if value is None:
@@ -88,69 +82,61 @@ def _validate(value: Optional[str], pattern: re.Pattern, field: str, example: st
 
 def validate_color(value: Optional[str]) -> Optional[str]:
     """
-    Validate a css color.
+    Validate a CSS color.
 
-    :param value: The color, or ``None``.
-    :type value: Optional[str]
-    :returns: The color, or ``None``.
-    :rtype: Optional[str]
-    :raises ValueError: If the value is not a color.
+    :param value: The color, or None.
+    :returns: The color without surrounding whitespace, or None.
+    :raises ValueError: If the value doesn't match :data:`CSS_COLOR_PATTERN`.
     """
     return _validate(value, CSS_COLOR_PATTERN, "color", "'#ff5733', 'rgba(0, 0, 0, 0.5)' or 'tomato'")
 
 
 def validate_length(value: Optional[str]) -> Optional[str]:
     """
-    Validate a css length.
+    Validate a CSS length.
 
-    :param value: The length, or ``None``.
-    :type value: Optional[str]
-    :returns: The length, or ``None``.
-    :rtype: Optional[str]
-    :raises ValueError: If the value is not a length.
+    :param value: The length, or None.
+    :returns: The length without surrounding whitespace, or None.
+    :raises ValueError: If the value doesn't match :data:`CSS_LENGTH_PATTERN`.
     """
     return _validate(value, CSS_LENGTH_PATTERN, "length", "'16px', '1.1em', '1rem' or '0'")
 
 
 def validate_font_family(value: Optional[str]) -> Optional[str]:
     """
-    Validate a css font stack.
+    Validate a CSS font stack.
 
-    :param value: The font stack, or ``None``.
-    :type value: Optional[str]
-    :returns: The font stack, or ``None``.
-    :rtype: Optional[str]
-    :raises ValueError: If the value is not a font stack.
+    :param value: The font stack, or None.
+    :returns: The font stack without surrounding whitespace, or None.
+    :raises ValueError: If the value doesn't match :data:`CSS_FONT_FAMILY_PATTERN`.
     """
     return _validate(value, CSS_FONT_FAMILY_PATTERN, "fontFamily", "'\"Fredoka\", system-ui, sans-serif'")
 
 
 def validate_image_url(value: Optional[str]) -> Optional[str]:
     """
-    Validate the url of an image.
+    Validate the format of an image's URL, without requesting it.
 
-    :param value: The url, or ``None``.
-    :type value: Optional[str]
-    :returns: The url, or ``None``.
-    :rtype: Optional[str]
-    :raises ValueError: If the value is not an ``https`` url.
+    :param value: The URL, or None.
+    :returns: The URL without surrounding whitespace, or None.
+    :raises ValueError: If the value doesn't match :data:`IMAGE_URL_PATTERN`.
     """
     return _validate(value, IMAGE_URL_PATTERN, "url", "'https://cdn.example.com/images/logo.png'")
 
 
 def validate_image_url_is_available(url: str) -> None:
     """
-    Validate that an image url responds with an image.
+    Verify that a URL responds with an image.
 
-    The url is requested with HEAD, or with GET if the server doesn't allow HEAD, through
-    :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, which refuses urls that aren't public
-    (server-side request forgery), and follows redirects, validating each one. The response must
-    be HTTP 200, directly or after redirects (e.g. a 301), and must not be a web page. The result is
-    not cached, so that each apply checks that the url is still available.
+    The request is made with :func:`smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, which follows redirects,
+    and refuses addresses that are not public, to prevent server-side request forgery. It is a ``HEAD`` request,
+    followed by a ``GET`` request if the server responds to the first with status 403, 405 or 501. The final status must
+    be 200, and the Content-Type must not be one of :data:`NOT_AN_IMAGE_CONTENT_TYPES`.
 
-    :param url: The ``https`` url of an image.
-    :type url: str
-    :raises ValueError: If the url doesn't respond with an image.
+    The result is not cached, so each apply verifies that the image is still available.
+
+    :param url: The ``https`` URL of the image.
+    :raises ValueError: If the URL can't be requested, or doesn't respond with an image.
     """
     try:
         try:
@@ -183,12 +169,12 @@ class SAMLLMClientStyleSection(AbstractSAMSpecBase):
     @classmethod
     def validate_colors(cls, value, info):
         """
-        Validate every color setting, ``color`` and those whose names end with ``Color``, as a css color.
+        Validate the settings that are colors: ``color``, and those whose names end with ``Color``.
 
-        :param value: The setting's value.
-        :param info: Pydantic's validation info, with the setting's name.
-        :returns: The value.
-        :raises ValueError: If a color setting is not a css color.
+        :param value: The value of the setting.
+        :param info: Pydantic's validation info, which contains the name of the setting.
+        :returns: The color without surrounding whitespace, or the unchanged value of any other setting.
+        :raises ValueError: If a color setting is not a CSS color.
         """
         if info.field_name == "color" or info.field_name.endswith("Color"):
             return validate_color(value)
@@ -431,16 +417,14 @@ class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
     @classmethod
     def validate_urls(cls, value: Optional[str]) -> Optional[str]:
         """
-        Validate the images' urls, and, in a manifest that a client sent, that each is available.
+        Validate the URLs of the images, and verify that they are available if a client sent the manifest.
 
-        See :func:`smarter.apps.core.manifest.models.client_manifest_validation`.
+        See :func:`~smarter.apps.core.manifest.models.client_manifest_validation`.
 
-        :param value: The url, or ``None``.
-        :type value: Optional[str]
-        :returns: The url, or ``None``.
-        :rtype: Optional[str]
-        :raises ValueError: If the url is not an ``https`` url, or, in a client's manifest, doesn't
-            respond with an image.
+        :param value: The URL, or None.
+        :returns: The URL without surrounding whitespace, or None.
+        :raises ValueError: If the value is not an ``https`` URL, or, in a client's manifest, doesn't respond with an
+            image.
         """
         url = validate_image_url(value)
         if url and is_client_manifest():
@@ -451,12 +435,10 @@ class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
     @classmethod
     def validate_font_family(cls, value: Optional[str]) -> Optional[str]:
         """
-        Validate ``fontFamily``.
+        Validate ``fontFamily``, with :func:`validate_font_family`.
 
-        :param value: The font stack, or ``None``.
-        :type value: Optional[str]
-        :returns: The font stack, or ``None``.
-        :rtype: Optional[str]
+        :param value: The font stack, or None.
+        :returns: The font stack, or None.
         :raises ValueError: If the value is not a font stack.
         """
         return validate_font_family(value)
@@ -465,13 +447,11 @@ class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
     @classmethod
     def validate_google_font(cls, value: Optional[str]) -> Optional[str]:
         """
-        Validate ``googleFont``.
+        Validate the format of ``googleFont``, without looking the font up in the Google Fonts catalog.
 
-        :param value: The font's name, or ``None``.
-        :type value: Optional[str]
-        :returns: The font's name, or ``None``.
-        :rtype: Optional[str]
-        :raises ValueError: If the value is not the name of a font.
+        :param value: The name of the font, or None.
+        :returns: The name, or None.
+        :raises ValueError: If the value doesn't match :data:`GOOGLE_FONT_PATTERN`.
         """
         return _validate(value, GOOGLE_FONT_PATTERN, "googleFont", "'Fredoka' or 'Space Grotesk'")
 
@@ -479,13 +459,11 @@ class SAMLLMClientSpecConfigStyles(SAMLLMClientStyleSection):
     @classmethod
     def validate_lengths(cls, value: Optional[str]) -> Optional[str]:
         """
-        Validate ``fontSize`` and ``borderRadius``.
+        Validate ``fontSize`` and ``borderRadius``, with :func:`validate_length`.
 
-        :param value: The length, or ``None``.
-        :type value: Optional[str]
-        :returns: The length, or ``None``.
-        :rtype: Optional[str]
-        :raises ValueError: If the value is not a length.
+        :param value: The length, or None.
+        :returns: The length, or None.
+        :raises ValueError: If the value is not a CSS length.
         """
         return validate_length(value)
 

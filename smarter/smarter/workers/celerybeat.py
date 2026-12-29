@@ -1,4 +1,23 @@
-"""Celery Beat schedule for the smarter project."""
+"""
+The schedule of the platform's periodic tasks, which Celery Beat reads.
+
+.. code-block:: console
+
+    celery -A smarter.workers.celerybeat beat --loglevel=info
+
+Beat doesn't execute the tasks. It sends each one by name to a queue when it is due, and a worker executes it. The
+scheduler is RedBeat, which stores the schedule in Redis. See :mod:`smarter.settings.base.celery`.
+
+Like :mod:`smarter.workers.celery`, the module selects the Django settings before it imports the Celery app.
+
+**How to schedule a task**
+
+Add an entry to ``app.conf.beat_schedule``. Its fields are:
+
+- ``task``: the name that the task declares in ``@app.task(name=...)``.
+- ``schedule``: a ``timedelta`` for an interval, or a ``crontab`` for a time of day.
+- ``options``: :data:`OPERATIONAL` or :data:`INFRASTRUCTURE`, whichever queue the task itself declares.
+"""
 
 import os
 from datetime import timedelta
@@ -23,11 +42,12 @@ from smarter.lib.celery_conf import APP as app  # noqa: E402
 
 # Each entry names the queue of its task, the same queue that the task's @app.task declares,
 # because beat sends a task by name, without importing it. A queue that no worker consumes is
-# not created, and Redis drops its messages: operational tasks go to OPERATIONAL, which the
-# smarter-worker consumes, and infrastructure tasks to INFRASTRUCTURE, which the
-# smarter-worker-infrastructure consumes.
+# not created, and Redis drops its messages.
 OPERATIONAL = {"queue": smarter_settings.app_llmclient_tasks_celery_task_queue}
+"""The options of an operational task: the queue that ``smarter-worker`` consumes."""
+
 INFRASTRUCTURE = {"queue": smarter_settings.app_infrastructure_tasks_celery_task_queue}
+"""The options of an infrastructure task: the queue that ``smarter-worker-infrastructure`` consumes."""
 
 app.conf.beat_schedule = {
     "aggregate-prompt-history": {

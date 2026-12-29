@@ -75,7 +75,8 @@ class TestVerifyStackademy(TestAccountMixin):
     def test_verify_stackademy_unknown_account(self):
         """Test that verify_stackademy verifies nothing for an account that does not exist."""
         with mock.patch(f"{MODULE}.Command.verify_llmclients") as verify_llmclients:
-            self.call("verify_stackademy", account_number=UNKNOWN_ACCOUNT_NUMBER)
+            with self.assertRaises(SystemExit):
+                self.call("verify_stackademy", account_number=UNKNOWN_ACCOUNT_NUMBER)
         verify_llmclients.assert_not_called()
 
     def test_verify_llmclients(self):
@@ -102,6 +103,7 @@ class TestVerifyStackademy(TestAccountMixin):
         command = verify_stackademy.Command(stdout=io.StringIO())
         with (
             mock.patch.object(verify_stackademy.LLMClient.objects, "get", return_value=mock.Mock(id=1)),
+            mock.patch.object(verify_stackademy.LLMClientAPIKey, "has_active_api_key", return_value=False),
             mock.patch("smarter.apps.frontoffice.llmclient.prompting.chat_api.APIClient") as api_client,
         ):
             api_client.return_value.post.side_effect = [config, prompt]
@@ -134,6 +136,18 @@ class TestVerifyStackademy(TestAccountMixin):
         with self.assertRaisesRegex(CommandError, "invalid prompt response"):
             # deliberately invalid: a message without a role.
             self.verify(cast(SmarterThreadMessage, {"content": "a message without a role"}))
+
+    def test_an_llmclient_with_an_api_key_of_its_own_is_skipped(self):
+        """An LLMClient that refuses the command's API key is skipped with a warning, which doesn't fail a deployment."""
+        command = verify_stackademy.Command(stdout=io.StringIO())
+        with (
+            mock.patch.object(verify_stackademy.LLMClient.objects, "get", return_value=mock.Mock(id=1)),
+            mock.patch.object(verify_stackademy.LLMClientAPIKey, "has_active_api_key", return_value=True),
+            mock.patch.object(verify_stackademy, "prompt_llmclient") as prompt_llmclient,
+        ):
+            command.verify_llmclient(name="stackademy_api", user_profile=self.user_profile, token_key="a-key")
+        prompt_llmclient.assert_not_called()
+        self.assertIn("was not verified", command.stdout.getvalue())
 
     def test_verify_llmclient_does_not_exist(self):
         """Test that verify_llmclient fails for an LLMClient that does not exist."""

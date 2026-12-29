@@ -57,6 +57,18 @@ def llmhost_paths() -> dict[str, OpenApiPathItem]:
     owner = f"Only the {resource}'s owner may call it."
 
     def read(operation_id, summary, description, item, parameters, note=READ_PERMISSION, many=False):
+        """
+        Return a read of the LLMHosts.
+
+        :param operation_id: The operation's id.
+        :param summary: The summary.
+        :param description: The description.
+        :param item: The name of the response's schema.
+        :param parameters: The parameters.
+        :param note: The note on who may call it.
+        :param many: Whether the response is a list of items.
+        :returns: The operation.
+        """
         return rest_read(operation_id, summary, description, tag, item, many=many, parameters=parameters, note=note)
 
     return {

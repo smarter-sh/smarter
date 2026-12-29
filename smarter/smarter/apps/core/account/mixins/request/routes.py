@@ -52,9 +52,13 @@ netloc_pattern_named_url = re.compile(
 )
 
 
-NAMED_URL_PATHS = ("", "/config", "/prompt", "/feedback", "/jsi18n")
+NAMED_URL_PATHS = ("", "/config", "/prompt", "/feedback", "/transcription", "/attachments", "/jsi18n")
 """
 The paths, without a trailing slash, that a deployed LLMClient's own host serves.
+
+A request for any other path of the host is rejected by
+:class:`~smarter.apps.frontoffice.llmclient.middleware.security.SmarterSecurityMiddleware`, so every path in
+``smarter.urls.llmclients`` must be listed.
 
 ``/jsi18n`` is the message catalog that a browser loads for the host's endpoints page (#962). See
 ``smarter.urls.llmclients``.

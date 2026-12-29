@@ -1,4 +1,4 @@
-"""Who may see an LLMClient, who may chat with it, and how it recognizes them."""
+"""The part of the LLMClient model that controls access to it: its visibility, authentication and permitted actions."""
 
 from functools import cached_property
 from typing import TYPE_CHECKING, Optional, cast
@@ -37,7 +37,14 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class LLMClientAccess(LLMClientHosts):
-    """The LLMClient's visibility, its api keys' requirement, and the settings that recognize its users."""
+    """
+    The LLMClient's visibility, the authentication of its callers and end users, and what its LLM may do.
+
+    An *end user* is a user of the application that embeds the LLMClient's chat, who has no Smarter account.
+
+    The settings with several values, e.g. :attr:`approval`, are stored as the JSON of the corresponding section of the
+    manifest. Each has a method, e.g. :meth:`approval_settings`, that returns it as the manifest's Pydantic model.
+    """
 
     # pylint: disable=C0115
     class Meta:
@@ -45,29 +52,37 @@ class LLMClientAccess(LLMClientHosts):
 
     class AuthenticationModes(models.TextChoices):
         """
-        Whether the LLMClient's chat sessions have known users.
+        Whether the end user of a chat session must be authenticated.
 
         See :mod:`smarter.apps.frontoffice.llmclient.end_users`.
         """
 
         ANONYMOUS = "anonymous", "Anonymous"
-        OPTIONAL = "optional", "Optional"
-        REQUIRED = "required", "Required"
+        """Every session is anonymous.
 
-    #: Whether only the platform's own staff may see and use the LLMClient, e.g. ``smarter_sysadmin``,
-    #: whose MCPClient reads the platform's logs and its users' accounts. See
+        An end user's token is ignored.
+        """
+
+        OPTIONAL = "optional", "Optional"
+        """A session belongs to an end user if its requests have a token, and is anonymous otherwise."""
+
+        REQUIRED = "required", "Required"
+        """Every request needs an end user's token, except those that a Smarter user sends to the platform's own API."""
+
+    #: Whether only the platform's own staff may read and use the LLMClient, e.g. ``smarter_sysadmin``, whose MCPClient
+    #: reads the platform's logs and its users' accounts. See
     #: :func:`~smarter.apps.core.account.membership.is_platform_staff` and :meth:`restrict_readable`.
     #: Example: True
     staff_only = models.BooleanField(default=False)
 
-    #: Whether a chat session may have, or must have, a known user: a user of the application that embeds the
-    #: chat, which identifies them with a signed token. See :mod:`smarter.apps.frontoffice.llmclient.end_users`.
+    #: Whether a chat session may have, or must have, an authenticated end user: a user of the application that embeds
+    #: the chat, which identifies them with a signed token. See :mod:`smarter.apps.frontoffice.llmclient.end_users`.
     #: Example: "optional"
     authentication_mode = models.CharField(
         max_length=16, choices=AuthenticationModes, default=AuthenticationModes.ANONYMOUS
     )
 
-    #: The Secret that the application signs its users' tokens with. Without it, no such token is valid.
+    #: The Secret with which the application signs its users' tokens, unless an identity provider issues them.
     authentication_secret = models.ForeignKey(Secret, on_delete=models.SET_NULL, blank=True, null=True)
 
     #: The url of the identity provider that issues the users' tokens, instead of a Secret.
@@ -78,31 +93,32 @@ class LLMClientAccess(LLMClientHosts):
     #: Example: "my-application"
     authentication_audience = models.CharField(max_length=255, default="", blank=True)
 
-    #: The tool calls that an approver must allow before they run, and who approves them: the manifest's
-    #: ``spec.config.approval`` as JSON, or null for the defaults. Read it with :meth:`approval_settings`. See
+    #: The tool calls that require approval, and who may approve them: the manifest's ``spec.config.approval`` as JSON,
+    #: or null for the defaults. Read it with :meth:`approval_settings`. See
     #: :mod:`smarter.apps.backoffice.llmtool.approvals`.
     approval = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
-    #: The things that the LLM may do outside the chat, e.g. send an email: the manifest's ``spec.config.actions`` as
-    #: JSON, or null for none. Read it with :meth:`actions_settings`. See :mod:`smarter.apps.backoffice.llmtool.actions`.
+    #: The actions that the LLM may take outside the chat, e.g. sending an email: the manifest's ``spec.config.actions``
+    #: as JSON, or null for none. Read it with :meth:`actions_settings`. See
+    #: :mod:`smarter.apps.backoffice.llmtool.actions`.
     actions = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
-    #: How many questions the LLM may ask other LLMClients in one conversation: the manifest's
-    #: ``spec.config.agents.maxPerConversation``, or null when the manifest lists no agents. The agents themselves
-    #: are :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientAgent` rows. See
+    #: The maximum number of questions that the LLM may ask its agents in one conversation: the manifest's
+    #: ``spec.config.agents.maxPerConversation``, or null if the manifest lists no agents. The agents are
+    #: :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientAgent` rows. See
     #: :mod:`smarter.apps.backoffice.llmtool.agents`.
     #: Example: 3
     agents_max_per_conversation = models.PositiveSmallIntegerField(null=True, blank=True, default=None)
 
-    #: Images, speech and transcription: the manifest's ``spec.config.media`` as JSON, or null for none. Read it
-    #: with :meth:`media_settings`. See :mod:`smarter.apps.backoffice.llmtool.media`.
+    #: The settings of images, speech, transcription and attachments: the manifest's ``spec.config.media`` as JSON, or
+    #: null for none. Read it with :meth:`media_settings`. See :mod:`smarter.apps.backoffice.llmtool.media`.
     media = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def media_settings(self) -> Optional["SAMLLMClientSpecConfigMedia"]:
         """
-        Return the LLMClient's media settings, as the manifest's model.
+        Return the settings of images, speech, transcription and attachments, as the manifest's model.
 
-        :returns: The settings, or None when the LLMClient makes no media.
+        :returns: The settings, or None if the manifest has no ``spec.config.media``.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -122,9 +138,10 @@ class LLMClientAccess(LLMClientHosts):
 
     def compaction_settings(self) -> Optional["SAMLLMClientSpecConfigCompaction"]:
         """
-        Return the LLMClient's compaction settings, as the manifest's model.
+        Return the settings of the compaction of long conversations, as the manifest's model.
 
-        :returns: The settings, or None when the manifest has no ``spec.config.compaction``, and the defaults apply.
+        :returns: The settings, or None if the manifest has no ``spec.config.compaction``, or its saved settings are no
+            longer valid, which is logged as an error. The defaults apply in both cases.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -146,12 +163,12 @@ class LLMClientAccess(LLMClientHosts):
 
     def tools_receive_end_user(self) -> bool:
         """
-        Return whether a tool of the LLMClient's MCPClients or Extensions may receive the signed-in user's id.
+        Return whether a tool of the LLMClient's MCPClients or Extensions can receive the end user's id.
 
-        The harness asks it before it shares a cached answer among users.
+        The harness checks this before it shares a cached answer among users.
 
-        :returns: True if an MCPClient sends the user's id to its server, or the LLMClient has an Extension, whose
-            tools can read it.
+        :returns: True if an active MCPClient sends the end user's id to its server, or the LLMClient has an Extension,
+            whose tools can read the id.
         """
         # imported here, because the link models import this one.
         # pylint: disable=import-outside-toplevel
@@ -169,9 +186,9 @@ class LLMClientAccess(LLMClientHosts):
 
     def actions_settings(self) -> Optional["SAMLLMClientSpecConfigActions"]:
         """
-        Return the LLMClient's actions settings, as the manifest's model.
+        Return the settings of the actions that the LLM may take outside the chat, as the manifest's model.
 
-        :returns: The settings, or None when the LLM takes no actions.
+        :returns: The settings, or None if the LLM may take no actions.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -186,10 +203,9 @@ class LLMClientAccess(LLMClientHosts):
 
     def approval_settings(self) -> "SAMLLMClientSpecConfigApproval":
         """
-        Return the LLMClient's approval settings, as the manifest's model.
+        Return the settings of the tool calls that require approval, as the manifest's model.
 
-        :returns: The settings, or the defaults, for an LLMClient whose manifest has none: no tools of its own, the
-            account's admins, and requests that expire after a day.
+        :returns: The settings, or the model's defaults if the manifest has no ``spec.config.approval``.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -207,20 +223,17 @@ class LLMClientAccess(LLMClientHosts):
         cls, queryset: "SmarterQuerySetWithPermissions[LLMClient]", user: User
     ) -> "SmarterQuerySetWithPermissions[LLMClient]":
         """
-        Hide other users' private LLMClients, and the staff-only ones from all but the platform's staff.
+        Remove other users' private LLMClients, and the staff-only ones unless the user is one of the platform's staff.
 
-        Called last by
-        :meth:`~smarter.apps.core.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_read_permission_for`,
-        so that a staff-only LLMClient, e.g. ``smarter_sysadmin``, is in no list, workbench or api
-        of anyone else, even a superuser of another account.
+        :meth:`~smarter.apps.core.account.models.metadata_with_ownership.SmarterQuerySetWithPermissions.with_read_permission_for`
+        calls it last, so that a staff-only LLMClient, e.g. ``smarter_sysadmin``, appears in no list, workbench or API
+        of any other user, even a superuser of another account.
 
-        **Side effects:** one database query, by
-        :func:`~smarter.apps.core.account.membership.is_platform_staff`.
+        **Side effects:** one database query, by :func:`~smarter.apps.core.account.membership.is_platform_staff`.
 
-        :param queryset: The LLMClients that the user's account and the Smarter account let them read.
+        :param queryset: The LLMClients that the user may read according to their accounts.
         :param user: The user.
-        :returns: The queryset, without the staff-only LLMClients unless the user is one of the
-            platform's staff, and without other users' private LLMClients unless the user is a superuser.
+        :returns: The LLMClients that remain. A superuser keeps other users' private LLMClients.
         """
         visible = super().restrict_readable(queryset, user)
         if is_platform_staff(user):
@@ -229,12 +242,15 @@ class LLMClientAccess(LLMClientHosts):
 
     def is_hidden_from(self, user: Optional[object]) -> bool:
         """
-        Return whether a user who asks to chat with the LLMClient is told that it doesn't exist.
+        Return whether the LLMClient must appear not to exist to a user who asks to chat with it.
 
-        That is so for a staff-only LLMClient, unless the user is one of the platform's staff, and for a
-        private one that isn't deployed, and that the user may not read. A deployed private LLMClient
-        answers at its own url whoever may use that url, because ``sharing`` is about who sees the LLMClient
-        as a resource, not who chats with it.
+        This applies to:
+
+        - a staff-only LLMClient, unless the user is a member of the platform's staff;
+        - a private LLMClient that isn't deployed, unless the user may read it.
+
+        A deployed private LLMClient isn't hidden, because ``sharing`` controls who sees the LLMClient as a resource,
+        not who chats with it.
 
         **Side effects:** database queries, unless the LLMClient is shared, deployed or the user's own.
 
@@ -257,10 +273,11 @@ class LLMClientAccess(LLMClientHosts):
     @cached_property
     def is_authentication_required(self) -> bool:
         """
-        Determines if authentication is required to access the LLMClient.
+        Whether callers of the deployed LLMClient must authenticate.
 
-        :returns: ``True`` if authentication is required, otherwise ``False``.
-        :rtype: bool
+        It is computed once per instance.
+
+        :returns: True if at least one active API key is attached to the LLMClient.
         """
         # pylint: disable=C0415
         from smarter.apps.frontoffice.llmclient.models.llmclient_api_key import (

@@ -1,9 +1,9 @@
 """
 The ``spec.config.profile`` section of an LLMClient manifest.
 
-A profile of each visitor's tastes, learned from their likes and dislikes, which the LLMClient uses to choose what it
-shows them next. Smarter profiles only the visitors whose page says that they agreed to it, keeps each profile for
-``retentionDays`` after their last visit, and deletes it at once when they ask it to forget them.
+It lets the LLMClient learn each visitor's preferences from their likes and dislikes, and use them to choose what it
+shows next. Smarter profiles a visitor only if the page that embeds the chat states that they consented. It keeps the
+profile for ``retentionDays`` after the last visit, and deletes it immediately when the visitor asks to be forgotten.
 """
 
 import os
@@ -18,15 +18,16 @@ from smarter.apps.frontoffice.llmclient.manifest.models.llmclient.const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 DEFAULT_RETENTION_DAYS = 90
-"""How many days after a visitor's last visit Smarter keeps their profile, unless the manifest says otherwise."""
+"""The default number of days for which a profile is kept after the visitor's last visit."""
 
 MAXIMUM_RETENTION_DAYS = 730
-"""The longest that a manifest may keep a profile: two years."""
+"""The largest value that a manifest may set as ``retentionDays``: two years."""
 
 MAXIMUM_RANKED_TOOLS = 20
-"""The most tools whose parameters a profile ranks."""
+"""The maximum number of tools that ``rankedTools`` may list."""
 
 
 class SAMLLMClientSpecConfigProfile(AbstractSAMSpecBase):
@@ -76,10 +77,10 @@ class SAMLLMClientSpecConfigProfile(AbstractSAMSpecBase):
     @classmethod
     def validate_ranked_tools(cls, value: List[str]) -> List[str]:
         """
-        Strip the tools' names, and drop empty names and repeats.
+        Normalize the names of the tools: strip whitespace, and remove empty names and duplicates.
 
         :param value: The names, as the manifest lists them.
-        :returns: The names, each once, in their order.
+        :returns: The normalized names, in the same order.
         """
         names: List[str] = []
         for name in value:

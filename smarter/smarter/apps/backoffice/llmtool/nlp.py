@@ -487,6 +487,13 @@ def does_refer_to(
     prompt = clean_prompt(prompt)
 
     def matched(method: str, matched_text: Optional[str] = None) -> bool:
+        """
+        Send the signal ``search_term_matched``, for the method that found the match.
+
+        :param method: The :class:`MatchMethod`.
+        :param matched_text: The text of the prompt that matched, if the method reports it.
+        :returns: True, so that the caller can return the call's result.
+        """
         search_term_matched.send(
             sender=does_refer_to,
             prompt=original_prompt,

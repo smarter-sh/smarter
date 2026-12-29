@@ -1,4 +1,8 @@
-"""Write the JSON Schema of the web console's A/B test report api contract."""
+"""
+The ``export_experiment_report_schema`` command, which writes the JSON Schema of the A/B test report api.
+
+Run it after changing :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.contract`, and commit the file.
+"""
 
 from smarter.apps.frontoffice.llmclient.api.web.experiments.contract import (
     SCHEMA_PATH,
@@ -8,7 +12,11 @@ from smarter.lib.django.management.base import SmarterCommand
 
 
 class Command(SmarterCommand):
-    """Django manage.py export_experiment_report_schema command."""
+    """
+    Write the JSON Schema of the A/B test report api beside its models.
+
+    The web console generates its TypeScript types from it.
+    """
 
     help = (
         "Write the JSON Schema of the A/B test report api, from which the console generates its TypeScript types, to "
@@ -17,10 +25,10 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Write the A/B test report api's JSON Schema to ``SCHEMA_PATH``, and print its path.
+        Write the schema to ``SCHEMA_PATH``, and print the path.
 
-        :param args: Unused.
-        :param options: The parsed command line options.
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options, which are ignored.
         """
         self.handle_begin()
         SCHEMA_PATH.write_text(contract_schema_json(), encoding="utf-8")

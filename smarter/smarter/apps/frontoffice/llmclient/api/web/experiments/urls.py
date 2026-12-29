@@ -1,15 +1,11 @@
 """
-URL configuration for an LLMClient's A/B test report in the web console's api.
+The urls of the A/B test reports in the web console's API, under ``/api/web/llmclient/experiments/``.
 
-These are mounted at ``/api/web/llmclient/experiments/``, from :mod:`smarter.apps.frontoffice.llmclient.api.web.urls`, and the
-LLMClient list's A/B test tab calls them:
+- ``report/<llmclient_id>/``: the comparison of each variant of an experiment with the control.
+- ``csv/<llmclient_id>/``: the CSV of the experiment's sessions or pairs.
 
-- ``report/<llmclient id>/``: how each variant of an experiment compares with the control.
-- ``csv/<llmclient id>/``: the CSV of the experiment's sessions or pairs.
-
-See :mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views`.
-
-These endpoints are part of Smarter's Django-React integration. See
+The A/B test tab of the web console's LLMClient list calls them. See
+:mod:`smarter.apps.frontoffice.llmclient.api.web.experiments.views` and
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -30,10 +26,8 @@ app_name = namespace
 
 class ExperimentReportApiWebReverseNames:
     """
-    Reverse view names for an LLMClient's A/B test report in the web console's api.
+    The names of the urls of this module, for ``reverse()``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

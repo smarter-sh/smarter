@@ -51,6 +51,12 @@ def chain_shutdown_handler(sig: signal.Signals) -> None:
         return
 
     def handle_shutdown(signum: int, frame: Optional[FrameType]) -> None:
+        """
+        Record that the server is shutting down, then call its own handler.
+
+        :param signum: The number of the signal.
+        :param frame: The interrupted stack frame.
+        """
         # a plain assignment, because a signal handler must not acquire a lock that the interrupted code may hold.
         shutdown_state["shutting_down"] = True
         previous_handler(signum, frame)

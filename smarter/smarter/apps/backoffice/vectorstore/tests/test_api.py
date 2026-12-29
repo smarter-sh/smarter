@@ -17,6 +17,7 @@ from smarter.apps.backoffice.vectorstore.enum import VectorstoreQueuedMessage
 from smarter.apps.backoffice.vectorstore.models import (
     VectorstoreDocument,
     VectorstoreMeta,
+    VectorstoreSnapshot,
 )
 from smarter.apps.backoffice.vectorstore.tasks import vectorstore as vectorstore_tasks
 from smarter.apps.core.account.models import Account, User, UserProfile
@@ -162,10 +163,14 @@ class TestVectorstoreApi(VectorstoreTestBase):
         snapshot = self.request(
             "post", url(Names.snapshots_by_hashed_id, hashed_id=hashed_id), status=HTTPStatus.CREATED
         )
+        # the request only records it, and the task takes it.
+        self.assertEqual(snapshot["status"], "creating")
+        self.vectorstore_tasks["snapshot_vectorstore"].delay.assert_called_once_with(snapshot["id"])
+        self.vectorstore_service.take_snapshot(VectorstoreSnapshot.objects.get(pk=snapshot["id"]))
         listed = self.request("get", url(Names.snapshots_by_hashed_id, hashed_id=hashed_id))["snapshots"]
-        self.assertEqual([s["name"] for s in listed], [snapshot["name"]])
+        self.assertEqual([(s["id"], s["status"]) for s in listed], [(snapshot["id"], "ready")])
         data = self.request("post", url(Names.restore_by_hashed_id, hashed_id=hashed_id, snapshot_id=snapshot["id"]))
-        self.assertEqual(data["restored"], snapshot["name"])
+        self.assertEqual(data["restored"], listed[0]["name"])
         self.request(
             "post", url(Names.restore_by_hashed_id, hashed_id=hashed_id, snapshot_id=0), status=HTTPStatus.NOT_FOUND
         )
@@ -181,7 +186,8 @@ class TestVectorstoreApi(VectorstoreTestBase):
         data = self.request("post", url(Names.deploy_by_hashed_id, hashed_id=hashed_id), status=HTTPStatus.ACCEPTED)
         self.assertEqual(data["status"], "provisioning")
         self.assertEqual([c["type"] for c in data["conditions"]], ["Credentials", "Index"])
-        self.assertEqual((data["attempt"], data["maxAttempts"], data["nextRetryAt"]), (0, 80, None))
+        self.assertEqual((data["attempt"], data["maxAttempts"]), (0, 80))
+        self.assertIsNotNone(data["nextRetryAt"], "the first check is due now")
         (vectorstore_id, deployment_id), _ = self.deploy_task.call_args
         self.assertEqual(vectorstore_id, self.vectorstore.pk)
         self.vectorstore_service.deployment_step(deployment_id)

@@ -84,6 +84,12 @@ class TerminalConsumer(AsyncWebsocketConsumer, SmarterHelperMixin):
     """The sessions that this server process runs."""
 
     def __init__(self, *args, **kwargs):
+        """
+        Initialize the consumer, without starting a shell.
+
+        :param args: The positional arguments of the Channels consumer.
+        :param kwargs: Its keyword arguments.
+        """
         super().__init__(*args, **kwargs)
         self.shell: Optional[TerminalShell] = None
         self.started = 0.0

@@ -214,6 +214,12 @@ def choose_compute(pod: PodRequests, computes: Iterable[LLMHostCompute]) -> LLMH
         )
 
     def price(compute: LLMHostCompute):
+        """
+        Return the sort key of a compute: the cheapest first, those of unknown price last, then by name.
+
+        :param compute: The compute.
+        :returns: The key.
+        """
         return (compute.price_per_hour is None, compute.price_per_hour or Decimal(0), compute.name)
 
     return min(candidates, key=price)
@@ -264,6 +270,12 @@ def resolve_compute(spec: SAMLLMHostSpec, user_profile: UserProfile) -> LLMHostC
         raise LLMHostComputeError(f"compute: {spec.compute} does not exist. Choose one of: {names}.")
 
     def precedence(compute: LLMHostCompute) -> int:
+        """
+        Return the sort key of a compute: the user's own first, then their account's, then any other.
+
+        :param compute: The compute.
+        :returns: 0, 1 or 2.
+        """
         if compute.user_profile_id == user_profile.pk:  # type: ignore[attr-defined]
             return 0
         return 1 if compute.user_profile.account_id == user_profile.account_id else 2  # type: ignore[attr-defined]

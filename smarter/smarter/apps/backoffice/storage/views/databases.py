@@ -96,6 +96,15 @@ class DatabaseLoginApiView(DatabaseApiView):
     """Return the login credentials of the Database's owner."""
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
+        """
+        Return the login credentials of the Database's owner.
+
+        :param request: The request.
+        :param database: The Database, which belongs to the user.
+        :param kwargs: Not used.
+        :returns: A :class:`~smarter.apps.backoffice.storage.contract.DatabaseLogin`, which includes the password.
+        :raises AppStorageRefusedError: If the Database is not ready.
+        """
         if not database.is_ready:
             raise AppStorageRefusedError("The database isn't ready.")
         login = DatabaseLogin(
@@ -117,6 +126,15 @@ class DatabaseBackupApiView(DatabaseApiView):
     """
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
+        """
+        Queue the task that emails the owner a download link for a backup.
+
+        :param request: The request.
+        :param database: The Database, which belongs to the user.
+        :param kwargs: Not used.
+        :returns: A message that the console displays to the user.
+        :raises AppStorageRefusedError: If the Database is not ready, and has no final backup either.
+        """
         if not database.is_ready and not database.final_backup:
             raise AppStorageRefusedError("There is nothing to back up.")
         queue_email_database_backup(database.pk)
@@ -127,6 +145,14 @@ class DatabaseScriptsApiView(DatabaseApiView):
     """List the scripts of the Database, including their SQL."""
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
+        """
+        Return the scripts of the Database, in the order in which they run.
+
+        :param request: The request.
+        :param database: The Database, which belongs to the user.
+        :param kwargs: Not used.
+        :returns: A :class:`~smarter.apps.backoffice.storage.contract.DatabaseScripts`.
+        """
         rows = [DatabaseScriptRow.from_model(script) for script in DatabaseScript.objects.filter(database=database)]
         return answer(DatabaseScripts(scripts=rows))
 
@@ -139,6 +165,16 @@ class DatabaseScriptApproveApiView(DatabaseApiView):
     """
 
     def act(self, request: HttpRequest, database: Database, **kwargs) -> JsonResponse:
+        """
+        Approve the script, if its SQL is still the SQL that the owner reviewed.
+
+        :param request: The request.
+        :param database: The Database, which belongs to the user.
+        :param kwargs: The remaining URL parameters: the ``number`` of the script.
+        :returns: The approved script, ``400`` if the request body is invalid, or ``404`` if there is no such script.
+        :raises AppStorageRefusedError: If the script is not awaiting approval, or has changed since the owner reviewed
+            it.
+        """
         try:
             approval = DatabaseScriptApproval.model_validate_json(request.body)
         except ValidationError:

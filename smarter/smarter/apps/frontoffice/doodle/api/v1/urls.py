@@ -1,7 +1,7 @@
 """
-URL configuration of the doodle api.
+The urls of the doodle api, mounted at ``/api/v1/doodles/``.
 
-These are mounted at ``/api/v1/doodles/``. See :mod:`smarter.apps.frontoffice.doodle.api.v1.views`.
+See :mod:`smarter.apps.frontoffice.doodle.api.v1.views`.
 """
 
 from django.urls import path
@@ -16,13 +16,12 @@ app_name = namespace
 
 class DoodleApiV1ReverseViews:
     """
-    Reverse view names for the doodle api.
+    The names of the urls of the doodle api, to pass to ``reverse()``.
 
-    Example
-    -------
     .. code-block:: python
 
         from django.urls import reverse
+
         url = reverse(f"{DoodleApiV1ReverseViews.namespace}:{DoodleApiV1ReverseViews.today}")
     """
 
