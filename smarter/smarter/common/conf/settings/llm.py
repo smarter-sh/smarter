@@ -300,9 +300,9 @@ class LLMSettings(BaseModel):
     """
 
     app_appbuilder_template_version: str = Field(
-        "v1.2.0",
+        "v1.2.1",
         description="The release of the template of the App Builder projects' repositories, as a git tag or commit.",
-        examples=["v1.2.0"],
+        examples=["v1.2.1"],
         title="App Builder Repository Template Version",
     )
     """
@@ -311,7 +311,7 @@ class LLMSettings(BaseModel):
     Environment variable: ``SMARTER_APP_APPBUILDER_TEMPLATE_VERSION``
 
     :type: str
-    :default: ``"v1.2.0"``
+    :default: ``"v1.2.1"``
     :raises SmarterConfigurationError: If the value is not a non-empty string.
     """
 
