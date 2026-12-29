@@ -1,8 +1,8 @@
 """
 The LLM's grading of an answer to a quiz's ``text`` step, against the step's rubric.
 
-It is the only part of an Interview that an LLM does. The harness sends :func:`grading_messages` to the LLMClient's
-own model, so the grading is charged as the LLMClient's prompts are, and reads the points with :func:`points_from`.
+The harness sends :func:`grading_messages` to the LLMClient's own model, so the grading is charged as the LLMClient's
+prompts are, and reads the points with :func:`points_from`.
 """
 
 import re

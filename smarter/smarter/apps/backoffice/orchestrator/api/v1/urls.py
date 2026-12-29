@@ -1,11 +1,19 @@
-"""URL configuration for orchestrator app."""
+"""
+Url patterns of the Orchestrators' REST api, mounted at ``/api/v1/orchestrators/``.
+
+- ``/``: the list of Orchestrators.
+- ``/<id>/``: one Orchestrator.
+- ``/<id>/runs/``: its runs, and the endpoint that starts one.
+- ``/<id>/runs/<run_id>/``: one run.
+
+``<id>`` is the Orchestrator's hashed id, or its primary key, which older clients use.
+"""
 
 from django.urls import path
 
 from smarter.common.utils import to_snake_case
 
 from .const import namespace
-from .views.default import DefaultOrchestratorApiView
 from .views.views import (
     OrchestrationRunsView,
     OrchestrationRunView,
@@ -15,59 +23,53 @@ from .views.views import (
 
 app_name = namespace
 BY_ID = "by_id"
+"""The end of the names of the urls that have an Orchestrator's primary key."""
+
 BY_HASHED_ID = "by_hashed_id"
+"""The end of the names of the urls that have an Orchestrator's hashed id."""
 
 
 class OrchestratorApiV1ReverseViews:
     """
-    Reverse views for the Orchestrator CLI commands.
+    The url names of the Orchestrators' REST api.
 
-    Provides named references for reversing CLI-related API endpoints.
+    Each name is that of its view class in snake case, with :data:`BY_ID` or :data:`BY_HASHED_ID` for a view that has a
+    url of each form.
 
-    This class is used for reverse URL resolution in Django, where each attribute
-    corresponds to a CLI command endpoint. The names are derived from the actual
-    API view class names, ensuring consistency and reducing the risk of typos
-    when using Django's URL reversing features.
-
-    All CLI commands available in the Smarter platform are included as attributes
-    of this class. This centralizes the reverse URL names for all CLI endpoints,
-    making it easier to maintain and reference them throughout the codebase.
-
-    Usage
-    -----
-    Use these attributes with Django's ``reverse()`` function or in templates
-    to generate URLs for CLI API endpoints based on the view class names.
-
-    Example
-    -------
     .. code-block:: python
 
-        from smarter.lib.django.shortcuts import reverse
-        url = reverse(ApiV1CliReverseViews.deploy, kwargs={'kind': 'Plugin'})
+        from django.urls import reverse
 
-        str(ApiV1CliReverseViews.deploy)
-        returns 'api_v1_cli_deploy_api_view'
+        names = OrchestratorApiV1ReverseViews
+        url = reverse(
+            f"{names.namespace}:{names.orchestrator_view_by_hashed_id}",
+            kwargs={"hashed_id": orchestrator.hashed_id},
+        )
     """
 
     namespace = f"api:{namespace}:orchestrator"
+    """The full namespace of the urls."""
 
-    # reverse() by hashed_id
-    # --------------------------------------------------------------------------
     orchestrator_view_by_hashed_id = to_snake_case(OrchestratorView.__name__) + BY_HASHED_ID
-    default_orchestrator_api_view_by_hashed_id = to_snake_case(DefaultOrchestratorApiView.__name__) + BY_HASHED_ID
+    """One Orchestrator, by its hashed id."""
+
     orchestration_runs_view_by_hashed_id = to_snake_case(OrchestrationRunsView.__name__) + BY_HASHED_ID
+    """An Orchestrator's runs, by its hashed id."""
+
     orchestration_run_view_by_hashed_id = to_snake_case(OrchestrationRunView.__name__) + BY_HASHED_ID
+    """One run, by its Orchestrator's hashed id."""
 
-    # legacy reverse() references by orchestrator_id
-    # --------------------------------------------------------------------------
-    default_orchestrator_api_view_by_id = to_snake_case(DefaultOrchestratorApiView.__name__)
-
-    # currently no reverse() references to these named views.
-    # --------------------------------------------------------------------------
     orchestrator_list_view = to_snake_case(OrchestratorListView.__name__)
+    """The list of Orchestrators."""
+
     orchestrator_view_by_id = to_snake_case(OrchestratorView.__name__) + BY_ID
+    """One Orchestrator, by its primary key."""
+
     orchestration_runs_view_by_id = to_snake_case(OrchestrationRunsView.__name__) + BY_ID
+    """An Orchestrator's runs, by its primary key."""
+
     orchestration_run_view_by_id = to_snake_case(OrchestrationRunView.__name__) + BY_ID
+    """One run, by its Orchestrator's primary key."""
 
 
 urlpatterns = [
@@ -79,11 +81,6 @@ urlpatterns = [
     # --------------------------------------------------------------------------
     path(
         "<int:orchestrator_id>/", OrchestratorView.as_view(), name=OrchestratorApiV1ReverseViews.orchestrator_view_by_id
-    ),
-    path(
-        "<int:orchestrator_id>/orchestrator/",
-        DefaultOrchestratorApiView.as_view(),
-        name=OrchestratorApiV1ReverseViews.default_orchestrator_api_view_by_id,
     ),
     path(
         "<int:orchestrator_id>/runs/",
@@ -102,11 +99,6 @@ urlpatterns = [
         "<str:hashed_id>/",
         OrchestratorView.as_view(),
         name=OrchestratorApiV1ReverseViews.orchestrator_view_by_hashed_id,
-    ),
-    path(
-        "<str:hashed_id>/orchestrator/",
-        DefaultOrchestratorApiView.as_view(),
-        name=OrchestratorApiV1ReverseViews.default_orchestrator_api_view_by_hashed_id,
     ),
     path(
         "<str:hashed_id>/runs/",

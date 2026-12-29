@@ -77,6 +77,15 @@ class UserProfileLookups(MetaDataModel):
 
         @cache_results(cls.cache_expiration)
         def _get_admin_for_account(account_id: int, class_name: str) -> Optional[User]:
+            """
+            Find the user in the database, or create one.
+
+            The result is cached.
+
+            :param account_id: The id of the account.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The user.
+            """
 
             # the account's administrators: by UserProfile.is_account_admin, or by User.is_staff.
             admins = cls.objects.filter(account_id=account_id).filter(
@@ -363,6 +372,17 @@ class UserProfileLookups(MetaDataModel):
         def _get_object_by_user_and_account(
             user_id: Optional[int], account_id: Optional[int], class_name: str = cls.__name__
         ) -> "UserProfile":
+            """
+            Read a user's profile in an account from the database.
+
+            The result is cached.
+
+            :param user_id: The user's id.
+            :param account_id: The account's id.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The profile.
+            :raises UserProfile.DoesNotExist: If the user has no profile in the account, which isn't cached.
+            """
             logger.debug(
                 "called with pk: %s, name: %s, user_id: %s, username: %s, account_id: %s, invalidate: %s",
                 pk,
@@ -376,12 +396,31 @@ class UserProfileLookups(MetaDataModel):
 
         @cache_results(cls.cache_expiration)
         def _get_object_by_user(user_id: Optional[int], class_name: str = cls.__name__) -> "UserProfile":
+            """
+            Read a user's profile from the database, when no account is given.
+
+            The result is cached.
+
+            :param user_id: The user's id.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The profile.
+            :raises UserProfile.DoesNotExist: If the user has no profile, which isn't cached.
+            """
             return cls._fetch_by_user(user_id, user, account)
 
         @cache_results(cls.cache_expiration)
         def _get_object_by_account(
             account_id: Optional[int], class_name: str = cls.__name__
         ) -> Optional["UserProfile"]:
+            """
+            Read the profile of an account's admin from the database.
+
+            The result is cached, None included.
+
+            :param account_id: The account's id.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The profile, or None if the account has no admin.
+            """
             return cls._fetch_by_account(account_id, account)
 
         if username and not user:
@@ -430,6 +469,15 @@ class UserProfileLookups(MetaDataModel):
 
         @cache_results(cls.cache_expiration)
         def _get_objects_by_user(user_id: int, class_name: str = cls.__name__) -> QuerySet["UserProfile"]:
+            """
+            Read all profiles of a user from the database.
+
+            The result is cached.
+
+            :param user_id: The user's id, which is the cache key. The query itself uses the enclosing ``user``.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The profiles, with their tags, users and accounts.
+            """
             logger.debug(
                 "called with invalidate: %s,  user: %s, kwargs: %s",
                 invalidate,

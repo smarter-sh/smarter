@@ -1,4 +1,14 @@
-"""The public keys of an identity provider, read from its OpenID Connect configuration, with which its tokens are verified."""
+"""
+The public keys of an identity provider, with which the tokens that it issues are verified.
+
+A provider publishes its keys at a URL that its OpenID Connect configuration contains. :func:`issuer_signing_key` finds
+the key of a token. The keys are cached for
+:data:`~smarter.apps.frontoffice.llmclient.end_users.const.SIGNING_KEYS_TIMEOUT` seconds, and are requested again when a
+token was signed with an unknown key.
+
+An LLMClient's manifest contains the URL of its provider, so the requests are made with
+:func:`~smarter.apps.backoffice.llmtool.plugin.safe_http.fetch`, which only connects to public addresses.
+"""
 
 from http import HTTPStatus
 from typing import Optional
@@ -18,12 +28,12 @@ from .const import (
 
 def fetch_json_object(url: str) -> SmarterDictType:
     """
-    Return the JSON object at an identity provider's public https url.
+    Request a public URL of an identity provider, and return the JSON object of the response.
 
-    :param url: The url.
-    :returns: The object.
-    :raises SafeHttpError: If the url isn't public, or the request fails.
-    :raises ValueError: If the response isn't a JSON object.
+    :param url: The URL.
+    :returns: The parsed object.
+    :raises SafeHttpError: If the URL is not public, or the request fails.
+    :raises ValueError: If the status is not 200, or the response is not a JSON object.
     """
     response = fetch(url, timeout=IDENTITY_PROVIDER_TIMEOUT)
     if response.status_code != HTTPStatus.OK:
@@ -36,14 +46,15 @@ def fetch_json_object(url: str) -> SmarterDictType:
 
 def fetch_signing_keys(issuer: str) -> SmarterDictType:
     """
-    Return an identity provider's public keys, as a JSON Web Key Set.
+    Request the public keys of an identity provider, as a JSON Web Key Set.
 
-    Their url is in the provider's OpenID Connect configuration, whose own url is the issuer's with a fixed path.
+    The URL of the keys is in the provider's OpenID Connect configuration, which is at a fixed path below the issuer's
+    URL.
 
-    :param issuer: The provider's url, the tokens' ``iss`` claim.
+    :param issuer: The provider's URL, which is the ``iss`` claim of its tokens.
     :returns: The key set, e.g. ``{"keys": [{"kid": ..., "kty": "RSA", ...}]}``.
     :raises SafeHttpError: If a request fails.
-    :raises ValueError: If a response isn't what OpenID Connect says.
+    :raises ValueError: If a response is invalid, or the configuration is that of another issuer.
     """
     base_url = issuer.rstrip("/")
     configuration = fetch_json_object(f"{base_url}/.well-known/openid-configuration")
@@ -57,29 +68,35 @@ def fetch_signing_keys(issuer: str) -> SmarterDictType:
 
 @cache_results(timeout=SIGNING_KEYS_TIMEOUT)
 def cached_signing_keys(issuer: str) -> SmarterDictType:
-    """Return an identity provider's public keys, read once an hour.
+    """
+    Return the public keys of an identity provider, from the cache if possible.
 
-    See :func:`fetch_signing_keys`.
+    :param issuer: The provider's URL.
+    :returns: The key set. See :func:`fetch_signing_keys`, which also describes the exceptions.
     """
     return fetch_signing_keys(issuer)
 
 
 @cache_results(timeout=RENEWED_SIGNING_KEYS_TIMEOUT)
 def renewed_signing_keys(issuer: str) -> SmarterDictType:
-    """Return an identity provider's public keys, read at most once a minute.
+    """
+    Return the public keys of an identity provider, at most a minute old, to find a key that is not cached yet.
 
-    See :func:`fetch_signing_keys`.
+    :param issuer: The provider's URL.
+    :returns: The key set. See :func:`fetch_signing_keys`, which also describes the exceptions.
     """
     return fetch_signing_keys(issuer)
 
 
 def find_signing_key(key_set: SmarterDictType, key_id: Optional[str]) -> Optional[jwt.PyJWK]:
     """
-    Return the key of a key set that signed a token.
+    Return the key with a given id from a key set.
 
-    :param key_set: The identity provider's JSON Web Key Set.
-    :param key_id: The token's ``kid`` header, or None, which names the only key of a set of one.
-    :returns: The key, or None if the set doesn't have it.
+    Keys that are not for signatures are ignored.
+
+    :param key_set: The JSON Web Key Set of the identity provider.
+    :param key_id: The ``kid`` header of the token. If it is None, the key set must contain exactly one signing key.
+    :returns: The key, or None if the set does not contain it.
     """
     keys = []
     for item in key_set.get("keys") or []:
@@ -99,14 +116,14 @@ def find_signing_key(key_set: SmarterDictType, key_id: Optional[str]) -> Optiona
 
 def issuer_signing_key(issuer: str, token: str) -> jwt.PyJWK:
     """
-    Return the identity provider's public key that signed a token.
+    Return the public key with which an identity provider signed a token.
 
-    :param issuer: The provider's url.
-    :param token: The token, whose header names its key.
+    :param issuer: The provider's URL.
+    :param token: The token, whose ``kid`` header identifies the key.
     :returns: The key.
-    :raises jwt.InvalidTokenError: If the token isn't a JWT, or the provider has no such key.
-    :raises SafeHttpError: If the provider can't be reached.
-    :raises ValueError: If the provider's response isn't what OpenID Connect says.
+    :raises jwt.InvalidTokenError: If the token is malformed, or the provider has no such key.
+    :raises SafeHttpError: If a request to the provider fails.
+    :raises ValueError: If a response of the provider is invalid.
     """
     key_id = jwt.get_unverified_header(token).get("kid")
     signing_key = find_signing_key(cached_signing_keys(issuer), key_id)

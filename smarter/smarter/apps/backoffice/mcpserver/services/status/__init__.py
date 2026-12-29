@@ -10,10 +10,4 @@ The platform's health, now.
 
 Everything is read when it is asked for. Nothing here adds cloud monitoring, e.g. CloudWatch,
 which would add cost.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """

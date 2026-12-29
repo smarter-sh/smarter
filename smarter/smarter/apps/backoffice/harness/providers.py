@@ -110,6 +110,17 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
 
         @cache_results()
         def get_cached_provider_orm_by_name_and_username(provider_name: str, username: str) -> Provider:
+            """
+            Read the Provider from the database.
+
+            The result is cached.
+
+            :param provider_name: The Provider's name.
+            :param username: The user's name, which is part of the cache key. The query itself uses the enclosing
+                ``user``.
+            :returns: The Provider.
+            :raises SmarterValueError: If the user may read no active Provider of that name.
+            """
 
             try:
                 provider_orm = (
@@ -164,15 +175,23 @@ class OpenAICompatibleClientFactory(SmarterHelperMixin):
             smarter_api_key: Optional[SmarterAuthToken] = None,
         ) -> SmarterChatCompletionResponseType:
             """
-            Expose the handler method of the default provider.
+            Run a prompt with the Provider, and return the result.
 
-            The provider is the one that the prompt's user may read: ``user_profile.user``, which is
-            the LLMClient's owner, not ``request.user``, which is anonymous on a deployed LLMClient's
-            own host. Not the Smarter admin either, who may read every account's providers.
+            The Provider is one that the LLMClient's owner may read, i.e. ``user_profile.user``. It is not that of the
+            request's user, who is anonymous on a deployed LLMClient's own host, nor of the Smarter admin, who may read
+            every account's Providers.
 
-            The prompt is charged to the owner, except for a prompt from the web console's
-            workbench, which is charged to ``prompting_user_profile``, the person who is prompting.
-            The Smarter API key that authenticated the prompt, ``smarter_api_key``, is charged too.
+            The prompt is charged to the owner. The exception is a prompt from the web console's workbench, which is
+            charged to the person who is prompting. The Smarter API key that authenticated the prompt is charged too.
+
+            :param user_profile: The profile of the LLMClient's owner.
+            :param prompt: The chat session.
+            :param data: The request: its messages and settings.
+            :param plugins: The LLMClient's plugins.
+            :param prompting_user_profile: The profile of the person who is prompting in the workbench, if any.
+            :param smarter_api_key: The Smarter API key that authenticated the prompt, if any.
+            :returns: The LLM's response.
+            :raises SmarterValueError: If the owner may read no active Provider of that name.
             """
             client_orm = self.get_client_orm_by_provider_name_and_user(
                 provider_name=provider_name or self.default_handler_name, user=user_profile.user

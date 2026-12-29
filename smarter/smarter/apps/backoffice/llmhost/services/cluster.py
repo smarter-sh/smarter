@@ -233,6 +233,12 @@ class InMemoryClusterBackend(ClusterBackend):
     """
 
     def __init__(self, namespace: str = "smarter-platform-test", ready: bool = True):
+        """
+        Initialize an empty cluster.
+
+        :param namespace: The namespace that holds the resources.
+        :param ready: Whether the simulated cluster is reachable.
+        """
         self.namespace = namespace
         self._ready = ready
         self.resources: dict[tuple[str, str], SmarterDictType] = {}

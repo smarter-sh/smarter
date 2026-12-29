@@ -33,8 +33,11 @@ class TestGetLLMClients(TestAccountMixin):
         self.assertIn(self.llmclient.hostname, self.run_command(company_name=self.account.company_name))
 
     def test_unknown_account(self):
-        self.assertNotIn(self.llmclient.hostname, self.run_command(account_number="0000-0000-0000"))
-        self.assertNotIn(self.llmclient.hostname, self.run_command(company_name="no such company"))
+        """An unknown account fails the command, so that a script notices."""
+        for options in ({"account_number": "0000-0000-0000"}, {"company_name": "no such company"}):
+            with self.subTest(options=options), self.assertRaises(SystemExit) as failure:
+                self.run_command(**options)
+            self.assertEqual(failure.exception.code, 1)
 
     def test_no_account(self):
         with self.assertRaises(SmarterValueError):

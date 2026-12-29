@@ -449,6 +449,14 @@ class FileLibraryPlugin(PluginBase):
         manifest: Optional[SAMPluginCommon] = None,
         **kwargs,
     ):
+        """
+        Initialize the plugin, from its manifest or from its database rows.
+
+        :param args: The positional arguments of :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`.
+        :param manifest: The plugin's manifest, or None to load the plugin from its database rows.
+        :param kwargs: The other keyword arguments of :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`,
+            e.g. ``plugin_id``.
+        """
         super().__init__(*args, manifest=manifest, **kwargs)
 
     @property
@@ -801,7 +809,26 @@ class FileLibraryPlugin(PluginBase):
         def list_bucket(
             name: str, region: Optional[str], prefix: str, role_arn: Optional[str], external_id: Optional[str]
         ) -> list[RemoteFile]:
+            """
+            List the files under a prefix of a bucket.
+
+            The result is cached, for the plugin's ``cacheTtl``.
+
+            :param name: The bucket's name.
+            :param region: Its AWS region.
+            :param prefix: The prefix.
+            :param role_arn: The ARN of the operator's IAM role.
+            :param external_id: The external id with which the role is assumed.
+            :returns: The files.
+            :raises SmarterFileLibraryListingError: If the bucket can't be listed.
+            """
+
             def list_files() -> list[RemoteFile]:
+                """
+                List the files with the infrastructure's remote storage service.
+
+                :returns: The files.
+                """
                 return infrastructure.remote_storage.list_files(bucket, prefix=prefix)
 
             return self.listed(S3_PROVIDER, f"bucket {name}", list_files, executed, plugin_request)
@@ -823,6 +850,11 @@ class FileLibraryPlugin(PluginBase):
         plugin_data: PluginDataFileLibrary = self.plugin_data  # type: ignore[assignment]
 
         def list_files() -> list[RemoteFile]:
+            """
+            List the files of the FileStore.
+
+            :returns: The files.
+            """
             return stored_files.list_files(app_files.file_store_of(plugin_data))
 
         return self.listed(plugin_data.source, "its FileStore", list_files, executed, plugin_request)
@@ -852,6 +884,21 @@ class FileLibraryPlugin(PluginBase):
             oauth_client_id: str,
             service_account_key_secret_name: str,
         ) -> list[RemoteFile]:
+            """
+            List the files of a folder in a cloud drive. The result is cached, for the plugin's ``cacheTtl``.
+
+            The parameters are the cache key. The enclosing ``drive`` reads the folder.
+
+            :param plugin_id: The id of the plugin's data.
+            :param source: The kind of drive.
+            :param folder: The folder.
+            :param drive_id: The drive's id.
+            :param item_id: The id of the folder in the drive.
+            :param oauth_client_id: The client id of the OAuth app.
+            :param service_account_key_secret_name: The name of the Secret that holds the service account's key.
+            :returns: The files.
+            :raises SmarterFileLibraryListingError: If the drive can't be listed.
+            """
             return self.listed(source, f"{drive.name} folder", drive.list_files, executed, plugin_request)
 
         retval = list_drive(

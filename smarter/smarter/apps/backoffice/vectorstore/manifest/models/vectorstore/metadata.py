@@ -1,4 +1,8 @@
-"""The ``metadata`` section of a Vectorstore manifest."""
+"""
+The Pydantic model of the ``metadata`` section of a Vectorstore manifest.
+
+It has the resource's name, description, version, tags and annotations.
+"""
 
 import os
 from typing import ClassVar
@@ -9,6 +13,7 @@ from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMVectorstoreMetadata(AbstractSAMMetadataBase):

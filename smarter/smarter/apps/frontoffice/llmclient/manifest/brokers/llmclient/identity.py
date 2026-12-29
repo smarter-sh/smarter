@@ -1,5 +1,5 @@
 # pylint: disable=W0718
-"""The LLMClient broker's state, and the LLMClient that it brokers."""
+"""The first part of the LLMClient broker: its state, and the LLMClient that it manages."""
 
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -47,20 +47,16 @@ logger = logging.getSmarterLogger(
 
 class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     """
-    The first part of :class:`SAMLLMClientBroker`: the broker's state, and the LLMClient that it brokers.
+    The state of :class:`SAMLLMClientBroker`, and the LLMClient that it manages.
 
-    It holds what the rest of the broker reads: the LLMClient's row, which the broker's user profile owns under
-    the manifest's name (:attr:`llmclient`), or one built from the manifest but not yet saved
-    (:meth:`new_llmclient`); the names of its plugins and extensions; and its api key. It also answers the
-    questions that every broker must: the manifest's kind, the Django model and its serializer, and the
-    caches to clear when the LLMClient changes.
+    - :attr:`llmclient` is the row that the broker's user profile owns under the manifest's name, and
+      :meth:`new_llmclient` builds one, unsaved, for a manifest that is applied for the first time.
+    - :attr:`plugins`, :attr:`extensions` and :attr:`llmclient_api_key` read what is linked to it.
+    - :meth:`raise_for_unknown_keys` rejects a manifest that has keys that the LLMClient manifest doesn't define.
+    - :meth:`forget_llmclient_on_failure` discards the cached row when ``apply`` fails.
+    - :meth:`cache_invalidations` invalidates the caches that a change to the LLMClient makes stale.
 
-    :meth:`raise_for_unknown_keys` rejects a manifest with keys that the LLMClient manifest doesn't define,
-    and :meth:`forget_llmclient_on_failure` drops the cached row when applying it fails, so that a failed
-    apply leaves no half-built LLMClient behind in the broker.
-
-    The other parts extend this class: :class:`LLMClientBrokerConversion`, :class:`LLMClientBrokerRelations`,
-    :class:`LLMClientBrokerDependencies` and :class:`LLMClientBrokerCommands`.
+    :class:`LLMClientBrokerConversion` extends this class, and the other parts of the broker extend that one in turn.
     """
 
     # override the base abstract manifest model with the LLMClient model
@@ -69,6 +65,7 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     _pydantic_model: Type[SAMLLMClient] = SAMLLMClient
 
     deployable = True
+    """Whether the kind supports ``deploy`` and ``undeploy``."""
 
     _llmclient: Optional[LLMClient] = None
 
@@ -83,9 +80,15 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     _ready: bool = False
 
     ORMMetaModelClass = LLMClient
-    """The Django ORM model that holds the resource's name and owner: :class:`LLMClient`."""
+    """The Django ORM model that contains the resource's name and owner: :class:`LLMClient`."""
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker, and log at DEBUG whether it is ready.
+
+        :param args: The positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Its keyword arguments, e.g. ``name`` or ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",
@@ -98,9 +101,9 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
         """
         Raise a validation error if the manifest has keys that it does not define.
 
-        ``spec.config`` is split into ``prompt`` and ``styles``. A manifest that was written before the
-        split has its settings directly in ``spec.config``, and the error says where each belongs now,
-        e.g. ``spec.config.appName`` in ``spec.config.prompt.appName``.
+        ``spec.config`` is divided into sections, such as ``prompt`` and ``styles``. A manifest whose settings are
+        directly in ``spec.config`` is rejected with an error that names the section of each, e.g.
+        ``spec.config.prompt.appName`` for ``spec.config.appName``.
 
         :param manifest: The manifest, as the client sent it.
         :raises SAMValidationError: If the manifest has keys that it does not define.
@@ -126,35 +129,24 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     @property
     def SerializerClass(self) -> Type[LLMClientSerializer]:
         """
-        The Django ORM model serializer class for the LLMClient.
+        The serializer class of the ``get`` command.
 
-        :returns: The LLMClient Django ORM model serializer class.
-        :rtype: Type[ModelSerializer]
+        :returns: :class:`~smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient.common.LLMClientSerializer`.
         """
         return LLMClientSerializer
 
     @property
     def llmclient(self) -> Optional[LLMClient]:
         """
-        Provides access to the Django ORM model instance representing the current Smarter LLMClient.
+        The LLMClient that the broker's user profile owns under the broker's name.
 
-        This property reads the LLMClient that the broker's user profile owns under the broker's name,
-        and caches it for future access. It never creates one: a new LLMClient is created by
-        :py:meth:`apply`, inside its transaction, so that an apply that fails leaves nothing behind.
+        It is read from the database once, not from the cache, and then kept. Reading it never creates an LLMClient:
+        :meth:`~LLMClientBrokerCommands.apply` creates a new one inside its transaction, so that a failed apply leaves
+        nothing behind.
 
-        :returns: The Django ORM LLMClient instance, or ``None`` if the user profile has no LLMClient
-                  of that name.
-        :rtype: Optional[LLMClient]
+        It duplicates :attr:`orm_instance` of the base class, by which it should be replaced.
 
-        .. note::
-
-            The returned LLMClient object is essential for linking related resources such as API keys,
-            plugins, and extensions, and for performing updates or queries on the llmclient's state.
-
-        .. admonition:: FIX NOTE
-
-            This should be refactored/removed in favor of orm_instance. There is no logic
-            in this property that merits it overriding the parent orm_instance property.
+        :returns: The LLMClient, or None if the user profile owns none of that name.
         """
         if self._llmclient:
             return self._llmclient
@@ -181,15 +173,15 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
 
     def new_llmclient(self, data: SmarterDictType) -> LLMClient:
         """
-        Build, but don't save, the LLMClient that applying the manifest creates.
+        Build, without saving it, the LLMClient that a manifest describes.
 
-        :py:meth:`apply` validates and saves it inside its transaction, so that a failed apply
-        rolls the new LLMClient back with everything else it wrote.
+        :meth:`~LLMClientBrokerCommands.apply` validates and saves it inside its transaction, so that a failed apply
+        rolls it back with everything else.
 
-        :param data: The manifest's fields, from :py:meth:`manifest_to_django_orm`, without the
+        :param data: The LLMClient's fields, from :meth:`~LLMClientBrokerConversion.manifest_to_django_orm`, without the
             read-only fields and the tags.
-        :returns: The new, unsaved LLMClient, owned by the broker's user profile.
-        :raises SAMLLMClientBrokerError: If the broker has no user profile to own it.
+        :returns: The unsaved LLMClient, owned by the broker's user profile.
+        :raises SAMLLMClientBrokerError: If the broker has no user profile.
         """
         user_profile = self.user_profile
         if user_profile is None:
@@ -202,14 +194,14 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     @contextmanager
     def forget_llmclient_on_failure(self) -> Generator[None]:
         """
-        Drop the broker's cached LLMClient when the block it wraps raises.
+        Discard the broker's cached LLMClient if the block raises an exception.
 
-        Used inside :py:meth:`apply`'s transaction. The rollback undoes the LLMClient's row, or its
-        changed fields, in the database, but not the instance that the broker cached, which would then
-        describe an LLMClient that doesn't exist, or values that weren't saved. Without it, the next
-        read of :py:attr:`llmclient` reads the database again.
+        A rollback restores the database, but not the instance that the broker cached, whose fields would then contain
+        values that were not saved, or describe an LLMClient that does not exist. After this, :attr:`llmclient` reads
+        the database again.
 
-        :raises Exception: Whatever the block raised, unchanged.
+        :returns: A context manager, which is entered inside the transaction of ``apply``.
+        :raises Exception: The exception that the block raised, unchanged.
         """
         try:
             yield
@@ -220,10 +212,11 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     @property
     def extensions(self) -> Optional[List[str]]:
         """
-        The slugs of the Extensions linked to the LLMClient that this broker manages.
+        The slugs of the Extensions that are linked to the LLMClient, sorted.
 
-        :returns: The slugs, or ``None`` if there is no LLMClient.
-        :rtype: Optional[List[str]]
+        A list that is not empty is kept, and is not read again after ``apply`` changes the links.
+
+        :returns: The slugs, or None if there is no LLMClient.
         """
         if self._extensions:
             return self._extensions
@@ -239,19 +232,11 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     @property
     def plugins(self) -> Optional[List[str]]:
         """
-        Provides access to the Django ORM model class representing LLMClient plugins.
+        The names of the Plugins that are linked to the LLMClient.
 
-        This property retrieves a list of the names of the ``LLMClientPlugin`` Django ORM model
-        objects that are linked to the LLMClient managed by this broker.
-        The plugins extend the functionality of the LLMClient,
-        as specified in the manifest.
+        A list that is not empty is kept, and is not read again after ``apply`` changes the links.
 
-        If the plugins have already been retrieved and cached, they are returned immediately.
-        Otherwise, the property attempts to fetch the plugins from the database using the
-        current LLMClient instance. If no plugins are found, ``None`` is returned.
-
-        :returns: A list of names of ``LLMClientPlugin`` instances associated with the LLMClient, or ``None`` if no plugins exist.
-        :rtype: Optional[List[str]]
+        :returns: The names, or None if there is no LLMClient.
         """
         if self._plugins:
             return self._plugins
@@ -266,87 +251,44 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
     @property
     def llmclient_api_key(self) -> Optional[LLMClientAPIKey]:
         """
-        Provides access to the API key associated with the current LLMClient instance.
+        The link between the LLMClient and the API key that its clients must send.
 
-        This property retrieves the ``LLMClientAPIKey`` Django ORM model object that is linked to
-        the LLMClient managed by this broker. The API key is used for authenticating requests made
-        by the LLMClient and is stored securely in the database.
+        A deployed LLMClient without an active API key accepts requests that are not authenticated.
 
-        If the API key has already been retrieved and cached, it is returned immediately.
-        Otherwise, the property attempts to fetch the API key from the database using the
-        current LLMClient instance. If no API key is found, ``None`` is returned.
+        A manifest names one API key, but ``manage.py add_api_key`` and the REST API can attach several. An active key
+        then takes precedence, and the one that was attached first.
 
-        This property is essential for operations that require authentication or authorization
-        on behalf of the LLMClient, such as invoking external APIs or managing secure resources.
-
-        :returns: The ``LLMClientAPIKey`` instance associated with the LLMClient, or ``None`` if no API key exists.
-        :rtype: Optional[LLMClientAPIKey]
-
-        .. important::
-
-            If the LLMClientAPIKey is ``None``, it indicates that no API key has been set for the LLMClient,
-            which in turn will enable anonymous unauthenticated access for the LLMClient.
+        :returns: The :class:`~smarter.apps.frontoffice.llmclient.models.LLMClientAPIKey`, or None if the LLMClient has
+            no API key.
         """
         if self._llmclient_api_key:
             return self._llmclient_api_key
-        try:
-            self._llmclient_api_key = LLMClientAPIKey.objects.get(llmclient=self.llmclient)
-        except LLMClientAPIKey.DoesNotExist:
-            return None
+        attachments = LLMClientAPIKey.objects.filter(llmclient=self.llmclient)
+        self._llmclient_api_key = attachments.order_by("-api_key__is_active", "pk").first()
         return self._llmclient_api_key
 
     @property
     def formatted_class_name(self) -> str:
-        """
-        Returns a formatted string representing the class name for logging purposes.
-
-        This property generates a human-readable class name that is used to improve the clarity
-        and consistency of log messages throughout the broker. The formatted class name includes
-        the parent class name and appends the specific broker class identifier, making it easier
-        to trace log entries back to their source within the codebase.
-
-        The formatted class name is especially useful in environments where multiple brokers or
-        components are active, as it helps distinguish log messages and aids in debugging and
-        monitoring application behavior.
-
-        :returns: A string containing the formatted class name, suitable for use in log output.
-        :rtype: str
-        """
+        """The name of the broker's class with the instance's id, formatted for log messages."""
         class_name = f"{type(self).__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def kind(self) -> str:
         """
-        Returns the manifest kind for the Smarter API LLMClient.
+        The kind of the manifests that the broker accepts.
 
-        This property provides the specific kind identifier used to classify the Smarter API LLMClient
-        manifest within the Smarter platform. The kind is a key component of the manifest schema,
-        allowing the system to recognize and process llmclient manifests appropriately. The kind value is defined as a constant in the llmclient manifest model
-        and is used throughout the broker to ensure consistency when handling llmclient manifests.
-
-        :returns: The manifest kind string for the Smarter API LLMClient.
-        :rtype: str
-
-        .. important::
-
-            The kind property is essential for manifest validation, routing, and processing within
-            the Smarter platform.
+        :returns: ``LLMClient``.
         """
         return MANIFEST_KIND
 
     def cache_invalidations(self) -> None:
         """
-        Handle broker specific cache invalidation logic.
+        Invalidate every cached value that a change to the LLMClient makes stale.
 
-        We should invalidate
-        any cached objects that are related to the LLMClient when any mutation
-        occurs. In this case, we need to invalidate the LLMClient cache itself,
-        but also any related objects such as the plugins, extensions and
-        api keys.
-
-        .. returns: None
-        .. rtype: None
+        These are the cached LLMClient, its owner's cached list of LLMClients, and the cached links to its Plugins and
+        API keys. The base class then sends the ``cache_invalidate`` signal. The LLMClient must still exist, so
+        ``delete`` invalidates the caches before it deletes the row.
         """
         logger.debug("called.", prefix_format=logging.SmarterFormattedText.BOLD_DARK_BLUE)
 
@@ -373,10 +315,5 @@ class LLMClientBrokerIdentity(AbstractBroker[LLMClient, LLMClient]):
 
     @property
     def ORMModelClass(self) -> Type[LLMClient]:
-        """
-        The Django ORM model class for the LLMClient.
-
-        :returns: The LLMClient Django ORM model class.
-        :rtype: Type[LLMClient]
-        """
+        """The Django ORM model of the resource: :class:`LLMClient`."""
         return LLMClient

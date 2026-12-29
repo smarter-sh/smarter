@@ -9,21 +9,15 @@ The tools that search, open and comment on the GitHub issues of The Smarter Proj
 - ``create_pull_request``: commits a change to a new branch, and opens a pull request, as the caller.
 
 Each tool class validates its arguments with a Pydantic model, calls GitHub through
-:mod:`smarter.apps.backoffice.mcpserver.services.github.issues` or :mod:`smarter.apps.backoffice.mcpserver.services.github.pulls`, and
-formats the answer as Markdown for the LLM. The GitHub work, the checks for credentials and the
-explanations of GitHub's errors are in those modules: this one only turns arguments into a call,
-and a result into text.
+:mod:`smarter.apps.backoffice.mcpserver.services.github.issues` or
+:mod:`smarter.apps.backoffice.mcpserver.services.github.pulls`, and formats the answer as Markdown for the LLM. The
+GitHub work, the checks for credentials and the explanations of GitHub's errors are in those modules: this one only
+turns arguments into a call, and a result into text.
 
-``search_issues`` and ``read_issue`` are read-only, and their results are cached for
-:data:`ISSUE_SEARCH_CACHE_TTL` seconds. ``create_issue``, ``comment_on_issue``, ``close_issue``
-and ``create_pull_request`` write to GitHub, as the caller: they are served only when the request
-carries the caller's GitHub classic personal access token, and their results are never cached.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+``search_issues`` and ``read_issue`` are read-only, and their results are cached for :data:`ISSUE_SEARCH_CACHE_TTL`
+seconds. ``create_issue``, ``comment_on_issue``, ``close_issue`` and ``create_pull_request`` write to GitHub, as the
+caller: they are served only when the request carries the caller's GitHub classic personal access token, and their
+results are never cached.
 """
 
 from typing import Optional, cast
@@ -95,15 +89,15 @@ class SearchIssuesTool(PublicTool):
     """
     The ``search_issues`` tool: search the repositories' GitHub issues, live.
 
-    **Reads:** GitHub's issue search (see :func:`~smarter.apps.backoffice.mcpserver.services.github.issues.search_issues`),
-    with the caller's GitHub token if it is a classic token, or anonymously.
+    **Reads:** GitHub's issue search (see
+    :func:`~smarter.apps.backoffice.mcpserver.services.github.issues.search_issues`), with the caller's GitHub token if
+    it is a classic token, or anonymously.
 
-    **Result:** Markdown: one numbered entry per issue, best match first, with its title,
-    repository and number, state, number of comments, last update, url and an excerpt of its body.
+    **Result:** Markdown: one numbered entry per issue, best match first, with its title, repository and number, state,
+    number of comments, last update, url and an excerpt of its body.
 
-    **Side effects:** one request to GitHub. The result is cached for
-    :data:`ISSUE_SEARCH_CACHE_TTL` seconds, because issues are public, so the result does not
-    depend on who asks.
+    **Side effects:** one request to GitHub. The result is cached for :data:`ISSUE_SEARCH_CACHE_TTL` seconds, because
+    issues are public, so the result does not depend on who asks.
     """
 
     name = "search_issues"

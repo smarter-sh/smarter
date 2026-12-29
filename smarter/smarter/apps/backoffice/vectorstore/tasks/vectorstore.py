@@ -1,19 +1,19 @@
 """
 Celery tasks that deploy, change, check and maintain vectorstores.
 
-- :func:`deploy_vectorstore`: create a vectorstore's database, and check it until it is ready. Each run checks once,
-  and queues itself again, rather than waiting.
-- :func:`provision_vectorstore`, :func:`undeploy_vectorstore` and :func:`delete_vectorstore`: apply a self-hosted
-  server's changed spec, stop serving, and destroy the database, then delete the vectorstore. The web server only
-  reads the cluster, and the infrastructure worker makes every change (ADR-038, phase 3, issue #1080).
-- :func:`snapshot_vectorstore`: take a snapshot, or backup, on request.
-- :func:`reconcile_vectorstores`: Celery Beat, every few minutes. Check deployed vectorstores, record their status,
-  conditions and statistics, and take over a deploy whose task was lost.
-- :func:`maintain_vectorstores`: Celery Beat, hourly. Take snapshots on each manifest's schedule, prune them to its
-  retention, and queue documents whose task was lost again.
+- :func:`deploy_vectorstore` creates a vectorstore's database, and checks it until it is ready. Each run checks once,
+  and queues the next one, rather than wait.
+- :func:`provision_vectorstore`, :func:`undeploy_vectorstore` and :func:`delete_vectorstore` apply a self-hosted
+  server's changed spec, stop serving, and destroy the database, then delete the vectorstore. The web server only reads
+  the cluster, and the infrastructure worker makes every change (ADR-038, phase 3, issue #1080).
+- :func:`snapshot_vectorstore` takes the snapshot, or backup, that a person requested.
+- :func:`reconcile_vectorstores`, which Celery Beat runs every few minutes, checks the deployed vectorstores, records
+  their status, conditions and statistics, and takes over a deploy whose task was lost.
+- :func:`maintain_vectorstores`, which Celery Beat runs hourly, takes snapshots on each manifest's schedule, deletes
+  those beyond its retention, and queues again the documents whose task was lost.
 
-Each is queued by a function of :mod:`smarter.apps.backoffice.vectorstore.tasks.queue`, never with ``.delay()`` (ADR-030,
-rule 10).
+The first five are queued by the functions of :mod:`smarter.apps.backoffice.vectorstore.tasks.queue`, never with
+``.delay()`` (ADR-030, rule 10).
 """
 
 from typing import Optional
@@ -23,6 +23,7 @@ from smarter.apps.backoffice.vectorstore.models import (
     VectorstoreDocument,
     VectorstoreDocumentStatus,
     VectorstoreMeta,
+    VectorstoreSnapshot,
     VectorstoreStatus,
 )
 from smarter.apps.backoffice.vectorstore.service import (
@@ -42,6 +43,11 @@ logger = logging.getSmarterLogger(
 # snapshots and reconciliation manage vector databases, which can take minutes, so they run
 # in the infrastructure queue, and never block the operational tasks.
 INFRASTRUCTURE_QUEUE = smarter_settings.app_infrastructure_tasks_celery_task_queue
+"""
+The Celery queue of these tasks, which the infrastructure worker processes.
+
+They manage vector databases, which can take minutes, so they never hold a worker of the operational tasks.
+"""
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.deploy_vectorstore", queue=INFRASTRUCTURE_QUEUE)
@@ -49,14 +55,13 @@ def deploy_vectorstore(vectorstore_id: int, deployment_id: str) -> Optional[str]
     """
     Make one check of a vectorstore's deploy, and queue the next one, until the deploy ends.
 
-    The first check creates the database's infrastructure, e.g. a self-hosted server, and each
-    check records the deploy's conditions, creates the index once the infrastructure is ready, and
-    says when to check again: every few seconds while it waits, and later after each error in a
-    row. A check never waits, so a deploy that takes many minutes never holds a worker. See
-    :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.deployment_step`.
+    The first check creates the database's infrastructure, e.g. a self-hosted server. Each check records the deploy's
+    conditions, and creates the index once the infrastructure is ready. The next one is a few seconds later while the
+    deploy waits, and later after each error in a row. A check never waits, so a deploy that takes many minutes never
+    holds a worker. See :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.deployment_step`.
 
-    :param vectorstore_id: The vectorstore's id.
-    :param deployment_id: The deploy's id. A deploy that another deploy replaced stops.
+    :param vectorstore_id: The vectorstore's primary key.
+    :param deployment_id: The deploy's id. The checks of a deploy that another deploy replaced stop.
     :returns: The vectorstore's status after the check, or None if it does not exist.
     """
     vectorstore = queued_vectorstore(vectorstore_id)
@@ -73,10 +78,10 @@ def deploy_vectorstore(vectorstore_id: int, deployment_id: str) -> Optional[str]
 
 def queued_vectorstore(vectorstore_id: int) -> Optional[VectorstoreMeta]:
     """
-    Read a vectorstore that a task was queued for, with what its backend needs.
+    Return the vectorstore that a task was queued for, with the related objects that its backend needs.
 
-    :param vectorstore_id: The vectorstore's id.
-    :returns: The vectorstore, or None, logged, if it no longer exists.
+    :param vectorstore_id: The vectorstore's primary key.
+    :returns: The vectorstore, or None, with a logged warning, if it no longer exists.
     """
     vectorstore = (
         VectorstoreMeta.objects.select_related("user_profile", "connection", "api_key_secret")
@@ -90,24 +95,25 @@ def queued_vectorstore(vectorstore_id: int) -> Optional[VectorstoreMeta]:
 
 def record_task_failure(service: VectorstoreService, action: str, error: Exception) -> None:
     """
-    Record that a queued change to a vectorstore failed, as its status message, keeping its status.
+    Record that a queued change to a vectorstore failed, as its status message, without changing its status.
 
-    Whoever queued the change has already been answered, so this is where they see why: describe, and the
-    console. :meth:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.destroy` records its own failure, failed.
+    Whoever queued the change has already been answered, so they see the failure in the output of ``describe``, or in
+    the web console. :meth:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService.destroy` records its own
+    failure, with the status deleting.
 
     :param service: The vectorstore's service.
-    :param action: What failed, e.g. ``Undeploy``.
-    :param error: Why.
+    :param action: The change that failed, e.g. ``Undeploy``.
+    :param error: The error.
     """
     message = f"{action} failed: {error}"
-    logger.error("%s of %s", message, service.vectorstore)
+    logger.error("%s of %s failed: %s", action, service.vectorstore, type(error).__name__)
     service.set_status(service.vectorstore.status, message)
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.provision_vectorstore", queue=INFRASTRUCTURE_QUEUE)
 def provision_vectorstore(vectorstore_id: int) -> Optional[str]:
     """
-    Apply a deployed self-hosted vectorstore's changed server, e.g. its cpu or memory.
+    Apply the changed spec of a deployed self-hosted vectorstore to its server, e.g. its cpu or memory.
 
     Queued by :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_provision_vectorstore`, when the manifest
     broker applies a changed spec. A failure is recorded on the vectorstore, not raised.
@@ -131,12 +137,12 @@ def provision_vectorstore(vectorstore_id: int) -> Optional[str]:
 @app.task(name=f"{TASK_NAME_PREFIX}.undeploy_vectorstore", queue=INFRASTRUCTURE_QUEUE)
 def undeploy_vectorstore(vectorstore_id: int) -> Optional[str]:
     """
-    Stop serving a vectorstore: a self-hosted server is deleted, and its volume and data kept.
+    Stop serving a vectorstore: delete a self-hosted server, keeping its volume and data.
 
-    Queued by :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_undeploy_vectorstore`. A failure is recorded
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_undeploy_vectorstore` queues it. A failure is recorded
     on the vectorstore, not raised.
 
-    :param vectorstore_id: The vectorstore's id.
+    :param vectorstore_id: The vectorstore's primary key.
     :returns: The vectorstore's status, or None if it does not exist.
     """
     vectorstore = queued_vectorstore(vectorstore_id)
@@ -153,12 +159,12 @@ def undeploy_vectorstore(vectorstore_id: int) -> Optional[str]:
 @app.task(name=f"{TASK_NAME_PREFIX}.delete_vectorstore", queue=INFRASTRUCTURE_QUEUE)
 def delete_vectorstore(vectorstore_id: int) -> bool:
     """
-    Destroy a vectorstore's database and data, then delete the vectorstore and its api key Secret.
+    Destroy a vectorstore's database and data, then delete the vectorstore and its api key's Secret.
 
-    Queued by :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_delete_vectorstore`. A failure keeps the
-    vectorstore, with why, so that it can be deleted again.
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_delete_vectorstore` queues it. After a failure the
+    vectorstore is kept, with the reason as its status message, so that it can be deleted again.
 
-    :param vectorstore_id: The vectorstore's id.
+    :param vectorstore_id: The vectorstore's primary key.
     :returns: True if the vectorstore was deleted.
     """
     vectorstore = queued_vectorstore(vectorstore_id)
@@ -172,33 +178,53 @@ def delete_vectorstore(vectorstore_id: int) -> bool:
         record_task_failure(service, "Delete", e)
         return False
     except Exception as e:  # pylint: disable=broad-exception-caught
-        # destroy() has recorded the failure, failed.
-        logger.error("could not delete %s: %s", service.vectorstore, e)
+        # destroy() has recorded the failure, as the status message.
+        logger.error("could not delete %s: %s", service.vectorstore, type(e).__name__)
         return False
     logger.info("deleted vectorstore %s", vectorstore_id)
     return True
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.snapshot_vectorstore", queue=INFRASTRUCTURE_QUEUE)
-def snapshot_vectorstore(vectorstore_id: int) -> Optional[str]:
-    """Take a snapshot, or backup, of a vectorstore.
-
-    :returns: its name.
+def snapshot_vectorstore(snapshot_id: int) -> Optional[str]:
     """
-    vectorstore = VectorstoreMeta.objects.filter(pk=vectorstore_id).first()
-    if vectorstore is None:
+    Take a snapshot, or backup, that was requested, then delete those beyond the vectorstore's retention.
+
+    :func:`~smarter.apps.backoffice.vectorstore.tasks.queue.queue_snapshot_vectorstore` queues it. A failure is recorded
+    on the snapshot, not raised, and the snapshot's record is kept until the next maintenance.
+
+    :param snapshot_id: The primary key of the snapshot's record.
+    :returns: The snapshot's status, or None if its record does not exist.
+    """
+    snapshot = (
+        VectorstoreSnapshot.objects.select_related(
+            "vectorstore__user_profile", "vectorstore__connection", "vectorstore__api_key_secret"
+        )
+        .filter(pk=snapshot_id)
+        .first()
+    )
+    if snapshot is None:
+        logger.warning("snapshot %s does not exist.", snapshot_id)
         return None
-    service = VectorstoreService(vectorstore)
-    snapshot = service.snapshot(scheduled=False)
+    service = VectorstoreService(snapshot.vectorstore)
+    try:
+        service.take_snapshot(snapshot)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        logger.error("the snapshot of %s failed: %s", snapshot.vectorstore, type(e).__name__)
+        return snapshot.status
     service.prune_snapshots()
-    return snapshot.name
+    return snapshot.status
 
 
 @app.task(name=f"{TASK_NAME_PREFIX}.reconcile_vectorstores", queue=INFRASTRUCTURE_QUEUE)
 def reconcile_vectorstores() -> dict[str, str]:
-    """Bring every deployed vectorstore to ready, and record its status.
+    """
+    Check every vectorstore that is deployed or being deployed, and record its status.
 
-    :returns: each one's status, by name.
+    Celery Beat runs it every few minutes. See
+    :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.reconcile`.
+
+    :returns: The status of each vectorstore, by its string form.
     """
     vectorstores = VectorstoreMeta.objects.filter(
         status__in=[VectorstoreStatus.PROVISIONING, VectorstoreStatus.READY, VectorstoreStatus.FAILED],
@@ -209,7 +235,7 @@ def reconcile_vectorstores() -> dict[str, str]:
 
 def _requeue(document_ids: list[int]) -> None:
     """
-    Queue again the documents whose task was lost: a deletion, or a load.
+    Queue again the deletion, or the load, of the documents whose task was lost.
 
     :param document_ids: The documents' ids.
     """
@@ -224,9 +250,13 @@ def _requeue(document_ids: list[int]) -> None:
 
 @app.task(name=f"{TASK_NAME_PREFIX}.maintain_vectorstores", queue=INFRASTRUCTURE_QUEUE)
 def maintain_vectorstores() -> SmarterDictType:
-    """The scheduled maintenance of every ready vectorstore.
+    """
+    Run the scheduled maintenance of every vectorstore that is ready and active.
 
-    :returns: what was done, by name.
+    Celery Beat runs it hourly. The failure of one vectorstore's maintenance is logged, and does not stop the others'.
+    See :meth:`smarter.apps.backoffice.vectorstore.service.VectorstoreService.maintain`.
+
+    :returns: What was done for each vectorstore, by its string form, or its ``error``.
     """
     results: SmarterDictType = {}
     vectorstores = VectorstoreMeta.objects.filter(status=VectorstoreStatus.READY, is_active=True).select_related(
@@ -238,7 +268,7 @@ def maintain_vectorstores() -> SmarterDictType:
             _requeue(result["retry"])
             results[str(vectorstore)] = result
         except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.error("%s: %s", vectorstore, e)
+            logger.error("the maintenance of %s failed: %s", vectorstore, type(e).__name__)
             results[str(vectorstore)] = {"error": str(e)}
     return results
 

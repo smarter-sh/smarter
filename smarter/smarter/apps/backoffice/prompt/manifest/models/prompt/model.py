@@ -1,4 +1,4 @@
-"""The manifest of a Prompt."""
+"""The manifest of a Prompt: its ``metadata``, ``spec`` and ``status`` sections, as one Pydantic model."""
 
 from typing import ClassVar, Optional
 
@@ -12,6 +12,7 @@ from .spec import SAMPromptSpecConfig
 from .status import SAMPromptStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this section in the models' error messages."""
 
 
 class SAMPrompt(AbstractSAMBase):

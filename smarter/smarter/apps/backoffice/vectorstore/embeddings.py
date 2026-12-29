@@ -1,4 +1,9 @@
-"""The embeddings model of a vectorstore, from its Provider."""
+"""
+Create the embeddings model of a vectorstore, which turns its documents and queries into vectors.
+
+:class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService` calls :func:`get_embeddings` when it first
+loads or searches a vectorstore.
+"""
 
 from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
@@ -11,17 +16,20 @@ from smarter.lib.typing import SmarterDictType
 from .models import VectorstoreMeta
 
 OPENAI_PROVIDER = "openai"
+"""The name of the OpenAI Provider, in lowercase."""
 
 
 def get_embeddings(vectorstore: VectorstoreMeta) -> Embeddings:
     """
-    The embeddings model of a vectorstore: an OpenAI-compatible embeddings API.
+    Create the embeddings model of a vectorstore: a LangChain client of an OpenAI-compatible embeddings API.
 
-    It uses the Provider's base URL and API key, so any provider with an OpenAI-compatible
-    embeddings endpoint works, including an LLMHost that serves an embeddings model, registered
-    as a Provider.
+    It uses the base url and api key of the vectorstore's embeddings Provider, so any provider with an OpenAI-compatible
+    embeddings endpoint works, including an LLMHost that serves an embeddings model, registered as a Provider.
 
-    :raises SmarterConfigurationError: if the vectorstore has no Provider, model or API key.
+    :param vectorstore: The vectorstore.
+    :returns: The embeddings model.
+    :raises SmarterConfigurationError: If the vectorstore has no embeddings Provider or model, or the Provider has no
+        api key.
     """
     provider = vectorstore.embeddings_provider
     if provider is None or not vectorstore.embeddings_model:

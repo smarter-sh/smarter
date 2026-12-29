@@ -165,7 +165,8 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
         self.assertIs(broker.llmclient_api_key, api_key)
         broker._llmclient_api_key = None
         found = MagicMock()
-        with patch.object(LLMClientAPIKey.objects, "get", return_value=found):
+        with patch.object(LLMClientAPIKey.objects, "filter") as attachments:
+            attachments.return_value.order_by.return_value.first.return_value = found
             self.assertIs(broker.llmclient_api_key, found)
 
     def test_django_orm_to_manifest_dict_that_is_not_a_dict(self):
@@ -184,7 +185,7 @@ class TestSAMLLMClientBrokerBranches(TestSAMBrokerBaseClass):
         broker._llmclient = MagicMock(spec=LLMClient)
         self.patch_property("manifest_data", None)
         manifest = MagicMock()
-        with patch.object(SAMLLMClientBroker, "django_orm_to_manifest_dict", return_value=manifest):
+        with patch.object(SAMLLMClientBroker, "django_orm_to_manifest", return_value=manifest):
             self.assertIs(broker.manifest, manifest)
 
     def test_get_with_an_empty_model_dump(self):

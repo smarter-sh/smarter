@@ -43,6 +43,11 @@ class TestExtract(SmarterTestBase):
         self.assertEqual(media_type, "text/html")
         self.assertEqual(text, "Hello & welcome")
 
+    def test_html_is_unescaped_once(self):
+        """Test that a page that shows markup, e.g. a tutorial, keeps it: &amp;lt; is the text &lt;."""
+        text, _ = extract_text("page.html", b"<p>Write &amp;lt; for a less-than sign.</p>")
+        self.assertEqual(text, "Write &lt; for a less-than sign.")
+
     def test_refused(self):
         """Test that unsupported, empty, unreadable and oversized documents are refused."""
         for name, data in (

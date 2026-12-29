@@ -148,9 +148,9 @@ DEFAULT_TYPES: dict[str, tuple[tuple[type, ...], str]] = {
     "object": ((dict,), "an object"),
 }
 """
-The Python types that a parameter's default may have, by the parameter's type, and how.
+The Python types that a parameter's default may have, and their name in the error message, by the parameter's type.
 
-the error message names them. A parameter of any other type may have a default of any type.
+A parameter of any other type may have a default of any type.
 """
 
 

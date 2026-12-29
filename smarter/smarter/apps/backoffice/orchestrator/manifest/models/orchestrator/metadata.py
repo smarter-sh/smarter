@@ -1,4 +1,8 @@
-"""The ``metadata`` section of an Orchestrator manifest."""
+"""
+The ``metadata`` section of an Orchestrator manifest: its name, description, version, tags and annotations.
+
+Its fields are those of every manifest: see :class:`~smarter.apps.core.manifest.models.AbstractSAMMetadataBase`.
+"""
 
 import os
 from typing import ClassVar
@@ -11,7 +15,10 @@ from .const import (
 )
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The module's name, without its extension."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in validation errors: ``Orchestrator.metadata``."""
 
 
 class SAMOrchestratorMetadata(AbstractSAMMetadataBase):

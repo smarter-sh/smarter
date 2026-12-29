@@ -47,6 +47,16 @@ class TestStaffTool(OperationsTestBase):
         self.assertEqual(row.characters, len(text))
         self.assertIn(TICKET, str(row))
 
+    def test_log_names_neither_the_user_nor_the_ticket(self):
+        """The log entry of a call has the audit row's id, and not the username or the ticket."""
+        with mock.patch("smarter.apps.backoffice.mcpserver.protocol.tools.staff.logger") as logger:
+            self.tool.call({"ticket": TICKET})
+        row = required(self.audit_rows().first(), "row")
+        self.assertEqual(logger.info.call_args.args[1:4], (self.admin_user.pk, "search_logs", row.pk))
+        logged = str(logger.method_calls)
+        self.assertNotIn(row.username, logged)
+        self.assertNotIn(TICKET, logged)
+
     def test_audit_of_errors(self):
         with self.assertRaises(SmarterMCPServerToolError):
             self.tool.call({"ticket": TICKET, "pattern": "("})

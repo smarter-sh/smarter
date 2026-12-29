@@ -30,7 +30,9 @@ logger = logging.getSmarterLogger(
 
 def queue_index_repository(name: str, force: bool = False) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repository`, which brings a repository's index up to date.
+    Queue the task that brings a repository's index up to date.
+
+    The task is :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repository`.
 
     :param name: The repository's name.
     :param force: Index it even if its index is up to date.
@@ -40,7 +42,9 @@ def queue_index_repository(name: str, force: bool = False) -> None:
 
 def queue_index_blog(force: bool = False) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_blog`, which brings the blog's index up to date.
+    Queue the task that brings the blog's index up to date.
+
+    The task is :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_blog`.
 
     :param force: Index it even if its index is up to date.
     """
@@ -49,7 +53,9 @@ def queue_index_blog(force: bool = False) -> None:
 
 def queue_index_repositories(force: bool = False) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repositories`, which queues every repository, and the blog.
+    Queue the task that queues the indexing of every repository, and of the blog.
+
+    The task is :func:`~smarter.apps.backoffice.mcpserver.tasks.indexing.index_repositories`.
 
     ``manage.py index_smarter_project --queue`` calls it.
 
@@ -62,8 +68,8 @@ def queue_indexing_key(name: str) -> str:
     """
     Return the cache key that remembers that a repository was queued for indexing.
 
-    The key keeps the module path it had in :mod:`smarter.apps.backoffice.mcpserver.services.indexing.indexes`, so that a key
-    written before this function moved still counts.
+    It is named after :mod:`smarter.apps.backoffice.mcpserver.services.indexing.indexes`, which first defined it, so that
+    keys that are already in the cache stay valid.
 
     :param name: The repository's name, or the blog's.
     :returns: The key.
@@ -74,10 +80,13 @@ def queue_indexing_key(name: str) -> str:
 
 def queue_indexing(repository: ProjectSource) -> bool:
     """
-    Queue a repository, or the blog, that is not indexed, at most once every :data:`~smarter.apps.backoffice.mcpserver.services.indexing.indexes.INDEX_QUEUE_TIMEOUT` seconds.
+    Queue the indexing of a repository, or of the blog, that is not indexed, if it wasn't queued recently.
 
-    Many requests may find the same repository not indexed while it is being indexed, so a cache key, added only if
-    it is missing, makes sure that only the first of them queues a task. The MCP server's reads call it, through
+    It is queued at most once every
+    :data:`~smarter.apps.backoffice.mcpserver.services.indexing.indexes.INDEX_QUEUE_TIMEOUT` seconds.
+
+    Many requests may find the same repository not indexed while it is being indexed, so a cache key, added only if it
+    is missing, makes sure that only the first of them queues a task. The MCP server's reads call it, through
     :func:`~smarter.apps.backoffice.mcpserver.services.indexing.indexes.ready_indexes`.
 
     :param repository: The repository, or the blog.

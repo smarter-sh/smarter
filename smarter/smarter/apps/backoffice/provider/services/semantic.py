@@ -98,6 +98,17 @@ def reference_embeddings(embed: EmbedFunction, source: str, model: str, referenc
     def get_cached_reference_embeddings(
         source: str, model: str, references: list[str]  # pylint: disable=unused-argument
     ) -> list[list[float]]:
+        """
+        Embed the reference texts.
+
+        The vectors are cached.
+
+        :param source: The record locator of the Provider, which is part of the cache key.
+        :param model: The embedding model.
+        :param references: The reference texts.
+        :returns: One vector per text.
+        :raises SemanticError: If ``embed`` returns the wrong number of vectors, which isn't cached.
+        """
         # raises rather than returns, so that a bad response is never cached.
         return embed_exactly(embed, model, references)
 

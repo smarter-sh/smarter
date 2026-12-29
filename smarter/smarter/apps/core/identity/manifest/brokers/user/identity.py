@@ -52,6 +52,12 @@ class UserBrokerIdentity(AbstractBroker[User, User]):
     _orm_meta_instance: Optional[User] = None
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker, and log at DEBUG whether it is ready.
+
+        :param args: The positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Its keyword arguments, e.g. ``name`` or ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",

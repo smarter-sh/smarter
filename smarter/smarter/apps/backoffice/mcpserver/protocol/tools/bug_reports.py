@@ -10,12 +10,6 @@ they only agree to the report that the agent shows them.
 It is the one staff-only tool that writes. Like every operations tool, each call takes a ``ticket``,
 is recorded in the audit trail, with the report's title and body, and is never cached (see
 :class:`~smarter.apps.backoffice.mcpserver.protocol.tools.staff.StaffTool`).
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from typing import cast

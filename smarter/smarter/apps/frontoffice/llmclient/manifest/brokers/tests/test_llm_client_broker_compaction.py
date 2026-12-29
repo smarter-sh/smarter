@@ -6,7 +6,11 @@ import yaml
 from django.http import HttpRequest
 from django.test import RequestFactory
 
-from smarter.apps.backoffice.provider.models import ProviderModel
+from smarter.apps.backoffice.provider.models import Provider, ProviderModel
+from smarter.apps.core.account.tests.factories import (
+    factory_account_teardown,
+    mortal_user_factory,
+)
 from smarter.apps.core.account.tests.mixins import TestAccountMixin
 from smarter.apps.frontoffice.llmclient.manifest.brokers.llmclient import (
     SAMLLMClientBroker,
@@ -90,6 +94,19 @@ class TestLLMClientBrokerCompaction(TestAccountMixin, TestLLMClientQueuedTasksMi
         # the broker's apply wraps the error that the conversion raised, which names the model.
         self.assertIn("no-such-model", str(context.exception.__cause__))
         self.assertFalse(LLMClient.objects.filter(name=self.name).exists())
+
+    def test_a_model_of_another_accounts_provider(self):
+        """A model that only another account's private Provider of the same name lists is refused."""
+        user, account, user_profile = mortal_user_factory()
+        self.addCleanup(factory_account_teardown, user=user, account=account, user_profile=user_profile)
+        provider = Provider.objects.create(
+            name=PROVIDER, user_profile=user_profile, base_url="https://foreign.example.com/v1/", is_active=True
+        )
+        self.addCleanup(Provider.objects.filter(pk=provider.pk).delete)
+        ProviderModel.objects.create(provider=provider, name="foreign-model", is_active=True)
+        broker, request = self.broker({"model": "foreign-model"})
+        with self.assertRaises(SAMLLMClientBrokerError):
+            broker.apply(request=request)
 
     def test_a_stored_setting_that_no_longer_validates_takes_the_defaults(self):
         llmclient, _ = self.apply({"threshold": 0.6})

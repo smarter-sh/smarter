@@ -1,4 +1,15 @@
-"""Django Signal Receivers for orchestrator."""
+"""
+Django signal receivers of the orchestrator app.
+
+They log the stages of a run, and the creation, update and deletion of Orchestrators. No receiver logs what a user or an
+LLMClient wrote: a run's objective, plan, question, answer and result, and a step's error, stay out of the log.
+
+When a run that a conversation started waits for an answer, or ends, its receiver also has the conversation's LLMClient
+tell the user, with :func:`report`. The module connects the cache of the web console's Orchestrator list too, so that a
+change to an Orchestrator or its harnesses clears the cached pages.
+
+The signals are defined in :mod:`smarter.apps.backoffice.orchestrator.signals`.
+"""
 
 # pylint: disable=W0613,C0115
 
@@ -21,7 +32,6 @@ from .signals import (
     orchestration_step_failed,
     orchestration_step_started,
     orchestration_step_succeeded,
-    orchestrator_called,
 )
 from .tasks.queue import queue_report_orchestration_run
 
@@ -30,26 +40,12 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 def report(run: OrchestrationRun) -> None:
     """
-    Have a worker report a run in the conversation that started it, whether or not its person is looking.
+    Queue a report of a run in the conversation that started it, if one did.
 
     :param run: The run. One that the api started has no conversation, and its caller reads its status.
     """
     if run.prompt_id is not None:  # type: ignore[attr-defined]
         queue_report_orchestration_run(run.pk, run.status)
-
-
-@receiver(orchestrator_called, dispatch_uid="orchestrator_called")
-def orchestrator_called_receiver(sender, orchestrator: Orchestrator, **kwargs):
-    """
-    Log a request to an Orchestrator's api, at DEBUG.
-
-    The request's data is not logged: a run's objective is whatever the user wrote.
-
-    :param sender: The class that sent the signal, the Orchestrator api view.
-    :param orchestrator: The Orchestrator that was called.
-    :param kwargs: Other signal arguments: ``request``, ``data``, ``args`` and ``kwargs`` (unused).
-    """
-    logger.debug("called %s (id %s)", orchestrator, orchestrator.pk)
 
 
 @receiver(orchestration_run_queued, dispatch_uid="orchestration_run_queued")
@@ -137,7 +133,9 @@ def orchestration_step_succeeded_receiver(sender, run: OrchestrationRun, step: O
 @receiver(orchestration_step_failed, dispatch_uid="orchestration_step_failed")
 def orchestration_step_failed_receiver(sender, run: OrchestrationRun, step: OrchestrationStep, **kwargs):
     """
-    Log that a step failed, without its error message, which may quote the LLM provider and is kept in the step's record.
+    Log that a step failed, but not its error message.
+
+    The message may quote the LLM provider. It is kept in the step's row.
 
     :param sender: What sent the signal, ``RunContext`` or ``fail_lost_runs()``.
     :param run: The run.
@@ -150,7 +148,7 @@ def orchestration_step_failed_receiver(sender, run: OrchestrationRun, step: Orch
 @receiver(orchestration_run_answered, dispatch_uid="orchestration_run_answered")
 def orchestration_run_answered_receiver(sender, run: OrchestrationRun, **kwargs):
     """
-    Log that a run got the answer that it waited for, but not what it is.
+    Log that a waiting run got its answer, but not the answer itself.
 
     :param sender: The function that sent the signal, ``answer_run()``.
     :param run: The run.

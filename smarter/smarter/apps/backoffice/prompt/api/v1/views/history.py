@@ -38,36 +38,30 @@ from smarter.apps.core.platform.api.contract import ContractListMixin
 
 def sessions_for_user(user) -> QuerySet[Prompt]:
     """
-    The chat sessions whose user ``user`` may manage, newest first.
+    Return the chat sessions whose user another user may manage, newest first.
 
     :param user: The requesting user.
-    :type user: django.contrib.auth.models.User
     :returns: The sessions.
-    :rtype: QuerySet[Prompt]
     """
     return Prompt.objects.with_ownership_permission_for(user).order_by("-pk")
 
 
 def tool_calls_for_user(user) -> QuerySet[PromptToolCall]:
     """
-    The tool calls of the chat sessions whose user ``user`` may manage, newest first.
+    Return the tool calls of the chat sessions that a user may manage, newest first.
 
     :param user: The requesting user.
-    :type user: django.contrib.auth.models.User
     :returns: The tool calls, with their sessions.
-    :rtype: QuerySet[PromptToolCall]
     """
     return PromptToolCall.objects.filter(prompt__in=sessions_for_user(user)).select_related("prompt").order_by("-pk")
 
 
 def plugin_usage_for_user(user) -> QuerySet[PromptPluginUsage]:
     """
-    The plugin usage of the chat sessions whose user ``user`` may manage, newest first.
+    Return the uses of plugins in the chat sessions that a user may manage, newest first.
 
     :param user: The requesting user.
-    :type user: django.contrib.auth.models.User
     :returns: The plugin usage, with their sessions and plugins.
-    :rtype: QuerySet[PromptPluginUsage]
     """
     return (
         PromptPluginUsage.objects.filter(prompt__in=sessions_for_user(user))
@@ -79,13 +73,21 @@ def plugin_usage_for_user(user) -> QuerySet[PromptPluginUsage]:
 
 
 class ChatToolCallHistoryListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The tool calls of the user's chat sessions: :class:`PromptHistoryApiToolCall` models."""
+    """
+    The list of the tool calls of the user's chat sessions, each a :class:`PromptHistoryApiToolCall`.
+
+    :class:`~smarter.apps.core.platform.api.contract.ContractListMixin` converts each row to the contract's model.
+    """
 
     serializer_class = PromptToolCallSerializer
     contract_model = PromptHistoryApiToolCall
 
     def get_queryset(self):
-        """Return the tool calls of the chat sessions that the requesting user may manage."""
+        """
+        Return the tool calls of the chat sessions that the requesting user may manage.
+
+        :returns: The tool calls, newest first.
+        """
         return tool_calls_for_user(self.request.user)
 
 
@@ -107,17 +109,30 @@ class ChatToolCallHistoryView(SmarterAuthenticatedAPIView):
 
 
 class PluginUsageHistoryListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The plugin usage of the user's chat sessions: :class:`PromptHistoryApiPluginUsage` models."""
+    """
+    The list of the uses of plugins in the user's chat sessions, each a :class:`PromptHistoryApiPluginUsage`.
+
+    :class:`~smarter.apps.core.platform.api.contract.ContractListMixin` converts each row, with :meth:`item`.
+    """
 
     serializer_class = PromptPluginUsageSerializer
     contract_model = PromptHistoryApiPluginUsage
 
     def item(self, row):
-        """A plugin usage of the response, whose plugin's ``canDelete`` is the requesting user's."""
+        """
+        Return one use of a plugin, as the response contains it.
+
+        :param row: The :class:`~smarter.apps.backoffice.prompt.models.PromptPluginUsage`.
+        :returns: The use, whose plugin's ``canDelete`` is the requesting user's.
+        """
         return PromptHistoryApiPluginUsage.from_model(row, self.request.user).model_dump(mode="json")
 
     def get_queryset(self):
-        """Return the plugin usage of the chat sessions that the requesting user may manage."""
+        """
+        Return the uses of plugins in the chat sessions that the requesting user may manage.
+
+        :returns: The uses, newest first.
+        """
         return plugin_usage_for_user(self.request.user)
 
 
@@ -139,13 +154,21 @@ class PluginUsageHistoryView(SmarterAuthenticatedAPIView):
 
 
 class ChatHistoryListView(ContractListMixin, SmarterAuthenticatedListAPIView):
-    """The user's chat sessions: :class:`PromptHistoryApiSession` models."""
+    """
+    The list of the user's chat sessions, each a :class:`PromptHistoryApiSession`.
+
+    :class:`~smarter.apps.core.platform.api.contract.ContractListMixin` converts each row to the contract's model.
+    """
 
     serializer_class = PromptSerializer
     contract_model = PromptHistoryApiSession
 
     def get_queryset(self):
-        """Return the chat sessions that the requesting user may manage."""
+        """
+        Return the chat sessions that the requesting user may manage.
+
+        :returns: The sessions, newest first.
+        """
         return sessions_for_user(self.request.user)
 
 

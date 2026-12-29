@@ -1,31 +1,35 @@
 """
-Who is chatting with a deployed LLMClient: the users of the application that embeds its chat.
+The authentication of end users: the users of the application in which an LLMClient's chat is embedded.
 
-A deployed LLMClient's chat is often part of somebody else's application, whose users have no Smarter account. The
-application signs them in, and its backend gives the chat a short-lived JSON Web Token (JWT) that names the user in its
-``sub`` claim. The chat sends it with each request, in the :data:`END_USER_TOKEN_HEADER` header, and
-:func:`authenticate_end_user` verifies it, as the LLMClient's ``spec.config.authentication`` says:
+These users have no Smarter account. The application signs them in, and its backend gives the chat a short-lived JSON
+Web Token (JWT), whose ``sub`` claim contains the user's id. The chat sends the token in the
+:data:`END_USER_TOKEN_HEADER` header of each request, and :func:`authenticate_end_user` verifies it as the LLMClient's
+``spec.config.authentication`` specifies:
 
-- with a Secret that the application's backend shares with Smarter, with the HS256 algorithm, or
-- with the public keys of the application's identity provider, which Smarter reads from its OpenID Connect
+- with a Secret that the application's backend shares with Smarter, and the HS256 algorithm, or
+- with the public keys of the application's identity provider, which Smarter finds through the provider's OpenID Connect
   configuration.
 
-A chat session is either anonymous or one user's, never both. It is bound to its user when it starts
-(:attr:`~smarter.apps.backoffice.prompt.models.Prompt.end_user`), so that a session's key alone never opens an authenticated
-session. Only a keyed hash of the user's id is stored, with a different value for each LLMClient. The id itself is kept
-for the length of the request, for the tools that need it (:mod:`smarter.apps.backoffice.llmtool.end_user`), and names, email
-addresses and other claims are ignored.
+The authentication of Smarter's own users and API keys is separate.
 
-This has nothing to do with Smarter's own users and api keys, which authenticate as before.
+**Rules**
 
-The package's modules:
+- A chat session is either anonymous or belongs to one user. It is bound to the user when it starts
+  (:attr:`~smarter.apps.backoffice.prompt.models.Prompt.end_user`), so that a session key alone does not give access to
+  an authenticated session.
+- Only a keyed hash of the user's id is stored, and it is different for each LLMClient. The id itself is kept for the
+  duration of the request, for the tools that need it (:mod:`smarter.apps.backoffice.llmtool.end_user`). Names, email
+  addresses and other claims are ignored.
 
+**Modules**
+
+- :mod:`~smarter.apps.frontoffice.llmclient.end_users.authentication`: finds the user of a chat request.
+- :mod:`~smarter.apps.frontoffice.llmclient.end_users.tokens`: verifies a token.
+- :mod:`~smarter.apps.frontoffice.llmclient.end_users.identity_provider`: requests and caches the public keys of an
+  identity provider.
+- :mod:`~smarter.apps.frontoffice.llmclient.end_users.keys`: computes the hash that identifies a user.
+- :mod:`~smarter.apps.frontoffice.llmclient.end_users.errors`: the error for a user who cannot be authenticated.
 - :mod:`~smarter.apps.frontoffice.llmclient.end_users.const`: the header, the algorithms, the limits and the timeouts.
-- :mod:`~smarter.apps.frontoffice.llmclient.end_users.errors`: the error of a request whose user isn't known.
-- :mod:`~smarter.apps.frontoffice.llmclient.end_users.keys`: the hash that stands for a user.
-- :mod:`~smarter.apps.frontoffice.llmclient.end_users.identity_provider`: an identity provider's public keys.
-- :mod:`~smarter.apps.frontoffice.llmclient.end_users.tokens`: the verification of a user's token.
-- :mod:`~smarter.apps.frontoffice.llmclient.end_users.authentication`: the user of a chat request, or None.
 """
 
 from smarter.apps.backoffice.llmtool.end_user import EndUser

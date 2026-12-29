@@ -1,4 +1,8 @@
-"""URL configuration for vectorstore app."""
+"""
+The urls of the Vectorstore app's pages in the web console, mounted at ``/vectorstore/``.
+
+They are the list of vectorstores, and the manifest page of each.
+"""
 
 from django.urls import path
 

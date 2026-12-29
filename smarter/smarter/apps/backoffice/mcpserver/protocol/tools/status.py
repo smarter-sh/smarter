@@ -14,12 +14,6 @@ calls :mod:`smarter.apps.backoffice.mcpserver.services.status.report`, and forma
 
 Like every staff-only tool, each call takes a ``ticket``, is recorded in the audit trail, and is
 never cached (see :class:`~smarter.apps.backoffice.mcpserver.protocol.tools.staff.StaffTool`).
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from datetime import datetime, timezone
@@ -162,7 +156,9 @@ class PlatformStatusTool(StaffTool):
 
     def run(self, arguments: PlatformStatusArguments) -> str:  # type: ignore[override]
         """
-        Read the platform's health, with :func:`~smarter.apps.backoffice.mcpserver.services.status.report.platform_status`, and report it.
+        Read the platform's health, and report it.
+
+        See :func:`~smarter.apps.backoffice.mcpserver.services.status.report.platform_status`.
 
         :param arguments: The validated arguments: the ticket, and the minutes of warning events to read.
         :returns: The report, as Markdown.
@@ -191,7 +187,8 @@ class PlatformStatusTool(StaffTool):
         """
         Format the observations section.
 
-        :param found: The observations, from :func:`~smarter.apps.backoffice.mcpserver.services.status.report.observations`.
+        :param found: The observations, from
+            :func:`~smarter.apps.backoffice.mcpserver.services.status.report.observations`.
         :returns: The section's lines: one bullet per observation, or one that says nothing looks wrong.
         """
         lines = ["### Observations", ""]
@@ -308,7 +305,9 @@ class EksStatusTool(StaffTool):
 
     def run(self, arguments: StaffToolArguments) -> str:
         """
-        Read the cluster's health from the cloud provider, with :func:`~smarter.apps.backoffice.mcpserver.services.status.report.eks_status`, and report it.
+        Read the cluster's health from the cloud provider, and report it.
+
+        See :func:`~smarter.apps.backoffice.mcpserver.services.status.report.eks_status`.
 
         :param arguments: The validated arguments: the ticket.
         :returns: The report, as Markdown.

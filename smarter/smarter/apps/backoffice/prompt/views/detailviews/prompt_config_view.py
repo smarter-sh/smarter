@@ -1,5 +1,10 @@
 # pylint: disable=W0613,C0302
-"""PromptConfigView is a Django class-based view responsible for providing configuration data to the ReactJS prompt UI component in the Smarter web application."""
+"""
+The chat's configuration api: :class:`PromptConfigView`.
+
+Smarter Chat calls it when it opens. The response has everything that the chat needs to render an LLMClient: its
+settings and styles, the session key, and the session's messages.
+"""
 
 from typing import Optional, Union
 
@@ -30,6 +35,7 @@ from smarter.apps.backoffice.prompt.contract.builders import (
     requested_contract,
 )
 from smarter.apps.backoffice.prompt.contract.const import (
+    API_KEY_REQUIRED_MESSAGE,
     CHAT_CONTRACT_V1,
     CHAT_CONTRACT_V2,
     VERBOSE_PARAMETER,
@@ -85,6 +91,7 @@ from smarter.apps.frontoffice.interview.steps import progress_of
 from smarter.apps.frontoffice.llmclient.end_users import EndUser, authenticate_end_user
 from smarter.apps.frontoffice.llmclient.models import (
     LLMClient,
+    LLMClientAPIKey,
     LLMClientExtensions,
     LLMClientHelper,
     LLMClientPlugin,
@@ -100,7 +107,7 @@ from smarter.common.const import (
     SmarterHttpMethods,
 )
 from smarter.common.helpers.url_helpers import clean_url
-from smarter.common.utils import is_authenticated_request, mask_identifier
+from smarter.common.utils import mask_identifier
 from smarter.lib import logging
 from smarter.lib.django import waffle
 from smarter.lib.django.validators import SmarterValidator
@@ -112,10 +119,16 @@ from .prompt_workbench_view import (
 )
 
 MAX_RETURNED_PLUGINS = 10
+"""The most plugins, and the most extensions, that the configuration lists."""
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``PROMPT_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING)
 
 
@@ -123,7 +136,12 @@ logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 
 def should_log_verbose(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's verbose messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if ``smarter_settings.verbose_logging`` is on.
+    """
     return smarter_settings.verbose_logging
 
 
@@ -132,77 +150,61 @@ verbose_logger = logging.getSmarterLogger(__name__, condition_func=should_log_ve
 
 class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     """
-    Prompt configuration view for the Smarter web application.
+    Return the configuration of an LLMClient's chat, and start or continue the chat session.
 
-    This view is responsible for providing all configuration information required by the ReactJS prompt UI component.
-    It is designed to be performant and efficient, as it is invoked on every user-facing browser load and refresh.
+    Smarter Chat calls the view each time that it opens, so it does as little work as it can: the diagnostic parts,
+    which only the workbench's Console displays, are built only for a client that asks for them (:attr:`verbose`).
 
-    **Key Features:**
+    **The urls**
 
-    - **Django Template-Based:**
-      This view uses Django's template system for rendering and does not rely on Django REST Framework (DRF) serializers for its main response.
-      The configuration data is returned as a JSON response, but the view itself is structured as a Django class-based view.
+    - ``/config/`` on a deployed LLMClient's host, or its custom domain. Pages that embed the chat call it, and receive
+      the public configuration.
+    - ``/api/v1/llm-clients/<hashed_id>/config/`` and ``/workbench/llm-clients/<hashed_id>/config/``. The user must be
+      able to read the LLMClient, and receives the complete configuration.
 
-    - **CSRF Exempt:**
-      The view is decorated with `@csrf_exempt` because it is read-only and does not modify server-side data. This exemption is safe in this context
-      and avoids unnecessary CSRF validation for GET and POST requests that only retrieve configuration data.
+    **The chat session**
 
-    - **ReactJS UI Integration:**
-      The endpoint provides all necessary configuration and context information for the ReactJS prompt component. This includes llmclient metadata,
-      plugin information, session keys, and historical data relevant to the prompt session. The React app consumes this configuration to initialize
-      and render the prompt UI in the user's browser.
+    The client keeps the session key, and sends it with each request. A request without a key, with the key of another
+    LLMClient's or another user's session, or with ``new_session``, gets a new one: see :class:`SmarterPromptSession`.
 
-    - **Session-Based Architecture:**
-      Each prompt session is uniquely identified and managed by a globally unique 64-character session key. The session key is generated by
-      RequestHelper.generate_session_key() and is persisted by the browser in a domain and path-specific cookie, meaning that this design supports
-      an unlimited number of concurrent sessions per user, one per device per llmclient.
+    **The response**
 
-    - **Performance Considerations:**
-      Since this endpoint is called on every browser load and refresh, performance is a primary concern. The view is optimized to minimize database
-      queries and serialization overhead. Only a limited number of plugins (as defined by `MAX_RETURNED_PLUGINS`) are returned to avoid excessive payload sizes.
-      Caching and efficient queryset usage are employed where possible to ensure fast response times for end users.
+    The body is ``{"data": ...}``, a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig`:
 
-    **Example Usage:**
+    - ``session_key``: the key of the chat session.
+    - ``llmclient``: the LLMClient's settings.
+    - ``history``: the session's messages, votes and questions, and, with ``?verbose=true``, its tool calls.
+    - ``meta_data``: the LLMClient's state.
+    - ``plugins`` and ``extensions``: their counts, and, with ``?verbose=true``, a limited list of each.
+    - ``sandbox_mode`` and ``debug_mode``: how the chat was opened.
 
-        https://smarter.3141-5926-5359.alpha.api.example.com/config/
-
-    **Returns:**
-        JSON response containing:
-            - `session_key`: Unique identifier for the prompt session.
-            - `sandbox_mode`: Boolean indicating if the llmclient is running in sandbox mode.
-            - `debug_mode`: Boolean indicating if debug mode is enabled.
-            - `llmclient`: Serialized llmclient configuration.
-            - `history`: The session's messages, and, with ``?verbose=true``, its tool calls.
-            - `meta_data`: The llmclient's state, and, with ``?verbose=true``, the complete LLMClientHelper.
-            - `plugins` and `extensions`: Their counts, and, with ``?verbose=true``, a limited list of each.
-
-        See :attr:`verbose`.
-
-    **Security:**
-        - The view is protected and requires the user to be authenticated, unless the llmclient is configured to allow unauthenticated access.
-        - If authentication is required and the user is not authenticated, a 403 Forbidden response is returned.
-
-    **See Also:**
-        - `SmarterPromptSession`: Helper class for managing prompt sessions.
-        - `LLMClientConfigSerializer`: Serializer for the llmclient's data.
-        - `LLMClientHelper`: Helper for llmclient-related operations.
+    An LLMClient that doesn't exist, or is hidden from the user, is a ``404``. One that has an API key
+    is a ``403`` for a request without that key, unless its owner is signed in to the web console.
     """
 
     authentication_classes = None
     permission_classes = (UnauthenticatedPermissionClass,)
 
     thing: Optional[SmarterJournalThings] = None
-    command: Optional[SmarterJournalCliCommands] = None
-    session: Optional[SmarterPromptSession] = None
-    legacy_keys: bool = True
-    """Rename keys for older versions of the React app ('llmclient' to 'chatbot'), in version 1 of the contract.
+    """What the journal records that the request is about."""
 
-    The cli passes as_view(legacy_keys=False).
+    command: Optional[SmarterJournalCliCommands] = None
+    """The command that the journal records."""
+
+    session: Optional[SmarterPromptSession] = None
+    """The request's chat session, once :meth:`start_session` has found or started it."""
+
+    legacy_keys: bool = True
+    """
+    Whether version 1 of the contract names an LLMClient ``chatbot``, as older versions of the React app expect.
+
+    The cli passes ``as_view(legacy_keys=False)``.
     """
     include_diagnostics: bool = False
-    """Return the complete configuration, whatever url resolved the LLMClient.
+    """
+    Whether to return the complete configuration, whatever url the LLMClient was found by.
 
-    The cli passes as_view(include_diagnostics=True). See :meth:`full_config`.
+    The cli passes ``as_view(include_diagnostics=True)``. See :meth:`full_config`.
     """
     contract: int = CHAT_CONTRACT_V1
     """The version of the contract that the client asked for.
@@ -210,33 +212,45 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     See :func:`~smarter.apps.backoffice.prompt.contract.builders.requested_contract`.
     """
     resolved_by_id: bool = False
-    """True if the LLMClient was found by its id or hashed id, which also checks that the user may read it."""
+    """Whether the LLMClient was found by its id or hashed id, which also checks that the user may read it."""
     verbose_requested: bool = False
-    """True if the request's query string has ``?verbose=true``.
+    """Whether the request's query string has ``?verbose=true``.
 
     See :attr:`verbose`.
     """
     llmclient_name: Optional[str] = None
+    """The LLMClient's name, from the url or the LLMClient."""
+
     _llmclient_helper: Optional[LLMClientHelper] = None
     _llmclient: Optional[LLMClient] = None
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         class_name = f"{__name__}.{PromptConfigView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
     @property
     def llmclient(self) -> Optional[LLMClient]:
-        """The LLMClient of this config request, set by the ``llmclient_helper`` setter."""
+        """
+        Return the LLMClient whose chat is configured.
+
+        :returns: The LLMClient, or None before it is found.
+        """
         return self._llmclient
 
     @property
     def llmclient_helper(self) -> Optional[LLMClientHelper]:
         """
-        The LLMClientHelper of this request, created on first access and cached.
+        Return the helper of the request's LLMClient, created on first use.
 
-        Built from the LLMClient when one is set, else from the LLMClient name of the view or the request.
+        It is built from the LLMClient, or, without one, from the name in the url or the request.
+
+        :returns: The LLMClientHelper.
         """
         # "is not None", not truthiness, here and below: see the comment in dispatch_config().
         if self._llmclient_helper is not None:
@@ -274,9 +288,9 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     @llmclient_helper.setter
     def llmclient_helper(self, value: Optional[LLMClientHelper]):
         """
-        Set the LLMClientHelper, and copy its LLMClient, account, user and user profile onto the view.
+        Set the helper, and copy its LLMClient, account, user and user profile to the view.
 
-        :param value: The LLMClientHelper, or None. A helper without an LLMClient unsets ``llmclient``.
+        :param value: The LLMClientHelper, or None. A helper without an LLMClient unsets :attr:`llmclient`.
         """
         self._llmclient_helper = value
         if self._llmclient_helper and self._llmclient_helper.llmclient:
@@ -290,7 +304,12 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
             verbose_logger.debug("setter llmclient is unset")
 
     def clean_url(self, url: str) -> str:
-        """Clean the url of any query strings and trailing '/config/' strings."""
+        """
+        Return a url without its query string, and without a ``/config/`` at its end.
+
+        :param url: The url.
+        :returns: The base url of the LLMClient.
+        """
         retval = clean_url(url)
         if retval.endswith("/config/"):
             retval = retval[:-8]
@@ -299,40 +318,38 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     @property
     def full_config(self) -> bool:
         """
-        Whether the client receives the complete configuration.
+        Return whether the client receives the complete configuration.
 
-        The complete configuration includes the LLMClient's every field, e.g. its owner's profile, the
-        session's diagnostic histories, and the lists of plugins and extensions. It is returned when the
-        LLMClient was found by its id or hashed id, i.e. by a workbench or platform api url, which
-        checks that the user may read it, and to the cli. A deployed LLMClient's own host, which pages
-        that embed Smarter Chat call, receives :func:`~smarter.apps.backoffice.prompt.contract.builders.public_config`.
+        The complete configuration includes the LLMClient's every field, e.g. its owner's profile, the session's
+        diagnostic histories, and the lists of plugins and extensions. It is returned when the LLMClient was found by
+        its id or hashed id, i.e. by a workbench or platform api url, which checks that the user may read it, and to the
+        cli. A deployed LLMClient's own host, which pages that embed Smarter Chat call, receives
+        :func:`~smarter.apps.backoffice.prompt.contract.builders.public_config`.
 
         :returns: True for the complete configuration.
-        :rtype: bool
         """
         return self.resolved_by_id or self.include_diagnostics
 
     @property
     def verbose(self) -> bool:
         """
-        Whether the configuration includes its diagnostic parts, which the workbench's Console displays.
+        Return whether the configuration includes its diagnostic parts, which the workbench's Console displays.
 
-        They are the session's tool calls, the complete ``meta_data`` (``LLMClientHelper.to_json()``),
-        and the lists of the LLMClient's plugins and extensions. They cost database queries and
-        serialization, and the tool calls grow with the session, so a client asks for them with
-        ``?verbose=true`` (:data:`~smarter.apps.backoffice.prompt.contract.const.VERBOSE_PARAMETER`) only when it
-        displays them. Only a client that receives the complete configuration (:attr:`full_config`)
-        may ask for them, and the cli always receives them.
+        They are the session's tool calls, the complete ``meta_data`` (``LLMClientHelper.to_json()``), and the lists of
+        the LLMClient's plugins and extensions. They cost database queries and serialization, and the tool calls grow
+        with the session, so a client asks for them with ``?verbose=true``
+        (:data:`~smarter.apps.backoffice.prompt.contract.const.VERBOSE_PARAMETER`) only when it displays them. Only a
+        client that receives the complete configuration (:attr:`full_config`) may ask for them, and the cli always
+        receives them.
 
         :returns: True for the diagnostic parts.
-        :rtype: bool
         """
         return self.include_diagnostics or (self.resolved_by_id and self.verbose_requested)
 
     @property
     def new_session_requested(self) -> bool:
         """
-        Whether the request asks for a new chat session, as the chat's New chat button does.
+        Return whether the request asks for a new chat session, as the chat's New chat button does.
 
         :returns: True if the request body's ``new_session`` is true.
         """
@@ -343,16 +360,14 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def prompt_url(self, url_llmclient: Optional[str]) -> Optional[str]:
         """
-        The url of the LLMClient's prompt api, on the host that served the configuration.
+        Return the url of the LLMClient's prompt api, on the host that served the configuration.
 
-        A deployed LLMClient's host, or its custom domain, also serves its prompt api, at ``/prompt/``,
-        so that a page that embeds Smarter Chat needs access to one host only. A workbench or platform
-        api url keeps the platform's prompt api url.
+        A deployed LLMClient's host, or its custom domain, also serves its prompt api, at ``/prompt/``, so that a page
+        that embeds Smarter Chat needs access to one host only. A workbench or platform api url keeps the platform's
+        prompt api url.
 
         :param url_llmclient: The LLMClient's prompt api url on the platform, ``LLMClient.url_llmclient``.
-        :type url_llmclient: Optional[str]
         :returns: The prompt api url to return to the client.
-        :rtype: Optional[str]
         """
         if self.resolved_by_id or not self.smarter_request:
             return url_llmclient
@@ -361,16 +376,13 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def error_response(self, request: HttpRequest, error: PromptChatApiError) -> SmarterJournaledJsonErrorResponse:
         """
-        The configuration api's error response, the same shape for every error.
+        Return the configuration api's error response, which has the same shape for every error.
 
         See :func:`~smarter.apps.backoffice.prompt.contract.builders.chat_error_response`.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
         :param error: The error.
-        :type error: PromptChatApiError
         :returns: The error response, without a stack trace.
-        :rtype: SmarterJournaledJsonErrorResponse
         """
         return chat_error_response(
             request,
@@ -381,31 +393,13 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_config(self) -> Optional[PromptChatApiConfig]:
         """
-        Assemble the configuration required by the ReactJS prompt UI component, as the contract's model.
+        Build the complete configuration, as the contract's model.
 
-        This method gathers all relevant context and configuration data for the prompt session and llmclient,
-        and returns it as a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig`, the Pydantic model of
-        version 2 of the Smarter Chat api contract. :meth:`config` derives the response from it: the complete
-        or public configuration, in version 2 or 1 of the contract.
+        :meth:`config` derives the response from it: the complete or the public configuration, in version 2 or 1 of the
+        contract. The diagnostic parts are built only for a client that asks for them: see :attr:`verbose`.
 
-        **Performance:**
-          Since this endpoint is called on every browser load and refresh, the logic is optimized to minimize
-          database queries and serialization overhead. The diagnostic parts, which the workbench's Console
-          displays, are built only for a client that asks for them (see :attr:`verbose`), and only a limited
-          number of plugins (see ``MAX_RETURNED_PLUGINS``) are returned.
-
-        :returns: The configuration, or None if the session or the LLMClient helper is not set. Its fields:
-            ``session_key``, ``sandbox_mode``, ``debug_mode``, ``llmclient`` (serialized by
-            ``LLMClientConfigSerializer``, with ``url_llmclient`` from :meth:`prompt_url`), ``history``
-            (:meth:`chat_history`), ``meta_data`` (:meth:`meta_data`), ``plugins`` and ``extensions``.
-        :rtype: Optional[PromptChatApiConfig]
+        :returns: The configuration, or None without a session or an LLMClient helper.
         :raises pydantic.ValidationError: If the data breaks the contract.
-
-        See Also
-        --------
-        SmarterPromptSession : Helper class for managing prompt sessions.
-        LLMClientConfigSerializer : Serializer for the llmclient's data.
-        LLMClientHelper : Helper for llmclient-related operations.
         """
         # add llmclient_request_history and plugin_selector_history to history
         # these have to be added here due to circular import issues.
@@ -479,7 +473,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def has_microphone(self) -> bool:
         """
-        Whether the chat shows a microphone, whose recordings the transcription api turns into text.
+        Return whether the chat shows a microphone, whose recordings the transcription api turns into text.
 
         :returns: True if the LLMClient's manifest has ``spec.config.media.transcription``.
         """
@@ -492,7 +486,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def takes_attachments(self) -> bool:
         """
-        Whether the person can attach files, which the attachment api prepares for the LLM.
+        Return whether the person can attach files, which the attachment api prepares for the LLM.
 
         :returns: True if the LLMClient's manifest has ``spec.config.media.attachments``.
         """
@@ -505,7 +499,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def feedback_settings(self) -> PromptChatApiFeedbackSettings:
         """
-        Whether, and how, the chat asks people if they like the LLM's messages, and whether it profiles them.
+        Return how the chat asks people whether they like the LLM's messages, and whether it profiles them.
 
         :returns: The LLMClient's ``spec.config.feedback``, and whether it keeps anything about its visitors: its
             ``spec.config.profile`` or ``spec.config.memory``.
@@ -520,7 +514,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_feedback(self) -> list[PromptChatApiSmarterFeedback]:
         """
-        The person's likes and dislikes of the session's messages, which the chat displays.
+        Return the person's votes on the session's messages, which the chat displays.
 
         :returns: The votes, or none, without a query, if the LLMClient takes no feedback.
         """
@@ -537,12 +531,12 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_content_choices(self, messages: list[SmarterThreadMessage]) -> list[PromptChatApiSmarterContentChoice]:
         """
-        The questions with options that the LLM asked in the session, and the steps of its Interview, with the person's.
+        Return the questions of the session, with the person's answers.
 
-        answers.
+        They are those that have options to pick from, which the LLM asked, and the steps of the session's Interview.
 
         :param messages: The session's thread, which says whether its last question still waits for an answer.
-        :returns: The questions, none if the LLM asked none.
+        :returns: The questions. The list is empty if there are none.
         """
         prompt = self.session.prompt if self.session is not None else None
         if prompt is None or self.llmclient is None:
@@ -565,7 +559,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     @staticmethod
     def waiting_interview_step(prompt: Prompt) -> Optional[int]:
         """
-        The id of the Interview's step that waits for the person's answer in a session.
+        Return the id of the Interview's step that waits for the person's answer in a session.
 
         :param prompt: The session.
         :returns: The id of its question, or None if the session's Interview isn't under way.
@@ -584,7 +578,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_interview(self) -> Optional[PromptChatApiInterviewProgress]:
         """
-        How far the person is through the LLMClient's Interview.
+        Return how far the person is through the LLMClient's Interview.
 
         :returns: The progress, or None if the session didn't start one.
         """
@@ -598,7 +592,7 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_approval(self) -> Optional[PromptChatApiToolConfirmation]:
         """
-        The tool call of the session that waits for one of the LLMClient's approvers, so that a reloaded chat shows it.
+        Return the session's tool call that waits for an approver, so that a reloaded chat shows it.
 
         :returns: The call, or None if nothing waits for an approver.
         """
@@ -613,19 +607,18 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def chat_history(self) -> PromptChatApiHistory:
         """
-        The chat session's history, from its rows.
+        Return the chat session's history, from its rows.
 
         - ``chat_history``, the session's messages, which restore the chat thread, always.
         - ``feedback``, the person's likes and dislikes of them, always.
         - ``content_choices``, the questions with options that the LLM asked, and their answers, always.
         - ``approval``, the tool call that waits for an approver, if one does, always.
         - ``prompt_tool_call_history``, the session's tool calls, if :attr:`verbose`.
-        - ``prompt_plugin_usage_history``, ``plugin_selector_history`` and ``llmclient_request_history``
-          for the cli only (:attr:`include_diagnostics`). Smarter Chat doesn't display them, and the
-          requests, each of which holds the whole thread, grow with the square of the session's length.
+        - ``prompt_plugin_usage_history``, ``plugin_selector_history`` and ``llmclient_request_history`` for the cli
+          only (:attr:`include_diagnostics`). Smarter Chat doesn't display them, and the requests, each of which holds
+          the whole thread, grow with the square of the session's length.
 
         :returns: The history, empty without a session.
-        :rtype: PromptChatApiHistory
         """
         if self.session is None:
             return PromptChatApiHistory()
@@ -672,15 +665,13 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def meta_data(self) -> PromptChatApiMetaData:
         """
-        The LLMClient's state.
+        Return the LLMClient's state.
 
-        It is the complete ``LLMClientHelper.to_json()`` if :attr:`verbose`, and otherwise only the
-        fields of :data:`~smarter.apps.backoffice.prompt.contract.const.PUBLIC_META_DATA_FIELDS` that the helper
-        has, which are what Smarter Chat reads. ``to_json()`` serializes the LLMClient a second time,
-        with its tools, and the request.
+        It is the complete ``LLMClientHelper.to_json()`` if :attr:`verbose`, and otherwise only the fields of
+        :data:`~smarter.apps.backoffice.prompt.contract.const.PUBLIC_META_DATA_FIELDS` that the helper has, which are
+        what Smarter Chat reads. ``to_json()`` serializes the LLMClient a second time, with its tools, and the request.
 
         :returns: The meta data, empty without an LLMClient helper.
-        :rtype: PromptChatApiMetaData
         """
         helper = self.llmclient_helper
         if helper is None:
@@ -696,15 +687,15 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
 
     def config(self) -> SmarterDictType:
         """
-        The configuration api's response body: :meth:`chat_config`, in the form that the client receives.
+        Return the configuration api's response body, in the form that the client receives.
 
-        - The complete configuration, or :meth:`PromptChatApiConfig.public() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.public>`
+        - The complete configuration, or
+          :meth:`PromptChatApiConfig.public() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.public>`
           unless :attr:`full_config`.
-        - Version 2 of the contract to a client that asks for it, and to the cli (``legacy_keys=False``),
-          or :meth:`PromptChatApiConfig.to_v1() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.to_v1>`.
+        - Version 2 of the contract to a client that asks for it, and to the cli (``legacy_keys=False``), or
+          :meth:`PromptChatApiConfig.to_v1() <smarter.apps.backoffice.prompt.contract.models.PromptChatApiConfig.to_v1>`.
 
         :returns: ``{"data": <the configuration>}``, or ``{}`` without a session or LLMClient helper.
-        :rtype: SmarterDictType
         :raises pydantic.ValidationError: If the configuration breaks the contract.
         """
         chat_config = self.chat_config()
@@ -725,58 +716,15 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[JsonResponse, HttpResponse, SmarterJournaledJsonErrorResponse]:
         """
-        Handles incoming HTTP requests for the prompt configuration endpoint.
+        Handle a request, after checking its rate limit.
 
-        This method is responsible for orchestrating the retrieval and assembly of all configuration data
-        required by the ReactJS prompt UI component. It is invoked on every user-facing browser load and refresh,
-        making performance a critical concern.
+        The key of the chat session, which the request's log records carry, is set for the length of the request only.
+        The rate limit is checked before anything else, because a throttled request must not create a chat session.
 
-        **Key Details:**
-
-        - **Django Template-Based:**
-          This view uses Django's class-based view and template system, not Django REST Framework (DRF).
-          The response is a JSON object, but the view logic is not DRF-based.
-
-        - **CSRF Exempt:**
-          The view is decorated with ``@csrf_exempt`` because it is strictly read-only and does not modify server-side data.
-          This avoids unnecessary CSRF validation for GET and POST requests that only retrieve configuration data.
-
-        - **ReactJS UI Integration:**
-          The endpoint provides all configuration and context information needed by the ReactJS prompt component,
-          including llmclient metadata, plugin information, session keys, and prompt history.
-
-        - **Session-Based:**
-          Sessions are managed by the :class:`SmarterPromptSession` helper, which uniquely defines a prompt session
-          using a combination of the user's IP address and device-identifying information. This ensures each device/browser
-          instance receives a unique session key, which is used to track prompt history and plugin usage.
-
-        - **Performance:**
-          Since this endpoint is called on every browser load and refresh, it is optimized to minimize database queries
-          and serialization overhead. Only a limited number of plugins are returned (see ``MAX_RETURNED_PLUGINS``)
-          to keep payloads small and response times fast.
-
-        Parameters
-        ----------
-        request : HttpRequest
-            The incoming HTTP request object.
-        llmclient_id : Optional[int], default=None
-            The ID of the llmclient to retrieve configuration for, if specified.
-        *args
-            Additional positional arguments.
-        **kwargs
-            Additional keyword arguments.
-
-        Returns
-        -------
-        Union[JsonResponse, HttpResponse, SmarterJournaledJsonErrorResponse]
-            A JSON response containing all configuration data required by the ReactJS prompt UI component,
-            or an error response if the request is invalid or unauthorized.
-
-        See Also
-        --------
-        SmarterPromptSession : Helper class for managing prompt sessions.
-        LLMClientConfigSerializer : Serializer for the llmclient's data.
-        LLMClientHelper : Helper for llmclient-related operations.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments: ``hashed_id``, ``llmclient_id`` or ``name``.
+        :returns: The configuration, or an error response.
         """
         # the chat session key that the request sets, for its log records, is the request's only. The
         # log context middleware restores it too, but this view also runs without it, e.g. in tests.
@@ -809,6 +757,8 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         if not is_platform_request and not llmclient.deployed:
             # a host that isn't a workbench or platform api url serves deployed LLMClients only.
             raise PromptChatApiNotFoundError("LLMClient not found.")
+        if not LLMClientAPIKey.accepts_request(llmclient, request):
+            raise PromptChatApiForbiddenError(API_KEY_REQUIRED_MESSAGE)
         end_user = authenticate_end_user(request, llmclient, is_platform_request=is_platform_request)
         return end_user
 
@@ -841,9 +791,11 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[JsonResponse, HttpResponse, SmarterJournaledJsonErrorResponse]:
         """
-        Handle the request, for :meth:`dispatch`, which scopes the chat session key of its log records to it.
+        Find the LLMClient, start or continue the chat session, and handle the request, for :meth:`dispatch`.
 
-        :param request: The incoming HTTP request.
+        :param request: The request.
+        :param args: The url's positional arguments.
+        :param kwargs: The url's keyword arguments: ``hashed_id``, ``llmclient_id`` or ``name``.
         :returns: The configuration, or an error response.
         """
         self.thing = SmarterJournalThings(SmarterJournalThings.PROMPT_CONFIG)
@@ -883,20 +835,6 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         # for the workbench's Console. dispatch() restores the log context after the request.
         if waffle.switch_is_active(waffle.SmarterWaffleSwitches.ENABLE_WEB_CONSOLE_SERVER_LOGS):
             session_key_context.set(valid_session_key(self.session.session_key))
-
-        # "is not None", not truthiness: LLMClientHelper is a SmarterRequestMixin, whose __bool__ is its
-        # readiness, so a helper that isn't ready would skip this check.
-        if (
-            self.llmclient_helper is not None
-            and self.llmclient_helper.is_authentication_required
-            and not is_authenticated_request(request)
-        ):
-            return self.error_response(
-                request,
-                PromptChatApiForbiddenError(
-                    "Authentication failed. This LLMClient requires a Smarter api key, or a logged-in user."
-                ),
-            )
 
         verbose_logger.debug(
             "llmclient=%s - llmclient_helper=%s",
@@ -981,13 +919,25 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         return None
 
     def __str__(self) -> str:
+        """
+        Return the LLMClient's text, or the view's name without one.
+
+        :returns: The text.
+        """
         return str(self.llmclient) if self.llmclient else "PromptConfigView"
 
     # pylint: disable=unused-argument
     def post(
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]:
-        """Get the llmclient configuration."""
+        """
+        Return the configuration of the LLMClient's chat.
+
+        :param request: The request, which :meth:`dispatch_config` has prepared.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The configuration, or an error response if it breaks the contract.
+        """
         logger.debug("called")
         return self.config_response(request)
 
@@ -995,17 +945,17 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
         self, request: HttpRequest
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]:
         """
-        The configuration, as the response to the client.
+        Return the response to the client: the configuration, or an error if it breaks the contract.
 
         :param request: The request.
-        :type request: django.http.HttpRequest
         :returns: The configuration, or an error response if it breaks the contract.
-        :rtype: Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse]
         """
         try:
             data = self.config()
         except ValidationError as e:
-            logger.error("the configuration breaks the contract: %s", e)
+            # the exception's own text quotes the invalid values, which can be what a person wrote in the chat.
+            problems = [(error["loc"], error["type"]) for error in e.errors()]
+            logger.error("the configuration breaks the contract: %s", problems)
             return self.error_response(
                 request, PromptChatApiInternalError("The LLMClient's configuration could not be built.")
             )
@@ -1020,7 +970,16 @@ class PromptConfigView(SmarterOptionallyAuthenticatedApiView):
     def get(
         self, request: HttpRequest, *args, **kwargs
     ) -> Union[SmarterJournaledJsonResponse, SmarterJournaledJsonErrorResponse, HttpResponseNotAllowed]:
-        """Get the llmclient configuration."""
+        """
+        Return the configuration of the LLMClient's chat, if the platform allows a ``GET``.
+
+        The ``ALLOW_API_GET`` waffle switch allows it, e.g. to open the url in a browser during development.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: The configuration, or ``405 Method Not Allowed`` when the switch is off.
+        """
         if not waffle.switch_is_active(waffle.SmarterWaffleSwitches.ALLOW_API_GET):
             # the client's error, not the platform's, and nothing an operator can act on: uptime monitors,
             # crawlers and browsers GET a deployed LLMClient's root all day, and Django's django.request

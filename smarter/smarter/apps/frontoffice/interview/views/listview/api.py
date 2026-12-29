@@ -1,8 +1,8 @@
 """
 The Interview list's apis: one page of the list, and the clone, rename and delete actions of its rows.
 
-They are routed in the web console's api, at ``/api/web/interview/`` (:mod:`smarter.apps.frontoffice.interview.api.web.urls`),
-and the Interview list page's React app calls them.
+They are routed in the web console's api, at ``/api/web/interview/``
+(:mod:`smarter.apps.frontoffice.interview.api.web.urls`), and the Interview list page's React app calls them.
 """
 
 from smarter.apps.core.account.api.web.listview import SmarterListApiView
@@ -37,7 +37,7 @@ class InterviewListApiView(SmarterListApiView):
 
 
 class InterviewListApiActionMixin(SmarterListApiActionView):
-    """The Interview list's resource, for its clone, rename and delete apis."""
+    """The model, serializer and cache of the Interview list, for the views of its clone, rename and delete actions."""
 
     model = Interview
     serializer_class = InterviewSerializer

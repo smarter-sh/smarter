@@ -1,7 +1,7 @@
 """
-The files of the images and recordings that the LLM makes: where they are kept, their links, and the images that it.
+The files of the images and recordings that the LLM makes.
 
-may change.
+The module decides where the files are kept, makes their links, and finds the images that the LLM may change.
 
 A file is saved privately in the platform's storage, at ``chat-media/<token>.<extension>``, and its row
 (:class:`~smarter.apps.backoffice.prompt.models.PromptMedia`) is inserted by the worker. Its link,

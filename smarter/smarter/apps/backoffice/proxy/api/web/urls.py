@@ -1,17 +1,16 @@
 """
-URL configuration for the Proxy app's endpoints in the web console's api.
+Url patterns of the Proxy app's endpoints in the web console's api, mounted at ``/api/web/proxy/``.
 
-These are mounted at ``/api/web/proxy/``. The Proxy list page's React app calls the list, clone, delete and
-rename endpoints (see :mod:`smarter.apps.backoffice.proxy.views.listview.api`), and the Prompt Passthrough page calls
-the list too, and ``passthrough/<name>/<path>`` (see :mod:`smarter.apps.backoffice.proxy.api.web.passthrough`). A
-Proxy's report tabs call the reports under ``reports/``, from :mod:`smarter.apps.backoffice.proxy.api.web.reports.urls`, and its
-Details tab sets its custom domain with ``custom-domain/<proxy id>/`` (see
-:mod:`smarter.apps.backoffice.proxy.api.web.custom_domain`). See
-:mod:`smarter.apps.backoffice.api.web`.
+- ``listview/``, ``clone/``, ``delete/`` and ``rename/``: the Proxy list. See
+  :mod:`smarter.apps.backoffice.proxy.views.listview.api`. The Prompt Passthrough page calls the list too.
+- ``passthrough/<name>/<path>``: the requests of the Prompt Passthrough page. See
+  :mod:`smarter.apps.backoffice.proxy.api.web.passthrough`.
+- ``custom-domain/<proxy id>/``: a Proxy's custom domain, which its Details tab sets. See
+  :mod:`smarter.apps.backoffice.proxy.api.web.custom_domain`.
+- ``reports/``: the reports of a Proxy's Usage and History tabs. See
+  :mod:`smarter.apps.backoffice.proxy.api.web.reports.urls`.
 
-These endpoints are part of Smarter's Django-React integration. The Django view that renders a
-console page reverses their urls and passes them to the page's React app, in the attributes of
-its root element, and the app calls them with the browser's Django session and CSRF token. See
+The console calls them with the browser's Django session and CSRF token. See :mod:`smarter.apps.backoffice.api.web` and
 :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
@@ -37,10 +36,8 @@ app_name = namespace
 
 class ProxyApiWebReverseNames:
     """
-    Reverse view names for the Proxy app's endpoints in the web console's api.
+    The url names of the Proxy app's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
@@ -49,15 +46,31 @@ class ProxyApiWebReverseNames:
     """
 
     namespace = f"{path_namespace}:{namespace}"
+    """The full namespace of the urls."""
 
     listview = to_snake_case(ProxyListApiView.__name__)
+    """The Proxy list, filtered by ownership."""
+
     listview_all = to_snake_case(ProxyListApiView.__name__) + "_all"
+    """The whole Proxy list."""
+
     clone = to_snake_case(ProxyListApiCloneView.__name__)
+    """Clone a Proxy."""
+
     delete = to_snake_case(ProxyListApiDeleteView.__name__)
+    """Delete a Proxy."""
+
     rename = to_snake_case(ProxyListApiRenameView.__name__)
+    """Rename a Proxy."""
+
     passthrough = to_snake_case(ProxyWebPassthroughView.__name__)
+    """A path of a Proxy's provider."""
+
     passthrough_root = to_snake_case(ProxyWebPassthroughView.__name__) + "_root"
+    """A Proxy's base URL."""
+
     custom_domain = to_snake_case(ProxyCustomDomainView.__name__)
+    """A Proxy's custom domain."""
 
 
 urlpatterns = [

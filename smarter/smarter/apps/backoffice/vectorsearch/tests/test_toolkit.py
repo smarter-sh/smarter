@@ -151,6 +151,9 @@ class TestVectorsearchToolkit(VectorstoreTestBase):
             def __init__(self, vectorstore):
                 self.vectorstore = vectorstore
 
+            def use_auth_secret(self, secret):
+                """Accept the Vectorsearch's Secret, as the real service does."""
+
             def search(self, **kwargs):
                 """Fail."""
                 raise SmarterException("the vectorstore is not ready")

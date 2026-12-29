@@ -1,35 +1,35 @@
 """
-ONE-OFF DATA MIGRATION: backfill the charges of journaled prompts, run by ``manage.py migrations_backfill_journal_charges``.
+The backfill of the charges of journaled prompts, which ``manage.py migrations_backfill_journal_charges`` runs.
 
-Tentatively deprecated in January 2028, and then removed with its command, tests and docs page: by then the journal
-entries it reads are past their retention.
-
-Not part of the platform's normal operation: nothing else imports it. It repairs the charges of the prompts that the
-journal recorded, but whose charges can't be linked to their journal entries, from before December 10, 2026.
+It is a one-off data migration, and nothing else imports it. It repairs the charges of prompts from before December 10,
+2026, which the journal recorded, but whose charges can't be linked to their journal entries.
 
 The usage reports of Providers say who made each call by joining a call's charges on the key of its journal entry
 (:mod:`smarter.apps.core.account.reports.charges`). Two kinds of prompt left charges that can't be joined:
 
-- An LLMClient's prompt, before its charges carried the key of its journal entry (``journal_key``). Its charges
-  were aggregated, which keeps their totals, and then deleted, which loses who made the call.
+- An LLMClient's prompt, before its charges carried the key of its journal entry (``journal_key``). Its charges were
+  aggregated, which keeps their totals, and then deleted, which loses who made the call.
 - A prompt sent through the retired prompt passthrough, ``/api/v1/prompts/passthrough/<provider>/``, which checked
   budgets but charged nothing at all.
 
-Each of those journal entries still holds the provider's response, with its token usage and model. This module
-plans one charge per resource that the prompt is charged to, as the code that serves it charges today, and creates
-them with the entry's key and time:
+Each of those journal entries still holds the provider's response, with its token usage and model. This module plans one
+charge per resource that the prompt is charged to, as the code that serves it charges today, and creates them with the
+entry's key and time:
 
-- An LLMClient's prompt is charged to its Provider, the LLMClient, the user who pays for it (the person prompting in
-  the web console's workbench, otherwise the LLMClient's owner), that user's account, and the Smarter API key that
-  sent it, if any. Its tokens are already in :class:`~smarter.apps.core.account.models.AggregatedCharges`, so its charges
-  are created already aggregated (``aggregated_at``): they name who made the call, and are never counted twice.
-- A passthrough prompt is charged to the Provider, the user, the user's account and the API key. Its tokens were
-  never counted, so its charges are aggregated by the next hourly run, like any new charge, unless
-  ``count_in_totals`` is False.
+- An LLMClient's prompt is charged to its Provider, the LLMClient, the user who pays for it (the person prompting in the
+  web console's workbench, otherwise the LLMClient's owner), that user's account, and the Smarter API key that sent it,
+  if any. Its tokens are already in :class:`~smarter.apps.core.account.models.AggregatedCharges`, so its charges are
+  created already aggregated (``aggregated_at``): they name who made the call, and are never counted twice.
+- A passthrough prompt is charged to the Provider, the user, the user's account and the API key. Its tokens were never
+  counted, so its charges are aggregated by the next hourly run, like any new charge, unless ``count_in_totals`` is
+  False.
 
 A prompt whose entry already has a charge is left alone, so the backfill can run any number of times. An LLMClient's
-journal entry records the usage of its last completion, so the tokens of a prompt's earlier tool-call iterations are
-not attributed: the Provider's report shows them in its unattributed row.
+journal entry records the usage of its last completion, so the tokens of a prompt's earlier tool-call iterations are not
+attributed: the Provider's report shows them in its unattributed row.
+
+The module is planned to be removed in January 2028, with its command, tests and documentation page. By then, the
+journal entries that it reads are past their retention.
 """
 
 import json as std_json
@@ -105,7 +105,7 @@ class BackfillResult:
 
     def planned_of_kind(self, already_aggregated: bool) -> list[PlannedCharges]:
         """
-        The planned entries of one kind.
+        Return the planned entries of one kind.
 
         :param already_aggregated: True for LLMClient prompts, False for passthrough prompts.
         :returns: The planned entries.
@@ -116,7 +116,7 @@ class BackfillResult:
 
 def usage_from_dict(document: SmarterDictType) -> Optional[JournalUsage]:
     """
-    The usage of a chat completion, if this dict is one.
+    Return the usage of a chat completion, if a dict is one.
 
     :param document: A part of a response.
     :returns: Its usage, or None if it has no ``usage`` with integer token counts.
@@ -144,7 +144,7 @@ def usage_from_dict(document: SmarterDictType) -> Optional[JournalUsage]:
 
 def children_of(document: object) -> Iterator[object]:
     """
-    The parts of a response to look in for a completion: a dict's values, a list's items, and JSON in a string.
+    Yield the parts of a response in which to look for a completion.
 
     :param document: A part of a response.
     :returns: Its parts.
@@ -164,10 +164,10 @@ def children_of(document: object) -> Iterator[object]:
 
 def usage_of(document: object, depth: int = 0) -> Optional[JournalUsage]:
     """
-    The usage of the first chat completion in a journaled response.
+    Return the usage of the first chat completion in a journaled response.
 
-    An LLMClient's response holds its completion in ``data.completion``, or, in the cli's first contract, in the
-    JSON string ``data.body``. The passthrough's response is the completion itself.
+    An LLMClient's response holds its completion in ``data.completion``, or, in the cli's first contract, in the JSON
+    string ``data.body``. The passthrough's response is the completion itself.
 
     :param document: The response, or a part of it.
     :param depth: How deep ``document`` is in the response.
@@ -188,7 +188,7 @@ def usage_of(document: object, depth: int = 0) -> Optional[JournalUsage]:
 
 def request_of(entry: SAMJournal) -> SmarterDictType:
     """
-    An entry's serialized request.
+    Return a journal entry's serialized request.
 
     :param entry: The entry.
     :returns: The request, or an empty dict if it isn't one.
@@ -201,7 +201,7 @@ def request_of(entry: SAMJournal) -> SmarterDictType:
 
 def request_host(request: SmarterDictType) -> str:
     """
-    The host that a serialized request was sent to.
+    Return the host that a serialized request was sent to.
 
     :param request: The request.
     :returns: Its ``HTTP_HOST``, without a port, or empty.
@@ -218,7 +218,7 @@ def request_host(request: SmarterDictType) -> str:
 
 def newest_profile(user_id: Optional[int]) -> Optional[UserProfile]:
     """
-    A user's profile: the one that pays for the user's prompts when nothing else says which.
+    Return the profile that pays for a user's prompts when nothing else says which: their newest.
 
     :param user_id: The user's id, or None.
     :returns: The newest profile, or None.
@@ -231,7 +231,7 @@ def newest_profile(user_id: Optional[int]) -> Optional[UserProfile]:
 
 def is_workbench_entry(entry: SAMJournal, request: SmarterDictType) -> bool:
     """
-    Whether an LLMClient's prompt came from the web console's workbench, as the prompt view decides it.
+    Return whether an LLMClient's prompt came from the web console's workbench.
 
     The workbench prompts on the platform's own host, as the user who is logged in, without an api key.
 
@@ -252,7 +252,7 @@ def is_workbench_entry(entry: SAMJournal, request: SmarterDictType) -> bool:
 
 def priced_name_of(provider) -> str:
     """
-    The provider name whose prices price a Provider's backfilled charges.
+    Return the provider name whose prices price a Provider's backfilled charges.
 
     :param provider: The Provider.
     :returns: Its own name, or that of the priced Provider whose API host it calls
@@ -267,7 +267,7 @@ def priced_name_of(provider) -> str:
 
 def provider_for(provider_name: str, user_profile: UserProfile):
     """
-    The Provider that served a prompt: the one of this name that the user may read, as the prompt's handler chose it.
+    Return the Provider that served a prompt: the one of this name that the user may read.
 
     :param provider_name: The Provider's name.
     :param user_profile: The profile whose user the handler chose it for.
@@ -290,7 +290,7 @@ def provider_for(provider_name: str, user_profile: UserProfile):
 
 def caller_locators(user_profile: UserProfile, api_key_locator: str) -> list[str]:
     """
-    The locators of who pays for a prompt: the user, the user's account, and the API key that sent it.
+    Return the locators of who pays for a prompt: the user, their account, and the API key that sent it.
 
     :param user_profile: The profile that pays.
     :param api_key_locator: The locator of the entry's API key, or empty.
@@ -304,7 +304,7 @@ def caller_locators(user_profile: UserProfile, api_key_locator: str) -> list[str
 
 def plan_llmclient_entry(entry: SAMJournal, usage: JournalUsage) -> tuple[Optional[PlannedCharges], str]:
     """
-    The charges of an LLMClient's prompt.
+    Plan the charges of an LLMClient's prompt.
 
     :param entry: The prompt's entry.
     :param usage: The usage of its completion.
@@ -345,7 +345,7 @@ def plan_llmclient_entry(entry: SAMJournal, usage: JournalUsage) -> tuple[Option
 
 def plan_passthrough_entry(entry: SAMJournal, usage: JournalUsage) -> tuple[Optional[PlannedCharges], str]:
     """
-    The charges of a prompt that the retired passthrough sent, or None for any other Prompt entry.
+    Plan the charges of a prompt that the retired passthrough sent.
 
     :param entry: The prompt's entry.
     :param usage: The usage of its completion.
@@ -381,7 +381,7 @@ def plan_passthrough_entry(entry: SAMJournal, usage: JournalUsage) -> tuple[Opti
 
 def prompt_entries(since: Optional[datetime] = None) -> QuerySet[SAMJournal]:
     """
-    The journal entries of the prompts that succeeded, oldest first.
+    Return the journal entries of the prompts that succeeded, oldest first.
 
     :param since: The first moment, or None for every entry.
     :returns: The entries.
@@ -397,7 +397,7 @@ def prompt_entries(since: Optional[datetime] = None) -> QuerySet[SAMJournal]:
 
 def charged_keys(keys: Iterable[str]) -> set[str]:
     """
-    The keys of journal entries that already have a charge.
+    Return the keys of the journal entries that already have a charge.
 
     :param keys: Journal entry keys.
     :returns: The keys that some charge carries.
@@ -465,7 +465,7 @@ def plan_batch(entries: list[SAMJournal], result: BackfillResult) -> None:
 
 def charges_of_plan(plan: PlannedCharges, count_in_totals: bool, now: datetime) -> list[Charge]:
     """
-    The charges of one planned entry, unsaved.
+    Return the charges of one planned entry, unsaved.
 
     :param plan: The plan.
     :param count_in_totals: Whether a passthrough prompt's charges are left for the hourly aggregation to count.

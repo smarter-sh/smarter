@@ -1,4 +1,10 @@
-"""Enumerations of the keys and values in the manifests of Orchestrators."""
+"""
+Reserved for enumerations of the keys in an Orchestrator's manifest.
+
+There are none.
+
+The enumerations of the manifest's values are in :mod:`smarter.apps.backoffice.orchestrator.enum`.
+"""
 
 # from smarter.lib.manifest.enum import SmarterEnumAbstract
 

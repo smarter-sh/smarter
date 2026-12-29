@@ -38,6 +38,12 @@ class Command(collectstatic.Command):
     """Django's ``collectstatic`` command, which compares files by content when the destination is the CDN's bucket."""
 
     def __init__(self, *args, **kwargs):
+        """
+        Initialize the command, without reading the bucket's contents yet.
+
+        :param args: The positional arguments of Django's command.
+        :param kwargs: Its keyword arguments.
+        """
         super().__init__(*args, **kwargs)
         self.uploaded_etags: dict[str, str] | None = None
 

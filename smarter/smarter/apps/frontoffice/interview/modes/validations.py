@@ -1,10 +1,10 @@
 """
 What a field's ``validator.tool`` said about an answer, and the suggestions that the person chooses from.
 
-A field may name a validator: any of the LLMClient's tools, e.g. an Extension that checks an address against a
-geocoder (ADR-039). Once the answer passes the format's own checks, and an address is sorted into its parts, the
-harness calls the tool with :func:`validation_arguments`: the step's name, its question, the person's words and the
-typed value. :func:`validation_of` reads the tool's result, a JSON object whose ``status`` is one of:
+A field may name a validator: any of the LLMClient's tools, e.g. an Extension that checks an address against a geocoder
+(ADR-039). Once the answer passes the format's own checks, and an address is sorted into its parts, the harness calls
+the tool with :func:`validation_arguments`: the step's name, its question, the person's words and the typed value.
+:func:`validation_of` reads the tool's result, a JSON object whose ``status`` is one of:
 
 - ``valid``: the answer stands. A ``value`` in the result replaces the answer's typed value, e.g. the address as the
   geocoder found it, with its postal code. The person's own words are kept beside it, as always.
@@ -15,13 +15,13 @@ typed value. :func:`validation_of` reads the tool's result, a JSON object whose 
   (:func:`save_suggestions`). A reply of just a number picks one (:func:`picked_suggestion`), which is saved without
   calling the tool again, since the tool offered it. Any other reply is a new answer.
 
-Any other result is a failure: the tool isn't one of the LLMClient's, a Guardrail blocked the call, the tool failed,
-or its result has no status that Smarter knows. Smarter can't take the answer unchecked, so it tells the person that
-it couldn't check it, and asks the step again (:data:`VALIDATION_FAILED_TEXT`).
+Any other result is a failure: the tool isn't one of the LLMClient's, a Guardrail blocked the call, the tool failed, or
+its result has no status that Smarter knows. Smarter can't take the answer unchecked, so it tells the person that it
+couldn't check it, and asks the step again (:data:`VALIDATION_FAILED_TEXT`).
 
 An address field's ``value`` and ``suggestions`` must be addresses with a first line, a city and a country, which
-:class:`~smarter.apps.frontoffice.interview.formats.addresses.InterviewAddress` checks, and which the record gives the submit tool
-as the answer's ``value``. Any other field's are text.
+:class:`~smarter.apps.frontoffice.interview.formats.addresses.InterviewAddress` checks, and which the record gives the
+submit tool as the answer's ``value``. Any other field's are text.
 """
 
 import json
@@ -57,10 +57,10 @@ MAX_SUGGESTIONS = 9
 
 SUGGESTIONS_KEY = "smarter.suggestions"
 """
-The key of :attr:`InterviewSession.values <smarter.apps.frontoffice.interview.models.InterviewSession.values>` under which a run.
+The key under which a run keeps the suggestions that wait for a pick, by step name.
 
-keeps the suggestions that wait for a pick, by step name. The other keys are step names, which are snake_case, so no
-step can be named this.
+It is a key of :attr:`InterviewSession.values <smarter.apps.frontoffice.interview.models.InterviewSession.values>`,
+whose other keys are step names. A step's name is snake_case, so no step can be named this.
 """
 
 INVALID_TEXT = "That answer wasn't accepted: {reason}"

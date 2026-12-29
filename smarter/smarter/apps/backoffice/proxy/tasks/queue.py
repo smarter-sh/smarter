@@ -22,9 +22,10 @@ logger = logging.getSmarterLogger(
 
 def queue_deploy_custom_host(proxy: Proxy) -> bool:
     """
-    Queue :func:`~smarter.apps.backoffice.proxy.tasks.custom_host.deploy_custom_host`, which serves the Proxy on its custom host.
+    Queue the task that serves a Proxy on its custom host.
 
-    A Proxy is served on its custom host once its custom domain is verified, i.e. when it has a
+    The task is :func:`~smarter.apps.backoffice.proxy.tasks.custom_host.deploy_custom_host`. A Proxy is served on its
+    custom host once its custom domain is verified, i.e. when it has a
     :attr:`~smarter.apps.backoffice.proxy.models.Proxy.custom_host`. Otherwise nothing is queued.
 
     :param proxy: The Proxy.
@@ -40,7 +41,9 @@ def queue_deploy_custom_host(proxy: Proxy) -> bool:
 
 def queue_delete_custom_host(hostname: str, zone_id: str) -> None:
     """
-    Queue :func:`~smarter.apps.backoffice.proxy.tasks.custom_host.delete_custom_host`, which stops serving a custom host.
+    Queue the task that stops serving a custom host.
+
+    The task is :func:`~smarter.apps.backoffice.proxy.tasks.custom_host.delete_custom_host`.
 
     :param hostname: The custom host that a Proxy no longer has, e.g. ``openai.llm.example.com``.
     :param zone_id: The id of the custom domain's DNS zone, or an empty string if it has none.

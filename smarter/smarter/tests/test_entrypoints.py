@@ -162,6 +162,25 @@ class TestEnvironmentSettings(SmarterTestBase):
         )
 
 
+class TestLocalCorsOrigins(SmarterTestBase):
+    """Test the origins that the local environment allows, :mod:`smarter.settings.base.cors`."""
+
+    def is_allowed(self, origin: str) -> bool:
+        """Return whether one of the local environment's patterns matches an origin."""
+        return any(re.match(regex, origin) for regex in base_settings.CORS_ALLOWED_ORIGIN_REGEXES)
+
+    def test_local_hosts(self):
+        """A deployed LLMClient's host, and a subdomain of any length, may call the platform."""
+        self.assertTrue(self.is_allowed("http://example.3141-5926-5359.api.localhost:9357"))
+        self.assertTrue(self.is_allowed("http://example.localhost:9357"))
+        self.assertTrue(self.is_allowed("http://example.api.localhost:9357"))
+
+    def test_other_hosts(self):
+        """A host that only contains a local one may not."""
+        self.assertFalse(self.is_allowed("https://api.localhost.example.com:9357"))
+        self.assertFalse(self.is_allowed("https://example.com"))
+
+
 ENVIRONMENT_MODULES = ("local", "alpha", "beta", "next", "prod")
 """The settings modules that DJANGO_SETTINGS_MODULE names, one per environment."""
 

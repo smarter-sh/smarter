@@ -21,7 +21,6 @@ def console_languages() -> list[tuple[str, str]]:
 
     :returns: ``(code, name)`` pairs, in the order of ``settings.LANGUAGES``. The first letter of each name is
         capitalized.
-    :rtype: list[tuple[str, str]]
     """
     languages = []
     for code, _ in settings.LANGUAGES:

@@ -1,7 +1,8 @@
 """
 URL configuration for the usage reports of a Vectorstore in the web console's api.
 
-These are mounted at ``/api/web/vectorstore/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
+These are mounted at ``/api/web/vectorstore/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for
+their query strings and answers.
 
 - ``summary/``: the usage of every one of the Vectorstores that the user may read.
 - ``usage/<vectorstore_id>/``: the usage report of a Vectorstore.
@@ -33,8 +34,6 @@ class VectorstoreReportsApiWebReverseNames:
     """
     Reverse view names for the usage reports of a Vectorstore in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

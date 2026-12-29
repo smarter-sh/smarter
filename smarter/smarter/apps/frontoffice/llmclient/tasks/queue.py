@@ -1,19 +1,20 @@
 """
-The one place that queues the llmclient app's Celery tasks.
+The functions that queue the llmclient app's Celery tasks.
 
-Every task of the app is queued by a function of this module, never by ``<task>.delay()`` or
-``<task>.apply_async()`` anywhere else: not by the receivers that see an LLMClient's state change, the
-REST api, the management commands or other apps, and not by the tasks themselves when
-one continues another, or checks again later (issue #1098, as :mod:`smarter.apps.backoffice.llmhost.tasks.queue` does). So
-this module is where to look for what queues a task, and the one place that a test patches so that nothing
-reaches a real worker, which holds real credentials.
+Each task has one function here, and nothing calls ``<task>.delay()`` or ``<task>.apply_async()`` anywhere else: not the
+receivers, the REST api, the management commands or other apps, and not a task that continues another or checks again
+later. So this module shows what can queue a task, and a test can patch one place to keep its tasks from a real worker,
+which has real credentials. :mod:`smarter.apps.backoffice.llmhost.tasks.queue` follows the same rule.
 
-Each function reads what its task needs now, and queues the task once the current transaction commits, so that a
-task never runs before the row it reads is committed, and a request that rolls back queues nothing. Outside a
-transaction, e.g. in a management command or in a worker, the task is queued at once. A function whose task
-checks again later takes a ``countdown``, the seconds to wait before it runs.
+**How it works**
 
-The task modules import this module inside the function that queues, because this module imports each of them.
+- A function reads what its task needs, and queues the task when the current transaction commits. The task therefore
+  never runs before the row that it reads is committed, and a request that is rolled back queues nothing.
+- Outside a transaction, e.g. in a management command or a worker, the task is queued immediately.
+- The functions of the tasks that check again later have a ``countdown`` parameter, the number of seconds to wait.
+
+This module imports every task's module, so a task that queues another imports this module inside the function that
+needs it.
 """
 
 from typing import Optional
@@ -28,12 +29,12 @@ from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.lib.typing import SmarterDictType
 
 from .create_llmclient_request import create_llmclient_request
+from .delete_custom_api import delete_custom_api
 from .delete_default_api import delete_default_api
 from .deploy_custom_api import deploy_custom_api
 from .deploy_default_api import continue_default_api_deployment, deploy_default_api
 from .destroy_domain_a_record import destroy_domain_A_record
 from .undeploy_default_api import undeploy_default_api
-from .verify_domain import verify_domain
 
 logger = logging.getSmarterLogger(
     __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
@@ -42,10 +43,11 @@ logger = logging.getSmarterLogger(
 
 def queue_deploy_default_api(llmclient: LLMClient) -> None:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.deploy_default_api`, which deploys the LLMClient on its default host.
+    Queue the deployment of an LLMClient on its default host.
 
-    The ``llmclient_deploy`` receiver calls it, and ``manage.py load_from_github`` for a deployed LLMClient whose
-    domain never verified.
+    The receiver of ``llmclient_deploy`` calls it, and ``manage.py load_from_github`` calls it for an LLMClient that is
+    deployed but whose domain was not verified. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.deploy_default_api`.
 
     :param llmclient: The LLMClient.
     """
@@ -62,18 +64,19 @@ def queue_continue_default_api_deployment(
     attempt: int = 0,
 ) -> None:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.continue_default_api_deployment`, the next check of a deployment.
+    Queue the next check of an LLMClient's deployment.
 
-    :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.deploy_default_api` calls it once it has applied the
-    ingress, and the continuation calls it to check again later, rather than block a worker while a certificate is
-    issued.
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.deploy_default_api` calls it after it has
+    applied the ingress, and
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_default_api.continue_default_api_deployment`, the task that
+    it queues, calls it to check again later.
 
     :param llmclient_id: The LLMClient's id.
-    :param with_domain_verification: Whether the deployment verifies the domain.
-    :param task_id: The id of the deployment's first task, for the log.
-    :param stage: What the check checks, e.g. ``certificate``.
-    :param countdown: Seconds to wait before the check.
-    :param attempt: How many checks of this stage came before.
+    :param with_domain_verification: Whether the deployment verifies the default host.
+    :param task_id: The id of the ``deploy_default_api`` task, for the log and the signals.
+    :param stage: What to check: ``certificate`` or ``domain``.
+    :param countdown: The number of seconds to wait before the check.
+    :param attempt: How many checks of the stage were already made.
     """
     kwargs = {
         "llmclient_id": llmclient_id,
@@ -87,11 +90,12 @@ def queue_continue_default_api_deployment(
 
 def queue_undeploy_default_api(llmclient: LLMClient) -> None:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api.undeploy_default_api`, which takes the LLMClient off its default host.
+    Queue the removal of an LLMClient from its default host.
 
-    The ``llmclient_undeploy`` receiver and ``manage.py undeploy_llmclient`` call it.
+    The receiver of ``llmclient_undeploy`` and ``manage.py undeploy_llmclient`` call it. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.undeploy_default_api.undeploy_default_api`.
 
-    :param llmclient: The LLMClient.
+    :param llmclient: The LLMClient, which must already be saved as not deployed.
     """
     llmclient_id = llmclient.pk
     transaction.on_commit(lambda: undeploy_default_api.delay(llmclient_id=llmclient_id))
@@ -99,14 +103,14 @@ def queue_undeploy_default_api(llmclient: LLMClient) -> None:
 
 def queue_delete_default_api(llmclient: LLMClient) -> None:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.delete_default_api.delete_default_api`, which deletes an LLMClient's default api.
+    Queue the deletion of the DNS record and the ingress of an LLMClient that is being deleted.
 
-    The LLMClient's ``pre_delete`` receiver calls it. The task is given the LLMClient's name, its account number
-    and its default api's url, read now, because the LLMClient may be deleted with its account, which then no
-    longer exists when the task runs. It is queued when the deletion commits, so that a deletion that is rolled
-    back deletes no resources.
+    The receiver of the LLMClient's ``pre_delete`` signal calls it. When the task runs, the LLMClient no longer exists,
+    and neither does its account if both were deleted together, so the function reads the name, the account number and
+    the URL now, and passes them to
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.delete_default_api.delete_default_api`.
 
-    :param llmclient: The LLMClient, about to be deleted.
+    :param llmclient: The LLMClient that is about to be deleted.
     """
     # the task destroys the A record of the default host, which in local Docker differs from the host of the
     # default url.
@@ -122,16 +126,16 @@ def queue_delete_default_api(llmclient: LLMClient) -> None:
 
 def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api.deploy_custom_api`, which serves the LLMClient on its custom host.
+    Queue the deployment of an LLMClient on its custom host, if it has one.
 
-    An LLMClient is served on its custom host when it is deployed and its custom domain is verified, which is when
-    it has a :attr:`~smarter.apps.frontoffice.llmclient.models.LLMClient.custom_host`. Otherwise nothing is queued. The
-    ``llmclient_deployed`` receiver calls it once an LLMClient is deployed, the api view that gives an LLMClient a
-    custom domain, and the ``custom_domain_verified`` receiver once the domain
-    verifies.
+    An LLMClient has a :attr:`~smarter.apps.frontoffice.llmclient.models.LLMClient.custom_host` when its custom domain
+    is verified. Nothing is queued without one, or if the LLMClient is not deployed. Any of the three can happen last,
+    so the function is called after each of them: by the receiver of ``llmclient_deployed``, by the receiver of
+    ``custom_domain_verified``, and by the receiver of a save that changes the custom host. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.deploy_custom_api.deploy_custom_api`.
 
     :param llmclient: The LLMClient.
-    :returns: True if the task was queued, False if the LLMClient isn't deployed or has no verified custom domain.
+    :returns: True if the task was queued.
     """
     if not llmclient.deployed:
         logger.debug("LLMClient %s is not deployed, so it is not served on a custom host.", llmclient.name)
@@ -145,50 +149,30 @@ def queue_deploy_custom_api(llmclient: LLMClient) -> bool:
     return True
 
 
-def queue_verify_domain(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    domain_name: str,
-    record_type: str,
-    llmclient_id: Optional[int],
-    activate_llmclient: bool,
-    hosted_zone_id: Optional[str],
-    task_id: Optional[str],
-    attempt: int,
-    countdown: float,
-) -> None:
+def queue_delete_custom_api(hostname: str, zone_id: str, keep_ingress: bool = False) -> None:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.verify_domain.verify_domain`, to check a domain's record again.
+    Queue the task that stops serving an LLMClient on a custom host.
 
-    The task calls it while the record hasn't propagated yet.
+    The receivers of the LLMClient's ``post_save`` and ``pre_delete`` signals call it. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.delete_custom_api.delete_custom_api`.
 
-    :param domain_name: The domain whose record is checked.
-    :param record_type: The record's type, e.g. ``A``.
-    :param llmclient_id: The id of the LLMClient that the domain serves, if any.
-    :param activate_llmclient: Whether to activate the LLMClient once the record resolves.
-    :param hosted_zone_id: The id of the domain's hosted zone.
-    :param task_id: The id of the first check's task, for the log.
-    :param attempt: How many checks came before.
-    :param countdown: Seconds to wait before it runs.
+    :param hostname: The custom host that the LLMClient no longer has, e.g. ``support.llmclients.example.com``.
+    :param zone_id: The id of the custom domain's DNS zone, or an empty string if it has none.
+    :param keep_ingress: Whether to delete only the A record, and keep the ingress and its certificate.
     """
-    kwargs = {
-        "domain_name": domain_name,
-        "record_type": record_type,
-        "llmclient_id": llmclient_id,
-        "activate_llmclient": activate_llmclient,
-        "hosted_zone_id": hosted_zone_id,
-        "task_id": task_id,
-        "attempt": attempt,
-    }
-    transaction.on_commit(lambda: verify_domain.apply_async(kwargs=kwargs, countdown=countdown))
+    kwargs = {"hostname": hostname, "zone_id": zone_id, "keep_ingress": keep_ingress}
+    transaction.on_commit(lambda: delete_custom_api.delay(**kwargs))
 
 
 def queue_destroy_domain_A_record(hostname: str) -> None:  # pylint: disable=invalid-name
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.destroy_domain_a_record.destroy_domain_A_record`, which deletes a host's A record.
+    Queue the deletion of a host's A record from the DNS zone of the environment's api domain.
 
-    The llmhost app calls it, from :func:`smarter.apps.backoffice.llmhost.tasks.dns.destroy_dns_record`, for the host of an
-    LLMHost's default Ingress, in the environment's api domain.
+    The llmhost app calls it, in :func:`smarter.apps.backoffice.llmhost.tasks.dns.destroy_dns_record`, for the host of
+    an LLMHost's ingress. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.destroy_domain_a_record.destroy_domain_A_record`.
 
-    :param hostname: The host whose A record is deleted, e.g. ``llama.3141-5926-5359.api.example.com``.
+    :param hostname: The host, e.g. ``llama.3141-5926-5359.api.example.com``.
     """
     api_host_domain = smarter_settings.environment_api_domain
     transaction.on_commit(lambda: destroy_domain_A_record.delay(hostname=hostname, api_host_domain=api_host_domain))
@@ -196,14 +180,15 @@ def queue_destroy_domain_A_record(hostname: str) -> None:  # pylint: disable=inv
 
 def queue_llmclient_request(llmclient: LLMClient, request_data: Optional[SmarterDictType]) -> bool:
     """
-    Queue :func:`~smarter.apps.frontoffice.llmclient.tasks.create_llmclient_request.create_llmclient_request`, which records a call to an LLMClient.
+    Queue the task that records a request to an LLMClient, if the request has a body.
 
-    The ``llmclient_called`` receiver calls it. A call without a body, e.g. a ``GET`` to a route that only accepts
-    ``POST``, has nothing to record, so nothing is queued.
+    The receiver of ``llmclient_called`` calls it. A request without a body, such as a ``GET`` to a route that only
+    accepts ``POST``, contains nothing to record. The task is
+    :func:`~smarter.apps.frontoffice.llmclient.tasks.create_llmclient_request.create_llmclient_request`.
 
     :param llmclient: The LLMClient that was called.
     :param request_data: The request's body, or None.
-    :returns: True if the task was queued, False if the request has no body.
+    :returns: True if the task was queued.
     """
     if not request_data:
         logger.debug("%s received a request without a body. Nothing to record.", llmclient.hostname)
@@ -215,11 +200,11 @@ def queue_llmclient_request(llmclient: LLMClient, request_data: Optional[Smarter
 
 __all__ = [
     "queue_continue_default_api_deployment",
+    "queue_delete_custom_api",
     "queue_delete_default_api",
     "queue_deploy_custom_api",
     "queue_deploy_default_api",
     "queue_destroy_domain_A_record",
     "queue_llmclient_request",
     "queue_undeploy_default_api",
-    "queue_verify_domain",
 ]

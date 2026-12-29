@@ -1,4 +1,8 @@
-"""FileEvent model for the prompt app: what a FileLibraryPlugin showed in a chat session, and what was opened."""
+"""
+The :class:`FileEvent` model: the files that a FileLibraryPlugin showed in a chat session, and that were opened.
+
+The plugin counts the rows to decide which files to show next.
+"""
 
 from django.db import models
 
@@ -18,10 +22,13 @@ class FileEvent(TimestampedModel):
     """
 
     class Events(models.TextChoices):
-        """Whether the file was shown, in a tool call's result, or opened, through its link."""
+        """What happened to the file."""
 
         SHOWN = "shown", "Shown"
+        """A tool call's result showed the file."""
+
         OPENED = "opened", "Opened"
+        """Somebody followed the file's link."""
 
     # pylint: disable=C0115
     class Meta:
@@ -30,12 +37,21 @@ class FileEvent(TimestampedModel):
         ]
 
     prompt = models.ForeignKey(Prompt, on_delete=models.CASCADE)
-    plugin = models.ForeignKey("llmtool.PluginMeta", on_delete=models.CASCADE)
+    """The chat session."""
 
-    #: The file's key in the plugin's storage, e.g. ``slides/week-1.pdf``.
+    plugin = models.ForeignKey("llmtool.PluginMeta", on_delete=models.CASCADE)
+    """The FileLibraryPlugin that holds the file."""
+
     key = models.CharField(max_length=1024)
+    """The file's key in the plugin's storage, e.g. ``slides/week-1.pdf``."""
 
     event = models.CharField(max_length=16, choices=Events)
+    """What happened: see :class:`Events`."""
 
     def __str__(self) -> str:
+        """
+        Return the event's session, plugin and kind.
+
+        :returns: The text, e.g. ``42 - 7 - shown``.
+        """
         return f"{self.prompt.pk} - {self.plugin.pk} - {self.event}"

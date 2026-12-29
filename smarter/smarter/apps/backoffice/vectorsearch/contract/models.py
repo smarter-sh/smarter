@@ -1,10 +1,13 @@
 """
-Pydantic models of the Vectorsearches' REST api responses (``/api/v1/vectorsearches/``).
+Pydantic models of the Vectorsearches' REST api, ``/api/v1/vectorsearches/``.
 
-:class:`VectorsearchApiVectorsearch` is a Vectorsearch, as :class:`smarter.apps.backoffice.vectorsearch.serializers.VectorsearchSerializer` returned it
-before the api was modeled, which clients already read. One value changed: its ``canDelete`` is
-computed for the requesting user. The serializer was called without a request, so it was always
-false.
+- :class:`VectorsearchApiVectorsearch`: a Vectorsearch.
+- :class:`VectorsearchApiRun`: the request that runs one.
+- :class:`VectorsearchApiResults`: the results of a run.
+
+A Vectorsearch has the fields that :class:`~smarter.apps.backoffice.vectorsearch.serializers.VectorsearchSerializer`
+returned before the api was modeled, which clients already read, but its ``canDelete`` is computed for the requesting
+user.
 """
 
 from datetime import datetime
@@ -67,14 +70,11 @@ class VectorsearchApiVectorsearch(AccountApiModel):
     @classmethod
     def from_model(cls, row: "Vectorsearch", user: object = None) -> "VectorsearchApiVectorsearch":
         """
-        The contract's model of a Vectorsearch.
+        Create the model of a Vectorsearch.
 
-        :param row: The row, whose ``user_profile`` should be fetched with it.
-        :type row: smarter.apps.backoffice.vectorsearch.models.Vectorsearch
-        :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
+        :param row: The Vectorsearch, whose ``user_profile`` should be fetched with it.
+        :param user: The requesting user, for ``can_delete``, which is False if there is none.
         :returns: The model.
-        :rtype: VectorsearchApiVectorsearch
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.console_pages import resource_detail_url

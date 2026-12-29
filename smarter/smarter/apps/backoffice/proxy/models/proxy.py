@@ -58,11 +58,11 @@ def normalize_path(path: Optional[str]) -> Optional[str]:
     """
     Normalize a path within a Proxy's base URL, e.g. ``/chat/completions`` to ``chat/completions``.
 
-    The path is relative to the base URL, so its leading slashes are removed. Paths that could
-    leave the base URL are refused: ``..`` and ``.`` segments, empty segments, backslashes, and
-    absolute URLs.
+    The path is relative to the base URL, so its leading slashes are removed. Paths that could leave the base URL are
+    refused: ``..`` and ``.`` segments, empty segments, backslashes, and absolute URLs.
 
-    :returns: The normalized path, or ``None`` if it is refused.
+    :param path: The path, or None for the base URL itself.
+    :returns: The normalized path, or None if it is refused.
     """
     path = (path or "").lstrip("/")
     if not path:
@@ -174,24 +174,28 @@ class Proxy(MetaDataWithOwnershipModel):
     )
 
     def __str__(self) -> str:
+        """
+        Return the Proxy's name.
+
+        :returns: The name.
+        """
         return f"{self.name}"
 
     @property
     def is_billable_resource(self) -> bool:
         """
-        Proxies are billable: each request is charged to the Proxy, and to the caller.
+        Return whether charges are recorded for the resource: each request is charged to the Proxy, and to the caller.
 
-        :returns: True
-        :rtype: bool
+        :returns: True.
         """
         return True
 
     @property
     def upstream_base_url(self) -> str:
         """
-        The base URL of the provider's API, with a trailing slash: :attr:`base_url`, else the Provider's.
+        Return the base URL of the provider's API: :attr:`base_url`, or else the Provider's.
 
-        :returns: The base URL, or an empty string if neither is set.
+        :returns: The base URL, with a trailing slash, or an empty string if neither is set.
         """
         url: Optional[str] = self.base_url
         if not url and self.provider_id:  # type: ignore[attr-defined]
@@ -204,12 +208,20 @@ class Proxy(MetaDataWithOwnershipModel):
 
     @property
     def upstream_host(self) -> str:
-        """The host name of the provider's API, e.g. ``api.openai.com``."""
+        """
+        Return the host name of the provider's API.
+
+        :returns: The host, e.g. ``api.openai.com``, or an empty string without a base URL.
+        """
         return urlparse(self.upstream_base_url).hostname or ""
 
     @property
     def secret(self) -> Optional[Secret]:
-        """The Secret that contains the provider's API key: :attr:`api_key_secret`, else the Provider's."""
+        """
+        Return the Secret that holds the provider's API key: :attr:`api_key_secret`, or else the Provider's.
+
+        :returns: The Secret, or None if neither is set.
+        """
         if self.api_key_secret_id:  # type: ignore[attr-defined]
             return self.api_key_secret
         if self.provider_id and self.provider.api_key_id:  # type: ignore[attr-defined]
@@ -218,11 +230,14 @@ class Proxy(MetaDataWithOwnershipModel):
 
     def may_use_secret(self, secret: Optional[Secret]) -> bool:
         """
-        Whether the Proxy may send a Secret's API key: only if the Secret belongs to the Proxy owner's account.
+        Return whether the Proxy may send the API key of a Secret, which must belong to its owner's account.
 
-        Otherwise anyone could write a Proxy that sends another account's API key, e.g. the
-        platform's, to a base URL of their choosing. The built-in Proxies, which the Smarter admin
-        owns, may use the platform's Secrets, and every account may use them.
+        Otherwise anyone could write a Proxy that sends another account's API key, e.g. the platform's, to a base URL of
+        their choosing. The built-in Proxies, which the Smarter admin owns, may use the platform's Secrets, and every
+        account may use them.
+
+        :param secret: The Secret, or None.
+        :returns: True if the Proxy may use it. False without a Secret.
         """
         if secret is None:
             return False
@@ -230,15 +245,20 @@ class Proxy(MetaDataWithOwnershipModel):
 
     @property
     def secret_name(self) -> Optional[str]:
-        """The name of :attr:`secret`, never its value."""
+        """
+        Return the name of :attr:`secret`, never its value.
+
+        :returns: The name, or None without a Secret.
+        """
         secret = self.secret
         return secret.name if secret else None
 
     def upstream_url(self, path: str) -> Optional[str]:
         """
-        The provider's URL of a path, relative to the base URL.
+        Return the provider's URL of a path.
 
-        :returns: The URL, or ``None`` if the path is refused by :func:`normalize_path`.
+        :param path: The path, relative to the base URL.
+        :returns: The URL, or None if :func:`normalize_path` refuses the path.
         """
         normalized = normalize_path(path)
         if normalized is None:
@@ -247,11 +267,13 @@ class Proxy(MetaDataWithOwnershipModel):
 
     def is_path_allowed(self, path: str) -> bool:
         """
-        Whether callers may use a path: it is a valid path, and :attr:`allowed_paths` is empty or a pattern matches it.
+        Return whether callers may use a path: it is valid, and :attr:`allowed_paths` is empty or a pattern matches it.
 
-        The patterns are matched with :func:`fnmatch.fnmatchcase`, so ``*`` also matches ``/``,
-        e.g. ``models/*`` matches ``models/gemini-2.5-flash:generateContent``. A trailing
-        slash is ignored.
+        The patterns are matched with :func:`fnmatch.fnmatchcase`, so ``*`` also matches ``/``, e.g. ``models/*``
+        matches ``models/gemini-2.5-flash:generateContent``. A trailing slash is ignored.
+
+        :param path: The path, relative to the base URL.
+        :returns: True if they may use it.
         """
         normalized = normalize_path(path)
         if normalized is None:
@@ -263,15 +285,20 @@ class Proxy(MetaDataWithOwnershipModel):
         return any(fnmatch.fnmatchcase(normalized, str(pattern).strip("/")) for pattern in patterns)
 
     def auth_header_value(self, api_key: str) -> str:
-        """The value of :attr:`auth_header`, e.g. ``Bearer sk-...``."""
+        """
+        Return the value of :attr:`auth_header`, which contains the API key, so it never belongs in a log entry.
+
+        :param api_key: The provider's API key.
+        :returns: The value, e.g. ``Bearer <key>``, or only the key without a scheme.
+        """
         return f"{self.auth_scheme} {api_key}" if self.auth_scheme else api_key
 
     @property
     def url(self) -> str:
         """
-        The path of the Proxy's passthrough endpoint, e.g. ``/api/v1/proxy/openai/``.
+        Return the path of the Proxy's passthrough endpoint.
 
-        Empty if the endpoints are disabled, with ``SMARTER_APP_PROXY_ENABLE=false``.
+        :returns: The path, e.g. ``/api/v1/proxy/openai/``, or an empty string while the app is disabled.
         """
         # pylint: disable=C0415
         from smarter.apps.backoffice.proxy.api.v1.urls import ProxyApiV1ReverseViews
@@ -287,10 +314,10 @@ class Proxy(MetaDataWithOwnershipModel):
     @property
     def custom_host_name(self) -> Optional[str]:
         """
-        The host on which the Proxy is served on its custom domain, ``<name>.<domain>``, whether or not the domain is verified.
+        Return the host of the Proxy on its custom domain, ``<name>.<domain>``, whether or not the domain is verified.
 
-        The name is RFC 1034 compliant, e.g. ``my_proxy`` is ``my-proxy``. Its DNS record, ingress and
-        certificate are named after it.
+        The name is RFC 1034 compliant, e.g. ``my_proxy`` is ``my-proxy``. Its DNS record, ingress and certificate are
+        named after it.
 
         :returns: The host, e.g. ``openai.llm.example.com``, or None if the Proxy has no custom domain.
         """
@@ -306,9 +333,10 @@ class Proxy(MetaDataWithOwnershipModel):
     @property
     def custom_host(self) -> Optional[str]:
         """
-        The host at which the Proxy answers on its custom domain: :attr:`custom_host_name`, once the domain is verified.
+        Return the host at which the Proxy answers on its custom domain, once the domain is verified.
 
         :returns: The host, e.g. ``openai.llm.example.com``, or None if the Proxy has no verified custom domain.
+        :raises SmarterValueError: If the host is not a valid domain name.
         """
         host = self.custom_host_name
         if not host:
@@ -321,9 +349,9 @@ class Proxy(MetaDataWithOwnershipModel):
     @property
     def custom_url(self) -> Optional[str]:
         """
-        The Proxy's url on its custom domain, which is the provider's base URL, e.g. ``https://openai.llm.example.com/``.
+        Return the Proxy's url on its custom domain, which stands for the provider's base URL.
 
-        :returns: The url, or None if the Proxy has no verified custom domain.
+        :returns: The url, e.g. ``https://openai.llm.example.com/``, or None if the Proxy has no verified custom domain.
         """
         host = self.custom_host
         if not host:
@@ -333,7 +361,11 @@ class Proxy(MetaDataWithOwnershipModel):
 
     @property
     def manifest_url(self) -> str:
-        """The URL of the Proxy's detail view in the web console, which renders its manifest."""
+        """
+        Return the url of the Proxy's manifest page in the web console.
+
+        :returns: The url's path.
+        """
         # pylint: disable=C0415
         from smarter.apps.backoffice.proxy.urls import ProxyReverseNames
 

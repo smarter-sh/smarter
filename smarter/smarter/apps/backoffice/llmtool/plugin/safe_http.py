@@ -89,6 +89,12 @@ class SafeHttpError(SmarterValueError):
     """
 
     def __init__(self, message: str = "", status_code: Optional[int] = None):
+        """
+        Initialize the exception.
+
+        :param message: What went wrong.
+        :param status_code: The HTTP status code, if the server responded with an unexpected one.
+        """
         super().__init__(message)
         self.status_code = status_code
 

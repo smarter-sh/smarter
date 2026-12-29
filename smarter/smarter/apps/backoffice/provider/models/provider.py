@@ -624,6 +624,15 @@ class Provider(MetaDataWithOwnershipModel):
 
         @cache_results()
         def cached_provider_by_account_id_and_name(account_id: int, name: str) -> Optional["Provider"]:
+            """
+            Read a Provider from the database.
+
+            The result is cached, None included.
+
+            :param account_id: The id of the account that owns it.
+            :param name: The Provider's name.
+            :returns: The Provider, or None if the account has none by that name.
+            """
             try:
                 logger.debug(
                     "cache miss for account_id: %s, name: %s",
@@ -671,6 +680,14 @@ class Provider(MetaDataWithOwnershipModel):
 
         @cache_results()
         def cached_providers_by_user_id(user_id: int) -> Sequence["Provider"]:
+            """
+            Read the Providers that the user may read.
+
+            The result is cached.
+
+            :param user_id: The user's id, which is the cache key.
+            :returns: The Providers.
+            """
             logger.debug("cache miss for user_id: %s", user_id)
             retval = Provider.objects.with_read_permission_for(user_profile.user)
             logger.debug("fetched and cached providers for user_id: %s", user_id)

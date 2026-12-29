@@ -1,12 +1,16 @@
 """
 The ``spec.config.experiment`` section of an LLMClient manifest.
 
-An A/B test of an LLMClient: the LLMClient as it is, the control, whose variant is named ``a``, against one or more
-variants, each of which changes a few settings of ``spec.config.prompt``. Side by side, a share of the person's
-messages get two answers, the control's and a variant's, and the person picks the better one. Split, each chat session
-is answered by one of them, chosen by weight, and the report compares how people liked each.
+It specifies an A/B test. The control, whose variant is named ``a``, is the LLMClient as its ``spec.config.prompt``
+describes it. It is compared with one or more variants, each of which changes some of those settings. There are two
+modes:
 
-Smarter never applies a winner itself: a person reads the report, and changes the manifest.
+- ``sideBySide``: a share of the person's messages get two answers, one from the control and one from a variant, and the
+  person chooses the better one.
+- ``split``: each chat session is assigned to the control or a variant, according to the weights, and the report
+  compares the feedback that each received.
+
+Smarter never applies the winner itself. A person reads the report, and changes the manifest.
 """
 
 import os
@@ -24,33 +28,39 @@ from smarter.lib.manifest.system_role import SMARTER_MAX_SYSTEM_ROLE_LENGTH
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec.config.{filename}"
+"""The name of this section in the models' error messages."""
 
 CONTROL_VARIANT = "a"
-"""The name of the control: the LLMClient as its ``spec.config.prompt`` describes it."""
+"""The name of the control, which is the LLMClient as its ``spec.config.prompt`` describes it."""
 
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
-"""A name of an experiment or a variant: a lower-case letter, then lower-case letters, digits and underscores."""
+"""The names of experiments and variants: a lower-case letter, then lower-case letters, digits and underscores."""
 
 # Final makes each constant's type its literal value, e.g. Literal["split"], so that it is an ExperimentMode.
 SIDE_BY_SIDE: Final = "sideBySide"
+"""The mode in which a share of the messages get two answers, of which the person chooses the better one."""
+
 SPLIT: Final = "split"
+"""The mode in which each chat session is assigned to the control or one variant."""
+
 ExperimentMode = Literal["sideBySide", "split"]
+"""The modes of an experiment: :data:`SIDE_BY_SIDE` or :data:`SPLIT`."""
 
 DEFAULT_SIDE_BY_SIDE_PERCENT = 10
-"""The share of a person's messages that get two answers, by default."""
+"""The default share of a person's messages that get two answers, in percent."""
 
 TOTAL_WEIGHT = 100
-"""The weights of a split experiment's variants and its control add up to this."""
+"""The sum of the weights of the control and the variants in a split experiment, in percent."""
 
 
 def check_name(value: str, what: str) -> str:
     """
-    Return a name of an experiment or a variant, if it is one.
+    Validate the name of an experiment or a variant.
 
     :param value: The name.
-    :param what: What it names, for the error, e.g. "experiment.name".
-    :returns: The name.
-    :raises ValueError: If it isn't a lower-case letter followed by lower-case letters, digits and underscores.
+    :param what: The field that contains it, for the error message, e.g. ``experiment.name``.
+    :returns: The name, unchanged.
+    :raises ValueError: If the name doesn't match :data:`NAME_PATTERN`.
     """
     if not NAME_PATTERN.match(value):
         raise ValueError(
@@ -103,9 +113,10 @@ class SAMLLMClientSpecConfigExperimentPrompt(AbstractSAMSpecBase):
     @model_validator(mode="after")
     def changes_something(self) -> "SAMLLMClientSpecConfigExperimentPrompt":
         """
-        Check that the variant changes at least one setting.
+        Reject a variant that changes no setting, because it would be identical to the control.
 
-        :raises ValueError: If every setting is left out, which would make the variant the control.
+        :returns: The variant's settings, unchanged.
+        :raises ValueError: If every setting is left out.
         """
         changed = self.model_dump(exclude_none=True)
         if not changed:
@@ -159,9 +170,11 @@ class SAMLLMClientSpecConfigExperimentVariant(AbstractSAMSpecBase):
     @classmethod
     def validate_name(cls, value: str) -> str:
         """
-        Check the variant's name.
+        Validate the variant's name.
 
-        :raises ValueError: If it isn't a name, or is the control's.
+        :param value: The name.
+        :returns: The name, unchanged.
+        :raises ValueError: If the name doesn't match :data:`NAME_PATTERN`, or is :data:`CONTROL_VARIANT`.
         """
         check_name(value, "experiment.variants.name")
         if value == CONTROL_VARIANT:
@@ -250,19 +263,23 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
     @classmethod
     def validate_name(cls, value: str) -> str:
         """
-        Check the experiment's name.
+        Validate the experiment's name.
 
-        :raises ValueError: If it isn't a name.
+        :param value: The name.
+        :returns: The name, unchanged.
+        :raises ValueError: If the name doesn't match :data:`NAME_PATTERN`.
         """
         return check_name(value, "experiment.name")
 
     @model_validator(mode="after")
     def validate_variants(self) -> "SAMLLMClientSpecConfigExperiment":
         """
-        Check the variants' names, and their weights for the mode.
+        Validate the names of the variants, and the settings that apply to only one of the modes.
 
-        :raises ValueError: If two variants have the same name, a split variant has no weight, the weights leave the
-            control nothing, or a side-by-side experiment gives weights or a split one gives sideBySide.
+        :returns: The experiment, unchanged.
+        :raises ValueError: If two variants have the same name, a variant of a side-by-side experiment has a weight, or
+            a split experiment has ``sideBySide``, a variant without a weight, or weights that leave nothing for the
+            control.
         """
         names: list[str] = []
         for variant in self.variants:
@@ -296,9 +313,9 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
 
     def control_weight(self) -> int:
         """
-        Return the control's share of new chat sessions in a split experiment, in percent.
+        Return the percentage of new chat sessions that a split experiment assigns to the control.
 
-        :returns: 100 minus the variants' weights.
+        :returns: :data:`TOTAL_WEIGHT` minus the weights of the variants.
         """
         total = 0
         for variant in self.variants:
@@ -308,9 +325,9 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
 
     def side_by_side_percent(self) -> int:
         """
-        Return the share of a person's messages, in percent, that get two answers side by side.
+        Return the percentage of a person's messages that get two answers in a side-by-side experiment.
 
-        :returns: ``sideBySide.percent``, or its default.
+        :returns: ``sideBySide.percent``, or :data:`DEFAULT_SIDE_BY_SIDE_PERCENT` without the section.
         """
         if self.sideBySide is None:
             return DEFAULT_SIDE_BY_SIDE_PERCENT
@@ -318,10 +335,10 @@ class SAMLLMClientSpecConfigExperiment(AbstractSAMSpecBase):
 
     def variant_named(self, name: str) -> Optional[SAMLLMClientSpecConfigExperimentVariant]:
         """
-        Return the variant of a name.
+        Return the variant with a name.
 
-        :param name: The variant's name.
-        :returns: The variant, or None for the control, or a name that the experiment no longer has.
+        :param name: The name of the variant.
+        :returns: The variant, or None for the control, and for a variant that the experiment no longer has.
         """
         for variant in self.variants:
             if variant.name == name:

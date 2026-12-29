@@ -43,6 +43,11 @@ def get_diagnostics() -> SmarterDictType:
     """
 
     def get_installed_packages():
+        """
+        Return the installed Python packages.
+
+        :returns: The name and version of each.
+        """
         return [(dist.metadata["Name"], dist.version) for dist in distributions()]
 
     packages = get_installed_packages()

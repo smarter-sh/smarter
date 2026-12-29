@@ -777,6 +777,15 @@ class PluginDataFileLibrary(PluginDataBase):
 
         @cache_results()
         def _get_model_by_plugin_meta(plugin_id: int) -> Optional["PluginDataFileLibrary"]:
+            """
+            Read the PluginDataFileLibrary of a plugin from the database.
+
+            The result is cached, by the plugin's id.
+
+            :param plugin_id: The id of the plugin's PluginMeta.
+            :returns: The PluginDataFileLibrary, with its plugin.
+            :raises DoesNotExist: If the plugin has no PluginDataFileLibrary, which isn't cached.
+            """
             try:
                 return model.objects.prefetch_related("plugin").get(plugin_id=plugin_id)
             except cls.DoesNotExist as e:

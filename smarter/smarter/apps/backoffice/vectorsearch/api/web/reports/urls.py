@@ -1,16 +1,14 @@
 """
-URL configuration for the usage reports of a Vectorsearch in the web console's api.
+URL configuration of the usage reports of Vectorsearches, in the web console's api.
 
-These are mounted at ``/api/web/vectorsearch/reports/``. See :mod:`smarter.apps.core.account.reports.engine.views` for their query strings and answers.
+The urls are mounted at ``/api/web/vectorsearch/reports/``:
 
-- ``summary/``: the usage of every one of the Vectorsearches that the user may read.
+- ``summary/``: the usage of every Vectorsearch that the user may read.
 - ``usage/<vectorsearch_id>/``: the usage report of a Vectorsearch.
 - ``history/<vectorsearch_id>/``: a page of its requests, newest first.
 
-These reports are read on demand; none is part of a scheduled distribution.
-
-These endpoints are part of Smarter's Django-React integration. See
-:doc:`/smarter-framework/developer-reference/react-integration`.
+:mod:`smarter.apps.core.account.reports.engine.views` describes their query strings and responses. The reports are read
+on demand, and none is part of a scheduled distribution.
 """
 
 from django.urls import path
@@ -31,25 +29,27 @@ app_name = namespace
 
 class VectorsearchReportsApiWebReverseNames:
     """
-    Reverse view names for the usage reports of a Vectorsearch in the web console's api.
+    The url names of the usage reports of Vectorsearches, in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
-        from smarter.lib.django.shortcuts import reverse
+        from django.urls import reverse
 
-        url = reverse(
-            f"{VectorsearchReportsApiWebReverseNames.namespace}:{VectorsearchReportsApiWebReverseNames.usage}",
-            kwargs={"vectorsearch_id": resource.pk},
-        )
+        names = VectorsearchReportsApiWebReverseNames
+        url = reverse(f"{names.namespace}:{names.usage}", kwargs={"vectorsearch_id": vectorsearch.pk})
     """
 
     namespace = f"{path_namespace}:{app_namespace}:{namespace}"
+    """The full namespace of the reports' urls."""
 
     summary = to_snake_case(VectorsearchSummaryView.__name__)
+    """The usage of every Vectorsearch that the user may read."""
+
     usage = to_snake_case(VectorsearchUsageView.__name__)
+    """The usage report of a Vectorsearch."""
+
     history = to_snake_case(VectorsearchHistoryView.__name__)
+    """A page of a Vectorsearch's requests."""
 
 
 urlpatterns = [

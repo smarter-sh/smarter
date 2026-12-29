@@ -137,6 +137,18 @@ def fetch_page(
     def get_response(
         url: str, allowed: tuple[str, ...], blocked: tuple[str, ...], respect_robots_txt: bool
     ) -> tuple[safe_http.SafeResponse, datetime]:
+        """
+        Request the page.
+
+        The response is cached, by everything that decides which redirects may be followed.
+
+        :param url: The URL of the page.
+        :param allowed: The domains that the policy allows.
+        :param blocked: The domains that the policy blocks.
+        :param respect_robots_txt: Whether to obey the website's robots.txt.
+        :returns: The response, and the time at which it was received.
+        :raises SafeHttpError: If the request fails, which isn't cached.
+        """
         nonlocal cached
         cached = False
         # failures raise SafeHttpError, so that they are never cached. Through the tool runner: the

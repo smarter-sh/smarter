@@ -25,7 +25,12 @@ from smarter.workers.celery import app
 
 
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the tasks' DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``TASK_LOGGING`` or ``PROMPT_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.TASK_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.PROMPT_LOGGING
     )
@@ -33,8 +38,8 @@ def should_log(level):
 
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
-# Errors that fail the same way on every retry, e.g. a value too long for its column.
 NOT_RETRYABLE = (DataError,)
+"""The errors that fail the same way on every retry, e.g. a value too long for its column."""
 
 CONTENT_CHOICE_FIELDS = (
     "tool_call_id",

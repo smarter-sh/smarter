@@ -1,5 +1,5 @@
 # pylint: disable=missing-class-docstring
-"""Catalog serializers."""
+"""The serializer of a Catalog, for the web console's list of Catalogs and the cli's ``get`` command."""
 
 from django.urls import reverse
 from rest_framework import serializers
@@ -11,10 +11,7 @@ from .models import Catalog
 
 
 class CatalogSerializer(MetaDataWithOwnershipModelSerializer):
-    """Serializer for the smarter.apps.frontoffice.catalog.models.Catalog model.
-
-    All fields are read only.
-    """
+    """Serialize a :class:`~smarter.apps.frontoffice.catalog.models.Catalog`, whose fields are all read-only."""
 
     manifest_url = serializers.SerializerMethodField()
     item_count = serializers.SerializerMethodField()
@@ -38,11 +35,21 @@ class CatalogSerializer(MetaDataWithOwnershipModelSerializer):
         return fields
 
     def get_item_count(self, obj: Catalog) -> int:
-        """The number of the Catalog's items, which its list shows."""
+        """
+        Return the number of a Catalog's items, which its list shows.
+
+        :param obj: The Catalog.
+        :returns: The number of items.
+        """
         return len(obj.item_list)
 
     def get_manifest_url(self, obj: Catalog) -> str:
-        """The URL of the Catalog's detail view, which renders its manifest."""
+        """
+        Return the url of a Catalog's page in the web console, which shows its manifest.
+
+        :param obj: The Catalog.
+        :returns: The path, without the host.
+        """
         # pylint: disable=C0415
         from .urls import CatalogReverseNames
 

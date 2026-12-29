@@ -12,6 +12,7 @@ from .spec import SAMDatabaseSpec
 from .status import SAMDatabaseStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this section in the models' error messages."""
 
 
 class SAMDatabase(AbstractSAMBase):

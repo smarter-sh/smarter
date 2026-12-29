@@ -80,6 +80,13 @@ class ApiPluginResolution(ApiPluginRecords):
         used: set[str] = set()
 
         def replacement(match: re.Match[str]) -> str:
+            """
+            Return the value of one placeholder, quoted for a url's path, and record that its argument is used.
+
+            :param match: The match of a placeholder, whose first group is its name.
+            :returns: The value. The user's id is a placeholder of its own if there is no user.
+            :raises SmarterApiPluginError: If the arguments have no value for the placeholder.
+            """
             name = match.group(1)
             if name == USER_ID_PARAMETER:
                 return USER_ID_PLACEHOLDER if user_id is None else path_segment(user_id)

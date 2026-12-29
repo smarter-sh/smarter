@@ -16,10 +16,13 @@ from .views import ProxyCustomHostPassthroughView
 
 
 class ProxyCustomHostReverseViews:
-    """Reverse view names of a Proxy's custom host, against this urlconf."""
+    """The url names of a Proxy's custom host, which are reversed against this urlconf."""
 
     passthrough = to_snake_case(ProxyCustomHostPassthroughView.__name__)
+    """A path of the Proxy's provider."""
+
     passthrough_root = to_snake_case(ProxyCustomHostPassthroughView.__name__) + "_root"
+    """The root of the host: the provider's base URL."""
 
 
 urlpatterns = [

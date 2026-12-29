@@ -1,4 +1,9 @@
-"""PromptToolCall model for the prompt app."""
+"""
+The :class:`PromptToolCall` model: a tool call that the LLM made in a chat session.
+
+:mod:`smarter.apps.backoffice.prompt.tasks.history` writes the rows, and the prompt history's api and the chat's
+configuration return them.
+"""
 
 from typing import Optional
 
@@ -15,59 +20,83 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class PromptToolCall(TimestampedModel):
-    """Prompt tool call history model."""
+    """
+    One tool call that the LLM made in a chat session: what it asked for, and what the tool returned.
+
+    The arguments, the output, the request and the response may quote the person, so none of them belongs in a log
+    entry.
+    """
 
     # pylint: disable=C0115
     class Meta:
         verbose_name_plural = "Prompt Tool Call History"
 
     prompt = models.ForeignKey(Prompt, on_delete=models.CASCADE)
+    """The chat session."""
+
     plugin = models.ForeignKey(PluginMeta, on_delete=models.CASCADE, blank=True, null=True)
+    """The plugin that answered the call, or null for any other tool."""
+
     function_name = models.CharField(max_length=255, blank=True, null=True)
-    # The smarter_message_id of the LLM's message that made the call, or empty for a call that is older than the ids.
+    """The name of the function that the LLM called."""
+
     message_id = models.CharField(max_length=64, default="", blank=True)
-    # The record locator of the plugin, MCPClient, Extension or Vectorsearch that answered the call, or empty if a
-    # budget refused it.
+    """The ``smarter_message_id`` of the message that made the call.
+
+    Empty for a call that is older than the ids.
+    """
     resource_locator = models.CharField(max_length=255, default="", blank=True)
-    # What the tool returned, as the LLM received it. The response, below, is the LLM's.
+    """
+    The record locator of the resource that answered the call.
+
+    It is a plugin, MCPClient, Extension or Vectorsearch. Empty if a budget refused the call.
+    """
     output = models.TextField(default="", blank=True)
-    # The tool call's arguments, as the LLM sent them. Unbounded: a web search
-    # query or a list of URLs is routinely longer than 255 characters.
+    """What the tool returned, as the LLM received it.
+
+    The response, below, is the LLM's.
+    """
     function_args = models.TextField(blank=True, null=True)
+    """
+    The tool call's arguments, as the LLM sent them.
+
+    Unbounded: a web search query or a list of URLs is routinely longer than 255 characters.
+    """
     request = models.JSONField(
         blank=True,
         null=True,
         encoder=json.SmarterJSONEncoder,
     )
+    """The request to the LLM that led to the call."""
+
     response = models.JSONField(
         blank=True,
         null=True,
         encoder=json.SmarterJSONEncoder,
     )
+    """The LLM's response, which made the call."""
 
     @classmethod
     def get_cached_object(
         cls, invalidate: Optional[bool] = False, pk: Optional[int] = None, **kwargs
     ) -> Optional["PromptToolCall"]:
         """
-        Get the PromptToolCall instance for the given primary key from the cache.
+        Return a tool call by its primary key, from the cache or the database.
 
-        This method retrieves the PromptToolCall instance associated with the given primary key
-        from the cache. If the instance is not found in the cache, it attempts to
-        retrieve it from the database. If it still cannot be found, it returns ``None``.
-
-        :param invalidate: Whether to invalidate the cache before retrieving the object.
-        :type invalidate: Optional[bool]
-        :param pk: The primary key of the PromptToolCall instance to retrieve.
-        :type pk: Optional[int]
-
-        :returns: The PromptToolCall instance associated with the given primary key, or ``None`` if not found.
-        :rtype: Optional[PromptToolCall]
+        :param invalidate: Whether to drop the cached row first, and read the database.
+        :param pk: The tool call's primary key.
+        :param kwargs: Other arguments of ``TimestampedModel.get_cached_object()``.
+        :returns: The tool call, or None if there is none.
         """
         cached = super().get_cached_object(invalidate=invalidate, pk=pk, **kwargs)
         return cached if isinstance(cached, cls) else None
 
     def __str__(self) -> str:
+        """
+        Return the call's session, and the name of its plugin, or of its function if no plugin answered it.
+
+        :returns: The text, e.g. ``42 - get_weather``.
+        """
         if self.plugin:
             name = f"{self.prompt.id} - {self.plugin.name}"  # type: ignore[return]
         else:

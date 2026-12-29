@@ -7,12 +7,6 @@ organization. The MCP server serves each repository at its own endpoint,
 ``/api/v1/mcp/smarter-project/``. The repositories are a fixed part of the platform,
 declared here rather than in a manifest, because the MCP server is an internal utility of
 the platform, not a resource that accounts create.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import posixpath
@@ -57,7 +51,7 @@ class ProjectRepository(BaseModel):
     published page that a documentation source file becomes. The model is frozen: the
     repositories are declared once, in :data:`SMARTER_PROJECT_REPOSITORIES`.
 
-    **Example usage**::
+    .. code-block:: python
 
         repository = get_repository("smarter-cli")
         repository.github_url  # 'https://github.com/smarter-sh/smarter-cli'
@@ -105,18 +99,18 @@ class ProjectRepository(BaseModel):
 
     @property
     def full_name(self) -> str:
-        """The repository's GitHub name, e.g. ``smarter-sh/smarter-cli``."""
+        """Return the repository's GitHub name, e.g. ``smarter-sh/smarter-cli``."""
         return f"{self.owner}/{self.name}"
 
     @property
     def github_url(self) -> str:
-        """The repository's GitHub url, e.g. ``https://github.com/smarter-sh/smarter-cli``."""
+        """Return the repository's GitHub url, e.g. ``https://github.com/smarter-sh/smarter-cli``."""
         return f"{GITHUB_URL}/{self.full_name}"
 
     @property
     def commit_api_url(self) -> str:
         """
-        The GitHub api url of the latest commit of :attr:`ref`.
+        Return the GitHub api url of the latest commit of :attr:`ref`.
 
         The indexer requests it to find out whether the branch has moved since it was indexed.
         """
@@ -331,7 +325,7 @@ class ProjectBlog(BaseModel):
     :func:`smarter.apps.backoffice.mcpserver.services.indexing.blog.index_blog`, under the blog's :attr:`name`. A post's
     path is its permalink's path, e.g. ``2026/10/26/release-smarter-api-v0-6``.
 
-    **Example usage**::
+    .. code-block:: python
 
         blog = project_blog()
         blog.post_url("2026/10/26/release-smarter-api-v0-6")
@@ -359,7 +353,7 @@ class ProjectBlog(BaseModel):
     @property
     def posts_api_url(self) -> str:
         """
-        The url of the WordPress REST api's posts, e.g. ``https://blog.smarter.sh/wp-json/wp/v2/posts``.
+        Return the url of the WordPress REST api's posts, e.g. ``https://blog.smarter.sh/wp-json/wp/v2/posts``.
 
         The blog's indexer pages through it to read every published post.
         """

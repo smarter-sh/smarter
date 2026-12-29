@@ -1,4 +1,4 @@
-"""The read-only ``status`` section of a Proxy manifest."""
+"""The read-only ``status`` section of a Proxy manifest: its owner, its url, and where it forwards requests to."""
 
 import os
 from typing import ClassVar, Optional
@@ -10,7 +10,10 @@ from smarter.apps.core.manifest.models import AbstractSAMStatusBase
 from .const import MANIFEST_KIND
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
+"""The module's name, without its extension."""
+
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 
 class SAMProxyStatus(AbstractSAMStatusBase):

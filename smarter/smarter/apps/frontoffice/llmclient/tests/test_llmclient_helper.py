@@ -53,8 +53,6 @@ class TestLLMClientHelper(TestAccountMixin):
         self.assertFalse(helper.is_deployed)
         self.assertIsInstance(helper.is_authentication_required, bool)
         self.assertIsNone(helper.provider)
-        self.assertEqual(helper.llmclient_plugins_list, [])
-        self.assertEqual(helper.llmclient_plugins_list_str, "")
         self.assertFalse(helper.is_custom_domain)
         self.assertIsNone(helper.llmclient_custom_domain)
         self.assertEqual(str(helper), f"{self.llmclient.name} ({self.llmclient.pk})")

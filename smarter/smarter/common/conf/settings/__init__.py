@@ -160,6 +160,13 @@ class Settings(
         return defaults
 
     def __init__(self, **data: Any):
+        """
+        Read and validate the settings, and log whether this pod is ready.
+
+        The checks include that this kind of pod may hold the credentials that it was given.
+
+        :param data: Settings that take precedence over those of the environment, e.g. in a test.
+        """
         super().__init__(**data)
         self._to_json = None
         self._ready = False

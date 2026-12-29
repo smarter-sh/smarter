@@ -26,12 +26,6 @@ account. See :mod:`smarter.apps.backoffice.mcpserver.services.helpdesk.replies`.
 
 Nothing is written. Each part that cannot be read, e.g. the logs in local development, where there is no
 log store, is named in :attr:`SupportSnapshot.errors`, and the other parts are still returned.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 import re

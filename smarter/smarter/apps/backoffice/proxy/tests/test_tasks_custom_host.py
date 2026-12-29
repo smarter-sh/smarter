@@ -53,6 +53,11 @@ class TestCustomHostTasks(ProxyTestBase):
             patcher = patch(f"{MODULE}.{target}", value)
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
+        # the deletion is the llmclient app's delete_custom_host_resources().
+        for target, value in (("infrastructure", infrastructure), ("smarter_settings", settings)):
+            patcher = patch(f"smarter.apps.frontoffice.llmclient.tasks.utils.{target}", value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.domain = self.custom_domain(DOMAIN)
 
     def test_deploy(self):

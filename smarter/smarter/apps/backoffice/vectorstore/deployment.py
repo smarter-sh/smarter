@@ -32,24 +32,40 @@ if TYPE_CHECKING:
     from .models import VectorstoreMeta
 
 CREDENTIALS: VectorstoreConditionTypeValue = "Credentials"
+"""The condition that the database accepts the vectorstore's api key."""
+
 VOLUME: VectorstoreConditionTypeValue = "Volume"
+"""The condition that a self-hosted server's persistent volume is bound."""
+
 SERVER: VectorstoreConditionTypeValue = "Server"
+"""The condition that a self-hosted server's pod is ready."""
+
 INDEX: VectorstoreConditionTypeValue = "Index"
+"""The condition that the index, or collection, exists and is ready."""
+
 CONDITION_ORDER: tuple[VectorstoreConditionTypeValue, ...] = (CREDENTIALS, VOLUME, SERVER, INDEX)
-"""The conditions in the order that a deploy meets them, which is the order that they are shown."""
+"""The conditions, in the order in which a deploy meets them, and in which they are shown."""
 
 TRUE: VectorstoreConditionStatusValue = "True"
+"""The status of a condition that is met."""
+
 FALSE: VectorstoreConditionStatusValue = "False"
+"""The status of a condition that is not met."""
+
 UNKNOWN: VectorstoreConditionStatusValue = "Unknown"
+"""The status of a condition that has not been checked, or could not be."""
 
 DEPLOY_CHECK_INTERVAL = 15
-"""Seconds between the checks of a deploy that is waiting, e.g. for a server to start."""
+"""The seconds between the checks of a deploy that is waiting, e.g. for a server to start."""
 DEPLOY_MAX_BACKOFF = 300
-"""The longest wait, in seconds, after errors: the wait doubles after each error in a row, up to this."""
+"""The longest wait between checks, in seconds.
+
+The wait doubles after each error in a row, up to this.
+"""
 DEPLOY_MAX_ATTEMPTS = 80
-"""The checks that a deploy makes before it fails, about 20 minutes of waiting."""
+"""The number of checks after which a deploy fails: about 20 minutes, without errors."""
 DEPLOY_STALLED_AFTER = timedelta(minutes=10)
-"""A deploy whose next check is this late lost its Celery task, and Celery Beat's reconcile takes it over."""
+"""How late a deploy's next check may be before the deploy has lost its Celery task, and ``reconcile`` takes it over."""
 
 
 class VectorstoreDeploymentState(BaseModel):
@@ -89,13 +105,19 @@ class VectorstoreDeploymentState(BaseModel):
 
     @classmethod
     def start(cls) -> "VectorstoreDeploymentState":
-        """Return the state of a new deploy, with a new id."""
-        state = cls(id=uuid4().hex)
+        """
+        Create the state of a new deploy, with a new id and no conditions.
+
+        Its first check is due now, so that the deploy is stalled if its first task is lost.
+
+        :returns: The state, which is not saved.
+        """
+        state = cls(id=uuid4().hex, nextRetryAt=timezone.now())
         return state
 
     def save_to(self, vectorstore: "VectorstoreMeta") -> None:
         """
-        Save the state on a Vectorstore.
+        Save the state in a Vectorstore's ``deployment`` column.
 
         :param vectorstore: The Vectorstore.
         """
@@ -109,10 +131,11 @@ class VectorstoreDeploymentState(BaseModel):
 
     def is_stalled(self, now: Optional[datetime] = None) -> bool:
         """
-        Whether a deploy in progress lost its Celery task: its next check is long overdue.
+        Return whether a deploy in progress has lost its Celery task, because its next check is long overdue.
 
-        :param now: The time, by default now.
-        :returns: True if the deploy's next check is later than :data:`DEPLOY_STALLED_AFTER`.
+        :param now: The current time, by default ``timezone.now()``.
+        :returns: True if the next check is overdue by more than :data:`DEPLOY_STALLED_AFTER`. False if the deploy has
+            ended, or has no next check scheduled.
         """
         if not self.in_progress:
             return False
@@ -124,9 +147,9 @@ class VectorstoreDeploymentState(BaseModel):
 
     def condition(self, condition_type: str) -> Optional[SAMVectorstoreCondition]:
         """
-        Return a condition.
+        Return the recorded condition of a type.
 
-        :param condition_type: Its type, e.g. ``Index``.
+        :param condition_type: The type, e.g. ``Index``.
         :returns: The condition, or None if it hasn't been recorded.
         """
         for condition in self.conditions:
@@ -142,15 +165,15 @@ class VectorstoreDeploymentState(BaseModel):
         message: str = "",
     ) -> SAMVectorstoreCondition:
         """
-        Record a condition.
+        Record a condition, new or changed.
 
-        Its ``lastTransitionTime`` changes only when its status changes, as in Kubernetes, so that it
-        says how long a condition has been what it is.
+        As in Kubernetes, its ``lastTransitionTime`` changes only when its status does, so that it says how long the
+        condition has had its status.
 
         :param condition_type: The condition's type, e.g. ``Server``.
         :param status: ``True``, ``False`` or ``Unknown``.
-        :param reason: One word, e.g. ``ImagePullBackOff``.
-        :param message: What was found, for a person.
+        :param reason: The reason, as one word, e.g. ``ImagePullBackOff``.
+        :param message: The reason, as a sentence.
         :returns: The condition.
         """
         condition = self.condition(condition_type)
@@ -168,10 +191,9 @@ class VectorstoreDeploymentState(BaseModel):
 
     def backoff(self) -> int:
         """
-        Return the seconds to wait before the next check.
+        Return the number of seconds to wait before the next check.
 
-        It is :data:`DEPLOY_CHECK_INTERVAL` while the deploy is only waiting, and doubles with each
-        error in a row, up to :data:`DEPLOY_MAX_BACKOFF`.
+        :returns: :data:`DEPLOY_CHECK_INTERVAL`, doubled for each error in a row, up to :data:`DEPLOY_MAX_BACKOFF`.
         """
         seconds = DEPLOY_CHECK_INTERVAL * 2**self.consecutiveErrors
         seconds = min(seconds, DEPLOY_MAX_BACKOFF)

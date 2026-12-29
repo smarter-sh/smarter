@@ -1,4 +1,8 @@
-"""Create the ApiConnections of the managed vector database services: Pinecone, and Qdrant Cloud."""
+"""
+The ``initialize_vectorstore_providers`` command, which creates the ApiConnections of Pinecone and Qdrant Cloud.
+
+``manage.py initialize_platform`` runs it.
+"""
 
 from typing import Optional
 
@@ -23,19 +27,22 @@ logger = logging.getSmarterLogger(__name__)
 
 class Command(SmarterCommand):
     """
-    Django manage.py initialize_vectorstore_providers command.
+    Create the ApiConnections that the built-in Vectorstore manifests use, one for each managed vector database service.
 
-    For each managed vector database service whose API key Secret exists, it creates, or updates, an
-    ApiConnection that uses it, owned by the Smarter admin, which the built-in Vectorstore manifests use:
+    The Smarter admin owns them. A service is skipped if its api key's Secret doesn't exist, or its url isn't set:
 
-    - Pinecone: the Secret ``pinecone_api_key``. The ApiConnection ``pinecone``.
-    - Qdrant Cloud: the Secret ``qdrant_cloud_api_key``, and ``APP_VECTORSTORE_QDRANT_CLOUD_URL``. The
-      ApiConnection ``qdrant_cloud``.
+    - Pinecone: the ApiConnection ``pinecone``, with the Secret ``pinecone_api_key``.
+    - Qdrant Cloud: the ApiConnection ``qdrant_cloud``, with the Secret ``qdrant_cloud_api_key``, and the url in the
+      environment variable ``APP_VECTORSTORE_QDRANT_CLOUD_URL``.
 
     Each key's only source is its Secret (issue #1099), which ``initialize_bootstrap_secrets`` creates from the
-    platform's bootstrap secrets, before this command runs.
+    platform's bootstrap secrets, before this command runs. An ApiConnection that exists is updated.
 
-    A self-hosted Qdrant database needs neither: Smarter runs it, and generates its API key.
+    A self-hosted Qdrant database needs no ApiConnection: Smarter runs it, and generates its API key.
+
+    .. code-block:: console
+
+        python manage.py initialize_vectorstore_providers
     """
 
     help = "Create the ApiConnections of Pinecone and Qdrant Cloud, from their api key Secrets and APP_VECTORSTORE_QDRANT_CLOUD_URL."
@@ -73,16 +80,16 @@ class Command(SmarterCommand):
         description: str,
     ) -> None:
         """
-        Create the ApiConnection of a provider, if its API key's Secret exists and its url is set.
+        Create or update a service's ApiConnection, or skip it, with a warning, if its Secret or url is missing.
 
         The key's only source is its Secret (issue #1099), which ``initialize_bootstrap_secrets`` creates from the
         platform's bootstrap secrets, or an admin sets in the web console or with ``smarter apply``.
 
-        :param user_profile: The owner, the platform's admin.
+        :param user_profile: The owner, the Smarter admin.
         :param name: The ApiConnection's name.
-        :param url: The provider's API url, or None.
+        :param url: The url of the service's API, or None.
         :param secret_name: The name of the Secret that holds the API key.
-        :param description: The provider's name, e.g. ``Pinecone``.
+        :param description: The service's name, e.g. ``Pinecone``.
         """
         secret = Secret.objects.filter(user_profile=user_profile, name=secret_name).first()
         if secret is None or url is None or is_missing_value(url):
@@ -95,10 +102,10 @@ class Command(SmarterCommand):
 
     def handle(self, *args, **options):
         """
-        Create the ApiConnections of Pinecone and Qdrant Cloud, skipping each whose environment is not set.
+        Create the ApiConnections of Pinecone and Qdrant Cloud, skipping a service without a Secret or a url.
 
-        :param args: Unused.
-        :param options: Unused.
+        :param args: Not used.
+        :param options: Not used.
         """
         self.handle_begin()
         user_profile = smarter_cached_objects.smarter_admin_user_profile

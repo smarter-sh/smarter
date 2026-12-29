@@ -34,7 +34,7 @@ CUSTOM_HOST_URLCONF = "smarter.apps.backoffice.proxy.api.v1.custom_host_urls"
 
 def proxy_id_of(request: HttpRequest) -> Optional[int]:
     """
-    The id of the Proxy whose custom host a request is for, as the middleware found it.
+    Return the id of the Proxy whose custom host a request is for, as the middleware found it.
 
     :param request: The request, a Django or a Django REST framework one.
     :returns: The Proxy's id, or None if the request is not for a Proxy's custom host.

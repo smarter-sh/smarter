@@ -52,7 +52,6 @@ def set_status(queryset, status: str) -> int:
     :param queryset: The doodles.
     :param status: The new status.
     :returns: The number of doodles changed.
-    :rtype: int
     """
     changed = 0
     for doodle in queryset:
@@ -83,7 +82,8 @@ class DoodlePreviewDay:
 
 
 class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
-    """The planned doodles.
+    """
+    List the planned doodles, where a superuser approves, rejects or replaces them.
 
     Saving one marks it as chosen by a person.
     """
@@ -134,7 +134,6 @@ class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
         Return the url of the week's preview.
 
         :returns: Its path, in this admin site.
-        :rtype: str
         """
         url = reverse(f"{self.admin_site.name}:{PREVIEW_URL_NAME}")
         return url
@@ -146,7 +145,6 @@ class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
         :param request: The admin request.
         :param extra_context: More context for the template.
         :returns: The list.
-        :rtype: HttpResponse
         """
         context = dict(extra_context or {})
         context["preview_url"] = self.preview_url()
@@ -159,7 +157,6 @@ class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
 
         :param first: The first day.
         :returns: One row per planned day, with a cell for each region, in the regions' order.
-        :rtype: list[DoodlePreviewDay]
         """
         doodles = Doodle.objects.filter(date__gte=first).select_related("theme", "artwork")
         # the cells link to each artwork by its hash: the SVG text isn't needed.
@@ -197,7 +194,6 @@ class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
 
         :param request: The admin request.
         :returns: The preview, or a redirect to it after a change.
-        :rtype: HttpResponse
         :raises PermissionDenied: If the user may not view the doodles, or change one.
         """
         if not self.has_view_permission(request):
@@ -241,7 +237,6 @@ class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
 
         :param obj: The doodle.
         :returns: An ``<img>`` of its artwork.
-        :rtype: str
         """
         url = artwork_url(obj.artwork.sha256)
         html = format_html('<img src="{}" alt="{}" style="width: 520px; background: #241a4f;">', url, obj.alt_text)
@@ -268,7 +263,7 @@ class DoodleAdmin(SmarterSuperUserOnlyModelAdmin):
 
 
 class DoodleThemeAdmin(SmarterSuperUserOnlyModelAdmin):
-    """The theme catalog, loaded from its files by manage.py load_doodle_themes."""
+    """List the theme catalog, which ``manage.py load_doodle_themes`` loads from its files."""
 
     list_display = ["slug", "name", "category", "priority", "is_active", "is_generated"]
     list_filter = ["category", "is_active", "is_generated"]
@@ -296,7 +291,7 @@ class DoodleThemeAdmin(SmarterSuperUserOnlyModelAdmin):
 
 
 class DoodleEditorRunAdmin(SmarterSuperUserOnlyModelAdmin):
-    """The Smarter Doodle Editor's runs, read-only: its audit trail."""
+    """List the runs of the Smarter Doodle Editor, read-only: its audit trail."""
 
     list_display = ["created_at", "date", "status", "with_trends"]
     list_filter = ["status", "with_trends"]

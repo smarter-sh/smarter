@@ -68,11 +68,15 @@ from ..const import (
 
 filename = os.path.splitext(os.path.basename(__file__))[0]
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.{filename}"
+"""The name of this section in the models' error messages."""
 
 QUANTITY = re.compile(r"^[0-9]+(\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$")
-"""A Kubernetes resource quantity, e.g. 500m, 1Gi or 10Gi."""
+"""The format of a Kubernetes resource quantity, e.g. ``500m``, ``1Gi`` or ``10Gi``."""
 IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/:@-]*$")
+"""The characters of a container image reference, e.g. ``qdrant/qdrant:v1.19.1``."""
+
 INDEX_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+"""The format of an index's name: lowercase letters, digits and hyphens, with no hyphen at either end."""
 
 
 class SAMVectorstoreIndex(SmarterBasePydanticModel):
@@ -280,7 +284,16 @@ class SAMVectorstoreSpec(AbstractSAMOwnedSpecBase):
 
     @model_validator(mode="after")
     def validate_hosting(self) -> "SAMVectorstoreSpec":
-        """Validate the combination of backend, hosting, connection, selfHosted and pinecone."""
+        """
+        Validate the combination of backend, hosting, connection, selfHosted, pinecone and embeddings.dimensions.
+
+        A self-hosted database must be Qdrant, and has no connection. A managed one requires a connection.
+        ``selfHosted`` and ``pinecone`` apply only to the databases that they describe, and ``embeddings.dimensions``
+        must equal ``index.dimension``.
+
+        :returns: The model.
+        :raises SAMValidationError: If the combination is not valid.
+        """
         self_hosted = self.hosting == VectorstoreHosting.SELF_HOSTED.value
         if self_hosted and self.backend != SmarterVectorStoreBackends.QDRANT.value:
             raise SAMValidationError(f"hosting: {self.backend} cannot be self_hosted. Use managed.")

@@ -63,6 +63,11 @@ class SmarterSocialAuthExceptionMiddleware(SocialAuthExceptionMiddleware, Smarte
     """
 
     def __init__(self, get_response=None):
+        """
+        Initialize both base classes.
+
+        :param get_response: The next middleware or the view.
+        """
         super().__init__(get_response)
         SmarterMiddlewareMixin.__init__(self, get_response)
 

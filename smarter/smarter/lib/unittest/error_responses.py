@@ -61,6 +61,12 @@ def raising(target: object, attribute: str) -> ErrorPatch:
     """
 
     def patch_error(error: Exception) -> AbstractContextManager:
+        """
+        Patch the attribute to raise an exception.
+
+        :param error: The exception.
+        :returns: The context manager of the patch.
+        """
         return patch.object(target, attribute, side_effect=error)
 
     return patch_error

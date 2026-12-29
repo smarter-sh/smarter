@@ -93,7 +93,7 @@ may describe and search them.
    * - failed
      - The deploy gave up, or a check of a ready database failed. See its status message and ``lastError``. Celery Beat keeps checking a deployed database, so a transient error clears itself.
    * - deleting
-     - Its database is being destroyed. The Vectorstore is deleted once it is.
+     - Its database is being destroyed. The Vectorstore is deleted once it is. If that failed, the status message says why: delete it again.
 
 Once a Vectorstore is deployed, its ``backend``, ``hosting``, index name, dimension and metric,
 and a self-hosted server's storage, cannot change, because the database would no longer match.
@@ -103,7 +103,7 @@ then loaded again.
 ``undeploy`` and ``delete`` return at once. The platform's infrastructure worker, the one process
 that changes the cluster, stops the server or destroys the database, and the status message says
 ``Undeploy queued.`` or ``Delete queued.`` until it has. A deployed Vectorstore is listed, deleting,
-until its database is destroyed, and then it is deleted. If that fails, it stays, failed, with the
+until its database is destroyed, and then it is deleted. If that fails, it stays, deleting, with the
 reason, so that you can delete it again. A Vectorstore that was never deployed has no database, and
 is deleted at once. Applying a changed spec to a deployed self-hosted server, for example its cpu or
 memory, queues the change for the same worker.
@@ -273,6 +273,9 @@ Snapshots are listed, taken, and restored through the REST API:
 
 - ``GET`` and ``POST /api/v1/vectorstores/<hashed id>/snapshots/``
 - ``POST /api/v1/vectorstores/<hashed id>/snapshots/<id>/restore/``
+
+A snapshot can take minutes, so the ``POST`` answers at once, with a snapshot whose ``status`` is
+``creating``. It can be restored once the list shows that it is ``ready``.
 
 Restoring replaces the database's data with the snapshot's. Documents loaded after the snapshot
 are no longer in the database: load them again.

@@ -1,5 +1,10 @@
 # pylint: disable=W0718
-"""The broker of the kind Prompt, which describes chat sessions."""
+"""
+The broker of the kind Prompt, which lets the cli and the api list, describe and delete chat sessions.
+
+A Prompt is a record of a conversation, which the platform writes. It therefore has a manifest that can be described,
+and none that can be applied.
+"""
 
 import typing
 
@@ -38,7 +43,12 @@ from smarter.lib.typing import SmarterDictType
 
 # pylint: disable=W0613
 def should_log(level):
-    """Check if logging should be done based on the waffle switch."""
+    """
+    Return whether the module's DEBUG and INFO messages are logged.
+
+    :param level: The message's level, which is ignored.
+    :returns: True if the ``PROMPT_LOGGING`` or ``MANIFEST_LOGGING`` waffle switch is on.
+    """
     return waffle.switch_is_active(waffle.SmarterWaffleSwitches.PROMPT_LOGGING) or waffle.switch_is_active(
         waffle.SmarterWaffleSwitches.MANIFEST_LOGGING
     )
@@ -47,19 +57,24 @@ def should_log(level):
 logger = logging.getSmarterLogger(__name__, condition_func=should_log)
 
 MAX_RESULTS = 1000
+"""The most Prompts that :meth:`SAMPromptBroker.get` returns."""
 
 
 class SAMPromptBrokerError(SAMBrokerError):
-    """Base exception for Smarter API Prompt Broker handling."""
+    """The base class of the errors of :class:`SAMPromptBroker`."""
 
     @property
     def get_formatted_err_message(self):
-        """The fixed error message prefix of the Prompt broker."""
+        """
+        Return the start of the errors' messages.
+
+        :returns: The text.
+        """
         return "Smarter API Prompt Manifest Broker Error"
 
 
 class PromptSerializer(ModelSerializer):
-    """Django REST Framework serializer for get()."""
+    """Serializer of the Prompts that :meth:`SAMPromptBroker.get` lists."""
 
     # pylint: disable=C0115
     class Meta:
@@ -80,17 +95,19 @@ class PromptSerializer(ModelSerializer):
 
 class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
     """
-    Smarter API Prompt Manifest Broker.
+    The broker of the kind Prompt.
 
-    This class is responsible for
-    - loading, validating and parsing the Smarter Api yaml Prompt manifests
-    - using the manifest to initialize the corresponding Pydantic model
+    A Prompt is identified by its session key, which is unique. A command that receives only a name, such as
+    ``describe``, uses the user's most recent Prompt of that name.
 
-    This Broker class interacts with the collection of Django ORM models that
-    represent the Smarter API SAMPrompt manifests. The Broker class
-    is responsible for creating, updating, deleting and querying the Django ORM
-    models, as well as transforming the Django ORM models into Pydantic models
-    for serialization and deserialization.
+    - ``get``, ``describe``, ``delete`` and ``logs`` work on the chat sessions that the user may read.
+    - ``apply`` is refused, because the platform writes the sessions.
+    - ``deploy`` and ``undeploy`` are refused, because there is nothing to deploy.
+
+    .. code-block:: python
+
+        broker = SAMPromptBroker(request=request, account=account, name=name)
+        response = broker.describe(request)
     """
 
     # override the base abstract manifest model with the SAMPrompt model
@@ -99,6 +116,12 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
     _chat: typing.Optional[Prompt] = None
 
     def __init__(self, *args, **kwargs) -> None:
+        """
+        Initialize the broker.
+
+        :param args: Positional arguments of :class:`~smarter.apps.core.manifest.broker.AbstractBroker`.
+        :param kwargs: Keyword arguments of the same class, e.g. ``request``, ``account``, ``name`` and ``manifest``.
+        """
         super().__init__(*args, **kwargs)
         logger.debug(
             "broker for %s %s is %s.",
@@ -110,9 +133,12 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
     @property
     def chat_object(self) -> typing.Optional[Prompt]:
         """
-        The Prompt that the user may read: the manifest's session key's, else the newest of ``self.name``.
+        Return the chat session that the broker works on, among those that the user may read.
 
-        Cached after the first match. None if no Prompt matches.
+        It is the one of the manifest's session key, or else the newest one of the broker's name. It is looked up once,
+        and then kept.
+
+        :returns: The Prompt, or None if there is none.
         """
         if self._chat:
             return self._chat
@@ -129,9 +155,11 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
 
     def manifest_to_django_orm(self) -> SmarterDictType:
         """
-        Transform the Smarter API SAMPrompt manifest into a Django ORM model.
+        Return the fields of the Prompt model that the manifest describes.
 
-        :raises SAMBrokerNotReadyError: If the manifest is not loaded.
+        :returns: The fields, by name.
+        :raises SAMBrokerNotReadyError: If the broker has no manifest.
+        :raises SAMPromptBrokerError: If the manifest is of another kind, or its ``spec`` cannot be converted.
         """
         metadata = super().manifest_to_django_orm()
         if not isinstance(self.manifest, SAMPrompt):
@@ -150,9 +178,11 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
     @camel_case()
     def django_orm_to_manifest_dict(self) -> typing.Optional[SmarterDictType]:
         """
-        Transform the Django ORM model into a Pydantic readable.
+        Return the chat session as a manifest.
 
-        Smarter API SAMPrompt manifest dict.
+        The session key is in it, so it does not belong in a log entry.
+
+        :returns: The manifest, or None if there is no session.
         """
         if not self.chat_object:
             return None
@@ -184,19 +214,18 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
     @property
     def SerializerClass(self) -> typing.Type[PromptSerializer]:
         """
-        Get the Django REST Framework serializer class for the Smarter API Prompt.
+        Return the serializer of the listed Prompts.
 
-        :returns: The `PromptSerializer` class.
-        :rtype: Type[PromptSerializer]
+        :returns: :class:`PromptSerializer`.
         """
         return PromptSerializer
 
     @property
     def formatted_class_name(self) -> str:
         """
-        Returns the formatted class name for logging purposes.
+        Return the broker's name and id, formatted for messages.
 
-        This is used to provide a more readable class name in logs.
+        :returns: The name, after the parent class's.
         """
         parent_class = super().formatted_class_name
         return f"{parent_class}.{SAMPromptBroker.__name__}[{id(self)}]"
@@ -206,23 +235,30 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
 
     @property
     def ORMModelClass(self) -> typing.Type[Prompt]:
-        """The Django ORM model class of the broker: :class:`Prompt`."""
+        """
+        Return the broker's Django model.
+
+        :returns: :class:`~smarter.apps.backoffice.prompt.models.Prompt`.
+        """
         return Prompt
 
     @property
     def kind(self) -> str:
-        """The manifest kind of the broker: ``Prompt``."""
+        """
+        Return the broker's kind.
+
+        :returns: ``Prompt``.
+        """
         return MANIFEST_KIND
 
     @property
     def manifest(self) -> typing.Optional[SAMPrompt]:
         """
-        SAMPrompt() is a Pydantic model that is used to represent the Smarter API SAMPrompt manifest.
+        Return the manifest, built from the manifest data on first use.
 
-        The Pydantic model is initialized with the data from the client's manifest data, which is generally passed to the
-        model constructor as **data. However, this top-level manifest model has to be explicitly initialized,
-        whereas its child models are automatically cascade-initialized by the Pydantic model, implicitly passing
-        **data to each child's constructor.
+        :returns: The manifest, or None if the broker has no manifest data.
+        :raises SAMPromptBrokerError: If the broker holds a manifest of another kind.
+        :raises pydantic.ValidationError: If the data is invalid.
         """
         if self._manifest:
             if not isinstance(self._manifest, SAMPrompt):
@@ -332,7 +368,15 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
         return self.json_response_ok(command=command, data=data)
 
     def apply(self, request: HttpRequest, *args, **kwargs) -> SmarterJournaledJsonResponse:
-        """Prompt is a read-only django table, populated by the LLM handlers."""
+        """
+        Refuse to apply a manifest: the platform writes the chat sessions.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: Never returns.
+        :raises SAMBrokerReadOnlyError: Always.
+        """
         command = SmarterJournalCliCommands(self.apply.__name__)
         raise SAMBrokerReadOnlyError(message="Prompt is a read-only resource", thing=self.kind, command=command)
 
@@ -372,25 +416,23 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
 
     @classmethod
     def dependents(cls, instance: Prompt) -> SAMDependents:
-        """Return the resources that depend on a Prompt.
+        """
+        Return the resources that depend on a Prompt.
 
-        A Prompt is a chat session. Orchestration runs refer to it as history, which is deleted with it.
+        Orchestration runs refer to a chat session as history, which is deleted with it, so nothing blocks its deletion.
 
         :param instance: The Prompt.
-        :type instance: Prompt
-        :return: An empty list.
-        :rtype: SAMDependents
+        :returns: An empty list.
         """
         return []
 
     @classmethod
     def references(cls, instance: Prompt) -> SAMDependents:
-        """Return the resources that a Prompt uses: its LLMClient.
+        """
+        Return the resources that a Prompt uses.
 
         :param instance: The Prompt.
-        :type instance: Prompt
-        :return: Its LLMClient.
-        :rtype: SAMDependents
+        :returns: Its LLMClient.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.core.platform.sam.kinds import SAMKinds
@@ -400,12 +442,12 @@ class SAMPromptBroker(AbstractBroker[Prompt, Prompt]):
 
     @memoized_dependencies
     def dependencies(self) -> typing.List[SAMDependency]:
-        """Return brokers for the resources that depend on this Prompt.
+        """
+        Return the resources that depend on the broker's Prompt.
 
-        A Prompt is a chat session. Orchestration runs refer to it as history, which is deleted with it.
+        See :meth:`dependents`.
 
-        :return: An empty list.
-        :rtype: typing.List[SAMDependency]
+        :returns: An empty list.
         """
         return []
 

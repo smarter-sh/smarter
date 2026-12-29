@@ -534,6 +534,13 @@ class MCPToolkit:
         mcpclient_tool_called.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, arguments=arguments)
 
         def run() -> str:
+            """
+            Check that the MCPClient allows the call, and send it to the MCP server through the tool runner.
+
+            :returns: The result, as text for the LLM.
+            :raises SmarterMCPClientToolError: If the tool reports an error, which isn't cached.
+            :raises SmarterMCPClientPermissionError: If the MCPClient doesn't allow the tool or the resource.
+            """
             # resolved here, in the app, only when the cache misses: the credential is read from
             # its Secret, and the permissions checked, before anything leaves for the runner.
             connection = MCPServerConnection(mcpclient, end_user=current_end_user())
@@ -577,8 +584,11 @@ class MCPToolkit:
             )
             return text
         except SmarterMCPClientException as e:
-            # the receivers log the error, which must not name the chat's signed-in user.
+            # the receivers log the error, which must not name the chat's signed-in user, or the resource that was read.
             error = redact_user_id(e.message)
+            uri = str(arguments.get("uri", ""))
+            if function.kind == READ_RESOURCE and uri:
+                error = error.replace(uri, "<uri>")
             mcpclient_tool_failed.send(sender=self.__class__, mcpclient=mcpclient, tool_name=target, error=error)
             return f"Error: {e.message}"
         text = str(result.value)

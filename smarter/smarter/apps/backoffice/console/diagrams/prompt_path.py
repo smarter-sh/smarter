@@ -216,6 +216,12 @@ def prompt_path(request: HttpRequest, target: PromptTarget) -> PromptPath:
     readable = readable_guardrail_ids(pipeline.guardrails, request.user)
 
     def checks(stage: GuardrailStage) -> list[PromptCheck]:
+        """
+        Describe the Guardrails of one stage, in the order in which they run.
+
+        :param stage: Before or after the model.
+        :returns: One check per Guardrail. The check of a Guardrail that the user may not read is empty.
+        """
         retval = []
         for guardrail in pipeline.guardrails_for(stage):
             check = prompt_check(guardrail) if guardrail.pk in readable else PromptCheck()

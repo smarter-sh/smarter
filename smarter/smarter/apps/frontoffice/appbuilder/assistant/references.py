@@ -178,10 +178,16 @@ Their contents are public, in the repositories of Smarter and of smarter-types.
 """
 
 DOCS_FOLDER = "docs/source"
+"""The directory of the documentation's source."""
+
 ADR_FOLDER = "docs/source/adr"
+"""The directory of the architecture decision records."""
 
 SKILLS_FOLDER = "skills"
+"""The directory of the Agent Skills, both in Smarter's repository and in a project."""
+
 GUIDANCE_PATH = "CLAUDE.md"
+"""The path of the instructions that every AI agent reads, both in Smarter's repository and in a project."""
 
 SUFFIXES = {".json", ".md", ".py", ".rst", ".sh", ".tpl", ".yaml", ".yml"}
 """The file name extensions of the text files that may be read."""

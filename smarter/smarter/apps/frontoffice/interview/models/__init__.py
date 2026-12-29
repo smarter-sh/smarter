@@ -1,4 +1,4 @@
-"""All models for the Interview app."""
+"""The Interview app's Django models: the Interviews, and the runs of the people who take them."""
 
 from .interview import Interview, InterviewMode
 from .interview_session import InterviewSession

@@ -1,5 +1,5 @@
 # pylint: disable=missing-class-docstring
-"""Interview serializers."""
+"""The serializer of an Interview, for the web console's list of Interviews and the cli's ``get`` command."""
 
 from django.urls import reverse
 from rest_framework import serializers
@@ -11,10 +11,7 @@ from .models import Interview
 
 
 class InterviewSerializer(MetaDataWithOwnershipModelSerializer):
-    """Serializer for the smarter.apps.frontoffice.interview.models.Interview model.
-
-    All fields are read only.
-    """
+    """Serialize an :class:`~smarter.apps.frontoffice.interview.models.Interview`, whose fields are all read-only."""
 
     manifest_url = serializers.SerializerMethodField()
     step_count = serializers.SerializerMethodField()
@@ -38,12 +35,22 @@ class InterviewSerializer(MetaDataWithOwnershipModelSerializer):
         return fields
 
     def get_step_count(self, obj: Interview) -> int:
-        """The number of the Interview's steps, which its list shows."""
+        """
+        Return the number of an Interview's steps, which its list shows.
+
+        :param obj: The Interview.
+        :returns: The number of steps.
+        """
         steps = obj.steps or []
         return len(steps)
 
     def get_manifest_url(self, obj: Interview) -> str:
-        """The URL of the Interview's detail view, which renders its manifest."""
+        """
+        Return the url of an Interview's page in the web console, which shows its manifest.
+
+        :param obj: The Interview.
+        :returns: The path, without the host.
+        """
         # pylint: disable=C0415
         from .urls import InterviewReverseNames
 

@@ -1,44 +1,9 @@
 """
-Celery tasks for undeploying llmclient default API domains.
+The task that removes an LLMClient from its default host.
 
-This module defines Celery tasks for reversing llmclient deployments by destroying the customer API default domain A record and updating deployment status.
-
-Main Tasks
-----------
-
-- undeploy_default_api(llmclient_id):
-    Reverses an llmclient deployment by destroying the customer API default domain A record and updating the llmclient's deployment state.
-
-Signals
--------
-
-- pre_undeploy_default_api: Sent before undeployment of the default API begins.
-- post_undeploy_default_api: Sent after undeployment of the default API is completed.
-
-Configuration
--------------
-
-Celery task behavior (retries, backoff, queue) is controlled by `smarter_settings`.
-
-Logging
--------
-
-Task execution and undeployment actions are logged using the smarter logging library, with waffle switches for task and llmclient logging.
-
-Usage
------
-
-Queue it with :func:`smarter.apps.frontoffice.llmclient.tasks.queue.queue_undeploy_default_api`, never with ``.delay()`` (issue #1098):
-
-    queue_undeploy_default_api(llmclient)
-
-Raises
-------
-
-LLMClient.DoesNotExist
-    If the LLMClient with the given ID does not exist.
-Exception
-    Any exception during task execution will trigger a retry according to Celery settings.
+It deletes the host's A record, so that the host no longer resolves. The Kubernetes ingress and the certificate remain,
+and are used again if the LLMClient is deployed again. Queue the task with
+:func:`~smarter.apps.frontoffice.llmclient.tasks.queue.queue_undeploy_default_api`, not with ``.delay()``.
 """
 
 from django.db import transaction
@@ -51,15 +16,9 @@ from smarter.apps.frontoffice.llmclient.signals import (
     pre_undeploy_default_api,
 )
 from smarter.common.conf import smarter_settings
-from smarter.lib import logging
-from smarter.lib.django.waffle import SmarterWaffleSwitches
 from smarter.workers.celery import app
 
 from .destroy_domain_a_record import destroy_domain_A_record
-
-logger = logging.getSmarterLogger(
-    __name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING, SmarterWaffleSwitches.LLM_CLIENT_LOGGING]
-)
 
 
 @app.task(
@@ -71,38 +30,17 @@ logger = logging.getSmarterLogger(
 )
 def undeploy_default_api(llmclient_id: int):
     """
-    Reverse a LLMClient deployment by destroying the customer API default domain A record for an llmclient.
+    Delete the A record of an LLMClient's default host, and reset its DNS verification status.
 
-    This Celery task performs the following steps:
+    The task is queued when an LLMClient is saved as not deployed. If the LLMClient is deployed when the task runs, it
+    was deployed again in the meantime, and the task does nothing. It locks the LLMClient's row until the new status is
+    saved, so that a ``deploy_default_api`` task that runs at the same time waits.
 
-    1. Sends a pre-undeploy signal for the llmclient API.
-    2. Logs the undeployment request.
-    3. Retrieves the LLMClient instance by ID, and locks its row until its state is saved, so that a
-       deploy_default_api task of the same llmclient waits.
-    4. Does nothing if the llmclient is deployed. The task is queued when an llmclient is saved as not
-       deployed, e.g. by ``LLMClient.save()`` or the undeploy_llmclient command, so an llmclient that
-       is deployed was deployed again since, and a deploy_default_api task is queued.
-    5. Destroys the Route53 A record of the llmclient's default api domain.
-    6. Resets the DNS verification status, saves the llmclient and sends a post-undeploy signal.
+    It does nothing if the cloud provider or its DNS service is not ready
+    (:func:`~smarter.apps.core.infrastructure.services.is_taskable`). An LLMClient that does not exist is reported with
+    ``post_undeploy_default_api``, and is not retried. An exception makes Celery retry the task.
 
-    Parameters
-    ----------
-    llmclient_id : int
-        The primary key of the LLMClient instance to be undeployed.
-
-    Signals
-    -------
-    pre_undeploy_default_api : django.dispatch.Signal
-        Sent before undeployment of the default API begins.
-    post_undeploy_default_api : django.dispatch.Signal
-        Sent after undeployment of the default API is completed.
-
-    Raises
-    ------
-    LLMClient.DoesNotExist
-        If the LLMClient with the given ID does not exist.
-    Exception
-        Any exception raised during the undeployment process will trigger a retry according to Celery settings.
+    :param llmclient_id: The LLMClient's id.
     """
     if not is_taskable():
         return
@@ -145,5 +83,6 @@ def undeploy_default_api(llmclient_id: int):
         )
 
         llmclient.dns_verification_status = llmclient.DnsVerificationStatusChoices.NOT_VERIFIED
-        llmclient.save(asynchronous=True)
+        # only this field, so that a change that was saved since the row was read is kept.
+        llmclient.save(asynchronous=True, update_fields=["dns_verification_status", "updated_at"])
     post_undeploy_default_api.send(sender=undeploy_default_api, llmclient_id=llmclient_id, task_id=task_id)

@@ -1,11 +1,16 @@
-"""Verify that the Stackademy LLMClients work, with a real prompt to each one."""
+"""
+The ``verify_stackademy`` command, which tests the Stackademy LLMClients with a real prompt to each one.
+
+``manage.py initialize_platform`` runs it after it has loaded the Stackademy project, so that a deployment shows at once
+whether prompts, plugins and Connections work together on the new platform.
+"""
 
 from django.core.management import CommandError
 
 from smarter.apps.backoffice.prompt.contract.models import PromptChatApiMessage
 from smarter.apps.core.account.caching import get_cached_admin_user_for_account
 from smarter.apps.core.account.models import Account, UserProfile
-from smarter.apps.frontoffice.llmclient.models import LLMClient
+from smarter.apps.frontoffice.llmclient.models import LLMClient, LLMClientAPIKey
 from smarter.apps.frontoffice.llmclient.prompting import (
     SmarterLLMClientPromptError,
     prompt_llmclient,
@@ -19,28 +24,29 @@ from smarter.lib.openai.enum import OpenAIMessageKeys
 logger = logging.getSmarterLogger(__name__)
 
 STACKADEMY_LLMCLIENTS = ("stackademy_sql", "stackademy_api")
-"""The Stackademy LLMClients, in :data:`~smarter.apps.frontoffice.llmclient.const.STACKADEMY_REPOSITORY_URL`."""
+"""The names of the LLMClients to verify, whose manifests are in the Stackademy repository."""
 
 VERIFICATION_PROMPT = "Do you offer any courses on AI?"
-"""The prompt that each Stackademy LLMClient must answer with its plugin's course catalogue data."""
+"""The prompt that is sent to each LLMClient.
+
+The answer requires the course catalogue data of its plugin.
+"""
 
 
 class Command(SmarterCommand):
     """
-    Django manage.py verify_stackademy command.
+    Verify that the Stackademy LLMClients of an account answer a prompt with the data of their plugins.
 
-    Verifies that the Stackademy LLMClients of an account work: it sends each one a real, billable
-    prompt, through the chat api, and fails unless the LLM called the LLMClient's plugin, the
-    plugin returned course catalogue data, and the LLM answered. It creates nothing.
+    The command sends each LLMClient a real, billable prompt through the chat api. It fails unless the LLM called the
+    LLMClient's plugin, the plugin returned data, and the LLM answered. The only thing that it creates is an API key,
+    which it deletes at the end.
 
-    The Stackademy resources are the manifests of the Stackademy project,
-    https://github.com/smarter-sh/stackademy, which ``manage.py load_from_github`` applies:
-    ``manage.py initialize_platform`` loads it for the Smarter admin, then runs this command.
-    The platform provides what they query: the Stackademy test database, and the course catalogue.
+    - ``stackademy_sql`` has a SqlPlugin, which queries the Stackademy database through a SqlConnection.
+    - ``stackademy_api`` has an ApiPlugin, which queries the platform's own course catalogue,
+      ``/api/v1/demos/stackademy/course-catalogue/``, through an ApiConnection.
 
-    - ``stackademy_sql``: its SqlPlugin queries the Stackademy test database, with a SqlConnection.
-    - ``stackademy_api``: its ApiPlugin queries this platform's Stackademy course catalogue,
-      ``/api/v1/demos/stackademy/course-catalogue/``, with an ApiConnection.
+    The manifests of these resources are in https://github.com/smarter-sh/stackademy. Apply them first, with
+    ``manage.py load_from_github``. The platform provides the database and the course catalogue.
     """
 
     help = (
@@ -49,7 +55,11 @@ class Command(SmarterCommand):
     )
 
     def add_arguments(self, parser):
-        """Add arguments to the command."""
+        """
+        Add the ``--account_number`` option, which defaults to the Smarter account.
+
+        :param parser: The command's argument parser.
+        """
 
         parser.add_argument(
             "--account_number",
@@ -59,29 +69,34 @@ class Command(SmarterCommand):
         )
 
     def handle(self, *args, **options):
-        """Verify the Stackademy LLMClients."""
+        """
+        Verify the LLMClients that belong to the account's admin user.
+
+        No prompt is sent if the account does not exist or has no admin user.
+
+        :param args: Positional arguments, which are ignored.
+        :param options: The parsed options, of which ``account_number`` is used.
+        :raises SystemExit: With status 1, if there is no such account, it has no admin user, or an LLMClient does not
+            work.
+        """
         self.handle_begin()
 
         account_number = options.get("account_number")
         if not account_number:
-            logger.error("account number is required.")
-            self.handle_completed_failure(msg="account number is required.")
+            self.handle_completed_failure(CommandError("account number is required."))
             return
         try:
             account = Account.get_cached_object(invalidate=False, account_number=account_number)
         except Account.DoesNotExist:
             account = None
         if not account:
-            logger.error(
-                "Account with account number %s does not exist.",
-                account_number,
-            )
-            self.handle_completed_failure(msg=f"Account with account number {account_number} does not exist.")
+            error = CommandError(f"Account with account number {account_number} does not exist.")
+            self.handle_completed_failure(error)
             return
         admin_user = get_cached_admin_user_for_account(account=account)
         if not admin_user:
-            logger.error("No admin user found for account %s.", account_number)
-            self.handle_completed_failure(msg=f"No admin user found for account {account_number}.")
+            error = CommandError(f"No admin user found for account {account_number}.")
+            self.handle_completed_failure(error)
             return
 
         try:
@@ -96,10 +111,10 @@ class Command(SmarterCommand):
 
     def verify_llmclients(self, user_profile: UserProfile) -> None:
         """
-        Verify that each of the Stackademy LLMClients works, with a single-use api key.
+        Verify each of the Stackademy LLMClients, with one API key that is deleted afterwards.
 
-        :param user_profile: The owner of the Stackademy LLMClients.
-        :raises CommandError: If an LLMClient doesn't work.
+        :param user_profile: The owner of the LLMClients.
+        :raises CommandError: If an LLMClient does not work.
         """
         # the single-use api key is deleted, whether or not the verification succeeded.
         with single_use_api_key(user_profile, "verify_stackademy") as token_key:
@@ -108,22 +123,30 @@ class Command(SmarterCommand):
 
     def verify_llmclient(self, name: str, user_profile: UserProfile, token_key: str) -> None:
         """
-        Verify that a Stackademy LLMClient answers :data:`VERIFICATION_PROMPT` with its plugin's data.
+        Verify that an LLMClient answers :data:`VERIFICATION_PROMPT` with the data of its plugin.
 
-        The prompt is sent in-process to the chat api, with
-        :func:`~smarter.apps.frontoffice.llmclient.prompting.chat_api.prompt_llmclient`. The LLMClient works if the
-        prompt succeeds, the LLM calls a tool, every tool call returns data, and the LLM answers.
+        The prompt is sent to the chat api in-process, with
+        :func:`~smarter.apps.frontoffice.llmclient.prompting.chat_api.prompt_llmclient`. The LLMClient works if the LLM
+        calls at least one tool, every tool call returns data, and the LLM answers.
+
+        An LLMClient that has an API key of its own refuses the command's. It is skipped, with a warning.
 
         :param name: The LLMClient's name.
         :param user_profile: The owner of the LLMClient.
-        :param token_key: An api key of the owner.
-        :raises CommandError: If the LLMClient doesn't work.
+        :param token_key: An API key of the owner.
+        :raises CommandError: If the LLMClient does not exist or does not work.
         """
         logger.debug("verifying LLMClient %s", name)
         try:
             llmclient = LLMClient.objects.get(name=name, user_profile=user_profile)
         except LLMClient.DoesNotExist as e:
             raise CommandError(f"LLMClient {name} does not exist.") from e
+
+        if LLMClientAPIKey.has_active_api_key(llmclient, invalidate=True):
+            warning = f"LLMClient {name} was not verified: it accepts only the API key that is attached to it."
+            logger.warning("%s", warning)
+            self.stdout.write(self.style.WARNING(warning))
+            return
 
         try:
             result = prompt_llmclient(llmclient, token_key, VERIFICATION_PROMPT)
@@ -150,11 +173,10 @@ class Command(SmarterCommand):
     @staticmethod
     def is_empty_tool_result(message: PromptChatApiMessage) -> bool:
         """
-        True if a tool message holds no data, e.g. ``""`` or ``[]``, which a failed plugin returns.
+        Return whether a tool message contains no data, e.g. ``""`` or ``[]``, which a plugin that failed returns.
 
         :param message: A message whose role is ``tool``.
-        :returns: Whether the tool returned nothing.
-        :rtype: bool
+        :returns: True if the message contains no data.
         """
         content = message.content
         if not isinstance(content, str):

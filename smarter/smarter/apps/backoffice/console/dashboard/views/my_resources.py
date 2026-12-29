@@ -72,6 +72,14 @@ def get_pending_deployments(invalidate: bool = False, user_profile: Optional[Use
 
     @cache_results()
     def _get_pending_deployments(user_profile_id: int) -> int:
+        """
+        Count the LLMClients that aren't deployed, among those that the user may manage.
+
+        The result is cached.
+
+        :param user_profile_id: The id of the user's profile, which is the cache key.
+        :returns: The number of LLMClients.
+        """
         logger.debug(
             "called with invalidate=%s for user_profile_id=%s",
             invalidate,
@@ -135,6 +143,14 @@ def get_api_keys(invalidate: bool = False, user_profile: Optional[UserProfile] =
 
     @cache_results()
     def _get_api_keys(user_profile_id: int) -> int:
+        """
+        Count the API keys that are attached to the user's LLMClients.
+
+        The result is cached.
+
+        :param user_profile_id: The id of the user's profile.
+        :returns: The number of API keys.
+        """
         logger.debug(
             "called with invalidate=%s for user_profile_id=%s",
             invalidate,
@@ -165,6 +181,14 @@ def get_custom_domains(invalidate: bool = False, user_profile: Optional[UserProf
 
     @cache_results()
     def _get_custom_domains(user_profile_id: int) -> int:
+        """
+        Count the user's Custom Domains.
+
+        The result is cached.
+
+        :param user_profile_id: The id of the user's profile.
+        :returns: The number of Custom Domains.
+        """
         logger.debug(
             "called with invalidate=%s for user_profile_id=%s",
             invalidate,
@@ -293,6 +317,14 @@ def get_extensions(invalidate: bool = False, user_profile: Optional[UserProfile]
 
     @cache_results()
     def _get_extensions(account_id: int) -> int:
+        """
+        Count the enabled extensions that are open to every account, or to this one.
+
+        The result is cached.
+
+        :param account_id: The id of the account.
+        :returns: The number of extensions.
+        """
         retval = (
             Extension.objects.filter(enabled=True)
             .filter(Q(all_accounts=True) | Q(accounts__id=account_id))
@@ -343,6 +375,14 @@ class MyResourcesView(SmarterAuthenticatedWebView):
         @cache_results()
         @snake_case()
         def _get_resources(user_profile_id: int) -> dict[str, object]:
+            """
+            Count the user's resources of each kind, and add the urls of their lists.
+
+            The result is cached.
+
+            :param user_profile_id: The id of the user's profile, which the function reads only as its cache key.
+            :returns: The counts, e.g. ``plugins_qty``, and the urls, e.g. ``plugins_url``.
+            """
             retval = {
                 "pending_deployments": get_pending_deployments(user_profile=user_profile),
                 "llmclients_qty": get_llmclients(user_profile=user_profile),

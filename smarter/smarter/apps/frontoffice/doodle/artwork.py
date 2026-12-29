@@ -32,7 +32,6 @@ def svg_tag(name: str) -> str:
 
     :param name: The element's name, e.g. ``g``.
     :returns: The tag, e.g. ``{http://www.w3.org/2000/svg}g``.
-    :rtype: str
     """
     return f"{{{SVG_NAMESPACE}}}{name}"
 
@@ -43,7 +42,6 @@ def parse_svg(svg: str) -> ET.Element:
 
     :param svg: The document.
     :returns: Its root element.
-    :rtype: ET.Element
     :raises SmarterValueError: If it isn't well-formed XML, or its root isn't an ``<svg>`` of the
         base scene's ``viewBox``.
     """
@@ -66,7 +64,6 @@ def read_base_scene() -> str:
     Read the base scene.
 
     :returns: The base scene's SVG.
-    :rtype: str
     """
     with open(BASE_SCENE_PATH, encoding="utf-8") as file:
         return file.read()
@@ -79,7 +76,6 @@ def compose_svg(props_svg: str, title: str) -> str:
     :param props_svg: The props, an SVG of the base scene's ``viewBox``. Empty for none.
     :param title: The image's accessible title, e.g. the theme's alt text.
     :returns: The doodle's SVG.
-    :rtype: str
     :raises SmarterValueError: If the props, or the base scene, aren't valid.
     """
     scene = parse_svg(read_base_scene())
@@ -112,7 +108,6 @@ def still_svg(svg: str) -> str:
 
     :param svg: The doodle's SVG.
     :returns: The same SVG, with a last style that stops every animation.
-    :rtype: str
     """
     closing_tag = "</svg>"
     position = svg.rfind(closing_tag)
@@ -128,7 +123,6 @@ def svg_sha256(svg: str) -> str:
 
     :param svg: The SVG.
     :returns: Its SHA-256, in hex.
-    :rtype: str
     """
     digest = hashlib.sha256(svg.encode("utf-8"))
     return digest.hexdigest()

@@ -27,10 +27,8 @@ app_name = namespace
 
 class OrchestratorApiWebReverseNames:
     """
-    Reverse view names for the Orchestrator app's endpoints in the web console's api.
+    The url names of the orchestrator app's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse
@@ -39,12 +37,22 @@ class OrchestratorApiWebReverseNames:
     """
 
     namespace = f"{path_namespace}:{namespace}"
+    """The endpoints' full namespace, under the web console api's."""
 
     listview = to_snake_case(OrchestratorListApiView.__name__)
+    """The list of the Orchestrators that the user owns, that are shared with them, or both."""
+
     listview_all = to_snake_case(OrchestratorListApiView.__name__) + "_all"
+    """The list of every Orchestrator that the user may read."""
+
     clone = to_snake_case(OrchestratorListApiCloneView.__name__)
+    """The endpoint that clones an Orchestrator."""
+
     delete = to_snake_case(OrchestratorListApiDeleteView.__name__)
+    """The endpoint that deletes an Orchestrator."""
+
     rename = to_snake_case(OrchestratorListApiRenameView.__name__)
+    """The endpoint that renames an Orchestrator."""
 
 
 urlpatterns = [

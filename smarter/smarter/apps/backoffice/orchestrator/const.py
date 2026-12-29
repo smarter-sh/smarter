@@ -1,13 +1,26 @@
-"""Constants for the orchestrator app."""
+"""
+The constants of the orchestrator app: its names, and the limits of a run.
+
+The limits and defaults of a manifest are in
+:mod:`smarter.apps.backoffice.orchestrator.manifest.models.orchestrator.const`.
+"""
 
 import os
 
 from django.utils.translation import gettext_noop
 
 namespace = "orchestrator"
+"""The app's url namespace, and the last part of its Python path."""
+
 presentation_app_name = gettext_noop("Orchestrator")
+"""
+The app's name as people read it, e.g. in the Django admin.
+
+Translated where it is shown.
+"""
 
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The absolute path of the app's folder."""
 
 STEP_USER_AGENT = "smarter-orchestrator"
 """The user agent of a step's Prompt session, which no browser opened, and on whose behalf a run's charges are made."""

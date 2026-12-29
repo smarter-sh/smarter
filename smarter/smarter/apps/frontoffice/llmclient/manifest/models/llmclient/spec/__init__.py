@@ -1,4 +1,9 @@
-"""The ``spec`` section of an LLMClient manifest."""
+"""
+The ``spec`` section of an LLMClient manifest: its settings, and the names of the resources that it uses.
+
+The settings are in :mod:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config`. When a client
+sends a manifest, this module also verifies that the settings suit the model that the manifest names.
+"""
 
 from typing import ClassVar, List, Optional
 
@@ -16,9 +21,11 @@ from smarter.lib.openai.model_capabilities import llmclient_settings_errors
 from .config import SAMLLMClientSpecConfig
 
 MODULE_IDENTIFIER = f"{MANIFEST_KIND}.spec"
+"""The name of this section in the models' error messages."""
 
 
 OPENAI_PROVIDER = "openai"
+"""The Provider whose models' capabilities are verified, which is also assumed for a manifest that names none."""
 
 
 class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
@@ -70,21 +77,20 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
     @model_validator(mode="after")
     def validate_model_capabilities(self) -> "SAMLLMClientSpec":
         """
-        Reject settings that the llmclient's OpenAI model can never honor, with the settings to use instead.
+        Reject settings that the LLMClient's OpenAI model can never honor, and suggest the settings to use instead.
 
-        For example: a defaultReasoningEffort that the model doesn't support, tools (plugins,
-        mcpClients, extensions or vectorsearches) on a model that can't use them, or a defaultTemperature that the
-        model always ignores. The models' rules are those of
-        :data:`~smarter.lib.openai.model_capabilities.OPENAI_MODEL_CAPABILITIES`: other providers'
-        models, and models that are not there, are not checked. Settings that only some requests
-        can use are allowed, and warned about in Smarter Chat's sandbox mode.
+        Examples are a ``defaultReasoningEffort`` that the model doesn't support, tools on a model that can't use them,
+        and a ``defaultTemperature`` that the model always ignores. The rules are those of
+        :data:`~smarter.lib.openai.model_capabilities.OPENAI_MODEL_CAPABILITIES`. Models that it doesn't contain, and
+        those of other providers, are not verified. Settings that only some requests can use are permitted, and Smarter
+        Chat warns about them in sandbox mode.
 
-        Only a manifest that a client sent is checked, inside
-        :func:`~smarter.apps.core.manifest.models.client_manifest_validation`, e.g. by apply. A manifest
-        that describe builds from an LLMClient in the database is not, so that one that was applied
-        before the check, or before its model's rules changed, can still be described, and fixed.
+        Only a manifest that a client sent is verified
+        (:func:`~smarter.apps.core.manifest.models.client_manifest_validation`). An LLMClient that was applied before a
+        rule changed can therefore still be described, and corrected.
 
-        :raises ValueError: With every error, if there are any.
+        :returns: The spec, unchanged.
+        :raises ValueError: If any setting doesn't suit the model. The message lists every error.
         """
         if not is_client_manifest():
             return self
@@ -107,14 +113,15 @@ class SAMLLMClientSpec(AbstractSAMOwnedSpecBase):
 
     def check_experiment_settings(self, has_tools: bool) -> None:
         """
-        Check each variant of ``spec.config.experiment`` against its model, as the control's settings are.
+        Verify that the settings of each variant of ``spec.config.experiment`` suit its model.
 
-        A variant's settings are the control's, with the variant's changes. A variant that changes the provider, and
-        not the model, uses its provider's default model. A variant of a provider other than openai is not checked,
-        as the control isn't.
+        The settings of a variant are those of the control, with the variant's changes. A variant that changes the
+        provider, but not the model, uses the default model of its provider. A variant of a provider other than OpenAI
+        is not verified.
 
-        :param has_tools: Whether the LLMClient has tools, which every variant has too.
-        :raises ValueError: With the first variant's errors, if one has any.
+        :param has_tools: Whether the LLMClient has tools, which every variant then has too.
+        :raises ValueError: If the settings of a variant don't suit its model. The message lists the errors of the first
+            such variant.
         """
         experiment = self.config.experiment
         if experiment is None:

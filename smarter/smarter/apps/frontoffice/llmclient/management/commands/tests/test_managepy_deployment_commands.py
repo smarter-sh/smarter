@@ -119,13 +119,16 @@ class TestUndeployLLMClient(DeploymentCommandTestBase):
         LLMClient.objects.filter(pk=self.llmclient.pk).update(
             deployed=False, dns_verification_status=LLMClient.DnsVerificationStatusChoices.NOT_VERIFIED
         )
-        self.run_command("undeploy_llmclient", account_number=self.account.account_number, name=self.llmclient.name)
+        with self.assertRaises(SystemExit):
+            self.run_command("undeploy_llmclient", account_number=self.account.account_number, name=self.llmclient.name)
         self.undeploy_in_foreground.assert_not_called()
         self.undeploy_queued.assert_not_called()
 
     def test_bad_arguments(self):
-        self.run_command("undeploy_llmclient", name=self.llmclient.name)
-        self.run_command("undeploy_llmclient", account_number="0000-0000-0000", name=self.llmclient.name)
+        with self.assertRaises(SystemExit):
+            self.run_command("undeploy_llmclient", name=self.llmclient.name)
+        with self.assertRaises(SystemExit):
+            self.run_command("undeploy_llmclient", account_number="0000-0000-0000", name=self.llmclient.name)
         with self.assertRaises(SystemExit):
             self.run_command("undeploy_llmclient", company_name=f"no such company {self.hash_suffix}", name="x")
         with self.assertRaises(SystemExit):

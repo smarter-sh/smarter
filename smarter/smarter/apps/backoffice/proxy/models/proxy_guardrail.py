@@ -1,4 +1,4 @@
-"""ProxyGuardrails model: the Guardrails that screen the requests a Proxy relays, and their answers."""
+"""The model that links a Proxy to the Guardrails that screen its requests, and their answers."""
 
 from django.db import models
 
@@ -36,8 +36,8 @@ class ProxyGuardrails(TimestampedModel):
             models.UniqueConstraint(fields=["proxy", "guardrail"], name="proxy_proxyguardrails_unique"),
         ]
 
-    #: The Proxy whose traffic the guardrail screens.
     proxy = models.ForeignKey(Proxy, on_delete=models.CASCADE)
+    """The Proxy whose traffic the guardrail screens."""
 
     guardrail = models.ForeignKey(
         Guardrail,
@@ -47,16 +47,20 @@ class ProxyGuardrails(TimestampedModel):
     )
 
     def __str__(self) -> str:
+        """
+        Return the ids of the Proxy and of the Guardrail.
+
+        :returns: The text, e.g. ``12 34``.
+        """
         return f"{self.proxy_id} {self.guardrail_id}"  # type: ignore[attr-defined]
 
     @classmethod
     def guardrails_for(cls, proxy: Proxy) -> list[Guardrail]:
         """
-        Return the active Guardrails of a Proxy, in order of priority and then id.
+        Return the active Guardrails of a Proxy, in order of their priority and then their id.
 
         :param proxy: The Proxy.
-        :returns: The Proxy's active guardrails.
-        :rtype: list[Guardrail]
+        :returns: The Guardrails.
         """
         links = (
             cls.objects.filter(proxy=proxy, guardrail__is_active=True)

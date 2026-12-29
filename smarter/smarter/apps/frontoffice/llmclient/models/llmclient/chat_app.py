@@ -1,4 +1,4 @@
-"""The look and behavior of an LLMClient's chat: what Smarter Chat displays, and which web pages may embed it."""
+"""The part of the LLMClient model that configures its chat: its content, its appearance, and how it treats visitors."""
 
 from typing import TYPE_CHECKING, Optional
 
@@ -20,25 +20,29 @@ if TYPE_CHECKING:
 
 
 class LLMClientChatApp(MetaDataWithOwnershipModel):
-    """The LLMClient's texts, styles and file attachments, how it takes feedback, and the origins of the pages that embed it."""
+    """
+    The content, styles, feedback controls and allowed origins of the chat, and what it records about visitors.
+
+    Smarter Chat reads most of these settings from the LLMClient's configuration API.
+    """
 
     # pylint: disable=C0115
     class Meta:
         abstract = True
 
-    #: The LLMClient UI configuration fields. Appears in the title bar of the Smarter React LLMClient component.
+    #: The name of the application, which the chat displays.
     #: Example: "Stackademy Support Bot"
     app_name = models.CharField(default="llmclient", max_length=255, blank=True, null=True)
 
-    #: The LLMClient UI configuration fields. Appears in the text input area placeholder.
+    #: The name of the assistant, which the chat displays beside its answers.
     #: Example: "Stan"
     app_assistant = models.CharField(default="Smarter", max_length=255, blank=True, null=True)
 
-    #: The LLMClient UI configuration fields. Appears in the welcome message area of the Smarter React LLMClient component.
+    #: The message with which the chat greets a visitor.
     #: Example: "Welcome to Stackademy!"
     app_welcome_message = models.CharField(default="Welcome to the llmclient!", max_length=255, blank=True, null=True)
 
-    #: The LLMClient UI configuration fields. Example prompts shown to the user in the Smarter React LLMClient component.
+    #: The prompts that the chat suggests at the start of a conversation.
     #: Example: ["What AI courses do you offer?", "Is your program free?"]
     app_example_prompts = models.JSONField(
         default=list,
@@ -47,22 +51,22 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         encoder=json.SmarterJSONEncoder,
     )
 
-    #: The LLMClient UI configuration fields. Placeholder text in the prompt input area.
+    #: The text that the message box displays while it is empty.
     #: Example: "Ask me anything about Stackademy..."
     app_placeholder = models.CharField(default="Type something here...", max_length=255, blank=True, null=True)
 
-    #: The LLMClient UI configuration fields. URL to the app information button in the top-right
-    #: of the Smarter React LLMClient component.
+    #: The url of a page about the LLMClient, for clients that display a link to one.
     #: Example: "https://smarter.sh"
     app_info_url = models.URLField(default="https://smarter.sh", blank=True, null=True)
 
-    #: The LLMClient UI configuration fields. Enables or disables file attachment feature in the Smarter React LLMClient component.
+    #: Whether the LLMClient accepts file attachments, for clients that read this setting. Smarter Chat reads
+    #: ``spec.config.media.attachments`` instead.
     #: Example: True
     app_file_attachment = models.BooleanField(default=True, blank=True, null=True)
 
-    #: The look of the LLMClient's chat: its manifest's ``spec.config.styles``, validated by
-    #: :class:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles.SAMLLMClientSpecConfigStyles`,
-    #: with its camelCase keys, and without the settings that the manifest leaves out.
+    #: The appearance of the chat: the manifest's ``spec.config.styles``, with its camelCase keys, and without the
+    #: settings that the manifest omits. It is validated by
+    #: :class:`~smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.styles.SAMLLMClientSpecConfigStyles`.
     #: Example: {"appLogoUrl": "https://cdn.smarter.sh/images/logo/smarter-crop.png",
     #: "conversationHeader": {"backgroundColor": "#1b1f3b"}}
     styles = models.JSONField(
@@ -82,28 +86,30 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         encoder=json.SmarterJSONEncoder,
     )
 
-    #: Whether the chat shows a like and a dislike button beneath each of the LLM's messages. See
+    #: Whether the chat displays a like and a dislike button beneath each of the LLM's messages. See
     #: :class:`~smarter.apps.backoffice.prompt.models.Feedback`.
     feedback_buttons = models.BooleanField(default=False)
 
-    #: Whether a person can drag one of the LLM's messages to the right to like it, or to the left to dislike it.
+    #: Whether a visitor can like one of the LLM's messages by dragging it to the right, and dislike it by dragging it
+    #: to the left.
     feedback_swipe = models.BooleanField(default=False)
 
-    #: The survey or quiz that the chat holds with each person before it chats freely, or null. See
+    #: The survey or quiz that the chat conducts with each visitor before the open conversation, or null. See
     #: :mod:`smarter.apps.frontoffice.interview.engine`.
     interview = models.ForeignKey(
         "interview.Interview", on_delete=models.PROTECT, null=True, blank=True, related_name="llmclients"
     )
 
-    #: The LLMClient's A/B test, the manifest's ``spec.config.experiment`` as JSON, or null when it has none. Read it
-    #: with :meth:`experiment_settings`. See :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment`.
+    #: The LLMClient's A/B test: the manifest's ``spec.config.experiment`` as JSON, or null if it has none. Read it with
+    #: :meth:`experiment_settings`. See
+    #: :mod:`smarter.apps.frontoffice.llmclient.manifest.models.llmclient.spec.config.experiment`.
     experiment = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def experiment_settings(self) -> Optional["SAMLLMClientSpecConfigExperiment"]:
         """
-        Return the LLMClient's A/B test, as the manifest's model.
+        Return the settings of the LLMClient's A/B test, as the manifest's model.
 
-        :returns: The experiment, or None when the LLMClient has none.
+        :returns: The settings, or None if the LLMClient has no A/B test.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -116,15 +122,15 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
         settings = SAMLLMClientSpecConfigExperiment.model_validate(self.experiment)
         return settings
 
-    #: The profiles of the LLMClient's visitors, the manifest's ``spec.config.profile`` as JSON, or null when it keeps
-    #: none. Read it with :meth:`profile_settings`. See :mod:`smarter.apps.backoffice.visitor.visitors`.
+    #: The settings of the visitor profiles: the manifest's ``spec.config.profile`` as JSON, or null if it has none.
+    #: Read them with :meth:`profile_settings`. See :mod:`smarter.apps.backoffice.visitor.visitors`.
     profile = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def profile_settings(self) -> Optional["SAMLLMClientSpecConfigProfile"]:
         """
-        Return the LLMClient's profile settings, as the manifest's model.
+        Return the settings of the visitor profiles, as the manifest's model.
 
-        :returns: The settings, or None when the LLMClient keeps no profiles.
+        :returns: The settings, or None if the manifest has no ``spec.config.profile``.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -139,21 +145,28 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
 
     @property
     def profiles_visitors(self) -> bool:
-        """Whether the LLMClient profiles the visitors who agree to it: see :mod:`smarter.apps.backoffice.visitor.visitors`."""
+        """
+        Whether the LLMClient creates profiles of the visitors who consent to it.
+
+        See :mod:`smarter.apps.backoffice.visitor.visitors`.
+
+        :returns: True if the manifest has a ``spec.config.profile`` that is enabled.
+        """
         settings = self.profile_settings()
         if settings is None:
             return False
         return settings.enabled
 
-    #: The facts that the LLMClient remembers about its visitors, the manifest's ``spec.config.memory`` as JSON, or null
-    #: when it remembers nothing. Read it with :meth:`memory_settings`. See :mod:`smarter.apps.backoffice.visitor.memories`.
+    #: The settings of the facts that the LLMClient remembers about its visitors: the manifest's ``spec.config.memory``
+    #: as JSON, or null if it has none. Read them with :meth:`memory_settings`. See
+    #: :mod:`smarter.apps.backoffice.visitor.memories`.
     memory = models.JSONField(null=True, blank=True, default=None, encoder=json.SmarterJSONEncoder)
 
     def memory_settings(self) -> Optional["SAMLLMClientSpecConfigMemory"]:
         """
-        Return the LLMClient's memory settings, as the manifest's model.
+        Return the settings of the LLMClient's memory of its visitors, as the manifest's model.
 
-        :returns: The settings, or None when the LLMClient remembers nothing.
+        :returns: The settings, or None if the manifest has no ``spec.config.memory``.
         """
         # imported here, so that loading the models doesn't load the manifest's package.
         # pylint: disable=import-outside-toplevel
@@ -168,7 +181,13 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
 
     @property
     def remembers_visitors(self) -> bool:
-        """Whether the LLMClient remembers facts about the visitors who agree to it: see :mod:`smarter.apps.backoffice.visitor.memories`."""
+        """
+        Whether the LLMClient remembers facts about the visitors who consent to it.
+
+        See :mod:`smarter.apps.backoffice.visitor.memories`.
+
+        :returns: True if the manifest has a ``spec.config.memory`` that is enabled.
+        """
         settings = self.memory_settings()
         if settings is None:
             return False
@@ -177,9 +196,11 @@ class LLMClientChatApp(MetaDataWithOwnershipModel):
     @property
     def keeps_visitors(self) -> bool:
         """
-        Whether the LLMClient keeps anything about the visitors who agree to it: a profile, or facts that it remembers.
+        Whether the LLMClient records any information about consenting visitors: a profile, or remembered facts.
 
-        A :class:`~smarter.apps.backoffice.visitor.models.Visitor` row exists only for an LLMClient that does.
+        A :class:`~smarter.apps.backoffice.visitor.models.Visitor` row exists only for such an LLMClient.
+
+        :returns: True if :attr:`profiles_visitors` or :attr:`remembers_visitors` is True.
         """
         if self.profiles_visitors:
             return True

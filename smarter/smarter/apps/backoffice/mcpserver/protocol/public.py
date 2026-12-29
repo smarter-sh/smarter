@@ -1,19 +1,15 @@
 """
-The MCPServer's public endpoint, ``/api/v1/mcp/smarter-project/``: The Smarter Project's repositories, documentation and blog.
+The MCPServer's public endpoint, ``/api/v1/mcp/smarter-project/``.
+
+It serves The Smarter Project's repositories, documentation and blog.
 
 :class:`PublicEndpoint` serves the public tools,
 :data:`~smarter.apps.backoffice.mcpserver.protocol.toolsets.PUBLIC_TOOL_CLASSES`, over the protocol of
 :class:`~smarter.apps.backoffice.mcpserver.protocol.base.MCPEndpointBase`, and
-:class:`~smarter.apps.backoffice.mcpserver.protocol.views.PublicEndpointView` serves it, to any MCP client,
-e.g. an LLMClient whose ``smarter_project`` MCPClient connects to it, or Claude Code. Its read-only
-tools need no authentication. ``create_issue``, ``comment_on_issue``, ``close_issue`` and
-``create_pull_request`` are listed only when the request carries the caller's GitHub token.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
+:class:`~smarter.apps.backoffice.mcpserver.protocol.views.PublicEndpointView` serves it, to any MCP client, e.g. an
+LLMClient whose ``smarter_project`` MCPClient connects to it, or Claude Code. Its read-only tools need no
+authentication. ``create_issue``, ``comment_on_issue``, ``close_issue`` and ``create_pull_request`` are listed only when
+the request carries the caller's GitHub token.
 """
 
 from typing import Optional
@@ -121,7 +117,7 @@ class PublicEndpoint(MCPEndpointBase):
     :param github_token: The caller's GitHub token, from the request's ``Authorization: Bearer``
         header, or None. The tools that write, e.g. ``create_issue``, are served only with one.
 
-    **Example usage**::
+    .. code-block:: python
 
         server = PublicEndpoint(get_repository("smarter-cli"))
         response = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -154,7 +150,11 @@ class PublicEndpoint(MCPEndpointBase):
 
     @property
     def name(self) -> str:
-        """The server's name: ``smarter-project``, or ``smarter-project-<repository>``, e.g. ``smarter-project-smarter-cli``."""
+        """
+        Return the server's name, which has the repository's if the endpoint serves only one.
+
+        It is ``smarter-project``, or ``smarter-project-<repository>``, e.g. ``smarter-project-smarter-cli``.
+        """
         repository = self.scope.repository
         if repository:
             return f"{PUBLIC_ENDPOINT_NAME}-{repository.name}"

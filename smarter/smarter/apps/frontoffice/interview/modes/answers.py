@@ -3,12 +3,12 @@ The answers of a run, as its record gives them.
 
 A person can go back and change an order or a booking, so a step may have been answered more than once.
 :func:`latest_answers` keeps the last answer to each step, and :func:`record_answers` turns those into the record's
-:class:`~smarter.apps.frontoffice.interview.modes.models.InterviewRecordAnswer`: the question as the person saw it, the titles of
-the options that they picked, and what they wrote. :func:`record_value` adds a field's typed value, which the run keeps
-in :attr:`InterviewSession.values <smarter.apps.frontoffice.interview.models.InterviewSession.values>`.
+:class:`~smarter.apps.frontoffice.interview.modes.models.InterviewRecordAnswer`: the question as the person saw it, the
+titles of the options that they picked, and what they wrote. :func:`record_value` adds a field's typed value, which the
+run keeps in :attr:`InterviewSession.values <smarter.apps.frontoffice.interview.models.InterviewSession.values>`.
 
-This module is the lowest of the package: the modules of the orders, the attestations and the checklists read the
-run's answers through it.
+This module is the lowest of the package: the modules of the orders, the attestations and the checklists read the run's
+answers through it.
 """
 
 from typing import Optional, Union

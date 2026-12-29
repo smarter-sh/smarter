@@ -28,6 +28,7 @@ from smarter.apps.backoffice.mcpclient.oauth import (
 from smarter.apps.core.account.views.base import SmarterAuthenticatedNeverCachedWebView
 from smarter.apps.core.secret.oauth import remember_authorization, take_authorization
 from smarter.common.conf import smarter_settings
+from smarter.common.utils import mask_url_paths
 from smarter.lib import logging
 from smarter.lib.django.shortcuts import reverse
 from smarter.lib.django.waffle import SmarterWaffleSwitches
@@ -94,7 +95,7 @@ class MCPClientOAuthAuthorizeView(SmarterAuthenticatedNeverCachedWebView):
             authorization_url, pending = start_authorization(mcpclient, callback_url())
         except SmarterMCPClientOAuthError as e:
             MCPClient.objects.filter(pk=mcpclient.pk).update(last_error=str(e))
-            logger.warning("%s: its authorization couldn't start: %s", mcpclient, e)
+            logger.warning("%s: its authorization couldn't start: %s", mcpclient, mask_url_paths(e))
             return manifest_page(mcpclient, FAILED)
         remember_authorization(request, PENDING_AUTHORIZATIONS_SESSION_KEY, pending)
         response = HttpResponseRedirect(authorization_url)
@@ -163,7 +164,7 @@ class MCPClientOAuthCallbackView(SmarterAuthenticatedNeverCachedWebView):
         """
         message = f"The OAuth authorization failed: {reason}"
         MCPClient.objects.filter(pk=mcpclient.pk).update(last_error=message)
-        logger.warning("%s: %s", mcpclient, message)
+        logger.warning("%s: %s", mcpclient, mask_url_paths(message))
         response = manifest_page(mcpclient, FAILED)
         return response
 

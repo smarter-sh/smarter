@@ -1,4 +1,10 @@
-"""Django Signal Receivers for vectorsearch."""
+"""
+Django signal receivers of the vectorsearch app.
+
+They log each run of a Vectorsearch, and the creation, update and deletion of Vectorsearches. The module also connects
+the caches of the web console's Vectorsearch and Secret lists, so that a change to a Vectorsearch, or to the LLMClients
+that use it, clears the cached pages.
+"""
 
 # pylint: disable=W0613,C0115
 
@@ -19,11 +25,11 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 @receiver(vectorsearch_called, dispatch_uid="vectorsearch_called")
 def vectorsearch_called_receiver(sender, vectorsearch: Vectorsearch, **kwargs):
     """
-    Log that a Vectorsearch is about to run.
+    Log that a Vectorsearch is about to run, with its id but not its query.
 
-    :param sender: The class that sent the signal, e.g. the Vectorsearch api view.
+    :param sender: What sent the signal: the api view, the toolkit, or ``run_vectorsearch()``.
     :param vectorsearch: The Vectorsearch that was called.
-    :param kwargs: Other signal arguments: ``request``, ``args`` and ``kwargs`` (unused).
+    :param kwargs: Other signal arguments (unused).
     """
     logger.info("running vectorsearch %s", vectorsearch.pk)
 
@@ -33,12 +39,12 @@ def vectorsearch_saved(sender, instance: Vectorsearch, created: bool, **kwargs):
     """
     Log the creation or update of a Vectorsearch, with its name and id.
 
-    Its serialized fields are not logged: they include the owner's user profile, whose
-    email address is personal data.
+    Its serialized fields are not logged: they include the owner's user profile, whose email address is personal data.
 
     :param sender: The model class.
     :param instance: The Vectorsearch that was saved.
     :param created: True if the Vectorsearch was created, False if it was updated.
+    :param kwargs: Other signal arguments (unused).
     """
     if created:
         logger.info("created %s (id %s)", instance, instance.pk)
@@ -53,11 +59,13 @@ def vectorsearch_deleted(sender, instance: Vectorsearch, **kwargs):
 
     :param sender: The model class.
     :param instance: The Vectorsearch being deleted.
+    :param kwargs: Other signal arguments (unused).
     """
     logger.info("%s", instance)
 
 
-# the list view's cached pages are stale when the resources that it shows change. See smarter.apps.core.account.api.web.listview.
+# the list view's cached pages are stale when the resources that it shows change.
+# See smarter.apps.core.account.api.web.listview.
 connect_listview_cache("Vectorsearch", "vectorsearch.Vectorsearch", "llmclient.LLMClientVectorsearches")
 # the Secret list shows whether a Secret is in use, which depends on this app's resources.
 connect_listview_cache(SAMKinds.SECRET.value, "vectorsearch.Vectorsearch")

@@ -19,10 +19,19 @@ class PlanStepStatus(StrEnum):
     """The status of a step in a plan."""
 
     PLANNED = "planned"
+    """The step has not started."""
+
     RUNNING = "running"
+    """The step's task is queued or running."""
+
     SUCCEEDED = "succeeded"
+    """The LLMClient answered."""
+
     FAILED = "failed"
+    """The LLMClient did not answer."""
+
     CANCELLED = "cancelled"
+    """The run ended before the step did."""
 
 
 class PlanProblemError(ValueError):
@@ -51,7 +60,7 @@ class OrchestrationPlanStep(BaseModel):
 
     @property
     def seconds(self) -> Optional[int]:
-        """The step's duration, rounded to the nearest second, or None if it has not finished."""
+        """Return the step's duration, rounded to the nearest second, or None if it has not finished."""
         if self.started_at is None or self.ended_at is None:
             return None
         elapsed = self.ended_at - self.started_at
@@ -59,7 +68,7 @@ class OrchestrationPlanStep(BaseModel):
 
     @property
     def is_finished(self) -> bool:
-        """Whether the step has been executed, whether it succeeded or failed."""
+        """Return whether the step has been executed, whether it succeeded or failed."""
         return self.status in (PlanStepStatus.SUCCEEDED, PlanStepStatus.FAILED)
 
 

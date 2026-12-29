@@ -1,4 +1,4 @@
-"""Django Config for the Vectorsearch app."""
+"""Django app configuration of the vectorsearch app."""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -11,9 +11,11 @@ from .const import namespace, presentation_app_name
 
 
 class VectorsearchConfig(SmarterAppConfig):
-    """Django app configuration of the Vectorsearch app.
+    """
+    Django app configuration of the vectorsearch app.
 
-    See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
+    It registers the broker of the Vectorsearch kind, and names the setting that turns the app off. See
+    :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """
 
     name = f"smarter.apps.backoffice.{namespace}"

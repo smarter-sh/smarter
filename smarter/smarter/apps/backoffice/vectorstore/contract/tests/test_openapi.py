@@ -8,7 +8,10 @@ from rest_framework.test import APIClient
 
 from smarter.apps.backoffice.api.v1.contract.tests.mixins import OpenApiResponseMixin
 from smarter.apps.backoffice.vectorstore.api.v1 import views
-from smarter.apps.backoffice.vectorstore.models import VectorstoreDocument
+from smarter.apps.backoffice.vectorstore.models import (
+    VectorstoreDocument,
+    VectorstoreSnapshot,
+)
 from smarter.apps.backoffice.vectorstore.tests.base_classes import (
     DATA_PATH,
     VectorstoreTestBase,
@@ -81,9 +84,11 @@ class TestVectorstoreOpenApi(OpenApiResponseMixin, VectorstoreTestBase):
         self.mock_snapshots(self.vectorstore_service)
         snapshot = self.call("post", "/vectorstores/{id}/snapshots/", HTTPStatus.CREATED)
         self.call("get", "/vectorstores/{id}/snapshots/", HTTPStatus.OK)
-        self.call(
-            "post", "/vectorstores/{id}/snapshots/{snapshot_id}/restore/", HTTPStatus.OK, snapshot_id=snapshot["id"]
-        )
-        self.call("post", "/vectorstores/{id}/snapshots/{snapshot_id}/restore/", HTTPStatus.NOT_FOUND, snapshot_id=0)
+        # until its task has taken it, it can't be restored.
+        restore = "/vectorstores/{id}/snapshots/{snapshot_id}/restore/"
+        self.call("post", restore, HTTPStatus.BAD_REQUEST, snapshot_id=snapshot["id"])
+        self.vectorstore_service.take_snapshot(VectorstoreSnapshot.objects.get(pk=snapshot["id"]))
+        self.call("post", restore, HTTPStatus.OK, snapshot_id=snapshot["id"])
+        self.call("post", restore, HTTPStatus.NOT_FOUND, snapshot_id=0)
         self.call("post", "/vectorstores/{id}/undeploy/", HTTPStatus.ACCEPTED)
         self.call("post", "/vectorstores/{id}/deploy/", HTTPStatus.ACCEPTED)

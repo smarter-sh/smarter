@@ -1,4 +1,4 @@
-"""Copying an LLMClient, with the resources that it uses."""
+"""The part of the LLMClient model that copies an LLMClient, together with its links to other resources."""
 
 from typing import TYPE_CHECKING, Optional, cast
 
@@ -13,7 +13,7 @@ logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.
 
 
 class LLMClientCloning(MetaDataWithOwnershipModel):
-    """Clones the LLMClient, and links the clone to the resources that its owner may use."""
+    """Copies an LLMClient, and links the copy to the resources that its owner may use."""
 
     # pylint: disable=C0115
     class Meta:
@@ -27,16 +27,16 @@ class LLMClientCloning(MetaDataWithOwnershipModel):
         user_profile: Optional[UserProfile] = None,
     ) -> "LLMClient":
         """
-        Clone the LLMClient instance, creating a new instance with the same configuration.
+        Save a copy of the LLMClient, with a new name, version or owner.
 
-        The clone has the same plugins, MCPClients, guardrails, Vectorsearches, extensions and agents, except those
-        that its owner may not use: see :meth:`clone_links`.
+        The copy has the same plugins, MCPClients, guardrails, Vectorsearches, extensions and agents, except those that
+        its owner may not use: see :meth:`clone_links`. Its API keys aren't copied.
 
-        :param new_name: Optional new name for the cloned LLMClient. If not provided, the name will be suffixed with "-copy".
-        :param new_version: Optional new version for the cloned LLMClient.
-        :param user_profile: Optional owner of the cloned LLMClient; this LLMClient's owner if not provided.
-        :returns: The cloned LLMClient instance.
-        :rtype: LLMClient
+        :param new_name: The copy's name. Defaults to this name and " (clone)", with a number if the owner already has
+            that one.
+        :param new_version: The copy's version. Defaults to this version.
+        :param user_profile: The copy's owner. Defaults to this owner.
+        :returns: The copy.
         """
         logger.debug(
             "called for LLMClient id: %s with new_name: %s, new_version: %s, user_profile: %s",
@@ -54,15 +54,14 @@ class LLMClientCloning(MetaDataWithOwnershipModel):
 
     def clone_links(self, clone: "LLMClient") -> None:
         """
-        Link a clone of this LLMClient to the same plugins, MCPClients, guardrails, Vectorsearches, extensions and agents.
+        Link a copy of this LLMClient to the same tools, guardrails and agents, if the copy's owner may use them.
 
-        A clone may belong to another user, e.g. a built-in LLMClient of the Smarter admin that a
-        user clones into their own account. It is linked only to the resources that its owner
-        may use, as ``smarter apply`` would allow: plugins, MCPClients, guardrails, Vectorsearches
-        and agents (the LLMClients that it may ask) that its owner may read, and extensions that are
-        available to its owner's account.
+        The copy may belong to another user, e.g. when a user clones a built-in LLMClient of the Smarter account into
+        their own. It is therefore linked only to the resources that its owner may use, as ``smarter apply`` would
+        allow: those that the owner may read, and the extensions that are available to the owner's account. Each
+        resource that is left out is logged as a warning.
 
-        :param clone: The clone, which has no links yet.
+        :param clone: The copy, which has no links yet.
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.frontoffice.llmclient.models.llmclient_agent import (

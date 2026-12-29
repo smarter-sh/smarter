@@ -62,6 +62,12 @@ class SecretAdminForm(forms.ModelForm):
     list_display = ["name", "user_profile", "description", "expires_at", "value"]
 
     def __init__(self, *args, **kwargs):
+        """
+        Initialize the form, and make every field read-only if no signed-in user is given.
+
+        :param args: The positional arguments of Django's ``ModelForm``.
+        :param kwargs: Its keyword arguments, and ``user``, the user of the request.
+        """
         self.user = kwargs.pop("user", None)  # Expecting the user to be passed in via kwargs
         # args and kwargs hold the submitted form data, with the secret's value, so only their keys are logged.
         logger.debug(
@@ -180,6 +186,7 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
             """
             Return whether the user has ownership permission for the Secret, and may see its value.
 
+            :param user: The user who opened the page.
             :returns: True for a superuser, the Secret's owner, and an administrator of the owner's account if the
                 Secret is shared.
             """
@@ -241,7 +248,15 @@ class SecretAdmin(SmarterCustomerModelAdmin, SmarterHelperMixin):
         # Create a dynamic subclass to inject the request/user at initialization
         # a class built from the form class that get_form() returned, which mypy can't use as a base.
         class CustomForm(form):  # type: ignore[misc,valid-type]
+            """The admin form, which receives the user of the request."""
+
             def __init__(self, *args, **kwargs):
+                """
+                Initialize the form with the user of the request.
+
+                :param args: The positional arguments of the form.
+                :param kwargs: Its keyword arguments, without ``user``.
+                """
                 # Inject custom kwargs here
                 kwargs["user"] = request.user
                 super().__init__(*args, **kwargs)

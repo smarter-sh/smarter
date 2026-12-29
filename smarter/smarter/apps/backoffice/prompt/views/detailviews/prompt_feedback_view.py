@@ -1,11 +1,14 @@
 """
-The feedback api: a person's like or dislike of one of the LLM's messages, or their pick of a side-by-side pair.
+The feedback api: a person's vote on one of the LLM's messages, or their pick of a side-by-side pair.
 
-Smarter Chat calls it when a person presses a like or dislike button, or swipes a message, which an LLMClient's
-``spec.config.feedback`` turns on. See :class:`~smarter.apps.backoffice.prompt.models.Feedback`. It also calls it when the person
-picks one of the two answers of a side-by-side A/B test's pair, both, or neither: see
-:mod:`smarter.apps.backoffice.prompt.experiments`, and when a visitor asks the LLMClient to forget them, to delete the profile
-that ``spec.config.profile`` keeps: see :mod:`smarter.apps.backoffice.visitor.visitors`.
+Smarter Chat calls it in three cases:
+
+- A person presses a like or dislike button, or swipes a message, which an LLMClient's ``spec.config.feedback`` turns
+  on. See :class:`~smarter.apps.backoffice.prompt.models.Feedback`.
+- A person picks one of the two answers of a side-by-side A/B test's pair, both, or neither. See
+  :mod:`smarter.apps.backoffice.prompt.experiments`.
+- A visitor asks the LLMClient to forget them, which deletes the profile that ``spec.config.profile`` keeps. See
+  :mod:`smarter.apps.backoffice.visitor.visitors`.
 """
 
 from collections.abc import Sequence
@@ -97,18 +100,26 @@ def save_feedback(prompt: Prompt, feedback: PromptChatApiFeedback) -> None:
 
 class PromptFeedbackView(PromptConfigView):
     """
-    The feedback api: ``/feedback/`` on a deployed LLMClient's host, and ``/api/v1/llm-clients/<hashed_id>/feedback/``.
+    The feedback api of a chat.
+
+    Its urls are ``/feedback/`` on a deployed LLMClient's host, and ``/api/v1/llm-clients/<hashed_id>/feedback/``.
 
     It finds the LLMClient, its chat session and the session's user as :class:`PromptConfigView` does, except that it
     never starts a session: the request's ``session_key`` must be that of a session with the LLMClient, of the same
-    user. The journal records each vote, under the LLMClient and the configuration's command, because only a request that
-    reaches an LLM is journaled as a prompt. Its ``smarter_feedback`` key says what it is, and its message's id is also in
-    the entry of the prompt that the LLM answered with that message.
+    user.
+
+    The journal records each vote, under the LLMClient and the configuration's command, because only a request that
+    reaches an LLM is journaled as a prompt. Its ``smarter_feedback`` key says what it is, and its message's id is also
+    in the entry of the prompt that the LLM answered with that message.
     """
 
     @property
     def formatted_class_name(self) -> str:
-        """Returns a formatted string of the class name for logging purposes."""
+        """
+        Return the view's name and id, formatted for messages.
+
+        :returns: The name, with the module's path.
+        """
         class_name = f"{__name__}.{PromptFeedbackView.__name__}[{id(self)}]"
         return self.formatted_text(class_name)
 
@@ -219,7 +230,8 @@ class PromptFeedbackView(PromptConfigView):
         """
         Delete the profile of the visitor whom the request names, at their request.
 
-        :param request: The request, whose body is a :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiForgetRequest`.
+        :param request: The request, whose body is a
+            :class:`~smarter.apps.backoffice.prompt.contract.models.PromptChatApiForgetRequest`.
         :returns: ``{"data": {"smarter_forgotten": <whether there was a profile>}}``, or an error response.
         """
         try:
@@ -236,7 +248,14 @@ class PromptFeedbackView(PromptConfigView):
 
     # pylint: disable=unused-argument
     def get(self, request: HttpRequest, *args, **kwargs) -> HttpResponseNotAllowed:
-        """Refuse a GET, which must not change a vote, whatever the platform's other chat apis allow."""
+        """
+        Refuse a ``GET``, which must not change a vote, whatever the platform's other chat apis allow.
+
+        :param request: The request.
+        :param args: Unused.
+        :param kwargs: Unused.
+        :returns: ``405 Method Not Allowed``.
+        """
         return HttpResponseNotAllowed(permitted_methods=[SmarterHttpMethods.POST])
 
 

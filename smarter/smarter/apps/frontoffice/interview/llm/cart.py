@@ -3,16 +3,16 @@ An order Interview's cart step: the tools with which the LLM fills a person's ca
 
 An order whose ``order.catalog`` names a Catalog takes its order in a ``cart`` step (ADR-039). While that step waits,
 the person chats with the LLM, as they would without an Interview, and the LLM is offered the cart's tools for the
-length of the step: it looks items up, then adds, changes and removes lines as the person asks, and checks the cart
-out when the person is done. Smarter owns the cart, and the LLM only asks for changes to it. Each call is checked
-against the Catalog by :mod:`smarter.apps.frontoffice.catalog.cart`, which also computes every price, in decimals, and the tool's
-result is the cart as it now stands, or what to correct. A refused call leaves the cart as it was.
+length of the step: it looks items up, then adds, changes and removes lines as the person asks, and checks the cart out
+when the person is done. Smarter owns the cart, and the LLM only asks for changes to it. Each call is checked against
+the Catalog by :mod:`smarter.apps.frontoffice.catalog.cart`, which also computes every price, in decimals, and the
+tool's result is the cart as it now stands, or what to correct. A refused call leaves the cart as it was.
 
 :class:`CartToolkit` holds the tools of one run. Its :meth:`~CartToolkit.call` validates the LLM's arguments with the
 request models of :mod:`smarter.apps.frontoffice.catalog.cart`, whose JSON Schemas are also the tools' parameters (see
-:func:`smarter.lib.openai.tools.function_tool`), so a call whose arguments don't fit is answered with what is wrong,
-for the LLM to correct. A change locks the run's row (``select_for_update``) while it reads, changes and saves the
-cart, in :attr:`~smarter.apps.frontoffice.interview.models.InterviewSession.cart`, so that two prompts of the same session can't
+:func:`smarter.lib.openai.tools.function_tool`), so a call whose arguments don't fit is answered with what is wrong, for
+the LLM to correct. A change locks the run's row (``select_for_update``) while it reads, changes and saves the cart, in
+:attr:`~smarter.apps.frontoffice.interview.models.InterviewSession.cart`, so that two prompts of the same session can't
 lose each other's lines.
 
 The tools, each prefixed with :data:`FUNCTION_NAME_PREFIX`:
@@ -21,12 +21,12 @@ The tools, each prefixed with :data:`FUNCTION_NAME_PREFIX`:
 - ``add_line``, ``change_line`` and ``remove_line``: the cart's changes;
 - ``view_cart``: the cart as it stands;
 - ``checkout``: ends the cart step, once the cart is priced again from the Catalog as it is now and has nothing to
-  correct (:func:`smarter.apps.frontoffice.catalog.cart.checkout_errors`). The toolkit then sets :attr:`CartToolkit.checked_out`,
-  and the harness answers the step, as if the person had pressed its Check out button, which they may also do:
-  see :meth:`~smarter.apps.frontoffice.interview.runner.runner.InterviewRunner.end_cart_step`.
+  correct (:func:`smarter.apps.frontoffice.catalog.cart.checkout_errors`). The toolkit then sets
+  :attr:`CartToolkit.checked_out`, and the harness answers the step, as if the person had pressed its Check out button,
+  which they may also do: see :meth:`~smarter.apps.frontoffice.interview.runner.runner.InterviewRunner.end_cart_step`.
 
-When the step starts, the LLM is told how to take the order with these tools, and whatever the step's
-``instructions`` add, by :func:`cart_instructions`, a system message that stays in the thread.
+When the step starts, the LLM is told how to take the order with these tools, and whatever the step's ``instructions``
+add, by :func:`cart_instructions`, a system message that stays in the thread.
 """
 
 from typing import Literal, Optional, Union
@@ -157,6 +157,12 @@ class CartToolkit:
     """
 
     def __init__(self, run: InterviewSession):
+        """
+        Read the Catalog that the run's order sells from.
+
+        :param run: The run.
+        :raises ValueError: If the run's Interview has no Catalog.
+        """
         catalog = run.interview.catalog
         if catalog is None:
             raise ValueError(f"Interview {run.interview.name} has no catalog, so it has no cart.")
@@ -179,7 +185,7 @@ class CartToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of the cart's tools.
 
         :param function_name: The function that the LLM called.
         :returns: True for one of the cart's tools.
@@ -225,7 +231,9 @@ class CartToolkit:
 
     def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
         """
-        Answer a cart tool's call, charged to the order's Catalog, so that its usage reports count the calls of its carts.
+        Answer a cart tool's call, and charge it to the order's Catalog.
+
+        The Catalog's usage reports so count the calls of its carts.
 
         :param function_name: The function that the LLM called.
         :param arguments: The call's arguments.

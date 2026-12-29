@@ -1,4 +1,4 @@
-"""Read the LLM's answer in a prompt's result, and the JSON object in it."""
+"""Functions that extract the LLM's answer from the result of a prompt."""
 
 from typing import Optional
 
@@ -10,11 +10,10 @@ from smarter.lib.typing import SmarterDictType
 
 def assistant_text(result: PromptChatApiPromptResult) -> Optional[str]:
     """
-    Return the LLM's answer: the text of the last assistant message that has any.
+    Return the LLM's answer: the content of the last assistant message that contains text.
 
-    :param result: A prompt's result.
-    :returns: The answer, or ``None`` if the LLM gave none.
-    :rtype: Optional[str]
+    :param result: The result of a prompt.
+    :returns: The answer, or None if the LLM gave none.
     """
     answer = None
     for message in result.messages:
@@ -32,12 +31,11 @@ def extract_json_object(text: Optional[str]) -> Optional[SmarterDictType]:
     """
     Return the JSON object in an LLM's answer, e.g. ``{"harness": "stackademy_hr_assistant"}``.
 
-    The answer should be only the object, but a model may wrap it in prose or a code block, so the
-    text from its first ``{`` to its last ``}`` is parsed.
+    A model that is asked to answer only with JSON may still add prose or a code block around it, so the text from the
+    first ``{`` to the last ``}`` is parsed.
 
-    :param text: The answer.
-    :returns: The object, or None if there is none.
-    :rtype: Optional[SmarterDictType]
+    :param text: The answer, or None.
+    :returns: The object, or None if the text contains no valid JSON object.
     """
     if not text:
         return None

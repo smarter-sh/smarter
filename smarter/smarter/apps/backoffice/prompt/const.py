@@ -1,16 +1,19 @@
-"""Constants for the prompt app."""
+"""Constants of the prompt app: its names, and the prefix of its Celery tasks' names."""
 
 import os
 
 from django.utils.translation import gettext_noop
 
 namespace = "prompt"
+"""The app's label, and the namespace of its urls."""
+
 presentation_app_name = gettext_noop("Prompt")
 """The app's name as people read it, e.g. in the Django admin.
 
 Translated where it is shown.
 """
 HERE = os.path.abspath(os.path.dirname(__file__))
+"""The absolute path of the app's folder."""
 
 
 SMARTER_EXAMPLE_LLM_CLIENT_NAME = "example"

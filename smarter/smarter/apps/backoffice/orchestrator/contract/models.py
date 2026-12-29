@@ -1,10 +1,10 @@
 """
 Pydantic models of the Orchestrators' REST api responses (``/api/v1/orchestrators/``).
 
-:class:`OrchestratorApiOrchestrator` is an Orchestrator, as :class:`smarter.apps.backoffice.orchestrator.serializers.OrchestratorSerializer` returned it
-before the api was modeled, which clients already read. One value changed: its ``canDelete`` is
-computed for the requesting user. The serializer was called without a request, so it was always
-false.
+:class:`OrchestratorApiOrchestrator` is an Orchestrator, as
+:class:`smarter.apps.backoffice.orchestrator.serializers.OrchestratorSerializer` returned it before the api was modeled,
+which clients already read. One value changed: its ``canDelete`` is computed for the requesting user. The serializer was
+called without a request, so it was always false.
 """
 
 from datetime import datetime
@@ -69,14 +69,11 @@ class OrchestratorApiOrchestrator(AccountApiModel):
     @classmethod
     def from_model(cls, row: "Orchestrator", user: object = None) -> "OrchestratorApiOrchestrator":
         """
-        The contract's model of an Orchestrator.
+        Return the contract's model of an Orchestrator.
 
         :param row: The row, whose ``user_profile`` should be fetched with it.
-        :type row: smarter.apps.backoffice.orchestrator.models.Orchestrator
         :param user: The requesting user, for ``can_delete``. None may delete nothing.
-        :type user: object
         :returns: The model.
-        :rtype: OrchestratorApiOrchestrator
         """
         # pylint: disable=import-outside-toplevel
         from smarter.apps.backoffice.console.console_pages import resource_detail_url
@@ -150,7 +147,7 @@ class OrchestratorApiStep(AccountApiModel):
     @classmethod
     def from_model(cls, row: "OrchestrationStep") -> "OrchestratorApiStep":
         """
-        The contract's model of a step.
+        Return the contract's model of a step.
 
         :param row: The row, whose harness, LLMClient and LLMClient's account should be fetched with it.
         :returns: The model.
@@ -205,7 +202,7 @@ class OrchestratorApiRun(AccountApiModel):
     @classmethod
     def from_model(cls, row: "OrchestrationRun") -> "OrchestratorApiRun":
         """
-        The contract's model of a run, with its steps.
+        Return the contract's model of a run, with its steps.
 
         :param row: The row.
         :returns: The model.

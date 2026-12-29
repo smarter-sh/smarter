@@ -27,10 +27,8 @@ app_name = namespace
 
 class CatalogApiWebReverseNames:
     """
-    Reverse view names for the Catalog app's endpoints in the web console's api.
+    The names of the urls of the Catalog app's endpoints in the web console's api, to pass to ``reverse()``.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

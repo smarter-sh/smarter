@@ -1,4 +1,4 @@
-"""Vectorstore app configuration."""
+"""The Django app configuration of the vectorstore app, which registers its broker and its feature setting."""
 
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -11,7 +11,8 @@ from .const import namespace, presentation_app_name
 
 
 class VectorstoreConfig(SmarterAppConfig):
-    """Django app configuration of the Vectorstore app.
+    """
+    The configuration of the Django app: its name, its broker, and the setting that enables it.
 
     See :class:`~smarter.apps.core.platform.app_config.SmarterAppConfig`.
     """

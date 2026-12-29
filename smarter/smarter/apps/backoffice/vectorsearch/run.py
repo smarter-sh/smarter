@@ -1,10 +1,9 @@
 """
-Run a Vectorsearch: search its Vectorstore with a query, and the Vectorsearch's own configuration.
+Run a Vectorsearch: search its Vectorstore with a query, configured by the Vectorsearch.
 
-The one implementation of a run, which the REST api
-(:class:`~smarter.apps.backoffice.vectorsearch.api.v1.views.default.DefaultVectorsearchApiView`) and an LLMClient's
-Vectorsearch tools (:class:`~smarter.apps.backoffice.vectorsearch.toolkit.VectorsearchToolkit`) both call, so that
-both refuse a disabled Vectorsearch, both respect the same budgets, and both return the same results.
+Both the REST api (:class:`~smarter.apps.backoffice.vectorsearch.api.v1.views.default.DefaultVectorsearchApiView`) and
+an LLMClient's Vectorsearch tools (:class:`~smarter.apps.backoffice.vectorsearch.toolkit.VectorsearchToolkit`) call
+:func:`run_vectorsearch`, so that both refuse a disabled Vectorsearch, respect its budgets, and return the same results.
 """
 
 from typing import Optional
@@ -24,10 +23,10 @@ from .signals import vectorsearch_called
 
 def combined_metadata_filter(vectorsearch: Vectorsearch, run_filter: Optional[SmarterDictType]) -> SmarterDictType:
     """
-    Return the metadata that every result must match: the run's, then the Vectorsearch's own.
+    Combine a run's metadata filter with that of the Vectorsearch.
 
-    The Vectorsearch's filter wins where both name the same key, so that a caller can narrow a
-    Vectorsearch, but never widen it.
+    Where both name the same key, the Vectorsearch's value is used. A caller can thus narrow a Vectorsearch, but never
+    widen it.
 
     :param vectorsearch: The Vectorsearch.
     :param run_filter: The run's own filter, if any.
@@ -53,15 +52,18 @@ def run_vectorsearch(  # pylint: disable=too-many-arguments
     """
     Search a Vectorsearch's Vectorstore with a query, and return what it found, most similar first.
 
-    :param vectorsearch: The Vectorsearch, whose search type, ``k``, score threshold, mmr settings and
-        metadata filter configure the search.
-    :param query: What to search for.
+    The database is searched with the api key of the Vectorsearch's ``auth_secret``, if it has one, and otherwise with the
+    Vectorstore's own.
+
+    :param vectorsearch: The Vectorsearch, whose search type, ``k``, score threshold, mmr settings and metadata filter
+        configure the search.
+    :param query: The text to find similar passages of.
     :param service: The service that searches the Vectorstore. By default, a
         :class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService` of the Vectorsearch's Vectorstore.
-    :param run_filter: Metadata that the results must match, which the Vectorsearch's own filter narrows.
-    :param budget_locators: The record locators whose budgets must allow the run, besides the
-        Vectorsearch's own, e.g. the user's profile and account.
-    :param sender: The ``vectorsearch_called`` signal's sender.
+    :param run_filter: Additional metadata that the results must match. See :func:`combined_metadata_filter`.
+    :param budget_locators: The record locators whose budgets must allow the run, besides the Vectorsearch's own, e.g.
+        the user's profile and account.
+    :param sender: The sender of the ``vectorsearch_called`` signal. By default, this function.
     :returns: The Vectorsearch's name, its Vectorstore's name and the results.
     :raises SmarterValueError: If the Vectorsearch is disabled, or the query is empty.
     :raises smarter.apps.core.account.models.budget.SmarterBudgetExceededError: If a budget forbids the run.
@@ -78,6 +80,7 @@ def run_vectorsearch(  # pylint: disable=too-many-arguments
     vectorstore = vectorsearch.vectorstore
     if service is None:
         service = VectorstoreService(vectorstore)
+    service.use_auth_secret(vectorsearch.auth_secret)
     metadata_filter = combined_metadata_filter(vectorsearch, run_filter)
     results = service.search(
         query=query,

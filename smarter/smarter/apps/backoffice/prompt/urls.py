@@ -27,46 +27,36 @@ app_name = namespace
 
 class PromptReverseNames:
     """
-    Reverse views for the Prompt app.
+    The url names of the Prompt Engineer's Workbench, ``/workbench/``.
 
-    Provides named references for reversing Prompt-related API endpoints.
+    Each name is that of its view class in snake case. The endpoints that the pages' React apps call have names of their
+    own: :class:`smarter.apps.backoffice.prompt.api.web.urls.PromptApiWebReverseNames`.
 
-    This class is used for reverse URL resolution in Django, where each attribute
-    corresponds to a Prompt command endpoint. The names are derived from the actual
-    API view class names, ensuring consistency and reducing the risk of typos
-    when using Django's URL reversing features.
-
-    All Prompt endpoints in the Smarter platform are included as attributes
-    of this class. This centralizes the reverse URL names for all Prompt endpoints,
-    making it easier to maintain and reference them throughout the codebase. The
-    endpoints that the LLMClient list page's and the workbench's React apps call are in the
-    web console's api: see :class:`smarter.apps.backoffice.prompt.api.web.urls.PromptApiWebReverseNames`.
-
-    Usage
-    -----
-    Use these attributes with Django's ``reverse()`` function or in templates
-    to generate URLs for Prompt API endpoints based on the view class names.
-
-    Example
-    -------
     .. code-block:: python
 
-        from smarter.lib.django.shortcuts import reverse
-        url = reverse(PromptReverseNames.describe, kwargs={'hashed_id': 'rMTAwMDAzOQx'})
+        from django.urls import reverse
 
-        # returns manifest of the llmclient with the given hashed_id
-        retval = PromptReverseNames.describe
-        print(retval)
+        names = PromptReverseNames
+        url = reverse(f"{names.namespace}:{names.manifest_by_hashed_id}", kwargs={"hashed_id": llmclient.hashed_id})
     """
 
     namespace = namespace
+    """The namespace of the urls."""
 
     manifest_by_hashed_id = to_snake_case(LLMClientDetailView.__name__)
+    """An LLMClient's manifest page."""
+
     chat_by_hashed_id = to_snake_case(PromptWorkbenchView.__name__)
+    """An LLMClient's workbench."""
+
     config_by_hashed_id = to_snake_case(PromptConfigView.__name__)
+    """The configuration of an LLMClient's chat."""
+
     sandbox_by_hashed_id = to_snake_case(PromptSandboxView.__name__)
+    """The base url of an LLMClient's sandbox, which serves nothing itself."""
 
     listview = to_snake_case(PromptListView.__name__)
+    """The LLMClient list page."""
 
 
 urlpatterns = [

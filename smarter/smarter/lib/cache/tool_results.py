@@ -82,6 +82,11 @@ class _ErrorResult(Exception):
     """
 
     def __init__(self, value: JsonValue):
+        """
+        Initialize the exception.
+
+        :param value: The tool's result, which the caller returns without caching it.
+        """
         super().__init__("the tool returned an error")
         self.value = value
 
@@ -152,6 +157,17 @@ def cached_tool_call(
     # pylint: disable=W0613
     @cache_results(timeout=timeout)
     def get_cached_tool_call_result(namespace: str, key: tuple, arguments: str) -> JsonValue:
+        """
+        Execute the tool call.
+
+        The result is cached, by the function's parameters.
+
+        :param namespace: The namespace of the kind of tool.
+        :param key: The identity of the tool, and everything else that can change its result.
+        :param arguments: The arguments, as canonical JSON.
+        :returns: The result.
+        :raises _ErrorResult: If the result is an error, so that it isn't cached.
+        """
         nonlocal executed
         executed = True
         logger.debug(

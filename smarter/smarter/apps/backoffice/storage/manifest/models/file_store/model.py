@@ -12,6 +12,7 @@ from .spec import SAMFileStoreSpec
 from .status import SAMFileStoreStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The name of this section in the models' error messages."""
 
 
 class SAMFileStore(AbstractSAMBase):

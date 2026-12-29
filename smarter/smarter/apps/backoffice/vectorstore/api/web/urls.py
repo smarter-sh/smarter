@@ -32,8 +32,6 @@ class VectorstoreApiWebReverseNames:
     """
     Reverse view names for the Vectorstore app's endpoints in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
         from smarter.lib.django.shortcuts import reverse

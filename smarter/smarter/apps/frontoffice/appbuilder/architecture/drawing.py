@@ -51,11 +51,22 @@ from .plan import (
 )
 
 BLUE = "#1b84ff"
+"""The accent color of the app, its LLMClients and its Orchestrators."""
+
 VIOLET = "#7239ea"
+"""The accent color of Providers, MCPClients, Vectorsearches and Vectorstores."""
+
 GREEN = "#17a35b"
+"""The accent color of plugins and Extensions."""
+
 AMBER = "#d99a00"
+"""The accent color of connections, Databases and FileStores."""
+
 RED = "#e0355f"
+"""The accent color of Secrets."""
+
 GRAY = "#78829d"
+"""The accent color of every kind that :data:`COLORS` does not list."""
 
 COLORS: dict[str, str] = {
     APP_KIND: BLUE,
@@ -87,10 +98,20 @@ The limit keeps the file well below the maximum size of a project file.
 """
 
 MARGIN = 28
+"""The space around the drawing, in pixels."""
+
 INDENT = 34
+"""The distance, in pixels, by which a card is indented from the card of its parent."""
+
 CARD_WIDTH = 400
+"""The width of a card, in pixels."""
+
 CARD_HEIGHT = 50
+"""The height of a card, in pixels."""
+
 ROW_HEIGHT = 62
+"""The distance between the tops of two consecutive cards, in pixels."""
+
 MAXIMUM_LETTERS = 46
 """The maximum number of characters of text in a card.
 
@@ -136,6 +157,13 @@ def rows_of(root: PlanNode) -> list[Row]:
     rows: list[Row] = []
 
     def add(node: PlanNode, depth: int, parent: int) -> None:
+        """
+        Append the row of a node, and then the rows of its descendants.
+
+        :param node: The node.
+        :param depth: The node's distance from the root.
+        :param parent: The index of its parent's row, or -1 for the root.
+        """
         position = len(rows)
         rows.append(Row(node=node, depth=depth, parent=parent))
         for child in node.children:

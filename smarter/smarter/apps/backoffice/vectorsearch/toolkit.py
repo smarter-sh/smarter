@@ -44,6 +44,7 @@ QUERY_DESCRIPTION = (
     "What to search for: a question, or a few words. The search finds the passages that are closest to it "
     "in meaning, so phrase it the way the documents would."
 )
+"""The description of :data:`QUERY_ARGUMENT`, which tells the LLM how to phrase a query."""
 
 
 def function_name_for(vectorsearch: Vectorsearch) -> str:
@@ -75,11 +76,14 @@ class VectorsearchToolkit:
     """
     An LLMClient's Vectorsearches, as function tools.
 
+    It implements the protocol :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`, through which the harness
+    offers the tools to the LLM and answers its calls.
+
     :param vectorsearches: The Vectorsearches, e.g. from
         :meth:`~smarter.apps.frontoffice.llmclient.models.LLMClientVectorsearches.vectorsearches_for`.
-    :param service_class: A callable that returns the service that searches a Vectorstore, given the
-        Vectorstore. By default, :class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService`. Tests pass one
-        with a fake backend.
+    :param service_class: A callable that returns the service that searches a Vectorstore, given the Vectorstore. By
+        default, :class:`~smarter.apps.backoffice.vectorstore.service.VectorstoreService`. Tests pass one with a fake
+        backend.
     """
 
     def __init__(self, vectorsearches: list[Vectorsearch], service_class=None):
@@ -127,7 +131,7 @@ class VectorsearchToolkit:
 
     def owns(self, function_name: str) -> bool:
         """
-        Return whether a function is one of this toolkit's: see :class:`~smarter.apps.backoffice.llmtool.toolkit.Toolkit`.
+        Return whether a function is one of this toolkit's.
 
         :param function_name: The function that the LLM called.
         :returns: True for one of the Vectorsearches' tools.
@@ -136,7 +140,7 @@ class VectorsearchToolkit:
 
     def display_name(self, function_name: str) -> str:
         """
-        Return a Vectorsearch tool's Vectorsearch's name, in place of ``smarter_vectorsearch_<id>``.
+        Return the name to display for a tool: its Vectorsearch's, in place of ``smarter_vectorsearch_<id>``.
 
         :param function_name: The function that the LLM called.
         :returns: The Vectorsearch's name, or the function's name if it isn't one of this toolkit's.
@@ -160,7 +164,7 @@ class VectorsearchToolkit:
 
     def waits_for(self, function_name: str, arguments: Optional[SmarterDictType] = None) -> ToolWait:
         """
-        Return who must agree to a call before it runs: nobody, for a Vectorsearch's search.
+        Return what a call must wait for before it runs, which is nothing: a search only reads.
 
         :param function_name: The function that the LLM called.
         :param arguments: The call's arguments, or None if they aren't known yet.
@@ -170,7 +174,9 @@ class VectorsearchToolkit:
 
     def budget_resource(self, function_name: str) -> Optional[str]:
         """
-        Return None: no budget is checked before a Vectorsearch's call.
+        Return None, because the harness needn't check a budget before the call.
+
+        :func:`~smarter.apps.backoffice.vectorsearch.run.run_vectorsearch` checks the Vectorsearch's own.
 
         :param function_name: The function that the LLM called.
         :returns: None.
@@ -179,11 +185,14 @@ class VectorsearchToolkit:
 
     def answer(self, function_name: str, arguments: SmarterDictType) -> ToolCallAnswer:
         """
-        Answer a Vectorsearch tool's call, charged to the Vectorsearch, which the call's record names.
+        Answer a tool call with the Vectorsearch's results.
+
+        The answer names the Vectorsearch's record locator, so that the call is charged to it, and its id, name and
+        Vectorstore, which the call's record keeps.
 
         :param function_name: The function that the LLM called.
         :param arguments: The call's arguments, with the LLM's ``query``.
-        :returns: The search's results, the Vectorsearch's record locator, and its id, name and Vectorstore for the record.
+        :returns: The answer. For a function that isn't one of this toolkit's, it holds only an error.
         """
         output = self.call(function_name, arguments)
         result = ToolCallAnswer(output=output)
@@ -200,7 +209,7 @@ class VectorsearchToolkit:
 
     def cacheable(self, function_name: str, result: ToolCallAnswer) -> bool:
         """
-        Return False: a Vectorstore changes whenever its documents do, so a search's result is never cached.
+        Return False, because the result of a search changes whenever the Vectorstore's documents do.
 
         :param function_name: The function that the LLM called.
         :param result: The call's result.
@@ -243,7 +252,8 @@ class VectorsearchToolkit:
         except SmarterBudgetExceededError as e:
             return {ERROR_KEY: e.message}
         except (SmarterException, ValueError, TypeError) as e:
-            logger.warning("vectorsearch %s failed: %s", vectorsearch.name, e)
+            # only the error's type: its message may quote the provider, or the query that the user's words led to.
+            logger.warning("vectorsearch %s failed: %s", vectorsearch.name, type(e).__name__)
             return {ERROR_KEY: f"The search of {vectorsearch.name} failed: {e}"}
         logger.debug("vectorsearch %s found %s results", vectorsearch.name, len(response.results))
         return response.model_dump(mode="json")

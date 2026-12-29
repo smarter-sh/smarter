@@ -303,6 +303,15 @@ def cached_catalog_functions(
 
     @cache_results(timeout=min(FAILURE_CACHE_TTL, mcpclient.cache_ttl))
     def get_cached_connection_result(mcpclient_id: int, fingerprint: str) -> SmarterDictType:
+        """
+        Connect to the MCP server, and return its catalog, or the error.
+
+        The error is returned, rather than raised, so that it is cached too, for a short time.
+
+        :param mcpclient_id: The id of the MCPClient.
+        :param fingerprint: The hash of how it connects, so that changing its connection changes the key.
+        :returns: A dictionary with one key, ``catalog`` or ``error``.
+        """
         try:
             return {"catalog": connect(mcpclient).to_dict()}
         except SmarterMCPClientConnectionError as e:
@@ -310,6 +319,17 @@ def cached_catalog_functions(
 
     @cache_results(timeout=mcpclient.cache_ttl)
     def get_cached_catalog_data(mcpclient_id: int, fingerprint: str) -> SmarterDictType:
+        """
+        Return the MCP server's catalog.
+
+        It is cached for the MCPClient's ``cache_ttl``.
+
+        :param mcpclient_id: The id of the MCPClient.
+        :param fingerprint: The hash of how it connects.
+        :returns: The catalog, as a dictionary.
+        :raises SmarterMCPClientConnectionError: If the server can't be reached. It raises, so that a failure isn't
+            cached for as long as a catalog.
+        """
         result = get_cached_connection_result(mcpclient_id, fingerprint)
         if "error" in result:
             # raise rather than return so that a failure is cached for FAILURE_CACHE_TTL seconds only.

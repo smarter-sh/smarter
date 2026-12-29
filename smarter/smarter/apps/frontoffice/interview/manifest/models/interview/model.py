@@ -14,6 +14,7 @@ from .spec import SAMInterviewSpec
 from .status import SAMInterviewStatus
 
 MODULE_IDENTIFIER = MANIFEST_KIND
+"""The prefix of the manifest's field descriptions: ``Interview``."""
 
 
 class SAMInterview(AbstractSAMBase):

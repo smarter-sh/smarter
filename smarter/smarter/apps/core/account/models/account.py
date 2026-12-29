@@ -314,6 +314,11 @@ class Account(MetaDataModel):
         ACCOUNT_NUMBER_SEGMENT_LENGTH = 4
 
         def account_number_generator():
+            """
+            Return a random account number, which an account may already have.
+
+            :returns: The number, e.g. ``1234-5678-9012``.
+            """
             parts = [
                 str(random.randint(0, 9999)).zfill(ACCOUNT_NUMBER_SEGMENT_LENGTH)
                 for _ in range(ACCOUNT_NUMBER_SEGMENTS)
@@ -566,6 +571,16 @@ class Account(MetaDataModel):
 
         @cache_results(cls.cache_expiration)
         def _get_account_by_number(account_number: Optional[str], class_name: str) -> "Account":
+            """
+            Read an account from the database.
+
+            The result is cached.
+
+            :param account_number: The account's number.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The account.
+            :raises Account.DoesNotExist: If there is no such account, which isn't cached.
+            """
             try:
                 logger.debug("cache miss for account_number=%s", account_number)
                 return cls.objects.get(account_number=account_number)
@@ -575,6 +590,16 @@ class Account(MetaDataModel):
 
         @cache_results(cls.cache_expiration)
         def _get_account_by_company_name(company_name: Optional[str], class_name: str) -> "Account":
+            """
+            Read an account from the database.
+
+            The result is cached.
+
+            :param company_name: The company's name.
+            :param class_name: The class's name, which is part of the cache key.
+            :returns: The account.
+            :raises Account.DoesNotExist: If there is no such account, which isn't cached.
+            """
             try:
                 logger.debug("cache miss for company_name=%s", company_name)
                 return cls.objects.get(company_name=company_name)

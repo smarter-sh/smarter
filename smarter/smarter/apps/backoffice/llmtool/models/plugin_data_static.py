@@ -150,6 +150,15 @@ class PluginDataStatic(PluginDataBase):
 
         @cache_results()
         def data_by_plugin_id(plugin_id: int) -> Optional["PluginDataStatic"]:
+            """
+            Read the PluginDataStatic of a plugin from the database.
+
+            The result is cached, by the plugin's id.
+
+            :param plugin_id: The id of the plugin's PluginMeta.
+            :returns: The PluginDataStatic, with its plugin.
+            :raises DoesNotExist: If the plugin has no PluginDataStatic, which isn't cached.
+            """
             try:
                 retval = model.objects.prefetch_related("plugin").get(plugin_id=plugin_id)
                 logger.debug(
@@ -203,6 +212,15 @@ class PluginDataStatic(PluginDataBase):
 
         @cache_results()
         def _get_model_by_plugin_meta(plugin_id: int) -> Optional["PluginDataStatic"]:
+            """
+            Read the PluginDataStatic of a plugin from the database.
+
+            The result is cached, by the plugin's id.
+
+            :param plugin_id: The id of the plugin's PluginMeta.
+            :returns: The PluginDataStatic, with its plugin.
+            :raises DoesNotExist: If the plugin has no PluginDataStatic, which isn't cached.
+            """
             try:
                 logger.debug(
                     "cache miss for plugin_id: %s",

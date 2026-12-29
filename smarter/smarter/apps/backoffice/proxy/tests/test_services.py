@@ -204,23 +204,29 @@ class TestHosts(ProxyTestBase):
 
     def test_private_host_refused(self):
         proxy = self.proxy("test_services_private", user_profile=self.non_admin_user_profile)
-        with patch("smarter.apps.backoffice.proxy.services.host_addresses", return_value=["169.254.169.254"]):
+        with patch(
+            "smarter.apps.backoffice.proxy.services.upstream_host.host_addresses", return_value=["169.254.169.254"]
+        ):
             with self.assertRaises(ProxyConfigurationError):
                 check_upstream_host(proxy)
-        with patch("smarter.apps.backoffice.proxy.services.host_addresses", return_value=["93.184.215.14", "10.1.2.3"]):
+        with patch(
+            "smarter.apps.backoffice.proxy.services.upstream_host.host_addresses",
+            return_value=["93.184.215.14", "10.1.2.3"],
+        ):
             with self.assertRaises(ProxyConfigurationError):
                 check_upstream_host(proxy)
 
     def test_private_host_superuser(self):
         """Test that a superuser's Proxy may forward to a private address, e.g. an in-cluster LLM."""
         proxy = self.proxy("test_services_superuser_private", base_url="http://10.0.0.5:8000/v1/")
-        with patch("smarter.apps.backoffice.proxy.services.host_addresses", return_value=["10.0.0.5"]):
+        with patch("smarter.apps.backoffice.proxy.services.upstream_host.host_addresses", return_value=["10.0.0.5"]):
             check_upstream_host(proxy)
 
     def test_unresolvable_host(self):
         proxy = self.proxy("test_services_unresolvable", user_profile=self.non_admin_user_profile)
         with patch(
-            "smarter.apps.backoffice.proxy.services.host_addresses", side_effect=socket.gaierror("no such host")
+            "smarter.apps.backoffice.proxy.services.upstream_host.host_addresses",
+            side_effect=socket.gaierror("no such host"),
         ):
             with self.assertRaises(ProxyUpstreamError):
                 check_upstream_host(proxy)
@@ -280,7 +286,7 @@ class TestTransport(ProxyTestBase):
         """Outside the tests, the provider is called through ProviderTransport, which applies ADR-038's rule."""
         configure_transport(None)
         try:
-            with patch("smarter.apps.backoffice.proxy.services.running_unit_tests", return_value=False):
+            with patch("smarter.apps.backoffice.proxy.services.transport.running_unit_tests", return_value=False):
                 transport = get_transport()
         finally:
             configure_transport(self.fake.transport)
@@ -467,7 +473,7 @@ class TestProxyForwarder(ForwardingTestBase):
     def test_budget_exceeded(self):
         proxy = self.proxy("test_services_budget")
         with patch(
-            "smarter.apps.backoffice.proxy.services.charge_authorization",
+            "smarter.apps.backoffice.proxy.services.charges.charge_authorization",
             side_effect=SmarterChargeAuthorizationError("resource lock"),
         ):
             with self.assertRaises(ProxyBudgetExceededError) as context:
@@ -570,7 +576,8 @@ class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
         create_charge = self.account_tasks["create_charge"]
         create_charge.delay.side_effect = [RuntimeError("broker down"), None]
         with patch(
-            "smarter.apps.backoffice.proxy.services.budget_resource_locators", return_value=["proxy-a", "account-b"]
+            "smarter.apps.backoffice.proxy.services.charges.budget_resource_locators",
+            return_value=["proxy-a", "account-b"],
         ):
             record_charges(proxy, MagicMock(), usage)
         self.assertEqual(create_charge.delay.call_count, 2)
@@ -598,7 +605,7 @@ class TestRecordCharges(ProxyTestBase, TestAccountQueuedTasksMixin):
         locators = budget_resource_locators(proxy, self.staff_user_profile, api_key)
         self.assertEqual(locators[-1], "smarterauthtoken-1234")
         self.assertNotIn("smarterauthtoken-1234", budget_resource_locators(proxy, self.staff_user_profile))
-        with patch("smarter.apps.backoffice.proxy.services.charge_authorization") as charge_authorization:
+        with patch("smarter.apps.backoffice.proxy.services.charges.charge_authorization") as charge_authorization:
             check_budget(proxy, self.staff_user_profile, api_key)
         self.assertIn("smarterauthtoken-1234", charge_authorization.call_args.args[0])
 

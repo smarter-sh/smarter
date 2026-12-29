@@ -36,6 +36,12 @@ def mask_session_keys(text: str) -> str:
     """
 
     def masked(match: re.Match[str]) -> str:
+        """
+        Return the masked session key.
+
+        :param match: The match of a session key.
+        :returns: Four asterisks, followed by the key's last characters.
+        """
         session_key = match.group(0)
         return "****" + session_key[-VISIBLE_CHARACTERS:]
 

@@ -1,16 +1,11 @@
 """
-URL configuration for a Proxy's reports in the web console's api.
-
-These are mounted at ``/api/web/proxy/reports/``, from :mod:`smarter.apps.backoffice.proxy.api.web.urls`, and a Proxy's
-report tabs call them:
+Url patterns of a Proxy's reports in the web console's api, mounted at ``/api/web/proxy/reports/``.
 
 - ``usage/<proxy id>/``: the Usage tab's report. See :mod:`smarter.apps.backoffice.proxy.api.web.reports.usage`.
-- ``history/<proxy id>/``: the History tab's pages of requests. See :mod:`smarter.apps.backoffice.proxy.api.web.reports.history`.
+- ``history/<proxy id>/``: the History tab's pages of requests. See
+  :mod:`smarter.apps.backoffice.proxy.api.web.reports.history`.
 
-A new report is a new path here, beside the others, under the same ``reports/`` root.
-
-These endpoints are part of Smarter's Django-React integration. See
-:doc:`/smarter-framework/developer-reference/react-integration`.
+See :doc:`/smarter-framework/developer-reference/react-integration`.
 """
 
 from django.urls import path
@@ -28,24 +23,24 @@ app_name = namespace
 
 class ProxyReportsApiWebReverseNames:
     """
-    Reverse view names for a Proxy's reports in the web console's api.
+    The url names of a Proxy's reports in the web console's api.
 
-    Example
-    -------
     .. code-block:: python
 
-        from smarter.lib.django.shortcuts import reverse
+        from django.urls import reverse
 
-        url = reverse(
-            f"{ProxyReportsApiWebReverseNames.namespace}:{ProxyReportsApiWebReverseNames.usage}",
-            kwargs={"proxy_id": proxy.pk},
-        )
+        names = ProxyReportsApiWebReverseNames
+        url = reverse(f"{names.namespace}:{names.usage}", kwargs={"proxy_id": proxy.pk})
     """
 
     namespace = f"{path_namespace}:{proxy_namespace}:{namespace}"
+    """The full namespace of the urls."""
 
     usage = to_snake_case(ProxyUsageView.__name__)
+    """The report of a Proxy's usage."""
+
     history = to_snake_case(ProxyHistoryView.__name__)
+    """The pages of a Proxy's requests."""
 
 
 urlpatterns = [

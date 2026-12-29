@@ -8536,7 +8536,7 @@ msgid "Browse the repositories"
 msgstr ""
 
 #. Translators: used in packages/smarter-didyouknow/src/lib/facts.ts
-msgid "The main Smarter repository alone has about 365,000 lines of code."
+msgid "The main Smarter repository alone has about 700,000 lines of code."
 msgstr ""
 
 #. Translators: used in packages/smarter-didyouknow/src/lib/facts.ts

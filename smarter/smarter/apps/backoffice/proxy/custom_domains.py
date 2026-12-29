@@ -3,8 +3,8 @@ The rules of a Proxy's custom domain, which every way of setting it applies.
 
 A Proxy may be served on a :class:`~smarter.apps.core.customdomain.models.CustomDomain` too, at its custom host,
 ``<name>.<domain>``. Its manifest sets it with ``spec.customDomain`` (see
-:class:`~smarter.apps.backoffice.proxy.manifest.brokers.proxy.SAMProxyBroker`), and the web console's Proxy detail sets it
-with :mod:`smarter.apps.backoffice.proxy.api.web.custom_domain`. Both apply the same two rules, here:
+:class:`~smarter.apps.backoffice.proxy.manifest.brokers.proxy.SAMProxyBroker`), and the web console's Proxy detail sets
+it with :mod:`smarter.apps.backoffice.proxy.api.web.custom_domain`. Both apply the same two rules, here:
 
 - the CustomDomain must belong to the user's account, so that a Proxy can't be served on another account's domain
   (:func:`resolve_custom_domain`, and :func:`available_custom_domains`, which lists them);
@@ -32,7 +32,7 @@ class ProxyCustomDomainNotFoundError(ProxyCustomDomainError):
 
 def resolve_custom_domain(name: Optional[str], user_profile: UserProfile) -> Optional[CustomDomain]:
     """
-    The CustomDomain of a name: the user's own, else their account's newest; or None for no name.
+    Return the CustomDomain of a name: the user's own, or else their account's newest.
 
     :param name: The CustomDomain's name, or empty for none.
     :param user_profile: The user who sets it.
@@ -57,7 +57,7 @@ def resolve_custom_domain(name: Optional[str], user_profile: UserProfile) -> Opt
 
 def available_custom_domains(user_profile: UserProfile) -> list[CustomDomain]:
     """
-    The CustomDomains that the user may give a Proxy, one per name, as :func:`resolve_custom_domain` resolves it.
+    Return the CustomDomains that the user may give a Proxy, one per name.
 
     :param user_profile: The user who sets it.
     :returns: Their account's CustomDomains, by name: the user's own, else the account's newest of that name.

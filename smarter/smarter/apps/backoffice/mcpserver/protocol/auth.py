@@ -8,12 +8,6 @@ platform's staff (:func:`~smarter.apps.core.account.membership.is_platform_staff
 :func:`acting_staff_user`, for a request that this platform signed for the person who is chatting
 with an LLMClient, or else with :func:`staff_user`, for a request whose api key is a staff user's.
 :mod:`~smarter.apps.backoffice.mcpserver.protocol.views` calls them before it reads a request's JSON-RPC.
-
-.. note::
-
-    **Experimental.** The MCPServer was designed and coded by Claude Code (Anthropic's
-    Claude Opus 5.5), with Lawrence McDaniel as co-author. It is experimental, and will
-    be documented.
 """
 
 from http import HTTPStatus

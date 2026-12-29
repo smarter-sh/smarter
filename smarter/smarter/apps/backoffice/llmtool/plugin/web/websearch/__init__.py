@@ -108,6 +108,14 @@ class WebsearchPlugin(WebsearchPluginToolCalls, WebsearchPluginTool, WebsearchPl
         manifest: Optional[SAMPluginCommon] = None,
         **kwargs,
     ):
+        """
+        Initialize the plugin, from its manifest or from its database rows.
+
+        :param args: The positional arguments of :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`.
+        :param manifest: The plugin's manifest, or None to load the plugin from its database rows.
+        :param kwargs: The other keyword arguments of :class:`~smarter.apps.backoffice.llmtool.plugin.base.PluginBase`,
+            e.g. ``plugin_id``.
+        """
         super().__init__(*args, manifest=manifest, **kwargs)
 
     @property

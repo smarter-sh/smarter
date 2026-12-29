@@ -78,6 +78,7 @@ from smarter.workers.celery import app
 logger = logging.getSmarterLogger(__name__, any_switches=[SmarterWaffleSwitches.TASK_LOGGING])
 
 QUEUE = smarter_settings.app_llmclient_tasks_celery_task_queue
+"""The Celery queue of the tasks."""
 
 
 def lock_project(project_id: int) -> Optional[AppProject]:
