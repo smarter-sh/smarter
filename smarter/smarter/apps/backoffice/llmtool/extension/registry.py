@@ -23,10 +23,13 @@ without breaking older platforms.
 
 import base64
 import hashlib
+import socket
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
 
+import requests
 from cache_results import cache_results
 from django.utils import timezone
 from nacl.exceptions import BadSignatureError
@@ -60,6 +63,22 @@ MAX_INDEX_BYTES = 5 * 1024 * 1024
 
 SIGNATURE_SUFFIX = ".sig"
 """What is appended to the index's url for the url of its signature."""
+
+DOWNLOAD_ATTEMPTS = 3
+"""How many times an archive's download is attempted when the connection fails."""
+
+DOWNLOAD_RETRY_SECONDS = 2
+"""The delay before the first retry of a download, in seconds.
+
+It doubles before each later one.
+"""
+
+CONNECTION_FAILURES = (
+    requests.exceptions.ConnectionError,
+    requests.exceptions.ChunkedEncodingError,
+    socket.gaierror,
+)
+"""The transient failures after which a download is retried: a refused or dropped connection, and a failed DNS lookup."""
 
 SCHEMA_VERSION = 1
 """The version of the index's format that this platform reads."""
@@ -294,18 +313,58 @@ def refresh_index() -> RegistryIndex:
     return get_index()
 
 
+def fetch_archive(url: str) -> bytes:
+    """
+    Download an archive, and retry with exponential backoff when the connection fails.
+
+    Any other failure, e.g. an HTTP 404 or a url that is not permitted, is raised at once.
+
+    :param url: The archive's url.
+    :returns: The archive's bytes.
+    :raises SafeHttpError: If the request fails, on the last attempt if the connection failed.
+    :raises requests.exceptions.RequestException: If the connection drops during the last attempt's response body.
+    """
+    delay = DOWNLOAD_RETRY_SECONDS
+    for attempt in range(1, DOWNLOAD_ATTEMPTS):
+        try:
+            return fetch(url, max_bytes=MAX_ARCHIVE_BYTES, timeout=60).content
+        except (SafeHttpError, requests.exceptions.RequestException) as e:
+            # fetch() raises a SafeHttpError from the original exception, which is its __cause__. An exception
+            # raised while the response body is read reaches this function as it is.
+            failure = e.__cause__ if isinstance(e, SafeHttpError) else e
+            if not isinstance(failure, CONNECTION_FAILURES):
+                raise
+            logger.warning(
+                "attempt %s of %s to download %s failed: %s. Retrying in %s seconds.",
+                attempt,
+                DOWNLOAD_ATTEMPTS,
+                url,
+                type(failure).__name__,
+                delay,
+            )
+        time.sleep(delay)
+        delay = delay * 2
+    # the last attempt, whose failure is the caller's.
+    return fetch(url, max_bytes=MAX_ARCHIVE_BYTES, timeout=60).content
+
+
 def download(version: RegistryVersion) -> bytes:
     """
     Download an extension archive, and check it against the signed index's sha256.
+
+    A failed connection is retried: see :func:`fetch_archive`.
 
     :param version: The version to download.
     :returns: The archive's bytes.
     :raises SmarterExtensionRegistryError: If it cannot be downloaded, or does not match its sha256.
     """
     try:
-        data = fetch(version.archive_url, max_bytes=MAX_ARCHIVE_BYTES, timeout=60).content
+        data = fetch_archive(version.archive_url)
     except SafeHttpError as e:
         raise SmarterExtensionRegistryError(f"the archive cannot be downloaded: {e}") from e
+    except requests.exceptions.RequestException as e:
+        # only the exception's type: its message can hold the signed url that GitHub redirects a download to.
+        raise SmarterExtensionRegistryError(f"the archive cannot be downloaded: {type(e).__name__}") from e
     digest = hashlib.sha256(data).hexdigest()
     if digest != version.sha256:
         raise SmarterExtensionRegistryError(
