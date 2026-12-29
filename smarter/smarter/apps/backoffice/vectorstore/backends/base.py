@@ -29,7 +29,7 @@ from smarter.common.exceptions import SmarterException
 from smarter.lib.typing import SmarterDictType
 
 SEARCH_TYPES = ("similarity", "similarity_score_threshold", "mmr")
-"""The kinds of search: by similarity, by similarity with a minimum score, and by maximal marginal relevance (MMR)."""
+"""The supported search types, which are similarity, similarity with a minimum score, and maximal marginal relevance."""
 
 
 class VectorStoreBackendError(SmarterException):
