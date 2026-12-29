@@ -158,6 +158,15 @@ Learn how Smarter itself is developed, and how you can contribute:
 .. toctree::
    :hidden:
    :maxdepth: 1
+   :caption: Related Documentation
+
+   Smarter Python SDK <https://docs.smarter-python.smarter.sh/>
+   smarter-types <https://docs.smarter-types.smarter.sh/>
+   cache-results <https://docs.cache-results.smarter.sh/>
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
    :caption: External Resources
 
    external-links/support-smarter
