@@ -250,6 +250,11 @@ SENSITIVE_FILES = frozenset(
         # Vite's build folder, whose manifest lists a single-page app's bundles. The web console's own build is under
         # /static/, which the amnesty patterns exempt.
         ".vite",
+        # Apache's status and info pages (mod_status, mod_info), and kubectl's configuration folder, whose config file
+        # holds a cluster's credentials (issue #1364).
+        "server-status",
+        "server-info",
+        ".kube",
     }
 )
 """
@@ -745,7 +750,7 @@ def loggable_path(path: str) -> str:
 
     :meth:`SmarterBlockSensitiveFilesMiddleware.normalize_path` decodes escape sequences such as ``%0A`` (newline) and
     ``%E2%80%A8`` (Unicode line separator). If they were logged unchanged, a client could split a log entry or forge an
-    additional one. Each of these characters is replaced with its Python escape sequence, e.g. ``\n`` or ``\u2028``. All
+    additional one. Each of these characters is replaced with its Python escape sequence, e.g. ``\n`` or `` ``. All
     printable characters, including non-ASCII ones, are retained.
 
     The normalized path contains no backslashes, so an escape sequence in the result can't originate from the client.
@@ -759,7 +764,7 @@ def loggable_path(path: str) -> str:
             characters.append(character)
             continue
         # the unicode_escape codec writes a character as a Python string literal would: a newline
-        # becomes the two characters backslash and n, and U+2028 the six characters \u2028.
+        # becomes the two characters backslash and n, and U+2028 the six characters  .
         escaped = character.encode("unicode_escape").decode("ascii")
         characters.append(escaped)
     loggable = "".join(characters)
