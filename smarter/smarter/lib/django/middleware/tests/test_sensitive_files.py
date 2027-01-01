@@ -130,6 +130,10 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/config.php.orig",
             "/.composer/auth.json",
             "/node_modules/.package-lock.json",
+            # issue #1364: Apache's status and info pages, and kubectl's configuration folder.
+            "/server-status",
+            "/server-info",
+            "/.kube/config",
         ]:
             with self.subTest(sensitive=sensitive):
                 req = self.make_request(sensitive)
@@ -499,6 +503,8 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
             "/old/",
             "/save/",
             "/hold/",
+            "/status/",
+            "/kube/",
         ):
             with self.subTest(path=path):
                 self.assertFalse(is_sensitive_path(path))
@@ -536,6 +542,6 @@ class TestSmarterBlockSensitiveFilesMiddleware(unittest.TestCase):
     def test_inspection_does_not_use_the_cache(self):
         """The check is in memory: it costs no Redis round trip, and caches nothing in Redis."""
         with patch("smarter.lib.django.middleware.sensitive_files.cache") as redis_cache:
-            redis_cache.get.return_value = 0
+            redis_cache.get_many.return_value = 0
             SmarterBlockSensitiveFilesMiddleware.is_sensitive_request("/a/b/c/")
         redis_cache.set.assert_not_called()
